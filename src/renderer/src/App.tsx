@@ -52,7 +52,7 @@ import { useTeamStore } from '@/stores/team'
 import { TeamSetupGate } from '@/components/team/TeamSetupGate'
 import { useGlobalToolsStore } from '@/stores/global-tools'
 import { useDesignRequests } from '@/design/launcher'
-import { findPaneContent, hasSelectedExtension, WORKSPACE_BLUEPRINT } from '@/lib/workspace-pane'
+import { findPaneContent, hasSelectedBlueprint } from '@/lib/workspace-pane'
 import { shouldRenderWorkspacePane } from '@/lib/workspace-front-surface'
 import { OnboardingHost } from '@/components/onboarding/OnboardingHost'
 
@@ -145,7 +145,7 @@ export default function App() {
   const inspectorWidth = useRightToolStore(s => s.inspectorWidth)
   const rightToolActiveId = useRightToolStore((s) => s.activeToolId)
   const hasFilePreview = useGlobalToolsStore(s => !!findPaneContent(s.paneTree, 'file-preview').paneId)
-  const blueprintSelected = useGlobalToolsStore(s => hasSelectedExtension(s.paneTree, WORKSPACE_BLUEPRINT))
+  const blueprintSelected = useGlobalToolsStore(s => hasSelectedBlueprint(s.paneTree))
   const toolsCollapsed = useGlobalToolsStore(s => s.collapsed)
   const projectTree = useWorkspaceStore(s => s.paneTree)
   const [rightDockResizing, setRightDockResizing] = useState(false)

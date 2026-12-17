@@ -14,7 +14,7 @@ test('sync verifies release metadata and archive before proposing an independent
     const read = name => readFile(join(root, name))
     const pin = 'upstream/workflowx-release.json', gz = 'upstream/workflowx-mcp.cjs.gz'
     const old = JSON.parse(await read(pin)), oldArchive = await read(gz)
-    const source = gunzipSync(oldArchive).toString().replace('WorkflowX is enabled for this session.', 'Updated rules for this session.')
+    const source = gunzipSync(oldArchive).toString().replace('Use this checklist during implementation', 'Updated rules for this session.')
     const next = { version: '999.0.0', revision: 'a'.repeat(40), sha256: '' }
     const archive = gzipSync(source)
     next.sha256 = createHash('sha256').update(archive).digest('hex')

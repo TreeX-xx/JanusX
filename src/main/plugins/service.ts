@@ -29,6 +29,8 @@ import { pluginSkillReadSchema, pluginWorkflowRunSchema, type PluginAgentSkill, 
 import type { PluginDraft } from '@janusx/plugin-sdk'
 import { assertPluginCompatibility, decodePluginArchive, decodeSignedPluginPackage, verifyPluginRelease, type SignedPluginPayload, type PluginTrustKeys } from './distribution/package'
 import { NativePluginService } from './native-service'
+import { WeaveWorkbench } from './weave-workbench'
+import { workflowMcp } from './session-mcp'
 import { NativeServiceError, nativeValueSchema, PLUGIN_ERROR_CODES, type PluginErrorCode } from '@janusx/plugin-sdk'
 import type { NativeModelCredentials } from './native-models'
 import { permissionFingerprint } from './permission-fingerprint'
@@ -84,6 +86,7 @@ export class PluginService {
   private activations = new WeakMap<RecordData, number>()
   private packages = new Map<string, PluginPackage>()
   private nativeServices = new Map<string, NativePluginService>()
+  private weave = new WeaveWorkbench()
   private nativeStops = new Map<string, Promise<void>>()
   private instances = new Map<string, Instance>()
   private recoveryTimers = new Map<string, ReturnType<typeof setTimeout>>()
@@ -465,6 +468,20 @@ export class PluginService {
     const native = this.nativeServices.get(id)
     if (!native) error('SOURCE_UNAVAILABLE', 'Native service is unavailable.')
     signal?.throwIfAborted()
+    if (id === 'official.blueprint' && method === 'weave.workbench') {
+      if (!project || !instanceId || !this.officialNative(id, project.id)) throw new PluginError('PATH_NOT_GRANTED', 'Blueprint requires a project view.')
+      const weave = this.records.get('official.workflowx')
+      if (!weave?.enabled) return { state: weave ? 'disabled' : 'missing' }
+      const provider = this.officialNative('official.workflowx', project.id)
+      if (!provider) return { state: 'denied' }
+      const launch = await workflowMcp(project.id)
+      signal?.throwIfAborted()
+      if (!launch || provider !== this.officialNative('official.workflowx', project.id)
+        || native !== this.officialNative(id, project.id)) return { state: 'disconnected' }
+      return this.weave.call({ owner: instanceId, project: project.id, root: project.root, launch,
+        version: async path => (await this.readText(project.root, path)).version,
+        lifetime: AbortSignal.any([native!.signal, provider.signal]) }, input, signal)
+    }
     try { return await native!.call(method, { input, project, ...(instanceId ? { instanceId } : {}) }, signal) }
     catch (cause) {
       if (cause instanceof NativeServiceError && (PLUGIN_ERROR_CODES as readonly string[]).includes(cause.code)) error(cause.code as PluginErrorCode, cause.code)
@@ -671,6 +688,7 @@ export class PluginService {
     instance.subscriptions.delete(id)
   }
   private releaseNativeOwner(instance: Instance): void {
+    if (instance.plugin === 'official.blueprint') this.weave.release(instance.nativeOwner ?? instance.id)
     void this.nativeServices.get(instance.plugin)?.call('lifecycle.release', { instanceId: instance.nativeOwner ?? instance.id }, AbortSignal.timeout(3000))
       .catch(() => this.log('NATIVE_CONTEXT_RELEASE_FAILED', { pluginId: instance.plugin }))
   }

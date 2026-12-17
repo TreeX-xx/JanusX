@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "id": "official.workflowx",
-  "name": "WorkflowX",
-  "description": "Engineering standards, self-review and project Note maintenance for Janus chat, Codex and Claude Code.",
-  "version": "0.1.1",
+  "name": "脉络 Weave",
+  "description": "Weave MCP for project knowledge, engineering standards and verifiable handoffs in JanusX, Codex and Claude Code.",
+  "version": "0.2.0",
   "engines": { "pluginApi": "^1.0.0" },
   "capabilities": { "required": ["runtime.native", "views.settings"], "optional": ["views.settings.retain"] },
   "permissions": [{ "name": "runtime.native" }, { "name": "ui.views.open" }],
@@ -13,6 +13,6 @@
     "mcp": { "entry": "dist/workflowx-mcp.cjs", "command": "workflowx" }
   },
   "contributes": {
-    "views": [{ "id": "settings", "title": "WorkflowX", "location": "settings", "scope": "application", "entry": "dist/settings.html", "instancePolicy": "single", "icon": "list" }]
+    "views": [{ "id": "settings", "title": "脉络 Weave", "location": "settings", "scope": "application", "entry": "dist/settings.html", "instancePolicy": "single", "icon": "list" }]
   }
 }

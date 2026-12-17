@@ -18,13 +18,13 @@ export function WorkflowXSettings() {
     return () => { active = false; window.removeEventListener('focus', refresh) }
   }, [])
   return <SettingsFieldset className={`${settingsStyles.section} ${styles.section}`} aria-labelledby={id}>
-    <h3 className={settingsStyles.sectionTitle} id={id}>WorkflowX</h3>
+    <h3 className={settingsStyles.sectionTitle} id={id}>Weave</h3>
     <SettingsGroup><SettingsRow className={settingsStyles.row}>
-      <div>{t('蓝图可直接阅读和维护项目 Note。安装 WorkflowX 后，终端和已开启此选项的 Worker 也能按相同的工程标准维护 Note。')}</div>
+      <div>{t('蓝图 Plus 通过脉络读取和编辑 .weave/ 中的项目知识。请为两个插件授权同一项目。')}</div>
       <Button type="button" onClick={() => { setFailed(false); void call('workflowx.open').catch(() => setFailed(true)) }}>
-        {status === 'enabled' ? t('打开 WorkflowX 设置') : status === 'installed' ? t('管理 WorkflowX') : t('在插件市场查看 WorkflowX')}
+        {status === 'enabled' ? t('打开 Weave 设置') : status === 'installed' ? t('管理 Weave') : t('在插件市场查看 Weave')}
       </Button>
     </SettingsRow></SettingsGroup>
-    {failed && <p role="alert">{t('无法访问 WorkflowX 插件管理。')}</p>}
+    {failed && <p role="alert">{t('无法访问 Weave 插件管理。')}</p>}
   </SettingsFieldset>
 }

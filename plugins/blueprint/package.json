@@ -1,6 +1,6 @@
 {
   "name": "@janusx/blueprint",
-  "version": "1.0.12",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "description": "Official Blueprint workbench with native project Note reading, review and maintenance",

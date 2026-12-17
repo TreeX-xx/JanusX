@@ -11,6 +11,7 @@ import { registerPluginScheme } from '../../../src/main/plugins/scheme'
 import { NativeServiceError } from '@janusx/plugin-sdk'
 import { createHash } from 'node:crypto'
 import { PluginStorage } from '../../../src/main/plugins/storage'
+import { configureWorkflowMcp } from '../../../src/main/plugins/session-mcp'
 
 registerPluginScheme()
 const directory = process.env.BLUEPRINT_FIXTURE_ROOT!
@@ -29,8 +30,8 @@ void app.whenReady().then(async () => {
   let continueDiscussion: (() => void) | undefined
   const service = new PluginService({
     encryption: { encrypt: value => Buffer.from(`fixture:${value}`), decrypt: value => value.toString().slice(8) },
-    directory: pluginHome, official: { keys: config.keys, nativePlugins: { 'official.blueprint': ['fixture'] }, hostVersion: '0.9.4', platform: `${process.platform}-${process.arch}` },
-    resolveProject: async () => ({ root, name: 'Plugin fixture' }), changed() {},
+    directory: pluginHome, official: { keys: config.keys, nativePlugins: { 'official.blueprint': ['fixture'], 'official.workflowx': ['fixture'] }, hostVersion: '0.9.13', platform: `${process.platform}-${process.arch}` },
+    resolveProject: async () => ({ root, name: config.weave ? 'JanusX' : 'Plugin fixture' }), changed() {},
     event: (id, packet) => { runtime?.send(id, packet); notifications.push(packet) }, closed: id => runtime?.close(id),
     openView(_plugin, view) { setTimeout(() => { void open(view).catch(console.error) }, 0) }, toast() {},
     workbenchAction: (id, packet) => { notifications.push(packet); if ((packet as any).action === 'close') setTimeout(() => { if (mount?.instanceId === id) service.close(id, mount.binding) }, 0) },
@@ -105,7 +106,7 @@ void app.whenReady().then(async () => {
   await updateContext()
   const open = async (view = 'blueprint') => {
     if (mount) service.close(mount.instanceId, mount.binding)
-    mount = await service.mount('official.blueprint', view, view === 'blueprint' ? 'project' : null, view === 'blueprint' ? root : null)
+    mount = await service.mount('official.blueprint', view, view !== 'settings' ? 'project' : null, view !== 'settings' ? root : null)
     await runtime.create('official.blueprint', mount)
     service.active(mount.instanceId, mount.binding, true)
     runtime.setBounds(mount.instanceId, mount.binding, { x: 0, y: 0, width: 1440, height: 920 })
@@ -120,6 +121,15 @@ void app.whenReady().then(async () => {
     theme: (value: typeof theme) => { theme = value; return updateContext() },
     continueDiscussion: () => { continueDiscussion?.(); continueDiscussion = undefined },
     snapshot: () => service.snapshot(),
+    async connectWeave() {
+      const file = await originalFiles.readFile(join(directory, 'release', config.weave.basename + '.jxp'))
+      await service.installOfficial(file, config.weave.signed)
+      await service.enable('official.workflowx', ['project'])
+      configureWorkflowMcp(async id => await service.projectMcpCommand('official.workflowx', id)
+        ? { command: 'node', args: [join(directory, 'launcher.cjs'), 'official.workflowx', 'workflowx'], env: { JANUSX_PLUGIN_HOME: pluginHome } }
+        : undefined)
+    },
+    async disableWeave() { await service.disable('official.workflowx') },
     async settings(value: unknown, expectedRevision: string) { return service.nativeCall('official.blueprint', 'settings.update', JSON.parse(JSON.stringify({ value, expectedRevision })), null, null, new AbortController().signal) },
     readSettings: () => service.nativeCall('official.blueprint', 'settings.snapshot', null, null, null, new AbortController().signal),
     readReview: () => service.nativeCall('official.blueprint', 'review.read', null, 'project', root, new AbortController().signal),
@@ -130,5 +140,5 @@ void app.whenReady().then(async () => {
     async enable() { await service.enable('official.blueprint', ['project']); return open() },
     async close() { service.closeAll(); await service.dispose(); runtime.dispose(); window.destroy(); app.exit(0) },
   }
-  await open()
+  await open(config.weave ? 'blueprint-plus' : 'blueprint')
 }).catch(cause => { console.error(cause); app.exit(1) })

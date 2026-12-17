@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
+// Frozen 1.1.0 protocol regression coverage. The active 3.x integration is exercised in weave-blueprint.test.ts.
 import { gunzipSync } from 'node:zlib'
 import { openWorkflowChat } from '../../src/main/plugins/workflow-chat'
 import { acquireLock, releaseLock, SUPPORTED_HARNESS_PROFILE } from '@janus-agent/harness-node'
@@ -88,7 +89,7 @@ it('opens the WorkflowX marketplace from standalone Blueprint settings without a
 it('displays a Note updated by WorkflowX under its original Blueprint identity', async () => {
   const f = await fixture()
   const entry = join(f.directory, 'workflowx.cjs')
-  await writeFile(entry, gunzipSync(await readFile('plugins/workflowx/upstream/workflowx-mcp.cjs.gz')))
+  await writeFile(entry, gunzipSync(await readFile('tests/fixtures/workflowx-mcp-1.1.0.cjs.gz')))
   const signal = AbortSignal.timeout(10_000)
   const workflow = await openWorkflowChat({ command: process.execPath, args: [entry], env: { WORKFLOWX_WORKSPACE_ROOT: f.root } }, signal, async () => {})
   try {

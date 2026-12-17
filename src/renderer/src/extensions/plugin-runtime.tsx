@@ -87,7 +87,13 @@ export async function refreshPlugins(): Promise<void> {
         localize = () => extensionRegistry.setViewTitle(id, panel.id, 'open', i18n.t(automation ? 'common:automations.title' : 'common:rightTool.tool.repository.title'))
       }
     } else if (id === 'official.blueprint') {
-      localize = () => extensionRegistry.setViewTitle(id, 'blueprint', 'open-blueprint', i18n.t('common:workbench.blueprint'))
+      localize = () => {
+        const title = i18n.t('common:workbench.blueprint')
+        extensionRegistry.setViewTitle(id, 'blueprint', 'open-blueprint', title)
+        if (definition.views.some(view => view.id === 'blueprint-plus')) {
+          extensionRegistry.setViewTitle(id, 'blueprint-plus', 'open-blueprint-plus', title + ' Plus')
+        }
+      }
     }
     const unregister = extensionRegistry.register(definition)
     if (localize) { localize(); i18n.on('languageChanged', localize) }

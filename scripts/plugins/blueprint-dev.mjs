@@ -12,6 +12,18 @@ export async function prepareBlueprintDevelopment(root = repository, directory =
   return preparePluginDevelopment(root, directory, 'blueprint')
 }
 
+export async function prepareBlueprintPair(root, directory) {
+  const build = await prepareBlueprintDevelopment(root, directory)
+  const weave = await preparePluginDevelopment(root, join(directory, 'weave'), 'workflowx')
+  const trust = async path => JSON.parse(await readFile(join(path, 'trust.json'), 'utf8'))
+  const a = await trust(directory), b = await trust(join(directory, 'weave'))
+  await writeFile(join(directory, 'trust.json'), JSON.stringify({ ...a, keys: { ...a.keys, ...b.keys },
+    nativePlugins: { ...a.nativePlugins, ...b.nativePlugins } }, null, 2) + '\n')
+  const pair = { ...build, weave: { ...weave, profile: build.profile } }
+  await writeFile(join(directory, 'build.json'), JSON.stringify(pair, null, 2) + '\n')
+  return pair
+}
+
 async function preparePluginDevelopment(root, directory, name) {
   const keyId = name + '-local'
   await mkdir(join(directory, 'profile'), { recursive: true })
@@ -80,7 +92,9 @@ async function main() {
     await run(process.execPath, [npm, 'run', 'build:plugin-sdk'])
     await run(process.execPath, [npm, 'run', 'build:llm-core'])
     await run(process.execPath, [npm, 'run', 'build', '--prefix', 'plugins/' + name])
-    const build = await preparePluginDevelopment(repository, directory, name)
+    if (name === 'blueprint') await run(process.execPath, [npm, 'run', 'build', '--prefix', 'plugins/workflowx'])
+    const build = name === 'blueprint' ? await prepareBlueprintPair(repository, directory) : await preparePluginDevelopment(repository, directory, name)
+    if (build.weave) console.log('Local Weave ' + build.weave.version + ' · Enable both plugins for the same project to use Blueprint Plus.')
     console.log(`\nLocal ${name} ${build.version}\nProfile: ${build.profile}\nAdd your project, then enable ${name} in Settings > Plugins.\nStop and rerun this command after changing plugin code. No Release upload is needed.\n`)
     if (!process.argv.includes('--prepare-only')) {
       const { ELECTRON_RUN_AS_NODE: _node, NODE_OPTIONS: _options, ...env } = process.env

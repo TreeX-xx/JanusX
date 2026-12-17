@@ -1,14 +1,13 @@
-import { createHash, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import { createServer } from 'node:http'
 import { mkdtemp, mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { gunzipSync } from 'node:zlib'
-import { applyHarnessInit, NoteService, previewHarnessInit } from '@janus-agent/harness-node'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import type { AddressInfo } from 'node:net'
 import { expect, it } from 'vitest'
 import { runChecked } from '../../src/main/platform/process-host'
-import { projectWorkflowLaunch, workflowReadTools, workflowTools } from '../../src/main/plugins/session-mcp'
+import { projectWorkflowLaunch, workflowReadTools } from '../../src/main/plugins/session-mcp'
 import { codexWorkflowCliArgs } from '../../src/main/plugins/codex-session-mcp'
 import { DarwinCodexWorker } from '../../src/main/janus/superagent/darwin-codex'
 import { workflowWorkerStart } from '../../src/main/janus/superagent/workflow-mcp'
@@ -71,9 +70,8 @@ it.skipIf(process.platform !== 'darwin' || !command).each(['read-only', 'workspa
   const broker = new SuperAgentWorkerBroker()
   let worker = new DarwinCodexWorker(randomUUID(), () => {})
   const reportId = randomUUID(), reports: unknown[] = []
-  let nextTool = 0, receivedRules = false, owner = '', hash = ''
-  const writable = sandbox === 'workspace-write'
-  const actions = ['workflowx_read', 'workflowx_note_list', 'workflowx_note_read', ...(writable ? ['workflowx_note_write'] : []), 'report_work']
+  let nextTool = 0, receivedRules = false
+  const actions = ['workflowx_read', 'workflowx_note_list', 'workflowx_note_read', 'report_work']
   const server = createServer(async (req, res) => {
     if (!req.url?.endsWith('/responses')) { res.writeHead(404).end(); return }
     const chunks: Buffer[] = []
@@ -81,12 +79,11 @@ it.skipIf(process.platform !== 'darwin' || !command).each(['read-only', 'workspa
     const body = JSON.parse(Buffer.concat(chunks).toString())
     const tools = body.tools.flatMap((tool: { name: string; tools?: {name: string}[] }) =>
       tool.tools?.map(child => ({ ...child, namespace: tool.name })) ?? [tool])
-    receivedRules ||= JSON.stringify(body.input).includes('No Task is required or created')
+    receivedRules ||= JSON.stringify(body.input).includes('Use this checklist during implementation')
     const toolName = actions[nextTool] ?? 'report_work'
     const tool = tools.find((row: { name: string }) => row.name === toolName || row.name.endsWith('__' + toolName))
     const inputs: Record<string, object> = {
-      workflowx_read: { resource: 'xdo' }, workflowx_note_list: {}, workflowx_note_read: { uri: owner },
-      workflowx_note_write: { reason: 'Record the verified check', operations: [{ type: 'update', uri: owner, expectedHash: hash, sections: { Design: 'Codex Worker verified the check.' } }] },
+      workflowx_read: { resource: 'engineeringX' }, workflowx_note_list: {}, workflowx_note_read: { ref: 'project' },
       report_work: { reportId, kind: 'ready', summary: 'Completed local check', report: fixtureWorkerReport('Native process delivered report') },
     }
     const args = inputs[toolName]
@@ -104,11 +101,10 @@ it.skipIf(process.platform !== 'darwin' || !command).each(['read-only', 'workspa
   let pid: number | undefined
   try {
     await new Promise<void>(done => server.listen(0, '127.0.0.1', done))
-    await applyHarnessInit(await previewHarnessInit(directory, 'Codex Worker project'))
-    owner = (await new NoteService().readSnapshot(directory)).entries.find(entry => entry.doc?.kind === 'module')!.uri!
-    const file = join(directory, '.agents/notes/module.md')
-    const before = await readFile(file, 'utf8')
-    hash = createHash('sha256').update(before).digest('hex')
+    await mkdir(join(directory, '.weave'))
+    const file = join(directory, '.weave/module.md')
+    const before = '---\nid: project\nrole: module\nstate: confirmed\n---\n# Codex Worker project\n'
+    await writeFile(file, before)
     const grant = await broker.issue(async (name, args) => { if (name === 'report_work') reports.push(args); return { accepted: true } })
     const entry = resolve('out/main/worker-mcp.js')
     const config = join(directory, 'config')
@@ -142,7 +138,7 @@ it.skipIf(process.platform !== 'darwin' || !command).each(['read-only', 'workspa
       const status = await worker.managedCall('mcpServerStatus/list', { serverName: selected, detail: 'toolsAndAuthOnly' })
       const server = (status.data as Array<{ name: string; tools: Record<string, unknown> }> | undefined)?.find(server => server.name === selected)
       return Object.keys(server?.tools ?? {}).sort()
-    }).toEqual([...(writable ? workflowTools : workflowReadTools)].sort())
+    }).toEqual([...workflowReadTools].sort())
     expect(await worker.managedInput('Report the result of the fixture.', null)).toHaveProperty('turnId')
     await expect.poll(async () => {
       const state = worker.snapshot()
@@ -158,8 +154,7 @@ it.skipIf(process.platform !== 'darwin' || !command).each(['read-only', 'workspa
     }, { timeout: 15000 }).toBe(1)
     expect(receivedRules).toBe(true)
     const saved = await readFile(file, 'utf8')
-    if (writable) expect(saved).toContain('Codex Worker verified the check.')
-    else expect(saved).toBe(before)
+    expect(saved).toBe(before)
     await expect.poll(() => worker.snapshot().turnId, { timeout: 5000 }).toBeNull()
     await worker.dispose()
     expect(() => process.kill(-pid!, 0)).toThrowError(expect.objectContaining({ code: 'ESRCH' }))

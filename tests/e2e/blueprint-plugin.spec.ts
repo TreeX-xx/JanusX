@@ -2,7 +2,7 @@ import { test, expect, electron, type ElectronApplication, type Page } from './f
 import { build } from 'esbuild'
 import { execFileSync } from 'node:child_process'
 import { generateKeyPairSync, randomUUID } from 'node:crypto'
-import { mkdir, mkdtemp, realpath, readFile, rm, writeFile } from 'node:fs/promises'
+import { cp, mkdir, mkdtemp, realpath, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { SUPPORTED_HARNESS_PROFILE } from '@janus-agent/harness-node'
@@ -151,7 +151,7 @@ test('signed Blueprint UI follows themes, preserves drafts, applies confirmed fi
     page = await guest(await app.evaluate(() => (globalThis as any).blueprintProbe.open()))
     page = await settings(page)
     await expect(page.getByRole('heading', { name: '蓝图设置', exact: true })).toBeVisible()
-    const marketplace = page.getByRole('button', { name: '在插件市场查看 WorkflowX' })
+    const marketplace = page.getByRole('button', { name: '在插件市场查看 Weave' })
     await marketplace.scrollIntoViewIfNeeded()
     for (const id of ['white', 'dark', 'planche', 'white']) {
       await setTheme(id)
@@ -193,7 +193,7 @@ test('signed Blueprint UI follows themes, preserves drafts, applies confirmed fi
     await page.getByRole('button', { name: '清除凭据', exact: true }).click()
     await expect(page.getByLabel('JEV 凭据', { exact: true })).toHaveValue('')
     await expect(page.getByRole('button', { name: '清除凭据', exact: true })).toHaveCount(0)
-    await expect(page.getByRole('heading', { name: 'WorkflowX', exact: true })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Weave', exact: true })).toBeVisible()
     page = await guest(await app.evaluate(() => (globalThis as any).blueprintProbe.open()))
     note = note.replace('Store Notes.', 'Store original Notes.')
     await writeFile(join(project, '.agents/notes/module.md'), note)
@@ -456,6 +456,104 @@ test('signed Blueprint UI follows themes, preserves drafts, applies confirmed fi
       await page.screenshot({ path: 'artifacts/plugins/blueprint-failure.png' }).catch(() => {})
     }
     throw cause
+  } finally {
+    if (app) { await app.evaluate(() => (globalThis as any).blueprintProbe?.close()).catch(() => {}); await app.close().catch(() => {}) }
+    await rm(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
+  }
+})
+
+test('Blueprint Plus reads and edits the same checkout through the signed Weave launcher', async () => {
+  test.setTimeout(90_000)
+  const directory = await mkdtemp(join(await realpath(tmpdir()), 'blueprint-plus-'))
+  let app: ElectronApplication | undefined
+  try {
+    const pair = generateKeyPairSync('ed25519')
+    const keys = { fixture: pair.publicKey.export({ type: 'spki', format: 'pem' }).toString() }
+    const trust = { keys, nativePlugins: { 'official.blueprint': ['fixture'], 'official.workflowx': ['fixture'] } }
+    const pack = async (source: string) => {
+      const { signed, basename } = await packagePlugin({ directory: source, output: join(directory, 'release'),
+        keyId: 'fixture', keys, privateKey: pair.privateKey.export({ type: 'pkcs8', format: 'pem' }).toString(),
+        publisher: 'Test fixture', host: '>=0.9.4', platforms: [process.platform + '-' + process.arch], url: 'https://example.test/fixture.jxp' })
+      return { signed, basename }
+    }
+    if (!process.env.JANUS_BLUEPRINT_PACKAGE) execFileSync(process.execPath, ['plugins/blueprint/build.mjs'], { stdio: 'pipe' })
+    execFileSync(process.execPath, ['plugins/workflowx/build.mjs'], { stdio: 'pipe' })
+    const blueprint = await pack(process.env.JANUS_BLUEPRINT_PACKAGE ?? resolve('plugins/blueprint'))
+    const weave = await pack(resolve('plugins/workflowx'))
+    await writeFile(join(directory, 'fixture.json'), JSON.stringify({ ...blueprint, weave, keys }))
+    const project = join(directory, 'project')
+    await cp(resolve('docs/examples/weave/project'), project, { recursive: true })
+    const path = join(project, '.weave/network/reconnect.md')
+    const source = await readFile(path, 'utf8')
+    await build({ entryPoints: ['src/main/plugins/plugin-mcp-entry.ts'], outfile: join(directory, 'launcher.cjs'), platform: 'node',
+      bundle: true, mainFields: ['module', 'main'], format: 'cjs', plugins: [{ name: 'fixture-trust', setup(b) {
+        b.onResolve({ filter: /plugins\/catalog\/trust\.json$/ }, () => ({ path: 'trust', namespace: 'fixture' }))
+        b.onLoad({ filter: /.*/, namespace: 'fixture' }, () => ({ loader: 'json', contents: JSON.stringify(trust) }))
+      } }] })
+    await build({ entryPoints: ['tests/e2e/fixtures/blueprint-plugin-main.ts'], bundle: true, platform: 'node', target: 'node22', format: 'cjs',
+      outfile: join(directory, 'main/plugins/fixture.cjs'), external: ['electron', 'original-fs'], mainFields: ['module', 'main'], logLevel: 'silent' })
+    await build({ entryPoints: ['src/preload/plugin.ts'], bundle: true, external: ['electron'], loader: { '.css': 'text' }, platform: 'node',
+      target: 'node22', format: 'cjs', outfile: join(directory, 'preload/plugin.cjs') })
+    const { ELECTRON_RUN_AS_NODE: _node, NODE_OPTIONS: _options, ...env } = process.env
+    app = await electron.launch({ args: [join(directory, 'main/plugins/fixture.cjs')], env: { ...env, BLUEPRINT_FIXTURE_ROOT: directory } })
+    app.process().stderr?.on('data', chunk => console.log(String(chunk).slice(0, 500)))
+    const guest = () => app!.context().pages().find(p => p.url().startsWith('janusx-plugin:'))
+    await expect.poll(() => !!guest()).toBe(true)
+    const page = guest()!
+    const errors: string[] = []
+    page.on('pageerror', e => errors.push(e.message))
+    await expect(page.locator('.wv-empty')).toContainText('请安装脉络')
+    await app.evaluate(() => (globalThis as any).blueprintProbe.connectWeave())
+    await page.getByTitle('刷新', { exact: true }).click()
+    await expect(page.locator('.wv-reading h2')).toHaveText('弱网自动重连')
+    await expect(page.locator('.wv-reading .markdown')).toContainText('短暂断网')
+    await expect(page.locator('.wv-status')).toContainText('1 / 2')
+    await expect(page.locator('.react-flow__edge')).toHaveCount(2)
+    await page.screenshot({ path: 'artifacts/plugins/blueprint-plus-dark.png' })
+    const theme = getThemeDefinition('white')
+    await app.evaluate((_e, value) => (globalThis as any).blueprintProbe.theme(value), { id: theme.id,
+      tokens: Object.fromEntries(Object.entries(theme.tokens).map(([key, value]) => ['--' + key, value])) })
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme.id)
+    await app.evaluate(() => (globalThis as any).blueprintProbe.resize(1250, 700))
+    await expect.poll(() => page.evaluate(() => innerWidth)).toBe(1250)
+    await page.screenshot({ path: 'artifacts/plugins/blueprint-plus.png' })
+    await page.getByRole('button', { name: '聚焦关联' }).click()
+    await expect(page.locator('.wv-entity').filter({ hasText: '身份校验' })).toBeVisible()
+    await page.screenshot({ path: 'artifacts/plugins/blueprint-plus-focus.png' })
+    await page.getByRole('button', { name: '追溯路径' }).click()
+    await expect(page.locator('.wv-trace')).toContainText('reconnect.js')
+    await page.screenshot({ path: 'artifacts/plugins/blueprint-plus-trace.png' })
+    await page.locator('.wv-trace button').filter({ hasText: 'interview.txt' }).click()
+    await expect(page.locator('.wv-reading pre')).toBeVisible()
+    await expect(page.getByTitle('编辑原文')).toHaveCount(0)
+    await page.getByTitle('后退').click()
+    await page.getByTitle('编辑原文').click()
+    const editor = page.locator('.wv-editor')
+    await editor.locator('textarea').fill(source + '\n桌面端验证。\n')
+    await editor.getByText('预览更改').click()
+    await expect(editor.locator('.added')).toContainText('桌面端验证')
+    expect(await readFile(path, 'utf8')).toBe(source)
+    await editor.getByText('确认写入').click()
+    await expect(page.locator('.wv-reading .markdown')).toContainText('桌面端验证')
+    expect(await readFile(path, 'utf8')).toBe(source + '\n桌面端验证。\n')
+    await page.getByTitle('新建文档').click()
+    await editor.getByLabel('标题').fill('恢复策略')
+    await editor.getByLabel('文档标识').fill('resume-policy')
+    await editor.locator('textarea').fill('恢复时检查设备。')
+    await editor.getByText('预览更改').click()
+    await editor.getByText('确认写入').click()
+    await expect(page.locator('.wv-reading h2')).toHaveText('恢复策略')
+    expect(await readFile(join(project, '.weave/network/resume-policy.md'), 'utf8')).toContain('role: idea')
+    await app.evaluate(() => (globalThis as any).blueprintProbe.disableWeave())
+    await page.getByTitle('刷新', { exact: true }).click()
+    await expect(page.locator('.wv-empty')).toContainText('请启用脉络')
+    expect(errors).toEqual([])
+  } catch (error) {
+    for (const page of app?.context().pages() ?? []) if (page.url().startsWith('janusx-plugin:')) {
+      console.log(await page.locator('body').innerText().catch(() => 'closed'))
+      await page.screenshot({ path: 'artifacts/plugins/blueprint-plus-failure.png' }).catch(() => {})
+    }
+    throw error
   } finally {
     if (app) { await app.evaluate(() => (globalThis as any).blueprintProbe?.close()).catch(() => {}); await app.close().catch(() => {}) }
     await rm(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })

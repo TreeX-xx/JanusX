@@ -228,7 +228,7 @@
       "blueprint": {
         "label": "蓝图",
         "hint": "显示蓝图工作台入口。关闭后标题栏切换器与工作台同时隐藏。",
-        "note": "项目文档采用 WorkflowX Note 格式，可在蓝图中维护，也可使用 WorkflowX 插件。"
+        "note": "蓝图可阅读已有 Note。脉络 Weave 和蓝图 Plus 共用项目下的 .weave/ 文档。"
       },
       "knowledge": {
         "label": "知识库",

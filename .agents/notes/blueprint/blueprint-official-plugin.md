@@ -5,7 +5,7 @@
   "kind": "note",
   "lifecycle": "draft",
   "created": "2026-10-24",
-  "updated": "2026-12-12T05:53:44.216Z",
+  "updated": "2026-12-17T10:54:18.146Z",
   "class": "architecture",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/f12d99b4-c116-48dc-96d9-e3ac74ae41cd",
   "relations": [
@@ -20,7 +20,7 @@
 
 ## 目标与当前状态
 
-[蓝图插件](module.md)独立发布画布、阅读器、讨论和审核服务。宿主管理安装、信任与项目授权，插件首次运行时核对旧数据。版本以[清单](../../../plugins/blueprint/manifest.json)和[发布声明](../../../plugins/blueprint/release.json)为准。早期蓝图自带的外部 MCP 已退出，当前终端接入见 [WorkflowX](note-mcp.md)。
+[蓝图插件](module.md)的 1.1.0 源码候选提供两个工作台。原蓝图沿用既有 Note、讨论和审核服务。蓝图 Plus 通过[脉络 MCP](note-mcp.md)读取项目模块、需求、决策、想法和资料。模块总览、关联聚焦与文档追溯共用选中项和阅读面板。只在打开原文时读取正文，收藏保存在工作树对应的插件存储中。讨论、审核和时间旅行留待后续。版本以[清单](../../../plugins/blueprint/manifest.json)和[发布声明](../../../plugins/blueprint/release.json)为准。
 
 ## 代码与发布归属
 
@@ -34,7 +34,7 @@
 
 ## 无 Release 的本地使用
 
-`npm run dev:blueprint` 构建本地签名包并使用隔离配置启动桌面。进入插件管理后审阅权限、选择项目并启用。只构建时使用 `npm run dev:blueprint -- --prepare-only`。本地密钥不代表生产发布授权。
+`npm run dev:blueprint` 构建并签名蓝图与脉络，在独立的开发配置中安装，初始均为停用。添加[示例项目](../../../docs/examples/weave/project/.weave/network/reconnect.md)所在的 `docs/examples/weave/project`，在插件管理里为同一项目启用两者，从工具箱打开蓝图 Plus。可直接阅读、追溯和编辑，无需配置模型。只构建使用 `npm run dev:blueprint -- --prepare-only`。本地密钥只用于该开发配置。
 
 ## 单文件包与本地导入
 
@@ -42,7 +42,7 @@
 
 ## 工作区访问与凭据
 
-安装、启用和授予项目访问权分别记录。应用级设置可在没有项目的情况下打开，项目视图需要可用的上下文。排查空白页时先核对插件状态、当前项目授权和实际工作树，再检查 Note 扫描结果。用户取消授权后，先前页面的请求不能继续写入。
+安装、启用和授予项目访问权分别记录。应用级设置可在没有项目的情况下打开，项目视图需要可用的上下文。蓝图 Plus 先检查两个插件的签名、启用状态及当前项目授权。缺少脉络时显示管理入口。没有项目知识时，用户可预览并确认创建 `.weave/module.md`，打开页面本身不会创建文件或迁移已有 Note。用户取消授权后，先前页面的请求不能继续写入。
 
 密钥由宿主在声明过的凭据槽中保管。设置只显示是否已配置，可替换或清除。模型与审核配置见[审核设计](review/note-content-review.md#设置与-llm-配置前置条件)。
 
@@ -63,7 +63,7 @@
 ## 发布前的验证
 
 - 构建时检查公开依赖、锁定归档与正式载荷。独立构建并不覆盖安装后运行。
-- 用 `npm run plugins:blueprint:check` 验证同一构建产物的签名、隔离安装、授权和界面。正式目录的上传、下载与升级需要单独核对。
+- 用 `npm run plugins:blueprint:check` 验证同一构建产物的签名、隔离安装、授权和界面。包含两份签名包通过真实启动器加载的桌面验证。`npm run test:blueprint:local` 另测完整桌面的工具箱、工作树切换及空目录初始化。正式目录的上传、下载与升级需要单独核对。
 - 在实际工作树复查空库、损坏文档、切换根目录、授权撤销、旧状态中断恢复及写入冲突。旧版本在 Windows 的签名和故障注入只覆盖对应版本，无法代表所有平台或异常断电。
 
 原始记录可在 Git `fed506c40eb46dbf8d7180ceb7c336448481341e:.agents/notes/planning/blueprint-official-plugin.md` 逐项复核。

@@ -5,7 +5,7 @@
   "kind": "decision",
   "lifecycle": "accepted",
   "created": "2026-12-09",
-  "updated": "2026-12-12T05:24:58.733Z",
+  "updated": "2026-12-17T10:54:18.146Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/922468ab-c0ff-48ba-bade-81041368ef9d",
   "relations": [
     {"type":"related-to","target":"note://972afef3-2fc7-49de-a3ee-7e041225d28c/7359ef5b-8cbb-4e30-a727-9a4907ac5fa0"},
@@ -22,18 +22,18 @@
 
 ## Decision
 
-首发归入 JanusX **0.9.13**。WorkflowX 原仓库继续维护 入口、角色约束、Skills、工程原则、Note 标准与实现，并从同一提交构建独立的 stdio MCP。JanusX 市场包 `official.workflowx` 首版为 **0.1.0**，锁定上游 MCP **1.1.0**。包内保存压缩产物、完整提交 SHA 和 SHA-256，构建时校验并解包，运行时使用已安装版本的规则和读写器。只提供工具调用的客户端可用 `workflowx_read` 的 `list` 参数查找资源。[上游实现](https://github.com/TreeX-xx/WorkFlowX) · [产物锁](../../../plugins/workflowx/upstream/workflowx-release.json)
+JanusX 0.9.13 首发的 WorkflowX 插件 0.1.0 使用 MCP 1.1.0。当前源码候选改名为脉络 Weave 0.2.0，保留 `official.workflowx`、启动命令和 `workflowx_*` 工具名。[上游](https://github.com/TreeX-xx/WorkFlowX) 的 `codex/weave-mcp` 分支负责规则、项目索引和写入。[产物锁](../../../plugins/workflowx/upstream/workflowx-release.json)固定 `3.0.0-alpha.2`、提交 `3923762` 和压缩包 SHA-256。JanusX 构建时校验并解包，运行时从已安装的签名插件启动。开发包允许明确锁定 alpha 版本，自动同步仍限正式标签。以下使用入口按源码候选说明。
 
 | 使用入口 | 启用条件 | 行为 |
 | --- | --- | --- |
-| JanusX 普通项目聊天 | 已启用市场插件，工程回合可调用工具 | 连接 MCP，向模型提供工程规则及当前工作区获准的 Note 工具。纯聊天、只读分析、后台维护及 SuperAgent 主控沿用各自的工具限制。 |
+| JanusX 项目聊天 | 已启用并允许访问当前项目，模型支持工具 | 宿主注入 MCP 的常驻说明。已有工作树上下文时开放相应工具。只读分析和计划模式限制写入，普通纯聊、后台维护和 SuperAgent 主控沿用各自限制。 |
 | JanusX 内的 Codex 与 Claude Code | 市场插件已启用，当前有注册项目 | 按会话传入 CLI 参数。用户自己启动 CLI 时，可在插件设置中另行注册稳定入口。撤销和卸载只删除与登记记录一致的配置项。 |
-| SuperAgent 的 Codex 与 Claude Worker | 项目可用该插件，且已打开「Worker 默认使用 WorkflowX」 | 新启动或重新启动的 Worker 按所选规则工作，可在派工的工作树中维护 Note。开关默认关闭，安装并启用插件后可打开。SuperAgent 设置与蓝图设置都按安装状态提供市场详情、插件管理或插件设置入口。派工、报告、原生审批和其他继承扩展的隔离继续由 Worker 宿主管理。已打开开关但服务不可用时，启动报告原因。 |
-| 蓝图 | 可单独安装 | 原生 Janus 读取 Note 并支持维护提案、差异预览和确认应用。设置可打开 WorkflowX 市场详情或管理已安装的插件。 |
+| SuperAgent 的 Codex 与 Claude Worker | 已开启 Worker 的 WorkflowX 选项且能访问当前项目 | 绑定派工工作树，仅提供工程规则与知识读取。Worker 向主智能体报告，不经脉络写入。 |
+| 蓝图插件 | 两个插件分别安装 | 蓝图 Plus 经已授权的脉络读取和编辑当前工作树的 `.weave/`。原蓝图入口仍可独立阅读、维护已有 Note。详见[接入边界](../blueprint/note-mcp.md)。 |
 
-`workflowx_read` 提供工程规则、角色约束、模板和标准。`workflowx_note_list` 用于查找，`workflowx_note_read` 按页读取原文，`workflowx_note_context` 读取选中 Note 与所属模块。需要新建仓库时，`workflowx_note_init` 先返回预览，再按授权应用。`workflowx_note_write` 一次提交创建、更新、移动和删除，修改既有文件需要同一连接读到的源版本。宿主固定工作树并控制写权限，Worker 的 Task 文档只读。
+`workflowx_read` 提供工程与日常协作规则。`workflowx_note_list` 查找主题，`workflowx_note_read` 按页读取原文，`workflowx_note_context` 查看关系。`workflowx_note_init` 和 `workflowx_note_write` 分预览与提交两步，每次只写一份文件。覆盖文档前必须在同一连接读完整篇。聊天将预览保留在本轮会话，提交时按当前权限校验并向需要审批的用户展示预览摘要。
 
-清晰的工程实施任务默认走 `xdo`，普通 `xdo` 无需创建 Task。已有记录过时或产生长期决策时按 `noteX` 维护 Note。项目原有约定继续生效，本次明确指定的模式、只分析或跳过要求优先。`xdel` 和 `xflow` 由具备相应能力的宿主实际委派和评审。受管 Worker 的原生子代理权限仍由宿主控制。[会话配置](../../../src/main/plugins/session-mcp.ts) · [Worker 适配](../../../src/main/janus/superagent/workflow-mcp.ts)
+脉络按需提供工程规范、主动提问与知识维护规则。项目工作不要求手动选择模式或创建 Task。用户当次范围和禁止写入的要求持续有效。[会话配置](../../../src/main/plugins/session-mcp.ts) · [Worker 适配](../../../src/main/janus/superagent/workflow-mcp.ts)
 
 已启用插件的普通 Codex 终端通过 CLI 读取本次启动生效的 MCP 名称。已登记相同启动器时复用其工具权限和超时设置。其他同名服务在本次会话中停用，插件使用空闲名称。Codex Worker 从原生线程的隔离配置中选择名称。Claude 终端使用会话参数，Claude Worker 使用独立的服务清单。上述选择不写入用户或项目配置。[Codex 会话适配](../../../src/main/plugins/codex-session-mcp.ts)
 
@@ -53,7 +53,9 @@ WorkflowX 0.1.0、SuperAgent 0.1.2 和蓝图 1.0.12 已在插件仓库公开，�
 
 收录后，WorkflowX 在「工作与协作」下显示。桌面端按 `official.workflowx` 为市场列表、详情、权限审阅和已安装列表提供同一个图标。图标从左上圆点进入橙色判断菱形，一条路线直接完成，另一条先经过左下的处理步骤。两条箭头都指向带勾的终点。[图标](../../../src/renderer/src/assets/plugins/workflowx.svg) · [市场映射](../../../src/renderer/src/components/plugins/PluginIcon.tsx)
 
-### 本地验收
+### 首发版本的验收记录
+
+以下记录对应 0.1.0。旧协议回归使用独立的 1.1.0 测试产物。新版交互和双向写入见[联合实施计划](../blueprint/evolution-roadmap.md)。
 
 - 在测试签名包中，工程客户端通过 MCP 创建仓库、读取源版本、更新原文；卸载后项目 Note 保留。单独安装蓝图的桌面测试从设置页进入 WorkflowX 市场，原生 Janus 的提案仍经预览、确认后写入。独立构建的蓝图包通过签名安装及重装验收。[原生蓝图](../../../tests/unit/blueprint-native.test.ts) · [完整桌面](../../../tests/e2e/blueprint-local.spec.ts)
 - 在 macOS 隔离工作树，真实 Codex Worker 按源版本更新模块，读取模式只获得读取工具。真实 Claude Worker 读取原文索引，经 JanusX 显示的原生审批创建专题。两者均使用本地确定性模型服务。[Codex](../../../tests/unit/darwin-managed-codex.test.ts) · [Claude Code](../../../tests/unit/claude-worker-native.test.ts)

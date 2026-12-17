@@ -64,8 +64,7 @@ import {
 import {
   activePaneTab,
   getLeafPanes,
-  hasSelectedExtension,
-  WORKSPACE_BLUEPRINT,
+  hasSelectedBlueprint,
   type PaneDropEdge,
   type PaneContent,
   type WorkspacePaneLeaf,
@@ -1977,7 +1976,7 @@ export function TerminalArea({ auxiliaryControls = false, visible = true, workbe
   const toolPanes = getLeafPanes(globalTools.paneTree)
   const hasFilePreview = toolPanes.some(leaf => leaf.tabs.some(tab => tab.type === 'file-preview'))
   const hasSuperAgent = toolPanes.some(leaf => leaf.tabs.some(tab => tab.type === 'superagent'))
-  const blueprintSelected = hasSelectedExtension(globalTools.paneTree, WORKSPACE_BLUEPRINT)
+  const blueprintSelected = hasSelectedBlueprint(globalTools.paneTree)
   const launcherRequest = useSessionLauncherRequest(activeWorkspaceId)
   const hasProject = !!launcherRequest || paneTree !== null
     || (activeWorkspaceId !== null && (terminalLauncher || globalTools.collapsed || !(hasSuperAgent || blueprintSelected)))

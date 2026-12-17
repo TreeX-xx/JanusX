@@ -1,0 +1,144 @@
+// Note: .agents/notes/blueprint/note-mcp.md
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { StdioClientTransport, getDefaultEnvironment } from '@modelcontextprotocol/sdk/client/stdio.js'
+import { nativeValueSchema, type JsonValue } from '@janusx/plugin-sdk'
+import { posix } from 'node:path'
+import { z } from 'zod'
+import { projectWorkflowLaunch, type McpLaunch } from './session-mcp'
+
+const id = z.string().max(128).regex(/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/)
+const hash = z.string().regex(/^[a-f0-9]{64}$/)
+const text = z.string().min(1).max(2 * 1024 * 1024)
+const ref = z.string().min(1).max(4096)
+const request = z.discriminatedUnion('op', [
+  z.object({ op: z.literal('snapshot'), revision: hash.optional() }).strict(),
+  z.object({ op: z.literal('read'), ref }).strict(),
+  z.object({ op: z.literal('input'), path: ref }).strict(),
+  z.object({ op: z.literal('init'), name: z.string().trim().min(1).max(200) }).strict(),
+  z.object({ op: z.literal('create'), module: id.optional(), id, folder: z.boolean(), text }).strict(),
+  z.object({ op: z.literal('preview'), ref, hash, text }).strict(),
+  z.object({ op: z.literal('apply'), previewId: z.string().uuid() }).strict(),
+])
+const indexUri = 'weave://blueprint/index'
+const sourceUri = 'weave://blueprint/source/'
+type Session = {
+  client: Client
+  root: string
+  project: string
+  controller: AbortController
+  ready: Promise<boolean>
+  plan?: { id: string; tool: 'write' | 'init'; path?: string }
+}
+type Binding = { owner: string; project: string; root: string; lifetime: AbortSignal; launch: McpLaunch; version?(path: string): Promise<string> }
+const problem = (reason: string, detail?: string) => ({ state: reason, ...(detail ? { detail } : {}) })
+
+/** One signed MCP connection per workbench owner. The page cannot select a command, project, file path or MCP method. */
+export class WeaveWorkbench {
+  private sessions = new Map<string, Session>()
+  release(owner: string) { this.sessions.get(owner)?.controller.abort() }
+
+  private session(binding: Binding) {
+    const { owner, root, project, lifetime, launch } = binding
+    lifetime.throwIfAborted()
+    const previous = this.sessions.get(owner)
+    if (previous?.root === root && previous.project === project) return previous
+    previous?.controller.abort()
+    const controller = new AbortController()
+    const client = new Client({ name: 'janusx-blueprint', version: '1' })
+    const scoped = projectWorkflowLaunch(launch, root)
+    const transport = new StdioClientTransport({ ...scoped, env: { ...getDefaultEnvironment(), ...scoped.env, WEAVE_BLUEPRINT: '1' }, stderr: 'ignore' })
+    const stop = () => controller.abort()
+    lifetime.addEventListener('abort', stop, { once: true })
+    controller.signal.addEventListener('abort', () => {
+      lifetime.removeEventListener('abort', stop)
+      this.sessions.delete(owner)
+      void client.close().catch(() => {})
+    }, { once: true })
+    client.onclose = stop
+    const options = { signal: controller.signal, timeout: 10_000 }
+    const ready = client.connect(transport, options).then(async () => {
+      const resources = await client.listResources({}, options)
+      return resources.resources.some(item => item.uri === indexUri)
+    })
+    const session: Session = { root, project, client, ready, controller }
+    this.sessions.set(owner, session)
+    return session
+  }
+
+  async call(binding: Binding, input: JsonValue, signal?: AbortSignal): Promise<JsonValue> {
+    const parsed = request.safeParse(input)
+    if (!parsed.success) return problem('invalid')
+    signal?.throwIfAborted()
+    const args = parsed.data
+    const session = this.session(binding)
+    const active = signal ? AbortSignal.any([signal, session.controller.signal]) : session.controller.signal
+    const options = { signal: active, timeout: 15_000 }
+    const read = async (uri: string) => {
+      const resource = await session.client.readResource({ uri }, options)
+      const content = resource.contents[0]
+      if (!content || !('text' in content)) throw new Error('Missing resource')
+      return JSON.parse(content.text)
+    }
+    const submit = async (tool: 'init' | 'write', params: Record<string, unknown>) => {
+      const response = await session.client.callTool({ name: 'workflowx_note_' + tool, arguments: params }, undefined, options)
+      const value = Array.isArray(response.content) && response.content[0]?.text
+      if (typeof value !== 'string') throw new Error('Missing result')
+      if (response.isError) return problem(/changed|expired|stale|Unknown preview|Read the complete/.test(value) ? 'conflict' : 'invalid', value)
+      const data = JSON.parse(value)
+      if (data.status === 'preview') session.plan = { id: data.previewId, path: data.path, tool }
+      return data as JsonValue
+    }
+    try {
+      if (!await session.ready) return problem('incompatible')
+      active.throwIfAborted()
+      if (args.op === 'init' || args.op === 'create' || args.op === 'preview') session.plan = undefined
+      switch (args.op) {
+        case 'snapshot': {
+          const index = await read(indexUri)
+          if (index.schema !== 'weave/blueprint/1') return problem('incompatible')
+          if (index.revision === args.revision) return { state: 'current' }
+          const result = { state: 'ready', ...index }
+          return nativeValueSchema.safeParse(result).success ? result : problem('limit')
+        }
+        case 'read': {
+          const result = await read(sourceUri + encodeURIComponent(args.ref))
+          return nativeValueSchema.safeParse(result).success ? result : problem('limit')
+        }
+        case 'input': {
+          type Inputs = { inputs?: string[] }
+          const index = await read(indexUri)
+          const allowed = index.topics.some((t: Inputs & { checks: Inputs[] }) =>
+            [t, ...t.checks].some(c => c.inputs?.includes(args.path)))
+          if (!allowed || !binding.version) return problem('unavailable')
+          const version = await binding.version(args.path)
+          active.throwIfAborted()
+          return { version }
+        }
+        case 'init': return await submit('init', { name: args.name })
+        case 'create': {
+          const parent = args.module && (await read(indexUri)).topics.find((t: { id: string }) => t.id === args.module)
+          if (args.module && (parent?.role !== 'module' || parent.state !== 'confirmed')) return problem('conflict')
+          const dir = parent ? posix.dirname(parent.path) : '.weave'
+          const path = dir + '/' + args.id + (args.folder ? '/module.md' : '.md')
+          return await submit('write', { path, text: args.text })
+        }
+        case 'preview': {
+          const current = await read(sourceUri + encodeURIComponent(args.ref))
+          if (!current.path || current.hash !== args.hash) return problem('conflict')
+          return await submit('write', { path: current.path, expectedHash: args.hash, text: args.text })
+        }
+        case 'apply': {
+          const plan = session.plan
+          if (!plan || plan.id !== args.previewId) return problem('conflict')
+          session.plan = undefined
+          return await submit(plan.tool, { previewId: plan.id, ...(plan.tool === 'write' ? { path: plan.path } : {}) })
+        }
+      }
+    } catch {
+      signal?.throwIfAborted()
+      if ((args.op === 'read' || args.op === 'input') && !active.aborted) return problem('unavailable')
+      session.controller.abort()
+      return problem(args.op === 'apply' ? 'uncertain' : 'disconnected')
+    }
+  }
+}

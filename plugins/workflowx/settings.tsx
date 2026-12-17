@@ -50,8 +50,8 @@ function Settings({ api, zh, active }: PluginSettingsProps) {
   }
   if (!rows && busy) return <SettingsLoading label={t('Loading…', '加载中…')} />
   return <>
-    <p className={styles.hint}>{t('Register WorkflowX for CLI sessions you start outside JanusX. JanusX project chats and terminals connect automatically when the plugin is enabled.',
-      '为自己启动的终端注册 WorkflowX。启用插件后，JanusX 内的项目聊天和终端会自动连接。')}</p>
+    <p className={styles.hint}>{t('Register Weave for CLI sessions you start outside JanusX. JanusX project chats and terminals connect automatically when the plugin is enabled.',
+      '为自己启动的终端注册脉络 Weave。项目知识保存在 .weave/。启用插件后，JanusX 内的项目聊天和终端会自动连接。')}</p>
     <SettingsSection heading={t('External terminals', '外部终端')}>
       {rows?.map(row => {
         const name = names[row.client]

@@ -770,7 +770,7 @@ export async function handleChatStream(event: ChatStreamReplyTarget, request: Ch
       'This is ordinary Island chat. Files and bound memos are read-only. You cannot run commands, make file changes, or delegate to Workers. Explain or suggest changes and distinguish drafts from completed actions.',
     ].filter(Boolean).join('\n\n')
 
-    if (sourceTag === 'janus-chat' && domain === 'project' && useHostTools && !explicitSuperAgent && !islandChat
+    if (sourceTag === 'janus-chat' && domain === 'project' && (useHostTools || profile === 'read') && !explicitSuperAgent && !islandChat
       && !turnAllowlist && !request.compact && !request.maintenanceTaskId && !request.noteRepairId && endpoint.supportsFunctionCalling !== false) {
       const projectIds = new Set(workspaceResources?.map(resource => resource.workspaceId))
       const project = workspaceId ?? (projectIds.size === 1 ? projectIds.values().next().value : undefined)

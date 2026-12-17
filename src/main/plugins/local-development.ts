@@ -9,6 +9,7 @@ export interface LocalPluginBuild {
   release: string
   id: string
   version: string
+  weave?: LocalPluginBuild
 }
 
 /** The dedicated development build supplies this descriptor; production defines null. */
@@ -16,6 +17,9 @@ export async function installLocalDevelopmentPlugin(service: PluginService, buil
   runtime: { packaged: boolean; profile: string }): Promise<void> {
   if (runtime.packaged || resolve(runtime.profile) !== resolve(build.profile)) {
     throw new Error('Local plugin testing requires its dedicated development profile.')
+  }
+  if (build.id === 'official.blueprint' && build.weave?.id === 'official.workflowx') {
+    await installLocalDevelopmentPlugin(service, build.weave, runtime)
   }
   const previous = service.snapshot().plugins.find(record => record.manifest.id === build.id)
   if (previous?.manifest.version === build.version) return

@@ -64,7 +64,7 @@ it('installs a signed market package, connects chat and terminals through the re
     expect(await service.projectMcpCommand(id, 'project')).toBe('workflowx')
     expect(await readdir(workspace)).toEqual([])
     const old = await connect()
-    expect(old.instructions).toContain('defaults to xdo')
+    expect(old.instructions).toContain('脉络 Weave')
     expect(old.tools.map(tool => tool.name)).toEqual(['workflowx_read'])
     const scoped = await openWorkflowChat(projectWorkflowLaunch(launch, workspace), signal, async () => {})
     controllers.push(scoped)
@@ -77,14 +77,15 @@ it('installs a signed market package, connects chat and terminals through the re
     const preview = await note('workflowx_note_init', { name: 'Market workspace' })
     expect(await readdir(workspace)).toEqual([])
     await note('workflowx_note_init', { previewId: preview.previewId })
-    const owner = (await note('workflowx_note_list')).notes[0].uri
-    const page = await note('workflowx_note_read', { uri: owner })
-    await note('workflowx_note_write', { reason: 'Record deployment rule', operations: [{ type: 'update', uri: owner, expectedHash: page.expectedHash, sections: { Design: 'Deploy after checks pass.' } }] })
-    expect(await readFile(join(workspace, '.agents/notes/module.md'), 'utf8')).toContain('Deploy after checks pass.')
+    const owner = (await note('workflowx_note_list')).items[0].ref
+    const page = await note('workflowx_note_read', { ref: owner })
+    const proposal = await note('workflowx_note_write', { path: page.path, expectedHash: page.hash, text: page.text + 'Deploy after checks pass.\n' })
+    await note('workflowx_note_write', { path: page.path, previewId: proposal.previewId })
+    expect(await readFile(join(workspace, '.weave/module.md'), 'utf8')).toContain('Deploy after checks pass.')
 
     const read = (chat: typeof old, resource: string) => chat.tools.find(tool => tool.name === 'workflowx_read')!.execute({ id: 'read', name: 'workflowx_read', arguments: { resource } }, signal)
-    expect((await read(old, 'xdo')).content).toContain('No Task is required or created')
-    expect((await read(old, 'skills/noteX/templates/decision.md')).content).toContain('harness-note/2')
+    expect((await read(old, 'engineeringX')).content).toContain('Use this checklist during implementation')
+    expect((await read(old, 'knowledge')).content).toContain('.weave/')
     const native = service.officialNative(id, 'project')!
     const rows = await native.call('clients.status', { instanceId: 'test', input: {} }) as Awaited<ReturnType<typeof registrations.status>>
     const codex = rows.find(row => row.client === 'codex')!, claude = rows.find(row => row.client === 'claude')!
@@ -95,14 +96,14 @@ it('installs a signed market package, connects chat and terminals through the re
     const v2 = manifest.version.split('.').map(Number); v2[2]++
     const entry = join(stage, manifest.native.mcp.entry)
     const code = await readFile(entry, 'utf8')
-    expect(code).toContain('WorkflowX is enabled for this session.')
-    await writeFile(entry, code.replace('WorkflowX is enabled for this session.', 'WorkflowX revision two is enabled.').replace('No Task is required or created.', 'Second revision: No Task is required or created.'))
+    expect(code).toContain(' Weave ')
+    await writeFile(entry, code.replace(' Weave ', ' Weave revision two ').replace('Use this checklist during implementation', 'Second revision: Use this checklist during implementation'))
     const next = await pack(v2.join('.'))
     await service.installOfficial(next.bytes, next.pkg.signed, { digest: service.snapshot().plugins[0].digest, version: v2.join('.') })
     const newer = await connect()
     expect(newer.instructions).toContain('revision two')
-    expect((await read(newer, 'xdo')).content).toContain('Second revision')
-    expect((await read(old, 'xdo')).content).not.toContain('Second revision')
+    expect((await read(newer, 'engineeringX')).content).toContain('Second revision')
+    expect((await read(old, 'engineeringX')).content).not.toContain('Second revision')
     await expect(service.uninstall(id)).rejects.toThrow('Close the independent MCP clients')
     await service.disable(id); await service.rollback(id); await service.enable(id, ['project'])
     expect((await connect()).instructions).toBe(old.instructions)
@@ -125,7 +126,7 @@ it('installs a signed market package, connects chat and terminals through the re
     expect(await readFile(paths.codex, 'utf8')).not.toContain('workflowx')
     expect(await readFile(paths.claude, 'utf8')).toContain('my-own')
     expect(await readFile(join(workspace, 'design.md'), 'utf8')).toBe('project-owned Note')
-    expect(await readFile(join(workspace, '.agents/notes/module.md'), 'utf8')).toContain('Deploy after checks pass.')
+    expect(await readFile(join(workspace, '.weave/module.md'), 'utf8')).toContain('Deploy after checks pass.')
     if (process.env.JANUSX_WORKFLOWX_TEST_ARTIFACTS) {
       const dir = process.env.JANUSX_WORKFLOWX_TEST_ARTIFACTS
       await mkdir(dir, { recursive: true }); await cp(join(output, original.pkg.basename + '.jxp'), join(dir, original.pkg.basename + '.jxp'))
@@ -144,9 +145,9 @@ it('preserves restrictions while forwarding the exact selected launch to Codex a
     config: { mcp_servers: { foreign: { enabled: false }, janus_worker: { enabled: true } } } }) } as any
   const restricted = await workflowWorkerStart(opts, launch).configure({})
   expect(restricted.developerInstructions).toContain('assigned scope')
-  expect(restricted.developerInstructions).toContain('defaults to xdo')
+  expect(restricted.developerInstructions).toContain('read-only project knowledge')
   expect(restricted).toMatchObject({ approvalPolicy: 'on-request', config: { mcp_servers: {
-    foreign: { enabled: false }, janus_worker: { enabled: true }, workflowx: { ...projectWorkflowLaunch(launch, opts.cwd, { worker: true }), enabled_tools: workflowTools, default_tools_approval_mode: 'prompt', tools: Object.fromEntries(workflowReadTools.map(name => [name, { approval_mode: 'approve' }])) } } } })
+    foreign: { enabled: false }, janus_worker: { enabled: true }, workflowx: { ...projectWorkflowLaunch(launch, opts.cwd, { worker: true }), enabled_tools: workflowReadTools, default_tools_approval_mode: 'prompt', tools: Object.fromEntries(workflowReadTools.map(name => [name, { approval_mode: 'approve' }])) } } } })
   expect(workflowWorkerStart({ ...opts, worker: { backend: 'claude' } }, launch).workflowMcp).toEqual(projectWorkflowLaunch(launch, opts.cwd, { worker: true }))
 })
 

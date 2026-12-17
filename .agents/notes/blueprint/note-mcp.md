@@ -5,7 +5,7 @@
   "kind": "note",
   "lifecycle": "accepted",
   "created": "2026-10-09",
-  "updated": "2026-12-17T10:17:25.715Z",
+  "updated": "2026-12-17T10:54:18.147Z",
   "class": "architecture",
   "tags": ["note","mcp","onboarding","blueprint"],
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/f12d99b4-c116-48dc-96d9-e3ac74ae41cd",
@@ -100,19 +100,21 @@ JanusX 可通过已有的会话入口传入短规则。对外部客户端分别�
 
 ## 当前实现与实际兼容性
 
-- WorkFlowX 独立版 `3.0.0-alpha.1` 沿用 `workflowx_*` 工具名，只扫描工作树根下的 `.weave/`。普通查询不会初始化目录。模块、[Topic 和 Section](asset-model.md) 与资料按同一套规则组织。切换工作树后，原连接的预览和读入版本失效。覆盖全文须在本次连接读完原文。原件只追加新版本。跨文件移动和拆分暂未支持。
+- 脉络开发版 `3.0.0-alpha.2` 沿用 `workflowx_*` 工具名，只扫描工作树根下的 `.weave/`。普通查询不会初始化目录。模块、[Topic 和 Section](asset-model.md) 与资料按同一套规则组织。切换工作树后，原连接的预览和读入版本失效。覆盖全文须在本次连接读完原文。原件只追加新版本。跨文件移动和拆分暂未支持。
 - **单项验收。** 实施后先用 `workflowx_note_read` 读完 `reconnect#revoked`，再实测。向 `workflowx_note_write` 传 `ref`、实际步骤 `method` 和 `result` 预览该条件的证据。核对差异，获准后传返回的 `path` 与 `previewId` 提交，最后读回。若输入或原文变化，需要重读重测。服务不执行文档中的命令。
 - **授权。** 默认 `read-write` 仍由客户端判断写入许可。只读会话隐藏并拒绝写入。`capture` 只允许在指定模块新增想法草稿或已确认决策。宿主可在用户明确授权后设置 `WORKFLOWX_NOTE_ACCESS=evidence` 并用 `WORKFLOWX_WORKSPACE_ROOT` 固定项目，只授予既有条件的证据回写权限，不提供初始化、归档或全文修改。用户当次拒绝保存时，智能体仍应停止写入。其他文件工具由宿主管理。
 - **渐进加载。** 常驻说明 143 Token，三个核心读工具定义 250，合计 393。首查每页最多 300，正文、上下文与规则各 200。把补验步骤提前到维护规则首页后，两次接续演练中的每个客户端都从读四页降到一页。最终限定授权复测中，Claude Code 首轮 9 次工具调用，调用参数与返回合计约 1,453 Token。Codex 新会话 11 次，约 1,834 Token。按 `o200k_base` 统计紧凑 JSON 的工具名、参数和结果，不含客户端指令、模型输出、宿主工具、源码和历史重发。样本量有限，不能据此保证每次主动调用或推算整轮成本。[开发进度](evolution-roadmap.md)
-- JanusX 正式版仍使用下述 1.1.0，替换前还需要验证新参数、预览审批和客户端行为。
-- 已在本地校验[锁定的 MCP 1.1.0](../../../plugins/workflowx/upstream/workflowx-release.json)产物并直接读取规则。`workflowx_read` 省略参数时与 `xdo` 返回相同内容，包含 orchestrateX、engineeringX、noteX 和 proseX。单独读取 `skills/socratesX/SKILL.md` 成功，原规则明确排除 xdo、xdel 自动加载。当前默认说明未包含这项日常协作要求。
+- **蓝图 Plus。** [宿主连接](../../../src/main/plugins/weave-workbench.ts)从当前工作树和两个插件的授权创建专属会话。仅该会话指定 `WEAVE_BLUEPRINT=1`，通过 `weave://blueprint/index` 获取无正文的主题、章节、资料、验收结果与诊断，通过 `weave://blueprint/source/` 加编码后的引用按需读取原文。普通智能体保留分页工具。可见页面每五秒和重新聚焦时核对版本，版本相同仅返回未变化。实现文件仅允许定位已声明的输入，仍由宿主检查文件路径、版本和工作区。
+- **编辑。** 蓝图 Plus 预览一次新建或全文修改，确认后向同一 MCP 会话提交预览编号。工作树切换、关闭页面或停用插件会释放连接。源文件变化时保留编辑中的草稿，用户可比较新版本。提交结果不确定时提示核对，避免自动重试。资料与章节只读，修改章节需回到所属 Topic。预览由当前页面持有，不跨页面、工作树或进程恢复。[双向验证](../../../tests/unit/weave-blueprint.test.ts)
+- **版本。** [开发包](../../../plugins/workflowx/upstream/workflowx-release.json)已锁定上游 `3923762`。蓝图 1.1.0 与脉络插件 0.2.0 需要带工作台连接的 JanusX 开发版。已发布的 0.9.13 和旧市场插件不具备这项能力。
+
 - [项目聊天](../../../src/main/llm/chat-orchestrator.ts)在符合条件的项目回合里将[连接返回的说明](../../../src/main/plugins/workflow-chat.ts)加入上下文，工具和写权限另行控制。[终端配置](../../../src/main/plugins/session-mcp.ts)提供 MCP 启动参数。成功连接只能证明接入可用，日常表现仍需分别实测。
 - [短提示词基线](../../../docs/validation/weave-mcp/first-turn.md)、[分段读取](../../../docs/validation/weave-mcp/progressive-loading.md)和[合并首次查询](../../../docs/validation/weave-mcp/combined-query.md)均在隔离副本里通过 Codex 和 Claude Code 运行 GPT‑6.3 Astra。三轮各十个正式会话，主动调用分别为 7、10、10 个。合并原文、代码入口和查重结果后，模型侧 MCP 往返从第二轮 61 次降至 19 次，含缓存总量下降 27.4%。六个额外对照均无写入请求。两端都尝试记录确认的决策和暂缓的想法，只有预授权的 Claude Code 成功写入。仍需区分检索命中、审批和实际落盘，另测 Claude 系列模型。
 - [382 篇文档的隔离实测](../../../docs/validation/weave-mcp/full-corpus.md)沿用第三轮提示词，在副本内按工作树建立增量索引，指定当前导航模块。正式题 10/10 主动检索，跨客户端四次盲读均正确。改文后各重解析一篇。与六篇样本相比，含缓存总量降低 16.2%，未命中输入加输出增加 13.7%。检索可参考当前模块，选错模块时应保留全仓候选。
 - 两端在测试进程内预授权受限写工具后，六次新建均可从原版服务读回。未预批、只读和用户禁止记录的八个对照均未落盘。实验只允许在指定模块新建确认决策或想法草稿，未验证已有文档的自动修改和跨仓引用。该轮使用隔离适配器。
-- 单独安装蓝图即可浏览图谱、在 Janus 对话中读取项目原文、生成维护提案、预览文件差异并确认应用。蓝图原生服务维护已保存的审核建议和处理状态。[原生服务](../../../plugins/blueprint/src/main/service.ts) · [读写验收](../../../tests/unit/blueprint-native.test.ts)
-- 蓝图设置提供 WorkflowX 入口。未安装时打开市场详情，已经安装但未启用时打开插件管理，已启用时进入 WorkflowX 自己的设置。查看蓝图或打开入口均不授予插件权限。[设置入口](../../../plugins/blueprint/src/ui/WorkflowXSettings.tsx)
-- 单独安装 WorkflowX 即可在获准的工作区按工程标准维护原始 Note。MCP 提供规则、项目 Note 列表、分页原文、模块上下文、初始化和按源版本校验的事务写入。蓝图和 WorkflowX 使用相同的 `harness-note/2` 身份与格式。启用插件本身不会在项目创建文件。[市场设计与同步](../plugins/workflowx-plugin.md) · [协议验收](../../../tests/unit/workflowx-note-mcp.test.ts)
+- 对于原蓝图入口，单独安装蓝图即可浏览图谱、在 Janus 对话中读取项目原文、生成维护提案、预览文件差异并确认应用。蓝图原生服务维护已保存的审核建议和处理状态。[原生服务](../../../plugins/blueprint/src/main/service.ts) · [读写验收](../../../tests/unit/blueprint-native.test.ts)
+- 蓝图设置提供 脉络 Weave 入口。未安装时打开市场详情，已经安装但未启用时打开插件管理，已启用时进入 脉络 Weave 自己的设置。查看蓝图或打开入口均不授予插件权限。[设置入口](../../../plugins/blueprint/src/ui/脉络 WeaveSettings.tsx)
+- 原市场插件 0.1.0 对应 MCP 1.1.0 与 `harness-note/2`，旧协议仅保留[回归测试](../../../tests/unit/workflowx-note-mcp.test.ts)。新版脉络和蓝图 Plus 不回退读取旧目录。[市场设计与同步](../plugins/workflowx-plugin.md)
 - 0.9.13 配套的蓝图 1.0.12 直接移除了 `janusx-note`、旧启动文件和终端配置导入。旧版的客户端验收记录属于原服务，新的外部注册由 WorkflowX 设置管理。已手动登记旧命令的用户可在原客户端移除该条目。蓝图审核建议保存在插件自己的数据库中。[历史验收](../../../docs/validation/blueprint-refactor/clients.json)
 
 ## Open questions

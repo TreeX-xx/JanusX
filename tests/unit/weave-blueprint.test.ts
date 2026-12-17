@@ -1,0 +1,141 @@
+// Note: .agents/notes/blueprint/note-mcp.md
+import { afterEach, expect, it } from 'vitest'
+import { cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { gunzipSync } from 'node:zlib'
+import type { JsonValue } from '@janusx/plugin-sdk'
+import { openWorkflowChat } from '../../src/main/plugins/workflow-chat'
+import { projectWorkflowLaunch } from '../../src/main/plugins/session-mcp'
+import { WeaveWorkbench } from '../../src/main/plugins/weave-workbench'
+import { body, project, type Snapshot } from '../../plugins/blueprint/src/ui/weave/model'
+import type { Original, Plan } from '../../plugins/blueprint/src/ui/weave/api'
+
+const cleanup: Array<() => Promise<unknown>> = []
+afterEach(async () => { for (const close of cleanup.splice(0).reverse()) await close() })
+async function fixture() {
+  const home = await mkdtemp(join(tmpdir(), 'weave-bridge-'))
+  const root = join(home, 'main'), other = join(home, 'other'), entry = join(home, 'weave.cjs')
+  const life = new AbortController()
+  cleanup.push(async () => { life.abort(); await rm(home, { recursive: true, force: true, maxRetries: 5 }) })
+  await cp(resolve('docs/examples/weave/project'), root, { recursive: true })
+  await mkdir(other)
+  await writeFile(entry, gunzipSync(await readFile('plugins/workflowx/upstream/workflowx-mcp.cjs.gz')))
+  const launch = { command: process.execPath, args: [entry], env: {} }
+  const bridge = new WeaveWorkbench()
+  const binding = { owner: 'page', project: 'demo', root, lifetime: life.signal, launch }
+  const ui = <T = unknown>(op: JsonValue, owner = 'page', cwd = root) =>
+    bridge.call({ ...binding, owner, root: cwd }, op) as Promise<T>
+  return { bridge, root, other, launch, life, binding, ui }
+}
+
+it('round trips the same Topic through chat and Blueprint and refuses a preview invalidated by the other writer', async () => {
+  const { ui, root, launch, life } = await fixture()
+  const approvals: Array<{ args: Record<string, unknown>; preview?: boolean }> = []
+  const chat = await openWorkflowChat(projectWorkflowLaunch(launch, root), life.signal,
+    async (name, _id, args, _signal, preview) => { if (name === 'workflowx_note_write') approvals.push({ args, preview }) })
+  cleanup.push(chat.close)
+  async function invoke<T>(tool: string, args: Record<string, unknown>): Promise<T> {
+    const name = 'workflowx_note_' + tool
+    const response = await chat.tools.find(t => t.name === name)!.execute({ id: name, name, arguments: args }, life.signal)
+    expect(response.isError, response.content).not.toBe(true)
+    return JSON.parse(response.content)
+  }
+  const ref = 'reconnect'
+  async function readTopic() {
+    type Page = Original & { next?: string }
+    let page = await invoke<Page>('read', { ref })
+    let text = page.text
+    while (page.next) {
+      page = await invoke<Page>('read', { ref, cursor: page.next })
+      text += page.text
+    }
+    return { ...page, text }
+  }
+  const before = await ui<Original>({ op: 'read', ref })
+  const plan = await ui<Plan>({ op: 'preview', ref, hash: before.hash, text: before.text + '\nPending change\n' })
+  expect(plan.status).toBe('preview')
+  const topic = await readTopic()
+  expect(topic.hash).toBe(before.hash)
+  const section = '\n## 恢复路径\n<!-- weave: architecture id=restore -->\n\n先核验授权。\n\n## 采用授权校验\n<!-- weave: decision id=auth -->\n\n避免未授权重连。\n'
+  const proposal = await invoke<Plan>('write', { path: topic.path, expectedHash: topic.hash, text: topic.text + section })
+  await invoke('write', { path: topic.path, previewId: proposal.previewId })
+  expect(approvals[0].preview).toBe(true)
+  expect(approvals[1]).toMatchObject({ preview: false, args: { diff: expect.stringContaining('恢复路径') } })
+  expect(await ui({ op: 'apply', previewId: plan.previewId })).toMatchObject({ state: 'conflict' })
+  expect(await ui({ op: 'preview', ref, hash: before.hash, text: before.text })).toMatchObject({ state: 'conflict' })
+  const index = project(await ui<Snapshot>({ op: 'snapshot' }))
+  expect(index.items.get(ref)?.kind).toBe('requirement')
+  expect(index.items.get(ref + '#section/auth')).toMatchObject({ kind: 'decision', parent: ref })
+  const key = ref + '#section/restore'
+  const sub = await ui<Original>({ op: 'read', ref: key })
+  expect(body(sub.text, index.items.get(key)!).trim()).toBe('先核验授权。')
+  expect(await ui({ op: 'preview', ref: key, hash: sub.hash, text: 'unsafe' })).toMatchObject({ state: 'conflict' })
+  const current = await ui<Original>({ op: 'read', ref })
+  const updated = current.text.replace('先核验授权。', '先核验设备授权。')
+  const edit = await ui<Plan>({ op: 'preview', ref, hash: current.hash, text: updated })
+  expect(await ui({ op: 'apply', previewId: edit.previewId }, 'unrelated')).toEqual({ state: 'conflict' })
+  const applied = await ui({ op: 'apply', previewId: edit.previewId })
+  expect(applied).toMatchObject({ status: 'applied', path: topic.path, hash: edit.hash })
+  expect(await readTopic()).toMatchObject({ text: updated, hash: edit.hash, path: topic.path })
+  expect(await ui({ op: 'apply', previewId: edit.previewId })).toEqual({ state: 'conflict' })
+  expect(await readdir(root)).not.toContain('.agents')
+})
+
+it('keeps evidence tied to implementation bytes and exposes only declared inputs and versioned assets', async () => {
+  const { bridge, ui, root, binding } = await fixture()
+  const snapshot = await ui<Snapshot>({ op: 'snapshot' })
+  expect(snapshot.state).toBe('ready')
+  expect(JSON.stringify(snapshot)).not.toContain('短暂断网时')
+  const model = project(snapshot)
+  expect(model.first?.ref).toBe('reconnect')
+  expect(model.items.get('reconnect')?.status).toBe('untested')
+  expect(model.items.get('handoff')?.status).toBe('pass')
+  expect(await ui({ op: 'snapshot', revision: snapshot.revision })).toEqual({ state: 'current' })
+  const path = 'src/reconnect.js', asset = '.weave/network/assets/interviews/interview.txt'
+  const input = { ...binding, version: async (file: string) => { expect(file).toBe(path); return 'test-version' } }
+  expect(await bridge.call(input, { op: 'input', path: '.env' })).toEqual({ state: 'unavailable' })
+  expect(await bridge.call(input, { op: 'input', path })).toEqual({ version: 'test-version' })
+  expect(await ui({ op: 'read', ref: '../package.json' })).toEqual({ state: 'unavailable' })
+  expect(await ui({ op: 'read', ref: asset })).toMatchObject({ text: expect.any(String) })
+  expect(await ui({ op: 'preview', ref: asset, hash: model.items.get(asset)!.hash!, text: 'overwritten' })).toEqual({ state: 'conflict' })
+  await writeFile(join(root, path), 'changed')
+  await writeFile(join(root, asset), 'replaced')
+  const next = project(await ui<Snapshot>({ op: 'snapshot', revision: snapshot.revision }))
+  expect(next.items.get('reconnect')?.status).toBe('stale')
+  expect(next.links.get('reconnect')).toContainEqual(expect.objectContaining({ ref: asset, changed: true }))
+  expect(next.items.get('handoff')?.status).toBe('pass')
+  expect(next.items.get('network')?.status).toBe('confirmed')
+})
+
+it('binds creation and pending edits to one page, one worktree and an active provider', async () => {
+  const { ui, other, root, life, bridge } = await fixture()
+  const init = await ui<Plan>({ op: 'init', name: 'JanusX' }, 'page', other)
+  expect(await readdir(other)).toEqual([])
+  expect(await ui({ op: 'apply', previewId: init.previewId })).toEqual({ state: 'conflict' })
+  expect(await ui({ op: 'apply', previewId: init.previewId }, 'page', other)).toEqual({ state: 'conflict' })
+  const current = await ui<Plan>({ op: 'init', name: 'JanusX' }, 'page', other)
+  expect(await ui({ op: 'apply', previewId: current.previewId }, 'page', other)).toMatchObject({ status: 'applied' })
+  expect(await readdir(other)).toEqual(['.weave'])
+  expect(await readdir(join(root, '.weave'))).not.toContain('module.md')
+  const create = { op: 'create', module: 'network', id: 'wifi', folder: false, text: '---\nid: wifi\nrole: idea\n---\n# Wi-Fi\n' }
+  expect(await ui({ ...create, id: '../outside' })).toEqual({ state: 'invalid' })
+  expect(await ui({ ...create, module: 'handoff' })).toEqual({ state: 'conflict' })
+  const draft = await ui<Plan>(create)
+  expect(draft.path).toBe('.weave/network/wifi.md')
+  bridge.release('page')
+  expect(await ui({ op: 'apply', previewId: draft.previewId })).toEqual({ state: 'conflict' })
+  life.abort()
+  await expect(ui({ op: 'snapshot' })).rejects.toThrow()
+  await expect(readFile(join(root, draft.path))).rejects.toMatchObject({ code: 'ENOENT' })
+})
+
+it('keeps module edges, evidence and prerequisites separate even when work is cyclic', () => {
+  const base = { path: 'one.md', hash: '1', state: 'confirmed' as const, checks: [], sections: [] }
+  const model = project({ state: 'ready', revision: 'v', writable: true, issues: [], assets: [], topics: [
+    { ...base, id: 'a', title: 'A', needs: ['b'] }, { ...base, id: 'b', title: 'B', needs: ['a'] },
+    { ...base, id: 'c', title: 'C', needs: ['missing'] }, { ...base, id: 'd', title: 'D', rules: ['a'] },
+    { ...base, id: 'e', title: 'E', role: 'module', dependsOn: ['a'] },
+  ] })
+  expect(model.all.map(i => i.status)).toEqual(['blocked', 'blocked', 'blocked', 'confirmed', 'confirmed'])
+})

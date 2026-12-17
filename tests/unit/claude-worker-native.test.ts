@@ -4,7 +4,6 @@ import { promisify } from 'node:util'
 import { mkdir, readFile, realpath, writeFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { gunzipSync } from 'node:zlib'
-import { applyHarnessInit, NoteService, previewHarnessInit } from '@janus-agent/harness-node'
 import { pathToFileURL } from 'node:url'
 import { ClaudeWorkerEngine } from '../../src/main/janus/superagent/claude-worker'
 import { workflowCliArgs } from '../../src/main/plugins/session-mcp'
@@ -33,11 +32,11 @@ describe.skipIf(!binary || !['win32', 'darwin'].includes(process.platform))('nat
       await run(binary!, ['-p', ...args, '--no-session-persistence', '--permission-mode', 'acceptEdits',
         '--allowedTools', 'Read,Edit,Bash(node check.cjs),mcp__workflowx__workflowx_read', '--', 'Fix add() and run the existing check. CC_WORKFLOWX_FIX'],
       { cwd: f.cwd, env: f.env, timeout: 45_000 })
-      expect(f.requests.some(req => JSON.stringify(req.messages).includes('No Task is required or created'))).toBe(true)
+      expect(f.requests.some(req => JSON.stringify(req.messages).includes('Use this checklist during implementation'))).toBe(true)
       expect(f.requests.some(req => JSON.stringify(req.messages).includes('node check.cjs'))).toBe(true)
       await run(process.execPath, ['check.cjs'], { cwd: f.cwd })
       expect(await readFile(join(f.cwd, '.mcp.json'), 'utf8')).toBe(projectConfig)
-      await expect(readFile(join(f.cwd, '.agents', 'notes', 'module.md'))).rejects.toMatchObject({ code: 'ENOENT' })
+      await expect(readFile(join(f.cwd, '.weave', 'module.md'))).rejects.toMatchObject({ code: 'ENOENT' })
     } finally { await f.close(); await rm(f.root, { recursive: true, force: true }) }
   })
   it('discovers host tools, reports, resumes its session and confirms the owned process tree stopped', async () => {
@@ -65,26 +64,18 @@ describe.skipIf(!binary || !['win32', 'darwin'].includes(process.platform))('nat
       await expect.poll(() => tools.includes('__tools_discovered'), { timeout: 30000 }).toBe(true)
       const thread = worker.snapshot().threadId!
       await worker.managedInput('CC_WORKFLOWX_READ', null)
-      await expect.poll(() => f.requests.some(req => JSON.stringify(req.messages).includes('No Task is required or created')), { timeout: 30000 }).toBe(true)
+      await expect.poll(() => f.requests.some(req => JSON.stringify(req.messages).includes('Use this checklist during implementation')), { timeout: 30000 }).toBe(true)
       await expect.poll(() => worker.snapshot().turnId, { timeout: 10000 }).toBeNull()
-      await applyHarnessInit(await previewHarnessInit(options.cwd, 'Worker Notes fixture'))
-      const notes = new NoteService()
-      const recorded = async () => {
-        await notes.rescan(options.cwd)
-        return (await notes.readSnapshot(options.cwd)).entries.some(entry => entry.doc?.title === 'Deployment rule' && entry.doc.body.includes('Deploy after checks pass.'))
-      }
-      const owner = (await notes.readSnapshot(options.cwd)).entries.find(entry => entry.doc?.kind === 'module')!.uri!
+      const owner = 'Weave Worker fixture'
+      await mkdir(join(options.cwd, '.weave'))
+      const file = join(options.cwd, '.weave/module.md')
+      const before = '---\nid: project\nrole: module\nstate: confirmed\n---\n# ' + owner + '\n'
+      await writeFile(file, before)
       await worker.managedInput('CC_WORKFLOWX_NOTES', null)
       await expect.poll(() => f.requests.some(req => req.marker === 'CC_WORKFLOWX_NOTES' && JSON.stringify(req.messages).includes(owner)), { timeout: 20000 }).toBe(true)
       await expect.poll(() => worker.snapshot().turnId).toBeNull()
-      await worker.managedInput('CC_WORKFLOWX_RECORD Owner ' + owner, null)
-      await expect.poll(() => worker.snapshot().approvals.length, { timeout: 20000 }).toBe(1)
-      expect(worker.snapshot().approvals[0].description).toContain('Deployment rule')
-      expect(await recorded()).toBe(false)
-      const approval = worker.snapshot()
-      await worker.command({ type: 'approve', requestId: approval.approvals[0].id, decision: 'accept', controlEpoch: approval.controlEpoch })
-      await expect.poll(recorded, { timeout: 15000 }).toBe(true)
-      await expect.poll(() => worker.snapshot().turnId).toBeNull()
+      expect(f.requests.filter(req => req.marker === 'CC_WORKFLOWX_NOTES').flatMap(req => req.tools ?? [])).not.toContain('mcp__workflowx__workflowx_note_write')
+      expect(await readFile(file, 'utf8')).toBe(before)
       expect(tree.length).toBeGreaterThan(0)
       await worker.managedInput('CC_WORKER_REPORT', null)
       await expect.poll(() => tools.includes('report_work'), { timeout: 30000 }).toBe(true)

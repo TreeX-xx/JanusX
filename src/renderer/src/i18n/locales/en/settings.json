@@ -228,7 +228,7 @@
       "blueprint": {
         "label": "Blueprint",
         "hint": "Show the blueprint workbench entry. Turning off hides the title-bar switcher and the workbench.",
-        "note": "Maintain project documents in WorkflowX Note format using Blueprint or the WorkflowX plugin."
+        "note": "Blueprint opens existing Notes. Weave and Blueprint Plus share the project’s .weave/ documents."
       },
       "knowledge": {
         "label": "Knowledge",

@@ -102,10 +102,10 @@ describe('chat turn guard (S6-a)', () => {
       streamText.mockImplementationOnce(async options => {
         expect(options.tools).toHaveProperty('workflowx_read')
         expect(options.tools).toHaveProperty('workflowx_note_write')
-        expect(JSON.stringify(options.messages)).toContain('defaults to xdo')
-        return step('workflowx_read', { resource: 'xdo' })
+        expect(JSON.stringify(options.messages)).toContain('脉络 Weave 维护项目知识')
+        return step('workflowx_read', { resource: 'engineeringX' })
       }).mockImplementationOnce(async options => {
-        expect(JSON.stringify(options.messages)).toContain('No Task is required or created')
+        expect(JSON.stringify(options.messages)).toContain('Use this checklist during implementation')
         return step('workspace_edit', { path: 'counter.js', workspaceId, expectedHash: 'a'.repeat(64), replacements: [{ oldText: '0', newText: '1' }] })
       })
       const base = { providerId: 'p', sourceTag: 'janus-chat' as const, domain: 'project' as const, workspaceId, workspaceResources: [signal] }
