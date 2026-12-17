@@ -2,13 +2,23 @@
 id: blueprint-knowledge-to-delivery
 role: requirement
 state: draft
+progress:
+  stage: active
+  summary: 已接通脉络原文、需求进度、验收详情与追溯。可选计划视图和跨领域演练尚未完成。
 rules:
   - blueprint-shared-knowledge
+sources:
+  - path: .weave/blueprint/documents/assets/requirements-373a503e.md
+    at: 从原始资料到工程验收 · 旧版勾选 0/14
+    sha256: 67e07e25c4014c1eb30cfe7b739adf663c84a4059da9641ad902bb9187339e34
 inputs:
   - plugins/blueprint/src/ui/weave/work.ts
   - plugins/blueprint/src/ui/weave/model.ts
   - tests/unit/weave-blueprint.test.ts
   - tests/e2e/blueprint-plugin.spec.ts
+  - plugins/blueprint/src/ui/weave/Board.tsx
+  - plugins/blueprint/src/ui/weave/Reader.tsx
+  - plugins/blueprint/src/ui/plus.tsx
 checks:
   ac-1:
     expect: 首期演练中原件与知识按工程模块统一管理，跨模块引用或重复导入同一资料不会新增原件或重复需求。撤销引用后，所属模块仍可找到原件。提供冲突版本时能定位两版依据，未确认的建议不改变有效结论。

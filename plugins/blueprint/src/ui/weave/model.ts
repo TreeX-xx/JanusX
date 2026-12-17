@@ -1,5 +1,5 @@
 // Note: .agents/notes/blueprint/note-mcp.md
-import { assess, type Work, type Lane } from './work'
+import { assess, delivery, stages, type Work, type Stage, type Progress } from './work'
 
 export type State = 'confirmed' | 'draft' | 'retired'
 export type Evidence = 'pass' | 'fail' | 'unknown' | 'untested' | 'stale' | 'draft' | 'retired'
@@ -9,7 +9,7 @@ type Constraints = { rules?: string[]; inputs?: string[] }
 export type Check = Constraints & { key: string; expect: string; status: Evidence; proof?: { basis: string; method?: string; report?: Source } }
 export type Topic = Constraints & {
   id: string; path: string; title: string; state: State; hash: string; module?: string
-  role?: 'idea' | 'requirement' | 'decision' | 'module'; dependsOn?: string[]; needs?: string[]
+  progress?: Progress; role?: 'idea' | 'requirement' | 'decision' | 'module'; dependsOn?: string[]; needs?: string[]
   sources?: Source[]; checks: Check[]; sections: { key: string; kind: 'architecture' | 'decision'; title: string; line: number }[]
 }
 export type Snapshot = {
@@ -19,10 +19,10 @@ export type Snapshot = {
 }
 export type Item = {
   ref: string; title: string; kind: Kind; path: string; hash?: string; module?: string
-  topic?: Topic; work?: Work; parent?: string; line?: number; status?: Evidence | 'blocked' | 'confirmed'
+  topic?: Topic; work?: Work; stage?: Stage; parent?: string; line?: number; status?: Evidence | 'blocked' | 'confirmed'
 }
 export type Link = { ref: string; label: string; note?: string; incoming: boolean; changed?: boolean }
-export type BoardFilter = { lane?: Lane; module?: string }
+export type BoardFilter = { lane?: Stage; module?: string }
 export type Selection = {
   mode: 'overview' | 'focus' | 'trace' | 'work'; ref: string; scope?: string
   anchor?: string; check?: string; filter?: BoardFilter; related?: boolean; graph?: boolean; page?: number
@@ -46,7 +46,7 @@ export function project(snapshot: Snapshot) {
   for (const topic of snapshot.topics) {
     const { id, title, path, hash, module, role } = topic
     const work = progress.get(id)!
-    items.set(id, { ref: id, title, path, hash, module, topic, kind: role ?? 'knowledge', status: work.status, work })
+    items.set(id, { ref: id, title, path, hash, module, topic, kind: role ?? 'knowledge', stage: delivery(topic), status: work.status, work })
     for (const section of topic.sections) {
       const ref = id + '#section/' + section.key
       items.set(ref, { ref, title: section.title, kind: section.kind, path, hash, module, parent: id, line: section.line, status: topic.state })
@@ -87,7 +87,8 @@ export function project(snapshot: Snapshot) {
   const all = [...items.values()]
   const modules = all.filter(isModule)
   const root = modules.find(i => i.path === '.weave/module.md')
-  const requirements = all.filter(i => i.kind === 'requirement' && i.status !== 'retired')
+  const order = Object.keys(stages)
+  const requirements = all.filter(i => i.stage).sort((a, b) => order.indexOf(a.stage!) - order.indexOf(b.stage!))
   const byPath = new Map<string, Item>()
   const children = new Map<string | undefined, Item[]>()
   for (const item of all) {
@@ -123,7 +124,7 @@ export function sameSelection(a: Selection, b: Selection) {
 }
 
 export function onBoard(model: Project, item: Item, filter?: BoardFilter) {
-  return item.kind === 'requirement' && item.status !== 'retired' && (!filter?.lane || item.work?.lane === filter.lane) &&
+  return item.kind === 'requirement' && item.status !== 'retired' && (!filter?.lane || item.stage === filter.lane) &&
     (!filter?.module || model.trail(item.module).some(m => m.ref === filter.module))
 }
 

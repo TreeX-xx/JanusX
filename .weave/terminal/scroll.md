@@ -2,10 +2,18 @@
 id: terminal-scroll
 role: requirement
 state: confirmed
+progress:
+  stage: done
+  summary: 已实现原生滚动和快速翻屏，支持单击、长按及松开停止。
+sources:
+  - path: .weave/blueprint/documents/assets/requirements-373a503e.md
+    at: 原生滚动与快速翻屏 · 旧版勾选 5/6
+    sha256: 67e07e25c4014c1eb30cfe7b739adf663c84a4059da9641ad902bb9187339e34
 inputs:
   - src/renderer/src/components/CLITerminal.tsx
   - src/renderer/src/lib/terminal-tui-wheel.ts
   - tests/e2e/terminal-tab-performance.spec.ts
+  - tests/unit/terminal-tui-wheel.test.ts
 checks:
   ac-1:
     expect: 保留 CLI 原生启动模式，移除模式选择与 JanusX 会话阅读面板。普通滚轮无需先操作 island。

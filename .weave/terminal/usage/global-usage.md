@@ -2,8 +2,15 @@
 id: terminal-usage-global-usage
 role: requirement
 state: draft
+progress:
+  stage: active
+  summary: 终端和全局统计已能按会话核对，DSH 的部分数值来源仍未接通。
 rules:
   - terminal-usage-ledger
+sources:
+  - path: .weave/blueprint/documents/assets/requirements-373a503e.md
+    at: 终端和全局用量对账 · 旧版勾选 5/6
+    sha256: 67e07e25c4014c1eb30cfe7b739adf663c84a4059da9641ad902bb9187339e34
 inputs:
   - src/renderer/src/lib/runtime-telemetry.ts
   - tests/e2e/usage-stats.spec.ts

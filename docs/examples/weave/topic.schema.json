@@ -1,6 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "$comment": "设计草案。仅检查主题 Markdown 的 YAML 文件头。语义见 .agents/notes/blueprint/asset-model.md。",
+  "$comment": "Topic Markdown 的 YAML 文件头。关联关系、路径和章节由脉络在工作树内核对。",
   "title": "脉络主题",
   "type": "object",
   "additionalProperties": false,
@@ -12,6 +12,14 @@
       "description": "主题的主要用途。省略时按普通知识展示，不从标题、文件名或验收条件猜测。"
     },
     "state": { "enum": ["draft", "confirmed", "retired"], "default": "draft" },
+    "progress": {
+      "type": "object", "additionalProperties": false, "required": ["stage", "summary"],
+      "description": "需求的实际交付进度，独立于确认状态和验收证据。省略时按草稿或已确认显示。",
+      "properties": {
+        "stage": { "enum": ["active", "done", "paused", "cancelled"] },
+        "summary": { "allOf": [{ "$ref": "#/definitions/text" }, { "maxLength": 160 }] }
+      }
+    },
     "sources": {
       "type": "array",
       "description": "原件位于所属模块的 assets/ 内，可跨模块引用同一版本。路径相对项目根。",
@@ -41,6 +49,7 @@
     "properties": { "state": { "enum": ["draft", "retired"] }, "needs": false, "checks": false }
   },
   "dependencies": {
+    "progress": { "required": ["role"], "properties": { "role": { "const": "requirement" } } },
     "dependsOn": { "required": ["role"], "properties": { "role": { "const": "module" } } }
   },
   "definitions": {

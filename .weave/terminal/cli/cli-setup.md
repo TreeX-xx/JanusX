@@ -2,11 +2,20 @@
 id: terminal-cli-cli-setup
 role: requirement
 state: draft
+progress:
+  stage: active
+  summary: 已有 CLI 检测、安装和升级入口，多位置安装与配置切换保护仍需完善。
 rules:
   - terminal-cli-cli-manager
+sources:
+  - path: .weave/blueprint/documents/assets/requirements-373a503e.md
+    at: 外部 CLI 的安装与模型配置 · 旧版勾选 0/5
+    sha256: 67e07e25c4014c1eb30cfe7b739adf663c84a4059da9641ad902bb9187339e34
 inputs:
   - src/main/notifications/agent-hook-config.ts
   - src/main/terminal/presets.ts
+  - src/main/external-cli/installer.ts
+  - tests/e2e/local-cli-setup.spec.ts
 checks:
   ac-1:
     expect: A Claude Code detection panel reports installed version, latest version, and the broken-install state, with display matching the binary the user shell resolves.

@@ -2,12 +2,21 @@
 id: workbench-appearance-slate
 role: requirement
 state: draft
+progress:
+  stage: active
+  summary: 已接入纸张主题、终端配色和编辑器主题，会话面板与侧栏细节仍需核对。
 rules:
   - workbench-appearance-theme
+sources:
+  - path: .weave/blueprint/documents/assets/requirements-373a503e.md
+    at: 石板色主题与终端配色 · 旧版勾选 0/7
+    sha256: 67e07e25c4014c1eb30cfe7b739adf663c84a4059da9641ad902bb9187339e34
 inputs:
   - src/main/workspace/types.ts
   - src/main/config/service.ts
   - tests/unit/monaco-theme.test.ts
+  - tests/unit/planche-theme.test.ts
+  - src/shared/theme/definition.ts
 checks:
   ac-1:
     expect: "`planche` opt-in applies to shell via `[data-theme]` with no change to default dark rendering."

@@ -6,7 +6,9 @@ Source is maintained here, with UI in `src/ui`, the native Note, discussion and 
 
 The 1.1.0 development build adds **Toolbox → Blueprint Plus**. Enable Blueprint and Weave (plugin ID `official.workflowx`, development version 0.2.0) for the same project. The host starts the signed Weave MCP for the selected worktree. The workbench and project chat use the same `.weave/` files. Blueprint Plus does not import Notes or change CLI settings.
 
-Open [the sample project](../../docs/examples/weave/project) to explore explicit module dependencies, focus on a requirement and trace its sources, implementation, shared decisions and checks. Selecting a source keeps the trace open. Selecting a check opens its evidence in the reader. The requirements board groups active requirements by prerequisites and verification results. A module dependency never schedules work. An empty worktree offers a preview before creating `.weave/module.md`.
+Open [the sample project](../../docs/examples/weave/project) to explore explicit module dependencies, focus on a requirement and trace its sources, implementation, shared decisions and checks. The board groups requirements by delivery stage. Each card shows its module and the latest progress summary, when recorded. Open the reader to inspect prerequisites and expand the verification details. Selecting a check in the trace opens its evidence directly. A module dependency never schedules work. An empty worktree offers a preview before creating `.weave/module.md`.
+
+Weave agents can look up the files they changed with `workflowx_note_list({ file })`, run relevant checks and record their results. Delivery updates use a separate preview and apply step after reading `<id>#work/progress`. The board refreshes from the same files. A changed input can invalidate evidence without changing the recorded delivery stage.
 
 Use **Cmd/Ctrl + K**, the arrow keys and Enter to find a document or section. Double-click a module heading or use the arrow to enter it. Alt + Left/Right navigates the history. Esc closes the floating reader on a narrow screen. Favorites persist in local plugin storage.
 

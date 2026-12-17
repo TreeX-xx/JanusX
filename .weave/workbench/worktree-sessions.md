@@ -2,8 +2,18 @@
 id: workbench-worktree-sessions
 role: requirement
 state: confirmed
+progress:
+  stage: done
+  summary: 已能扫描工作树中的多个会话，并按来源和会话身份区分记录。
 rules:
   - workspace-worktrees-scope
+sources:
+  - path: .weave/blueprint/documents/assets/requirements-373a503e.md
+    at: 识别工作树内的多个会话 · 旧版勾选 5/5
+    sha256: 67e07e25c4014c1eb30cfe7b739adf663c84a4059da9641ad902bb9187339e34
+inputs:
+  - src/main/sessions/external-session-scanner.ts
+  - tests/unit/external-session-scanner.test.ts
 checks:
   ac-1:
     expect: 同一工作树打开六个同类会话。第五、第六个会话也能显示对应任务名，即使它们没有进入最近四条。

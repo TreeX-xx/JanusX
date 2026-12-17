@@ -2,6 +2,9 @@
 id: handoff
 role: requirement
 state: confirmed
+progress:
+  stage: done
+  summary: 用户可主动切换到已授权设备，继续原会话。
 rules: [device-auth]
 inputs: [src/handoff.js]
 checks:

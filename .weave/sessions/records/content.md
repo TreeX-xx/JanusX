@@ -2,6 +2,18 @@
 id: sessions-records-content
 role: requirement
 state: draft
+progress:
+  stage: active
+  summary: 已按请求组织会话记录并保留原始内容，详情页的完整问答与工具活动分离仍待收尾。
+sources:
+  - path: .weave/blueprint/documents/assets/requirements-373a503e.md
+    at: 显示真实的用户输入和最终回答 · 旧版勾选 8/10
+    sha256: 67e07e25c4014c1eb30cfe7b739adf663c84a4059da9641ad902bb9187339e34
+inputs:
+  - src/main/sessions/history-source-service.ts
+  - src/renderer/src/components/RecentSessionReader.tsx
+  - src/renderer/src/lib/session-turn-merge.ts
+  - tests/unit/session-turn-merge.test.ts
 checks:
   ac-1:
     expect: claude/codex/pi/opencode/janus 各引擎解析排除 codex `event_msg` 镜像、`isMeta`、sidechain 与 compact 摘要，fixture 下回合计数与问答配对与 knowledge-transcript 口径一致。

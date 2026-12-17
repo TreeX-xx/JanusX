@@ -2,8 +2,15 @@
 id: terminal-usage-date-range
 role: requirement
 state: draft
+progress:
+  stage: done
+  summary: 支持按自定义日期筛选用量并展开明细。
 rules:
   - terminal-usage-ledger
+sources:
+  - path: .weave/blueprint/documents/assets/requirements-373a503e.md
+    at: 自定义统计日期与明细 · 旧版勾选 5/5
+    sha256: 67e07e25c4014c1eb30cfe7b739adf663c84a4059da9641ad902bb9187339e34
 inputs:
   - src/renderer/src/lib/usage-stats.ts
   - src/renderer/src/components/UsageStatsPanel.tsx

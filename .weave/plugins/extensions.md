@@ -2,8 +2,17 @@
 id: plugins-extensions
 role: requirement
 state: draft
+progress:
+  stage: active
+  summary: 已交付插件市场、授权与独立视图，文件编辑事务及多实例扩展仍有未完成项。
+sources:
+  - path: .weave/blueprint/documents/assets/requirements-373a503e.md
+    at: 插件扩展入口与能力范围 · 旧版勾选 15/27
+    sha256: 67e07e25c4014c1eb30cfe7b739adf663c84a4059da9641ad902bb9187339e34
 inputs:
   - tests/e2e/extensions.spec.ts
+  - src/main/plugins/service.ts
+  - src/main/plugins/distribution/service.ts
 checks:
   ac-1:
     expect: The SDK package plus scaffold generates a preview contribution that typechecks under the existing verify chain.

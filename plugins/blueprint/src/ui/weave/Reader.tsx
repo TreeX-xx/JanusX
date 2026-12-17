@@ -6,9 +6,9 @@ import { Select } from '../Select'
 import { Markdown } from '../Markdown'
 import { ArrowUpRight, ChevronRight, FileText, X } from '../WorkbenchIcons'
 import { body, inputRef, linkedItem, kindName, statusName, type Check, type Link, type Project, type Selection } from './model'
-import { NextStep } from './Board'
+import { stages } from './work'
 import type { View } from './Canvas'
-import { Focus, Glyph, LinkIcon, Pencil, Star, Trace } from './icons'
+import { Focus, Glyph, LinkIcon, ModuleMark, Pencil, Star, Trace } from './icons'
 import { weave, type Original } from './api'
 
 type ReaderProps = View & {
@@ -40,6 +40,13 @@ export function Reader({ model, active, selection, select, star, starred, mode, 
   const [error, setError] = useState('')
   const links = model.links.get(active.ref) ?? []
   const checks = active.topic?.checks ?? []
+  const verification = useRef<HTMLDetailsElement>(null)
+  const passed = checks.filter(c => c.status === 'pass').length
+  const showChecks = () => {
+    if (!verification.current) return
+    verification.current.open = true
+    verification.current.scrollIntoView({ block: 'start' })
+  }
   const module = active.module && model.items.get(active.module)
   const { ref, kind, hash, status, path, parent } = active
   useEffect(() => {
@@ -60,6 +67,7 @@ export function Reader({ model, active, selection, select, star, starred, mode, 
     if (!pane || (!related && !source && !error && kind !== 'input')) return
     const check = selection.check && pane.querySelector<HTMLDetailsElement>('details[data-check="' + CSS.escape(selection.check) + '"]')
     if (check) {
+      if (verification.current) verification.current.open = true
       check.open = true
       check.scrollIntoView({ block: 'center' })
     } else pane.scrollTop = positions.get(key) ?? 0
@@ -92,7 +100,7 @@ export function Reader({ model, active, selection, select, star, starred, mode, 
     </div>}
     <div className="wv-reading" ref={reading} key={key} onScroll={e => positions.set(key, e.currentTarget.scrollTop)}>
       <div className="wv-context">
-        {module && <><Button variant="plain" onClick={() => select(module.ref)}>{module.title}</Button><span>/</span></>}
+        {module && <><Button variant="plain" onClick={() => select(module.ref)}><ModuleMark id={module.ref} size={16}/>{module.title}</Button><span>/</span></>}
         <span>{t(kindName[kind])}</span>
         <div className="wv-space"/>
         <Button variant="plain" title={starred ? t('取消收藏') : t('收藏文档')} aria-pressed={starred} onClick={star}><Star fill={starred ? 'currentColor' : 'none'}/></Button>
@@ -100,14 +108,17 @@ export function Reader({ model, active, selection, select, star, starred, mode, 
         <Button variant="plain" title={t('在工作区打开')} onClick={() => void open()}><ArrowUpRight/></Button>
       </div>
       <h2 title={path}>{active.title}</h2>
-      {status && <div className="wv-status"><span data-status={status}>◷　{t(statusName[status])}</span>
-        {!!checks.length && !related && <Button variant="plain" title={t('查看验收条件')} onClick={() => reading.current?.querySelector('.wv-checks')?.scrollIntoView({ block: 'start' })}>
-          {t('{0} / {1} 项通过', { 0: checks.filter(c => c.status === 'pass').length, 1: checks.length })}<ChevronRight size={12}/></Button>}</div>}
+      {status && <div className="wv-status">
+        {active.stage ? <span data-stage={active.stage}><i/>{t(stages[active.stage])}</span> : <span data-status={status}>{t(statusName[status])}</span>}
+        {!!checks.length && !related && <Button variant="plain" title={t('查看验收条件')} onClick={showChecks}>
+          {t('验证情况')}<ChevronRight size={12}/></Button>}
+      </div>}
+      {active.topic?.progress && !related && <p className="wv-delivery" data-stage={active.stage}>{active.topic.progress.summary}</p>}
       {active.work && ['review', 'blocked'].includes(active.work.lane) && <div className="wv-block">
-        <NextStep item={active} model={model}/>
+        <span>{t(active.work.reason)}{active.work.detail && ' · ' + active.work.detail}</span>
         {[...new Set(active.work.refs)].map(id => {
           const other = model.items.get(id)
-          return other && other !== active && <Button variant="plain" key={id} onClick={() => select(id)}>{other.title}<ChevronRight size={13}/></Button>
+          return !other ? <code key={id}>{id}</code> : other !== active && <Button variant="plain" key={id} onClick={() => select(id)}>{other.title}<ChevronRight size={13}/></Button>
         })}
       </div>}
       {error && <p role="alert">{error}</p>}
@@ -119,7 +130,12 @@ export function Reader({ model, active, selection, select, star, starred, mode, 
         {kind === 'input' ? <Button variant="plain" className="wv-parent" onClick={() => void open()}>{t('在工作区打开')}<ArrowUpRight size={14}/></Button> :
           !source ? !error && <small>{t('正在读取原文…')}</small> :
           kind === 'asset' && !path.endsWith('.md') ? <pre>{source.text}</pre> : <Markdown text={body(source.text, active)} navigate={select} resolve={href => linkedItem(model, active, href)?.ref}/>}
-        {!!checks.length && <section className="wv-checks"><h3>{t('验收条件')}<small>{checks.length}</small></h3>{checks.map(c => <Condition key={c.key} check={c} model={model} select={select}/>)}</section>}
+        {!!checks.length && <details className="wv-verification" ref={verification}>
+          <summary><ChevronRight size={14}/><strong>{t('验收条件')}</strong><span/>
+            <small>{active.topic?.state === 'draft' ? t('验收标准待确认') :
+              t('当前通过 {0} / {1}', { 0: passed, 1: checks.length })}</small></summary>
+          <div className="wv-checks">{checks.map(c => <Condition key={c.key} check={c} model={model} select={select}/>)}</div>
+        </details>}
         {!!preview.length && <section><h3>{t('关联文档')}<Button variant="plain" onClick={() => setRelated(true)}>{t('全部')} {links.length}<ChevronRight size={13}/></Button></h3>{preview.map(linkRow)}</section>}
       </>}
       <code className="wv-path">{path}</code>

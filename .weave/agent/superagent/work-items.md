@@ -2,6 +2,13 @@
 id: agent-superagent-work-items
 role: requirement
 state: draft
+progress:
+  stage: active
+  summary: 已支持工作卡、补充输入和执行器协作，跨工作区调度与旧任务接续仍在完善。
+sources:
+  - path: .weave/blueprint/documents/assets/requirements-373a503e.md
+    at: 多事项输入与 Worker 协作 · 旧版勾选 32/46
+    sha256: 67e07e25c4014c1eb30cfe7b739adf663c84a4059da9641ad902bb9187339e34
 inputs:
   - src/shared/superagent.ts
   - src/shared/ipc/superagent.ts

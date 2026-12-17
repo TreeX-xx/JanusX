@@ -22,3 +22,23 @@ export function Glyph({ kind, size = 15 }: { kind: Kind; size?: number }) {
   const Icon = icons[kind]
   return <Icon size={size} data-kind={kind} />
 }
+
+// Repeat the same folded mark wherever a module appears, without extra project metadata.
+const folds = [
+  ['M2 7 12 2l10 5-10 5z', 'M2 12l10 5 10-5-4-2-6 3-6-3z', 'M2 17l10 5 10-5-4-2-6 3-6-3z'],
+  ['M2 6 12 2v16L2 22z', 'M12 2l10 4v16l-10-4z', 'M12 2 7 8v12l5-2z'],
+  ['M2 6h12v12H2z', 'M14 6l7-4v12l-7 4z', 'M2 6l7-4h12l-7 4z'],
+  ['M2 12 12 2v20z', 'M12 2l10 10-10 10z', 'M2 12h20L12 22z'],
+  ['M2 6l6-3v15l-6 3z', 'M10 6l6-3v15l-6 3z', 'M18 6l4-2v15l-4 2z'],
+  ['M2 12a10 10 0 0 1 20 0z', 'M2 12h10v10A10 10 0 0 1 2 12', 'M12 12h10a10 10 0 0 1-10 10z'],
+  ['M2 2h9v9H2zm11 11h9v9h-9z', 'M13 2h9v9h-9z', 'M2 13h9v9H2z'],
+]
+export function ModuleMark({ id, size = 18 }: { id: string; size?: number }) {
+  let hash = 5381
+  for (let i = 0; i < id.length; i++) hash = Math.imul(hash, 31) + id.charCodeAt(i)
+  hash = (hash ^ (hash >>> 16)) >>> 0
+  return <svg className="wv-mark" data-kind="module" data-tone={hash % 5} width={size} height={size}
+    viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
+    {folds[hash % folds.length].map((d, i) => <path key={i} d={d} opacity={1 - i * .26}/>)}
+  </svg>
+}

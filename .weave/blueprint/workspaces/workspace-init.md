@@ -2,6 +2,13 @@
 id: blueprint-workspaces-workspace-init
 role: requirement
 state: confirmed
+progress:
+  stage: done
+  summary: 可在指定工作树读取蓝图，为空项目建立文档入口，切换后恢复对应内容。
+sources:
+  - path: .weave/blueprint/documents/assets/requirements-373a503e.md
+    at: 工作树切换与空目录初始化 · 旧版勾选 8/8
+    sha256: 67e07e25c4014c1eb30cfe7b739adf663c84a4059da9641ad902bb9187339e34
 inputs:
   - tests/unit/blueprint-workspace-init.test.ts
 checks:

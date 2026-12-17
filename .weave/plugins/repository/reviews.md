@@ -2,6 +2,18 @@
 id: plugins-repository-reviews
 role: requirement
 state: draft
+progress:
+  stage: active
+  summary: 已接入 GitHub 和 GitLab 的议题、合并请求与检查，仍需打通不同托管环境的协作流程。
+sources:
+  - path: .weave/blueprint/documents/assets/requirements-373a503e.md
+    at: 托管仓库协作 · 旧版勾选 0/5
+    sha256: 67e07e25c4014c1eb30cfe7b739adf663c84a4059da9641ad902bb9187339e34
+inputs:
+  - src/main/hosted/github.ts
+  - src/main/hosted/gitlab.ts
+  - src/main/ipc/hosted-handlers.ts
+  - tests/unit/hosted-handlers.test.ts
 checks:
   ac-1:
     expect: Hosted providers remain in the main process。UI capability differences are explicit.

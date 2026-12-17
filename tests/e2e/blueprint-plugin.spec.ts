@@ -200,6 +200,10 @@ test('signed Blueprint UI follows themes, preserves drafts, applies confirmed fi
     await writeFile(join(project, '.agents/notes/module.md'), note)
     await page.getByRole('button', { name: '更多', exact: true }).click()
     await page.locator('[popover]:popover-open').getByRole('button', { name: '刷新', exact: true }).click()
+    // Refresh can remount the activity menu. Wait for the changed document before opening it.
+    const projectCard = page.locator('.bp-node-card').filter({ hasText: 'Plugin fixture' })
+    const marker = projectCard.locator('.bp-node-card__updated')
+    await expect(marker).toHaveText('有更新')
     await page.locator('.blueprint-review-activity').click()
     await page.getByRole('button', { name: /^更新(?:\s|$)/ }).click()
     const updatePanel = page.getByRole('dialog', { name: /^更新(?:\s|$)/ })
@@ -209,8 +213,6 @@ test('signed Blueprint UI follows themes, preserves drafts, applies confirmed fi
     await expect(updatePanel.locator('article')).toHaveCount(0)
     await updatePanel.getByRole('textbox', { name: '查找 Note', exact: true }).fill('Plugin')
     await expect(updatePanel.locator('article')).toHaveCount(1)
-    const projectCard = page.locator('.bp-node-card').filter({ hasText: 'Plugin fixture' })
-    const marker = projectCard.locator('.bp-node-card__updated')
     const arrowPosition = () => projectCard.locator('.bp-node-card__enter').evaluate(element => (element as HTMLElement).offsetLeft)
     await expect(marker).toHaveText('有更新')
     const unreadPosition = await arrowPosition()
@@ -607,8 +609,8 @@ for (const [sample, name] of Object.entries(plusSamples)) test(name, async () =>
       await page.getByTitle('需求', { exact: true }).click()
       await expect(page.locator('.wv-request')).toHaveCount(stats.activeRequirements)
       await expect(page.locator('.wv-request[aria-pressed=true]')).toContainText('蓝图性能专题')
-      await page.locator('.wv-filters [data-lane=verify]').click()
-      await expect(page.locator('.wv-board section:not([data-lane=verify])')).toHaveCount(0)
+      await page.locator('.wv-filters [data-lane=confirmed]').click()
+      await expect(page.locator('.wv-board section:not([data-lane=confirmed])')).toHaveCount(0)
       await page.locator('.wv-request').first().click()
       await expect(reader.locator('.markdown')).toBeVisible()
       await page.screenshot({ path: 'artifacts/plugins/blueprint-plus-board.png' })
@@ -643,7 +645,9 @@ for (const [sample, name] of Object.entries(plusSamples)) test(name, async () =>
     }
     await expect(page.locator('.wv-reading > h2')).toHaveText('弱网自动重连')
     await expect(page.locator('.wv-reading .markdown')).toContainText('短暂断网')
-    await expect(page.locator('.wv-status')).toContainText('1 / 2')
+    await expect(page.locator('.wv-status')).toContainText('实施中')
+    await expect(page.locator('.wv-verification > summary')).toContainText('1 / 2')
+    await expect(page.locator('.wv-checks')).not.toBeVisible()
     await expect(page.locator('.react-flow__edge')).toHaveCount(2)
     const controls = page.locator('.wv-surface .react-flow__controls button')
     const checkPalette = async () => {
@@ -710,7 +714,7 @@ for (const [sample, name] of Object.entries(plusSamples)) test(name, async () =>
     await expect.poll(() => page.evaluate(() => innerWidth)).toBe(1440)
     await page.screenshot({ path: 'artifacts/plugins/blueprint-plus-trace.png' })
     await page.locator('.wv-trace button').filter({ hasText: '要求重新配对' }).click()
-    await expect(page.locator('details[open] .wv-proof')).toContainText('revoked')
+    await expect(page.locator('.wv-checks details[open] .wv-proof')).toContainText('revoked')
     await page.locator('.wv-impact button').filter({ hasText: '跨端续接' }).click()
     await expect(page.locator('.wv-reading > h2')).toHaveText('跨端续接')
     await expect(page.locator('.wv-trace')).toContainText('handoff.js')
@@ -737,9 +741,10 @@ for (const [sample, name] of Object.entries(plusSamples)) test(name, async () =>
     await editor.getByText('确认写入').click()
     await expect(page.locator('.wv-reading > h2')).toHaveText('恢复策略')
     expect(await readFile(join(project, '.weave/network/resume-policy.md'), 'utf8')).toContain('role: idea')
-    // Only the temporary worktree changes. No dates, task files or handwritten progress values.
+    // Only the temporary worktree changes. Missing progress falls back to confirmation, independently of prerequisites.
     for (const [id, title, needs] of [['base', '配对准备', ''], ['next', '准备后续接', 'base'], ['lost', '前置待核实', 'absent']]) {
-      const dependency = needs ? 'needs: [' + needs + ']\n' : ''
+      const dependency = (needs ? 'needs: [' + needs + ']\n' : '') +
+        (id === 'next' ? 'progress: {stage: paused, summary: 等待配对接口}\n' : '')
       await writeFile(join(project, '.weave/network', id + '.md'), '---\nid: ' + id + '\nrole: requirement\nstate: confirmed\n' + dependency + '---\n# ' + title + '\n')
     }
     await page.getByTitle('刷新', { exact: true }).click()
@@ -747,9 +752,15 @@ for (const [sample, name] of Object.entries(plusSamples)) test(name, async () =>
     await page.getByTitle('需求', { exact: true }).click()
     await expect(page.locator('.wv-request')).toHaveCount(5)
     await expect(page.locator('section[data-lane=done]')).toContainText('跨端续接')
-    await expect(page.locator('section[data-lane=ready]')).toContainText('未定义验收条件')
-    await expect(page.locator('section[data-lane=review]')).toContainText('absent')
-    await page.locator('.wv-filters [data-lane=blocked]').click()
+    await expect(page.locator('section[data-lane=confirmed]')).toContainText('配对准备')
+    await expect(page.locator('section[data-lane=active]')).toContainText('弱网自动重连')
+    await expect(page.locator('.wv-board')).not.toContainText(/待验证|项通过|待核实 ·|未定义验收条件|0 \/ 2/)
+    await expect(page.locator('.wv-board [data-status], .wv-board .wv-progress')).toHaveCount(0)
+    await page.locator('.wv-request[data-ref=lost]').click()
+    await expect(page.locator('.wv-route')).toHaveCount(1)
+    await expect(page.locator('.wv-request[data-ref=lost] .wv-route')).toBeVisible()
+    await expect(page.locator('.wv-reader .wv-block')).toContainText('absent')
+    await page.locator('.wv-filters [data-lane=paused]').click()
     await expect(page.locator('.wv-request[aria-pressed=true]')).toContainText('准备后续接')
     await page.locator('.wv-block button').click()
     await expect(page.locator('.wv-reading > h2')).toHaveText('配对准备')

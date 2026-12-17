@@ -2,10 +2,20 @@
 id: knowledge-profile-needs
 role: requirement
 state: draft
+progress:
+  stage: active
+  summary: 已实现习惯聚合、记忆修正与遗忘，持续更新画像及跨场景隔离仍需完善。
+sources:
+  - path: .weave/blueprint/documents/assets/requirements-373a503e.md
+    at: 习惯画像与用户控制 · 旧版勾选 0/7
+    sha256: 67e07e25c4014c1eb30cfe7b739adf663c84a4059da9641ad902bb9187339e34
 inputs:
   - src/main/llm/chat-orchestrator.ts
   - src/shared/janus/persona.ts
   - tests/unit/llm/janus-agent-ports.test.ts
+  - src/main/knowledge/habit-aggregator.ts
+  - src/main/knowledge/personal-memory-correction.ts
+  - tests/unit/knowledge/user-persona-cards.test.ts
 checks:
   ac-1:
     expect: A fresh session states stable user preferences with every claim clickable back to its fact or observation source.

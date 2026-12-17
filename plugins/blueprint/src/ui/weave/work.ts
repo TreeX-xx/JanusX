@@ -1,12 +1,20 @@
 // Note: .agents/notes/blueprint/evolution-roadmap.md
 import type { Evidence, Topic } from './model'
 
-export const lanes = {
-  ready: '可推进', blocked: '受阻', review: '待核实', verify: '待验证', done: '已通过', draft: '草稿',
+// Delivery comes from the requirement, never from the number of passing checks.
+export const stages = {
+  active: '实施中', confirmed: '已确认', planned: '待规划', paused: '暂缓', done: '已完成', cancelled: '已取消',
 }
-export type Lane = keyof typeof lanes
+export type Stage = keyof typeof stages
+export type Progress = { stage: Exclude<Stage, 'planned' | 'confirmed'>; summary: string }
+
+export function delivery(topic: Topic): Stage | undefined {
+  if (topic.role !== 'requirement' || topic.state === 'retired') return
+  return topic.progress?.stage ?? (topic.state === 'draft' ? 'planned' : 'confirmed')
+}
+
 export type Work = {
-  lane: Lane
+  lane: 'ready' | 'blocked' | 'review' | 'verify' | 'done' | 'draft'
   status: Evidence | 'blocked' | 'confirmed'
   reason: string
   refs?: string[]

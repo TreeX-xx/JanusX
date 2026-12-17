@@ -80,6 +80,16 @@ it('round trips the same Topic through chat and Blueprint and refuses a preview 
   expect(applied).toMatchObject({ status: 'applied', path: topic.path, hash: edit.hash })
   expect(await readTopic()).toMatchObject({ text: updated, hash: edit.hash, path: topic.path })
   expect(await ui({ op: 'apply', previewId: edit.previewId })).toEqual({ state: 'conflict' })
+  const matches = await invoke<{ items: { ref: string }[] }>('list', { file: 'src/reconnect.js' })
+  expect(matches.items.map(i => i.ref)).toContain(ref)
+  await invoke('read', { ref: ref + '#work/progress' })
+  const progress = { stage: 'done', summary: '恢复流程已交付。' }
+  const change = await invoke<Plan>('write', { ref, progress })
+  expect(change.status).toBe('preview')
+  await invoke('write', { path: topic.path, previewId: change.previewId })
+  const refreshed = project(await ui<Snapshot>({ op: 'snapshot' }))
+  expect(refreshed.items.get(ref)).toMatchObject({ stage: 'done', status: 'untested', topic: { progress } })
+  expect(refreshed.items.get(ref)?.topic?.checks).toEqual(index.items.get(ref)?.topic?.checks)
   expect(await readdir(root)).not.toContain('.agents')
 })
 
@@ -90,7 +100,7 @@ it('keeps evidence tied to implementation bytes and exposes only declared inputs
   expect(JSON.stringify(snapshot)).not.toContain('短暂断网时')
   const model = project(snapshot)
   expect(model.first?.ref).toBe('reconnect')
-  expect(model.items.get('reconnect')?.status).toBe('untested')
+  expect(model.items.get('reconnect')).toMatchObject({ status: 'untested', stage: 'active' })
   expect(model.items.get('handoff')?.status).toBe('pass')
   expect(await ui({ op: 'snapshot', revision: snapshot.revision })).toEqual({ state: 'current' })
   const path = 'src/reconnect.js', asset = '.weave/network/assets/interviews/interview.txt'
@@ -103,7 +113,7 @@ it('keeps evidence tied to implementation bytes and exposes only declared inputs
   await writeFile(join(root, path), 'changed')
   await writeFile(join(root, asset), 'replaced')
   const next = project(await ui<Snapshot>({ op: 'snapshot', revision: snapshot.revision }))
-  expect(next.items.get('reconnect')?.status).toBe('stale')
+  expect(next.items.get('reconnect')).toMatchObject({ status: 'stale', stage: 'active' })
   expect(next.links.get('reconnect')).toContainEqual(expect.objectContaining({ ref: asset, changed: true }))
   expect(next.items.get('handoff')?.status).toBe('pass')
   expect(next.items.get('network')?.status).toBe('confirmed')
@@ -155,12 +165,16 @@ it('orders requirements by explicit prerequisites and current evidence without a
     sample('switch', { rules: ['auth'], needs: ['resume'] }),
     sample('offline', { needs: ['switch'], checks: [check] }),
     sample('fresh', { checks: [{ ...check, status: 'untested' }] }),
-    sample('again', { checks: [{ ...check, status: 'stale' }] }),
+    sample('again', { progress: { stage: 'done', summary: 'Shipped' }, checks: [{ ...check, status: 'stale' }] }),
     sample('missing', { rules: ['old'] }),
     sample('bug', { checks: [{ ...check, status: 'fail' }] }),
   ] })
   expect(Object.fromEntries(model.requirements.map(i => [i.ref, i.work?.lane]))).toEqual({
     sketch: 'draft', resume: 'done', switch: 'ready', offline: 'blocked', fresh: 'verify', again: 'verify', missing: 'review', bug: 'ready',
+  })
+  expect(Object.fromEntries(model.requirements.map(i => [i.ref, i.stage]))).toEqual({
+    sketch: 'planned', resume: 'confirmed', switch: 'confirmed', offline: 'confirmed',
+    fresh: 'confirmed', again: 'done', missing: 'confirmed', bug: 'confirmed',
   })
   expect(model.items.get('offline')?.work?.refs).toEqual(['switch'])
   expect(model.links.get('auth')?.map(l => l.ref)).toEqual(['resume', 'switch'])

@@ -2,12 +2,20 @@
 id: plugins-design-design-preview
 role: requirement
 state: confirmed
+progress:
+  stage: active
+  summary: 已能打开页面、选取元素并附到会话，跨会话复用和原文件回写流程仍待收尾。
 rules:
   - workbench-splits
+sources:
+  - path: .weave/blueprint/documents/assets/requirements-373a503e.md
+    at: 会话中的设计预览与元素选择 · 旧版勾选 10/14
+    sha256: 67e07e25c4014c1eb30cfe7b739adf663c84a4059da9641ad902bb9187339e34
 inputs:
   - plugins/design/manifest.json
   - src/renderer/src/design/DesignIcon.ts
   - tests/e2e/desktop-design.spec.ts
+  - plugins/design/src/standalone-library.ts
 checks:
   ac-1:
     expect: 在已启用热更新的 React 和 Vue 项目中，分别打开开发预览。通过终端会话修改该工作树的页面源码，保存并编译成功后，同一预览自动显示修改结果。

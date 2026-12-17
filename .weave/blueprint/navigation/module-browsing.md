@@ -2,12 +2,18 @@
 id: blueprint-navigation-module-browsing
 role: requirement
 state: confirmed
+progress:
+  stage: done
+  summary: 可单击预览、逐层进入模块，返回时恢复原先的选择和画布位置。
 rules:
   - blueprint-navigation-projection
 sources:
   - path: .weave/blueprint/navigation/assets/navigation-walkthrough.md
     at: 画布返回
     sha256: 97b2ef5461d95bc9e28acd59bcbe724e874e7b3ccc8fe8377b79a0defbb17d7d
+  - path: .weave/blueprint/documents/assets/requirements-373a503e.md
+    at: 模块浏览、预览与逐级返回 · 旧版勾选 9/9
+    sha256: 67e07e25c4014c1eb30cfe7b739adf663c84a4059da9641ad902bb9187339e34
 inputs:
   - plugins/blueprint/src/ui/graph/module-browsing.ts
   - plugins/blueprint/src/ui/graph/navigation-history.ts
@@ -22,7 +28,7 @@ checks:
     expect: 双击模块进入以该模块为边界的浏览界面，显示所属文件并保留子模块浏览入口，不混入兄弟或无关模块文件。当前范围可辨认。
   ac-4:
     proof:
-      basis: abf1c2495772604f4d97a90c8c84ab9ea503b0c4a3c63040c74e837c4cb13aaa
+      basis: 01db6352c7199a1a618b4e56f91241f67283d7a1adff5c8a1fc434ac565fd25e
       method: "npm run test:unit -- tests/unit/blueprint-plugin-navigation.test.ts -t \"enters nested modules and restores selected nodes and zoom on back and forward\""
       result: pass
     expect: 模块内浏览可返回进入前的层级，并恢复选中、预览和视口。连续进入子模块后仍能逐层返回。

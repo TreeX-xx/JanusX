@@ -2,6 +2,13 @@
 id: blueprint-performance
 role: requirement
 state: confirmed
+progress:
+  stage: done
+  summary: 旧版已实现首屏按需加载，后续刷新只处理发生变化的内容。
+sources:
+  - path: .weave/blueprint/documents/assets/requirements-373a503e.md
+    at: 旧蓝图首屏与增量刷新 · 旧版勾选 3/3
+    sha256: 67e07e25c4014c1eb30cfe7b739adf663c84a4059da9641ad902bb9187339e34
 inputs:
   - scripts/performance/blueprint-open.mjs
 checks:

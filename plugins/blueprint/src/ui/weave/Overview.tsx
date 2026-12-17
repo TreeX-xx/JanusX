@@ -2,7 +2,8 @@
 import { Button } from '@janusx/ui'
 import { ArrowLeft, ArrowRight, ArrowUpRight, ChevronRight } from '../WorkbenchIcons'
 import { t } from '../i18n'
-import { Glyph } from './icons'
+import { Glyph, ModuleMark } from './icons'
+import { stages } from './work'
 import { dependencies } from './dependencies'
 import { isModule, kindName, statusName, type Item } from './model'
 import type { View } from './Canvas'
@@ -37,7 +38,7 @@ export function Contents({ group, view, expanded, counts }: ContentsProps) {
     <header>
       <Button variant="plain" title={module?.path} onClick={() => module && select(id)} onDoubleClick={() => module && enter(id)}
         onKeyDown={e => { if (module && e.key === 'ArrowRight') enter(id) }}>
-        <Glyph kind="module" size={17}/><strong>{module?.title ?? t('未归属')}</strong>
+        <ModuleMark id={id}/><strong>{module?.title ?? t('未归属')}</strong>
         {!counts && <small title={t('文档与资料')}>{t('{0} 篇', { 0: count })}</small>}
       </Button>
       {module && !current && <Button variant="plain" title={t('进入模块')} aria-label={t('进入模块') + ' ' + module.title}
@@ -62,12 +63,12 @@ export function Contents({ group, view, expanded, counts }: ContentsProps) {
   return <>
     {header}
     <div className="wv-rows nodrag">
-      {shown.map(item => <Button variant="plain" key={item.ref} data-ref={item.ref} title={item.title + (item.status ? ' · ' + t(statusName[item.status]) : '') + ' · ' + item.path}
+      {shown.map(item => <Button variant="plain" key={item.ref} data-ref={item.ref} title={item.title + (item.stage ? ' · ' + t(stages[item.stage]) : item.status ? ' · ' + t(statusName[item.status]) : '') + ' · ' + item.path}
         aria-pressed={selected(item)} onClick={() => isModule(item) ? enter(item.ref) : select(item.ref)}>
         <Glyph kind={item.kind}/><span>{item.title}</span>
         {isModule(item) ? <><small>{model.totals.get(item.ref)}</small><ChevronRight size={13}/></> :
           expanded && <small>{t(kindName[item.kind])}</small>}
-        {!isModule(item) && <i data-status={item.status} title={item.status && t(statusName[item.status])}/>}
+        {item.stage ? <i data-stage={item.stage} title={t(stages[item.stage])}/> : !isModule(item) && <i data-status={item.status} title={item.status && t(statusName[item.status])}/>}
       </Button>)}
       {!shown.length && <small>{t('暂无文档')}</small>}
     </div>

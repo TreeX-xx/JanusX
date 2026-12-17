@@ -2,8 +2,15 @@
 id: remote-feishu
 role: requirement
 state: confirmed
+progress:
+  stage: active
+  summary: 已接入飞书通知与会话控制，真实租户扫码、终端切换和重启续接仍在联调。
 rules:
   - remote-gateway
+sources:
+  - path: .weave/blueprint/documents/assets/requirements-373a503e.md
+    at: 飞书连接与远程会话操作 · 旧版勾选 1/5
+    sha256: 67e07e25c4014c1eb30cfe7b739adf663c84a4059da9641ad902bb9187339e34
 inputs:
   - plugins/feishu/src/settings.tsx
   - plugins/feishu/src/inbound/router.ts

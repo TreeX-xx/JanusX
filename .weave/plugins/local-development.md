@@ -2,6 +2,17 @@
 id: plugins-local-development
 role: requirement
 state: draft
+progress:
+  stage: done
+  summary: 支持从本地导入插件、授权调试，并在切换项目时隔离资源与会话。
+sources:
+  - path: .weave/blueprint/documents/assets/requirements-373a503e.md
+    at: 第三方插件导入与调试 · 旧版勾选 6/6
+    sha256: 67e07e25c4014c1eb30cfe7b739adf663c84a4059da9641ad902bb9187339e34
+inputs:
+  - src/main/plugins/local-development.ts
+  - src/main/plugins/distribution/import.ts
+  - tests/unit/plugin-runtime.test.ts
 checks:
   ac-1:
     expect: A scaffold-built folder travels import, authorize, enable, use, disable, uninstall with no restart.

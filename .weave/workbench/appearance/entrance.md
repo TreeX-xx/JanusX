@@ -2,6 +2,10 @@
 id: workbench-appearance-entrance
 role: requirement
 state: confirmed
+sources:
+  - path: .weave/blueprint/documents/assets/requirements-373a503e.md
+    at: 启动时依次呈现工作台 · 旧版勾选 0/7
+    sha256: 67e07e25c4014c1eb30cfe7b739adf663c84a4059da9641ad902bb9187339e34
 inputs:
   - src/renderer/src/components/TerminalSelector.tsx
 checks:

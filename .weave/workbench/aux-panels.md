@@ -2,8 +2,18 @@
 id: workbench-aux-panels
 role: requirement
 state: confirmed
+progress:
+  stage: done
+  summary: 已整理辅助面板、底栏和预览控件，保留面板尺寸与打开状态。
 rules:
   - workbench-splits
+sources:
+  - path: .weave/blueprint/documents/assets/requirements-373a503e.md
+    at: 简化辅助面板、底栏和预览控件 · 旧版勾选 8/8
+    sha256: 67e07e25c4014c1eb30cfe7b739adf663c84a4059da9641ad902bb9187339e34
+inputs:
+  - src/renderer/src/lib/auxiliary-layout.ts
+  - tests/unit/auxiliary-layout.test.ts
 checks:
   ac-1:
     expect: 文件预览加入已有工具窗格。打开多个文件只增加内部文件标签。右区收起后从同一标题栏按钮恢复，主动分屏后可同时查看文件与工具。RightDock 有独立入口。

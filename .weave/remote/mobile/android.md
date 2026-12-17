@@ -2,8 +2,21 @@
 id: remote-mobile-android
 role: requirement
 state: confirmed
+progress:
+  stage: active
+  summary: 已有手机配对、设备授权和终端传输，跨网连接与真机操作仍在联调。
 rules:
   - remote-mobile-pairing
+sources:
+  - path: .weave/blueprint/documents/assets/requirements-373a503e.md
+    at: 手机扫码配对并操作真实终端 · 旧版勾选 0/10
+    sha256: 67e07e25c4014c1eb30cfe7b739adf663c84a4059da9641ad902bb9187339e34
+inputs:
+  - src/main/remote/mobile-session.ts
+  - src/main/remote/mobile-host.ts
+  - apps/android-lab/terminal/terminal.ts
+  - tests/unit/mobile-handshake.test.ts
+  - tests/unit/mobile-terminal-stream.test.ts
 checks:
   ac-1:
     expect: 无需 JanusX 账号或组织，手机扫码、电脑确认后配对。未批准与已撤销设备无法查看或操作终端。

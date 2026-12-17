@@ -2,6 +2,9 @@
 id: reconnect
 role: requirement
 state: confirmed
+progress:
+  stage: active
+  summary: 已支持原设备自动重连，设备撤销后的处理仍在完善。
 sources:
   - path: .weave/network/assets/interviews/interview.txt
     at: "第 2 行"

@@ -2,8 +2,15 @@
 id: terminal-usage-filter-transition
 role: requirement
 state: confirmed
+progress:
+  stage: done
+  summary: 切换统计范围时保留面板布局，更新完成后替换数据。
 rules:
   - terminal-usage-ledger
+sources:
+  - path: .weave/blueprint/documents/assets/requirements-373a503e.md
+    at: 切换统计筛选时保持界面稳定 · 旧版勾选 4/4
+    sha256: 67e07e25c4014c1eb30cfe7b739adf663c84a4059da9641ad902bb9187339e34
 inputs:
   - tests/e2e/usage-stats.spec.ts
 checks:

@@ -49,7 +49,7 @@ function Workbench({ context }: { context: PluginContext }) {
   const [diagnostics, setDiagnostics] = useState(false)
   const favorites = useMemo(() => new Draft(plugin().storage, 'weave-favorites'), [])
   const request = useRef<AbortController>()
-  const version = useRef<string>()
+  const loaded = useRef<Project>()
   const failed = (e: unknown) => setError(String(e))
   const refresh = useCallback(async (manual = false, target?: string) => {
     if (!manual && (document.hidden || request.current)) return
@@ -58,15 +58,26 @@ function Workbench({ context }: { context: PluginContext }) {
     request.current = current
     if (manual) { setRefreshing(true); setError('') }
     try {
-      const result = await weave<Snapshot | { state: 'current' }>({ op: 'snapshot', revision: manual ? undefined : version.current }, current.signal)
+      const prior = loaded.current
+      const result = await weave<Snapshot | { state: 'current' }>({ op: 'snapshot', revision: manual ? undefined : prior?.revision }, current.signal)
       if (current.signal.aborted || result.state === 'current') return
       const next = project(result)
-      version.current = next.revision
+      loaded.current = next
       setModel(next); setIssue('')
       setHistory(previous => {
         const last = previous.entries[previous.at]
         if (last && (!target || last.ref === target) && next.items.has(last.ref) && (!last.scope || next.items.has(last.scope))
-          && (!last.anchor || next.items.has(last.anchor))) return previous
+          && (!last.anchor || next.items.has(last.anchor))) {
+          // Follow a selected card moved by another writer, leaving deliberately empty filters alone.
+          const lane = next.items.get(last.ref)?.stage
+          if (last.mode === 'work' && last.filter?.lane && lane && lane !== last.filter.lane &&
+              prior?.items.get(last.ref)?.stage === last.filter.lane) {
+            const entries = previous.entries.slice()
+            entries[previous.at] = { ...last, filter: { ...last.filter, lane } }
+            return { ...previous, entries }
+          }
+          return previous
+        }
         const item = next.items.get(target ?? '') ?? next.first
         if (!item) return { entries: [], at: -1 }
         const entries = target ? previous.entries.slice(0, previous.at + 1) : []
@@ -74,7 +85,7 @@ function Workbench({ context }: { context: PluginContext }) {
         return { entries, at: entries.length - 1 }
       })
     } catch (e) {
-      if (!current.signal.aborted) { version.current = undefined; setIssue(String(e).replace(/^Error: /, '')); setModel(undefined) }
+      if (!current.signal.aborted) { loaded.current = undefined; setIssue(String(e).replace(/^Error: /, '')); setModel(undefined) }
     } finally {
       if (request.current === current) { request.current = undefined; setRefreshing(false) }
     }
@@ -245,7 +256,7 @@ function Workbench({ context }: { context: PluginContext }) {
           </div>
           <div className="wv-pathbar">
             <div className="wv-trail">
-              {view.mode === 'work' ? t('按前置条件与验收证据分组') :
+              {view.mode === 'work' ? t('按工程进度分组') :
                 view.mode !== 'overview' ? origin?.title : !trail.length ? t('{0} 个模块 · {1} 篇文档 · {2} 份资料',
                 { 0: model.modules.length - Number(!!model.root), 1: model.topics.length - model.modules.length, 2: model.assets.length }) :
                 <><Button variant="plain" onClick={() => navigate({ ...view, scope: model.root?.ref, ref: model.first!.ref })}>{model.root?.title ?? name}</Button>{trail.map(m =>

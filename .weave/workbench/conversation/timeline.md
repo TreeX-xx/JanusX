@@ -2,8 +2,16 @@
 id: workbench-conversation-timeline
 role: requirement
 state: confirmed
+progress:
+  stage: done
+  summary: 已将工作过程整理为可展开的时间线，支持回到原位置继续阅读。
+sources:
+  - path: .weave/blueprint/documents/assets/requirements-373a503e.md
+    at: 对话工作时间线和扩展工具 · 旧版勾选 12/12
+    sha256: 67e07e25c4014c1eb30cfe7b739adf663c84a4059da9641ad902bb9187339e34
 inputs:
   - src/shared/chat-timeline.ts
+  - tests/e2e/chat-work-timeline.spec.ts
 checks:
   ac-1:
     expect: 三个入口均按实际事件次序展示“工作说明或公开推理 → 工具 → 后续说明或推理 → 回答”，流式与完成后顺序一致，正文无重复。

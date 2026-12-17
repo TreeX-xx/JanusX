@@ -2,6 +2,13 @@
 id: workbench-browser-picker
 role: requirement
 state: confirmed
+progress:
+  stage: done
+  summary: 可从浏览器或 HTML 预览选取页面元素，附到会话草稿后再发送给 AI。
+sources:
+  - path: .weave/blueprint/documents/assets/requirements-373a503e.md
+    at: 从预览选中元素并交给 AI 修改 · 旧版勾选 6/7
+    sha256: 67e07e25c4014c1eb30cfe7b739adf663c84a4059da9641ad902bb9187339e34
 inputs:
   - src/renderer/src/components/viewers/HtmlPreviewFrame.tsx
   - src/main/browser/surface-manager.ts

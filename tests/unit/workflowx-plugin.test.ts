@@ -96,8 +96,10 @@ it('installs a signed market package, connects chat and terminals through the re
     const v2 = manifest.version.split('.').map(Number); v2[2]++
     const entry = join(stage, manifest.native.mcp.entry)
     const code = await readFile(entry, 'utf8')
-    expect(code).toContain(' Weave ')
-    await writeFile(entry, code.replace(' Weave ', ' Weave revision two ').replace('Use this checklist during implementation', 'Second revision: Use this checklist during implementation'))
+    // Mark the embedded prompt regardless of its first sentence or encoded punctuation.
+    const prompt = /(\binstructions:\s*[`'"])/
+    expect(code).toMatch(prompt)
+    await writeFile(entry, code.replace(prompt, '$1revision two · ').replace('Use this checklist during implementation', 'Second revision: Use this checklist during implementation'))
     const next = await pack(v2.join('.'))
     await service.installOfficial(next.bytes, next.pkg.signed, { digest: service.snapshot().plugins[0].digest, version: v2.join('.') })
     const newer = await connect()

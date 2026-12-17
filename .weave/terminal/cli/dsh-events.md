@@ -2,8 +2,19 @@
 id: terminal-cli-dsh-events
 role: requirement
 state: draft
+progress:
+  stage: active
+  summary: 已有 DSH 输出解析，审批信号、会话绑定和用量映射仍缺少真实样本。
 rules:
   - terminal-cli-dsh
+sources:
+  - path: .weave/blueprint/documents/assets/requirements-373a503e.md
+    at: 补全 DSH 的结果和用量信号 · 旧版勾选 1/5
+    sha256: 67e07e25c4014c1eb30cfe7b739adf663c84a4059da9641ad902bb9187339e34
+inputs:
+  - src/main/janus-runner/parsers/dsh-parser.ts
+  - src/main/runtime-telemetry/dsh-usage.ts
+  - tests/unit/agent/dsh-parser.test.ts
 checks:
   ac-1:
     expect: 成功、审批、问卷及非零数值信号有脱敏真实样本和明确版本。无样本的映射保持未实现。

@@ -2,6 +2,16 @@
 id: blueprint-maintenance-discussion
 role: requirement
 state: confirmed
+progress:
+  stage: paused
+  summary: 旧版已支持围绕文档讨论与生成修改稿。蓝图 Plus 的内置对话和后续编排暂缓。
+sources:
+  - path: .weave/blueprint/documents/assets/requirements-373a503e.md
+    at: 旧蓝图会话与文档提案 · 旧版勾选 8/12
+    sha256: 67e07e25c4014c1eb30cfe7b739adf663c84a4059da9641ad902bb9187339e34
+inputs:
+  - plugins/blueprint/src/ui/App.tsx
+  - tests/unit/blueprint-proposal-context.test.ts
 checks:
   ac-1:
     expect: 第一阶段，连续对话读取真实 Note，明确修改指令直接执行，无需整理按钮或常规稿件审批。纯分析请求不写入。

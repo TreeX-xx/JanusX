@@ -2,6 +2,16 @@
 id: blueprint-maintenance-review-loop
 role: requirement
 state: confirmed
+progress:
+  stage: done
+  summary: 旧版审核支持逐项核对提案、写入文档并在原会话继续讨论。
+sources:
+  - path: .weave/blueprint/documents/assets/requirements-373a503e.md
+    at: 旧蓝图提案的审核与继续讨论 · 旧版勾选 8/8
+    sha256: 67e07e25c4014c1eb30cfe7b739adf663c84a4059da9641ad902bb9187339e34
+inputs:
+  - plugins/blueprint/src/ui/NoteReviewPanel.tsx
+  - tests/e2e/blueprint-plugin.spec.ts
 checks:
   ac-1:
     expect: 右侧对话根据当前有效范围读取 Note 并讨论需求。普通发送不修改 Note。

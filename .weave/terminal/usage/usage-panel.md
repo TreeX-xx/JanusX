@@ -2,8 +2,15 @@
 id: terminal-usage-usage-panel
 role: requirement
 state: confirmed
+progress:
+  stage: done
+  summary: 可从底部直接打开终端用量面板，查看当前会话数据。
 rules:
   - terminal-usage-ledger
+sources:
+  - path: .weave/blueprint/documents/assets/requirements-373a503e.md
+    at: 底部直接查看用量 · 旧版勾选 5/5
+    sha256: 67e07e25c4014c1eb30cfe7b739adf663c84a4059da9641ad902bb9187339e34
 inputs:
   - src/renderer/src/lib/usage-stats.ts
   - src/renderer/src/components/TerminalArea.tsx

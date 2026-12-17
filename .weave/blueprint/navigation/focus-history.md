@@ -2,12 +2,18 @@
 id: blueprint-navigation-focus-history
 role: requirement
 state: confirmed
+progress:
+  stage: done
+  summary: 旧版区分关注和定位，跨模块跳转后可沿浏览历史返回。
 rules:
   - blueprint-navigation-projection
 sources:
   - path: .weave/blueprint/navigation/assets/navigation-walkthrough.md
     at: 关注定位
     sha256: 97b2ef5461d95bc9e28acd59bcbe724e874e7b3ccc8fe8377b79a0defbb17d7d
+  - path: .weave/blueprint/documents/assets/requirements-373a503e.md
+    at: 关注与跨模块定位 · 旧版勾选 6/6
+    sha256: 67e07e25c4014c1eb30cfe7b739adf663c84a4059da9641ad902bb9187339e34
 inputs:
   - plugins/blueprint/src/ui/graph/navigation-history.ts
   - tests/unit/blueprint-plugin-navigation.test.ts
