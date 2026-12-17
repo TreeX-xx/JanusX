@@ -5,7 +5,7 @@
   "kind": "idea",
   "lifecycle": "proposed",
   "created": "2026-10-09",
-  "updated": "2026-12-17T03:35:40.147Z",
+  "updated": "2026-12-17T03:50:24.106Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/f12d99b4-c116-48dc-96d9-e3ac74ae41cd",
   "tags": ["blueprint","planning","review","mcp","personal-memory"],
   "relations": [
@@ -74,7 +74,7 @@
 
 ### 阶段 1　用样例设计精简的资产结构
 
-依据[资产整理原则](project-knowledge-workflow.md)，先写一份能跨会话接续的主题样例，再确定必要的标识、关系、版本与文件布局。每个字段都要能回答实际问题。先尝试通过原文和引用取得答案，可推导的内容不再手填。用同一主题从草稿到确认的变化验证能否原地维护。
+依据[资产整理原则](project-knowledge-workflow.md)，以[项目资产数据结构草案](asset-model.md)和[弱网重连样例](../../../docs/examples/weave/project/topics/network/reconnect.md)评审标识、关系、版本与文件布局。每个字段都要能回答实际问题。可推导的内容不再手填。先运行[样例演算](../../../docs/examples/weave/verify.mjs)，再用真实编辑验证同一主题从草稿到确认能否原地维护。
 
 准备空项目、采用新结构的样例项目和同一主题内容不同的两个工作树。放入一份访谈及其重复版、冲突修订版，还有授权有效与失效两个验收条件。记录原始文件摘要，验证原件不变、重复输入无增量、共用规则只改一次、失效引用可识别。清除派生索引后应能从原文恢复关系和验证缺口。
 
