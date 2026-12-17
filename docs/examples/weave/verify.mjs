@@ -4,14 +4,15 @@ import { createHash } from 'node:crypto'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join, posix, relative, sep } from 'node:path'
 import { test } from 'node:test'
+import { fromMarkdown } from 'mdast-util-from-markdown'
 import { parse } from 'yaml'
 
-const root = join(import.meta.dirname, 'project')
 const sha = text => createHash('sha256').update(text).digest('hex')
 const unique = items => [...new Set(items)].sort()
 const isTopic = path => path.startsWith('.agents/topics/') && path.endsWith('.md')
 
-function load() {
+function load(sample = 'project') {
+  const root = join(import.meta.dirname, sample)
   const topics = new Map()
   const files = new Map()
   for (const item of readdirSync(root, { recursive: true, withFileTypes: true })) {
@@ -30,6 +31,48 @@ function load() {
     topics.set(topic.id, { ...topic, path: key, title: match[2].trim(), body: match[3].trim() })
   }
   return { topics, files }
+}
+
+// 只读固定的工程输入，不执行文档中的命令，也不跟随任意资料路径。
+function janusX() {
+  const project = load('janusx')
+  for (const path of [
+    'plugins/blueprint/src/ui/App.tsx',
+    'plugins/blueprint/src/ui/Graph.tsx',
+    'plugins/blueprint/src/ui/graph/module-browsing.ts',
+    'plugins/blueprint/src/ui/graph/navigation-history.ts',
+    'tests/unit/blueprint-plugin-navigation.test.ts'
+  ]) {
+    const file = join(import.meta.dirname, '../../..', path)
+    project.files.set(path, readFileSync(file, 'utf8').replace(/\r\n?/g, '\n'))
+  }
+  return project
+}
+
+// 从正文取章节范围，忽略代码和引用里的标记。原文位置可以重算，身份由作者保留。
+function readSections(topic) {
+  if (!topic.body.includes('<!-- weave:')) return []
+  const { children } = fromMarkdown(topic.body)
+  const sections = []
+  const ids = new Set()
+  for (const [i, node] of children.entries()) {
+    if (node.type !== 'html' || !node.value.startsWith('<!-- weave:')) continue
+    const marker = /^<!-- weave: (architecture|decision) id=([a-z][a-z0-9]*(?:-[a-z0-9]+)*) -->$/.exec(node.value)
+    const heading = children[i - 1]
+    assert.ok(marker && heading?.type === 'heading' && heading.depth === 2 &&
+      node.position.start.line === heading.position.end.line + 1, '无效章节标记 ' + topic.id)
+    const [, kind, id] = marker
+    assert.ok(!ids.has(id), '章节标识重复 ' + topic.id + ' ' + id)
+    ids.add(id)
+    const start = heading.position.start.offset
+    const next = children.slice(i + 1).find(n => n.type === 'heading' && n.depth <= 2)
+    const end = next?.position.start.offset ?? topic.body.length
+    sections.push({
+      ref: topic.id + '#section/' + id, kind, topic: topic.id, state: topic.state ?? 'draft',
+      title: topic.body.slice(start, heading.position.end.offset).replace(/^##\s+/, ''), start, end
+    })
+  }
+  return sections
 }
 
 // 只计算该条件的输入。引用规则取正文，排除本主题的标题、说明和检查结果。
@@ -114,19 +157,83 @@ function projectViews(project) {
     }))
   }))
   const decisions = new Map(topics.filter(t => t.role === 'decision').map(t => [t.id, []]))
+  const designs = []
+  const sections = new Map()
   const assets = new Map()
   for (const path of project.files.keys()) {
     if (path.startsWith('.agents/assets/')) assets.set(path, new Set())
   }
   for (const t of topics) {
+    for (const section of readSections(t)) {
+      sections.set(section.ref, section)
+      if (section.kind === 'architecture') designs.push({ module: owner(t.path), ref: section.ref })
+      else decisions.set(section.ref, [t.id])
+    }
     const checks = Object.values(t.checks ?? {})
     const refs = [t, ...checks].flatMap(item => item.rules ?? [])
     for (const id of unique(refs)) decisions.get(id)?.push(t.id)
     for (const source of t.sources ?? []) assets.get(source.path)?.add(t.id)
     for (const check of checks) assets.get(check.proof?.report?.path)?.add(t.id)
   }
-  return { cards, decisions, nodes, edges, unresolved, assets }
+  return { cards, decisions, nodes, edges, unresolved, assets, sections, designs }
 }
+
+test('JanusX 的同一篇需求同时提供卡片、模块设计和局部决策，共用规则独立显示', t => {
+  const p = janusX()
+  const v = projectViews(p)
+  const local = 'module-browsing#section/root-home'
+  const design = 'module-browsing#section/browse-scope'
+  assert.deepEqual(v.cards.map(c => c.id).sort(), ['module-browsing', 'module-focus'])
+  assert.deepEqual([...v.nodes.keys()], ['navigation'])
+  assert.deepEqual(v.edges, [])
+  assert.deepEqual(v.designs, [{ module: 'navigation', ref: design }])
+  assert.deepEqual(v.decisions.get(local), ['module-browsing'])
+  assert.deepEqual(v.decisions.get('shared-navigation').sort(), ['module-browsing', 'module-focus'])
+  const { topic, start, end } = v.sections.get(design)
+  const excerpt = p.topics.get(topic).body.slice(start, end)
+  assert.match(excerpt, /### 返回时恢复什么/)
+  assert.doesNotMatch(excerpt, /单根项目直接打开根模块/)
+  const results = projectChecks(p)
+  t.diagnostic(JSON.stringify(results))
+  // 正式工程输入后续可能变化，届时旧证据应显示待复核。
+  assert.ok(['pass', 'stale'].includes(results['module-browsing#restore']))
+  assert.equal(results['module-browsing#home'], 'untested')
+  assert.equal(results['module-focus#locate'], 'untested')
+})
+
+test('章节改名不改引用，草稿不冒充已采纳，示例代码和停用主题不生成条目', () => {
+  const p = janusX()
+  const t = p.topics.get('module-browsing')
+  t.body = t.body.replace('单根项目直接打开根模块', '单根首页')
+  t.body += '\n\n~~~md\n## 示例\n<!-- weave: decision id=example -->\n~~~'
+  t.state = 'draft'
+  const v = projectViews(p)
+  const section = v.sections.get('module-browsing#section/root-home')
+  assert.equal(section.title, '单根首页')
+  assert.equal(section.state, 'draft')
+  assert.equal(v.sections.size, 2)
+  t.state = 'retired'
+  assert.equal(projectViews(p).sections.size, 0)
+})
+
+test('章节标识重复或标记脱离标题时拒绝样例，不能按相似标题替代', () => {
+  const t = janusX().topics.get('module-browsing')
+  assert.throws(() => readSections({ ...t, body: t.body.replace('id=root-home', 'id=browse-scope') }), /标识重复/)
+  assert.throws(() => readSections({ ...t, body: t.body.replace('<!-- weave:', '\n<!-- weave:') }), /无效章节标记/)
+})
+
+test('提取后的共用决策变更只影响两个返回条件，同篇的首页条件保持原依据', () => {
+  const p = janusX()
+  const browse = p.topics.get('module-browsing')
+  const focus = p.topics.get('module-focus')
+  const home = basis(p, browse, 'home')
+  const locate = basis(p, focus, 'locate')
+  p.topics.get('shared-navigation').body += ' 模拟新的返回规则。'
+  assert.notEqual(basis(p, focus, 'locate'), locate)
+  assert.equal(basis(p, browse, 'home'), home)
+  assert.equal(status(p, browse, 'restore'), 'stale')
+  assert.equal(status(p, focus, 'locate'), 'untested')
+})
 
 const initial = { 'reconnect#resume': 'pass', 'reconnect#revoked': 'untested', 'handoff#transfer': 'pass' }
 
