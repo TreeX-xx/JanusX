@@ -1,15 +1,15 @@
 // 只读演算固定样例，所有变更只作用于内存。设计见 .agents/notes/blueprint/asset-model.md。
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { readFileSync, readdirSync } from 'node:fs'
-import { join, posix, relative, sep } from 'node:path'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
+import { dirname, join, posix, relative, sep } from 'node:path'
 import { test } from 'node:test'
 import { fromMarkdown } from 'mdast-util-from-markdown'
 import { parse } from 'yaml'
 
 const sha = text => createHash('sha256').update(text).digest('hex')
 const unique = items => [...new Set(items)].sort()
-const inKnowledge = path => path.startsWith('.agents/knowledge/')
+const inKnowledge = path => path.startsWith('.weave/')
 const isAsset = path => inKnowledge(path) && path.includes('/assets/')
 const isTopic = path => inKnowledge(path) && !isAsset(path) && path.endsWith('.md')
 
@@ -198,6 +198,19 @@ function projectViews(project) {
   return { cards, decisions, nodes, parents, edges, unresolved, assets, assetOwners, moduleAssets, assetIssues, sections, designs }
 }
 
+test('两套样例都从 .weave 读取，原文链接可以回到工程和设计依据', () => {
+  for (const sample of ['janusx', 'project']) {
+    const { topics } = load(sample)
+    assert.ok(topics.size > 0)
+    for (const { path, body } of topics.values()) {
+      const base = join(import.meta.dirname, sample, dirname(path))
+      for (const [, target] of body.matchAll(/\]\(([^)#]+)\)/g)) {
+        if (!/^\w+:/.test(target)) assert.ok(existsSync(join(base, target)), path + ' → ' + target)
+      }
+    }
+  }
+})
+
 test('JanusX 导航拆出关注子模块时，原件仍归导航所有，跨模块使用不复制原件', () => {
   const p = janusX()
   const browse = p.topics.get('module-browsing')
@@ -320,7 +333,7 @@ test('整体移动模块后定位失效的引用，同时修复模块内、跨�
 
 test('项目级资料可待归属，其他模块的同名原件不能替代缺失版本', () => {
   const p = load()
-  const path = '.agents/knowledge/assets/interview.txt'
+  const path = '.weave/assets/interview.txt'
   const ref = p.topics.get('reconnect').sources[0]
   p.files.set(path, '同名的新访谈')
   p.files.delete(ref.path)
@@ -367,7 +380,7 @@ test('原始资料按文件列出，能反查多个引用，未整理的 Markdow
   const p = load()
   const t = p.topics.get('reconnect')
   p.topics.get('handoff').sources = t.sources
-  const raw = '.agents/knowledge/network/assets/interviews/module.md'
+  const raw = '.weave/network/assets/interviews/module.md'
   p.files.set(raw, '---\nid: example\nrole: requirement\n---\n# 访谈原稿')
   assert.equal(isTopic(raw), false)
   const { assets, assetOwners, moduleAssets } = projectViews(p)

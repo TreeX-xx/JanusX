@@ -5,7 +5,7 @@
   "kind": "idea",
   "lifecycle": "proposed",
   "created": "2026-12-17",
-  "updated": "2026-12-17T06:24:51.781Z",
+  "updated": "2026-12-17T10:17:25.715Z",
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/f12d99b4-c116-48dc-96d9-e3ac74ae41cd"
 }
 ---
@@ -14,9 +14,9 @@
 
 ## Intent
 
-**设计提案。** 脉络与蓝图共用一种知识文档 Topic。主题负责组织一项可以长期维护的内容，`role` 指明主要用途。语义章节（Section）让其中一段设计或决策可以被单独找到。视图从主题、章节和引用生成，编辑时始终回到同一份原文。
+**独立开发版采用的结构。** 脉络与蓝图共用一种知识文档 Topic。主题负责组织一项可以长期维护的内容，`role` 指明主要用途。语义章节（Section）让其中一段设计或决策可以被单独找到。视图从主题、章节和引用生成，编辑时始终回到同一份原文。
 
-[Topic 文件头约束](../../../docs/examples/weave/topic.schema.json)和[只读演算](../../../docs/examples/weave/verify.mjs)用来验证这套设计。Section 写在 Markdown 正文中，文件头仍只要求 `id`。正式插件、MCP 与仓库 Note 仍使用当前协议，存量 Note 由项目负责人后续重整。
+[Topic 文件头约束](../../../docs/examples/weave/topic.schema.json)和[只读演算](../../../docs/examples/weave/verify.mjs)用来验证这套设计。Section 写在 Markdown 正文中，文件头仍只要求 `id`。独立脉络 MCP 已采用这套结构。JanusX 已发布插件与本仓库维护用的 Note 仍沿用现行协议，存量 Note 由项目负责人后续重整。
 
 ## 一份原文，多个入口
 
@@ -24,7 +24,7 @@
 
 在 JanusX 中，用户单击模块可以预览，双击进入内部。进入子模块前如果已经选中节点并放大画布，返回时需要恢复原来的选择、位置和缩放。工程依据是[模块浏览需求 AC-2、3、4、8](navigation/requirements/module-browsing.md)、[导航模块说明](navigation/module.md)和[结构投影决策](navigation/document-driven-module-view.md)。
 
-打开[完整的需求 Topic](../../../docs/examples/weave/janusx/.agents/knowledge/blueprint/navigation/module-browsing.md)可以看到文件头、两项检查、实际测试依据和以下两个章节。它们属于同一篇 `role: requirement` 的原文。
+打开[完整的需求 Topic](../../../docs/examples/weave/janusx/.weave/blueprint/navigation/module-browsing.md)可以看到文件头、两项检查、实际测试依据和以下两个章节。它们属于同一篇 `role: requirement` 的原文。
 
     ## 如何确定当前范围与返回位置
     <!-- weave: architecture id=browse-scope -->
@@ -35,7 +35,7 @@
 | 在蓝图中打开 | 读到的内容 | 返回原文的位置 |
 | --- | --- | --- |
 | 需求卡片 | “进入蓝图子模块后能回到原来的位置”一张卡，展开可分别查看返回和首页检查 | `module-browsing`，检查可定位到 `module-browsing#restore` |
-| 架构图 | 选中[模块投影与导航](../../../docs/examples/weave/janusx/.agents/knowledge/blueprint/navigation/module.md)，在“相关设计”中看到浏览范围和视口恢复逻辑 | `module-browsing#section/browse-scope`，包含下属的三级标题 |
+| 架构图 | 选中[模块投影与导航](../../../docs/examples/weave/janusx/.weave/blueprint/navigation/module.md)，在“相关设计”中看到浏览范围和视口恢复逻辑 | `module-browsing#section/browse-scope`，包含下属的三级标题 |
 | 决策视图 | “单根项目直接打开根模块”，标明局部决策及所属需求。可查看避免重复概览页的理由 | `module-browsing#section/root-home` |
 | 文档与追溯 | 阅读完整需求，从设计到[浏览范围](../../../plugins/blueprint/src/ui/graph/module-browsing.ts)、[导航历史](../../../plugins/blueprint/src/ui/graph/navigation-history.ts)和[浏览器测试](../../../tests/unit/blueprint-plugin-navigation.test.ts) | 同一工作树中的原文与工程文件 |
 
@@ -45,7 +45,7 @@
 
 1. **只有画布浏览时。** “返回时沿访问顺序恢复位置”可以留在浏览需求的局部决策章节，标记为 `<!-- weave: decision id=shared-navigation -->`。此时不额外创建决策文件。
 2. **关注工具也要定位时。** [关注工具需求 AC-3](navigation/requirements/module-focus-navigation.md)要求跨模块定位后可以逐次返回。若画布和关注工具各维护一套历史，交替访问时会失去正确的返回顺序。两项需求共同受这条规则约束。
-3. **提取一次。** 将共用结论和理由移入[共用导航历史](../../../docs/examples/weave/janusx/.agents/knowledge/blueprint/navigation/shared-navigation.md)。[模块浏览](../../../docs/examples/weave/janusx/.agents/knowledge/blueprint/navigation/module-browsing.md)的 `checks.restore` 和[关注定位](../../../docs/examples/weave/janusx/.agents/knowledge/blueprint/navigation/module-focus.md)的 `checks.locate` 分别引用 `rules: [shared-navigation]`。原来的局部条目退出决策列表。独立决策反查到两处使用者，正文只维护一份。
+3. **提取一次。** 将共用结论和理由移入[共用导航历史](../../../docs/examples/weave/janusx/.weave/blueprint/navigation/shared-navigation.md)。[模块浏览](../../../docs/examples/weave/janusx/.weave/blueprint/navigation/module-browsing.md)的 `checks.restore` 和[关注定位](../../../docs/examples/weave/janusx/.weave/blueprint/navigation/module-focus.md)的 `checks.locate` 分别引用 `rules: [shared-navigation]`。原来的局部条目退出决策列表。独立决策反查到两处使用者，正文只维护一份。
 4. **保留局部决定。** 首页行为仍由浏览需求维护。`checks.home` 没有引用共用历史规则。修改这条规则时，只复核受影响的检查。已经验证画布返回，也还需要从关注工具实际发起定位。
 
 ### 下一版蓝图的设计边界
@@ -54,10 +54,10 @@
 
 ### 按工程模块统一管理知识和原始资料
 
-工程模块是脉络管理内容的基本单位。打开模块即可看到职责说明、直属 Topic、原始资料和子模块。蓝图复用这套归属关系，支持单击预览、双击进入和逐层返回。现有 JanusX 的[归属规则](module-responsibilities.md)和[模块导航](navigation/module.md)提供行为参考。下一版建议只维护一棵 `.agents/knowledge/` 目录树。
+工程模块是脉络管理内容的基本单位。打开模块即可看到职责说明、直属 Topic、原始资料和子模块。蓝图复用这套归属关系，支持单击预览、双击进入和逐层返回。现有 JanusX 的[归属规则](module-responsibilities.md)和[模块导航](navigation/module.md)提供行为参考。每个工作树直接以项目根下的 `.weave/` 作为唯一知识目录。模块、主题和原件都放在这棵树中。源码和测试留在工程原处。脉络不会探测旧知识目录、回退读取、双写或迁移存量资料。空项目查询不创建目录。
 
 ```text
-.agents/knowledge/
+.weave/
   module.md                           项目入口
   assets/                             全项目共用或暂时待归属的资料
   blueprint/
@@ -106,7 +106,7 @@ Agent 按职责优先复用已有模块。模块说明只在职责、接口或�
 | `id` | 稳定的主题标识 | 文件头唯一必填字段 |
 | `role` | `idea` 想法、`requirement` 需求、`module` 模块、`decision` 独立决策 | 每篇至多一个主要角色。省略时作为普通知识，非法值提示修正 |
 | `state` | `draft` 草稿、`confirmed` 确认、`retired` 停用 | 省略即草稿。确认只描述结论的采纳情况。想法只使用草稿或停用 |
-| `sources[]` | 指向 `.agents/knowledge/` 下某个模块 `assets/` 内原件的项目相对路径 `path`、版本 `sha256` 和可选位置 `at` | 有需要回查的资料时。临时会话无持久原文时，只在正文保留获准的必要依据 |
+| `sources[]` | 指向 `.weave/` 下某个模块 `assets/` 内原件的项目相对路径 `path`、版本 `sha256` 和可选位置 `at` | 有需要回查的资料时。临时会话无持久原文时，只在正文保留获准的必要依据 |
 | `rules[]` | 适用的共用规则主题标识 | 多处需要同一规则时。出现引用不代表有排期约束 |
 | `needs[]` | 明确的前置工作主题标识 | 确有先后约束时。无依据时不推断顺序或自动派工 |
 | `dependsOn[]` | 本模块依赖的其他模块标识 | 仅模块可写。依赖方声明一次，只表达架构依赖 |
@@ -138,6 +138,8 @@ Agent 按职责优先复用已有模块。模块说明只在职责、接口或�
 
 - 有持久报告时保存 `report = { path, at, sha256 }`。样例从报告的 `cases[at].result` 取结果，主题内不再保存结果副本。其他报告需有可靠的用例定位与解析方法，不能从文件名或摘要猜测通过。
 - 无持久报告时保存简短的 `method` 和实际结果 `result = pass | fail`。没有进行检查时不能填入这两个字段。手工观察与自动报告在展示时标明各自来源。
+
+**只补验一项时**，先按 `主题 ID#条件键` 读取这一项，再运行检查。脉络依据这次读取的原文和输入版本生成 `proof`，预览和提交时再次核对。若版本改变，需要重读重测。已声明的源码或共用规则改变后，原结果仍可追溯，状态改为待复核。服务能检查版本，实测步骤和结果由执行者负责。
 
 每项只指向最近一次真实检查。历史记录留给原报告和版本库，首期不另建执行日志。重复运行没有新的事实或依据时无需改写。
 
@@ -225,11 +227,11 @@ Agent 按职责优先复用已有模块。模块说明只在职责、接口或�
 
 ### JanusX 工程实例
 
-[蓝图](../../../docs/examples/weave/janusx/.agents/knowledge/blueprint/module.md)包含[导航子模块](../../../docs/examples/weave/janusx/.agents/knowledge/blueprint/navigation/module.md)。两篇需求分别引用同一份[导航操作演练](../../../docs/examples/weave/janusx/.agents/knowledge/blueprint/navigation/assets/navigation-walkthrough.md)中的“画布返回”和“关注定位”。这份资料专为示例编写，不作为测试证据。两个模块、两篇需求和一项共用决策合计五篇 Topic。演练原稿仅列入资料。文件头中的 `sources` 相对样例项目根目录解析，`inputs` 在演算时读取 JanusX 仓库下的真实源码与测试。
+[蓝图](../../../docs/examples/weave/janusx/.weave/blueprint/module.md)包含[导航子模块](../../../docs/examples/weave/janusx/.weave/blueprint/navigation/module.md)。两篇需求分别引用同一份[导航操作演练](../../../docs/examples/weave/janusx/.weave/blueprint/navigation/assets/navigation-walkthrough.md)中的“画布返回”和“关注定位”。这份资料专为示例编写，不作为测试证据。两个模块、两篇需求和一项共用决策合计五篇 Topic。演练原稿仅列入资料。文件头中的 `sources` 相对样例项目根目录解析，`inputs` 在演算时读取 JanusX 仓库下的真实源码与测试。
 
 | 检查 | 样例建立时的结果 | 证据范围 |
 | --- | --- | --- |
-| `module-browsing#restore` | 通过 | 实际运行嵌套模块浏览器用例，核对返回后的模块、选中节点、坐标和缩放。完整命令与执行时的输入摘要见[原条件](../../../docs/examples/weave/janusx/.agents/knowledge/blueprint/navigation/module-browsing.md) |
+| `module-browsing#restore` | 通过 | 实际运行嵌套模块浏览器用例，核对返回后的模块、选中节点、坐标和缩放。完整命令与执行时的输入摘要见[原条件](../../../docs/examples/weave/janusx/.weave/blueprint/navigation/module-browsing.md) |
 | `module-browsing#home` | 待验证 | 本例未绑定单根首页的独立检查记录 |
 | `module-focus#locate` | 待验证 | 画布用例未走关注工具的跨模块定位入口 |
 
@@ -260,7 +262,7 @@ Agent 按职责优先复用已有模块。模块说明只在职责、接口或�
 
 ### 弱网重连模拟
 
-[弱网重连演练](requirements/knowledge-to-delivery.md)沿用模拟数据，便于反复改变证据。样例根目录为 `docs/examples/weave/project/`。从[访谈原件](../../../docs/examples/weave/project/.agents/knowledge/network/assets/interviews/interview.txt)进入[重连需求](../../../docs/examples/weave/project/.agents/knowledge/network/reconnect.md)，可找到[共用决策](../../../docs/examples/weave/project/.agents/knowledge/identity/device-auth.md)、[另一条需求](../../../docs/examples/weave/project/.agents/knowledge/session/handoff.md)、[实现](../../../docs/examples/weave/project/src/reconnect.js)与[报告](../../../docs/examples/weave/project/.agents/knowledge/network/assets/reports/reconnect.json)。[远程连接](../../../docs/examples/weave/project/.agents/knowledge/network/module.md)和[会话管理](../../../docs/examples/weave/project/.agents/knowledge/session/module.md)分别声明对[设备授权](../../../docs/examples/weave/project/.agents/knowledge/identity/module.md)的依赖。
+[弱网重连演练](requirements/knowledge-to-delivery.md)沿用模拟数据，便于反复改变证据。样例根目录为 `docs/examples/weave/project/`。从[访谈原件](../../../docs/examples/weave/project/.weave/network/assets/interviews/interview.txt)进入[重连需求](../../../docs/examples/weave/project/.weave/network/reconnect.md)，可找到[共用决策](../../../docs/examples/weave/project/.weave/identity/device-auth.md)、[另一条需求](../../../docs/examples/weave/project/.weave/session/handoff.md)、[实现](../../../docs/examples/weave/project/src/reconnect.js)与[报告](../../../docs/examples/weave/project/.weave/network/assets/reports/reconnect.json)。[远程连接](../../../docs/examples/weave/project/.weave/network/module.md)和[会话管理](../../../docs/examples/weave/project/.weave/session/module.md)分别声明对[设备授权](../../../docs/examples/weave/project/.weave/identity/module.md)的依赖。
 
 **模拟移动整个模块。** 让跨端续接也引用远程连接模块的访谈，再移动整个远程连接目录。演算定位到两处原件引用和一处报告路径失效。同步修复后，原件版本和验证结果保持不变。
 
@@ -279,4 +281,4 @@ Agent 按职责优先复用已有模块。模块说明只在职责、接口或�
 
 ## Open questions
 
-先按本提案验证单项目、项目内文件和一条条件一次有效观察。若需要同时验证多个平台，应按环境区分证据，避免后一次结果覆盖另一环境。外部资料的稳定定位、跨项目引用、真实 MCP 写入冲突与工作树隔离仍需按[联合计划](evolution-roadmap.md)验证。
+独立版按单项目、项目内文件和每项一次有效观察工作。若需要同时验证多个平台，应按环境区分证据，避免后一次结果覆盖另一环境。外部资料的稳定定位、跨项目引用、多文件提交与异常恢复仍需按[联合计划](evolution-roadmap.md)验证。

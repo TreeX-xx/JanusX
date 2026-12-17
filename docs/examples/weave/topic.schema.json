@@ -20,7 +20,7 @@
       "items": {
         "allOf": [
           { "$ref": "#/definitions/reference" },
-          { "properties": { "path": { "pattern": "^\\.agents/knowledge/(?:[^/]+/)*assets/" } } }
+          { "properties": { "path": { "pattern": "^\\.weave/(?:[^/]+/)*assets/" } } }
         ]
       }
     },
