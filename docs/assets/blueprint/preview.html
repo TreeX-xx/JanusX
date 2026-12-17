@@ -1,0 +1,2716 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"
+    />
+    <title>蓝图 · 初始交互 Demo · JanusX</title>
+    <!-- 示例数据与操作路径见 .agents/notes/blueprint/requirements/knowledge-to-delivery.md
+     note://972afef3-2fc7-49de-a3ee-7e041225d28c/d97d5981-59e0-4dd4-996e-3b1f07379ce1 -->
+    <style>
+      :root {
+        color-scheme: light dark;
+        background: light-dark(#eef0f3, #101012);
+      }
+      body {
+        margin: 0 auto;
+        max-width: 1180px;
+        min-height: 100svh;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        align-content: center;
+        padding-inline: clamp(0px, 5vw - 20px, 20px);
+      }
+      #jx-blueprint-workspace {
+        container-type: inline-size;
+        position: relative;
+        isolation: isolate;
+      }
+      #jx-blueprint-workspace .jw-app {
+        --shell-text: light-dark(#202936, #fafafa);
+        --shell-muted: light-dark(#566171, #a1a1a1);
+        --shell-dim: light-dark(#626e7e, #96969c);
+        --shell-card: light-dark(#fff, #1c1c1f);
+        --shell-hover: light-dark(#e9edf3, #2b2b2e);
+        --shell-border: light-dark(#d8dde5, #ffffff1a);
+        --shell-accent: light-dark(#b94a18, #f47d43);
+        --workbench-canvas: light-dark(#fff, #131315);
+        --workbench-grid: light-dark(#eef0f3, #101012);
+        --bp-map: color-mix(in srgb, var(--workbench-canvas) 68%, var(--workbench-grid));
+        --bp-divider: color-mix(in srgb, var(--shell-text) 10%, transparent);
+        --interaction-accent: light-dark(#71717a, #a1a1aa);
+        --status-success: light-dark(#19744e, #6bd89b);
+        --status-warning: light-dark(#865b0a, #f0a35e);
+        --status-info: light-dark(#175fbd, #58a6ff);
+        --route-b: light-dark(#597e9d, #80a4c9);
+        --port: light-dark(#a5afbd, #52535b);
+        --jw-wire: light-dark(#bcc5d1, #46474e);
+        --jw-dot: light-dark(#dfe4eb, #29292e);
+        --jw-quiet: light-dark(#f5f6f8, #202023);
+        --jw-sel: color-mix(in srgb, var(--shell-accent) 9%, var(--shell-card));
+        --jw-hint: color-mix(in srgb, var(--shell-muted) 8%, var(--workbench-canvas));
+        --jw-ring: color-mix(in srgb, var(--shell-accent) 34%, transparent);
+        --jw-heavy: light-dark(#303846, #e4e4e7);
+        --jw-steps: light-dark(#474f5e, #d4d4d8);
+        --jw-alt: color-mix(in srgb, var(--workbench-canvas) 90%, var(--shell-text));
+        --jw-shadow: light-dark(#222c3b21, #0008);
+        --jw-highlight: light-dark(#fcf1eb, #34241e);
+        position: relative;
+        color: var(--shell-text);
+        background: var(--workbench-canvas);
+        font:
+          13px/1.55 system-ui,
+          -apple-system,
+          BlinkMacSystemFont,
+          'PingFang SC',
+          'Microsoft YaHei',
+          sans-serif;
+        border: 1px solid var(--shell-border);
+        border-radius: 10px;
+        overflow: hidden;
+        -webkit-font-smoothing: antialiased;
+      }
+      #jx-blueprint-workspace * {
+        box-sizing: border-box;
+      }
+      #jx-blueprint-workspace :is(h2, h3, h4, b, strong) {
+        font-weight: 600;
+      }
+      #jx-blueprint-workspace [hidden] {
+        display: none !important;
+      }
+      #jx-blueprint-workspace :is(p, h2, h3, h4) {
+        margin: 0;
+        color: inherit;
+      }
+      #jx-blueprint-workspace button {
+        font: inherit;
+        border: none;
+        border-radius: 5px;
+        padding: 0;
+        background: transparent;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        line-height: 1.35;
+        min-width: 0;
+        cursor: pointer;
+        color: inherit;
+        text-align: left;
+        touch-action: manipulation;
+        transition:
+          color 0.13s,
+          background-color 0.13s,
+          border-color 0.13s;
+      }
+      #jx-blueprint-workspace button:disabled {
+        opacity: 0.35;
+        cursor: default;
+      }
+      #jx-blueprint-workspace :is(button, input, textarea):focus-visible {
+        outline: 2px solid var(--shell-accent);
+        outline-offset: 1px;
+      }
+      #jx-blueprint-workspace .jw-icon {
+        width: 16px;
+        height: 16px;
+        flex-shrink: 0;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.7;
+        stroke-linejoin: round;
+        stroke-linecap: round;
+        display: block;
+      }
+      #jx-blueprint-workspace
+        :is(
+          .jw-top,
+          .jw-actions,
+          .jw-brand,
+          .jw-branch,
+          .jw-row,
+          .jw-maphead,
+          .jw-sub,
+          .jw-foot,
+          .jw-legend,
+          .jw-scale,
+          .jw-file-head,
+          .jw-filetag,
+          .jw-tools,
+          .jw-links-head,
+          .jw-read-actions,
+          .jw-stat,
+          .jw-bits,
+          .jw-rel-label,
+          .jw-note-top,
+          .jw-modes,
+          .jw-aside-tabs,
+          .jw-flag,
+          .jw-propline,
+          .jw-pop-head,
+          [data-symbol]
+        ) {
+        display: flex;
+        align-items: center;
+      }
+      #jx-blueprint-workspace .jw-top {
+        min-height: 46px;
+        padding: 7px 12px 7px 15px;
+        gap: 10px;
+        border-bottom: 1px solid var(--bp-divider);
+        position: relative;
+        z-index: 9;
+        font-size: 12px;
+        justify-content: space-between;
+      }
+      #jx-blueprint-workspace .jw-brand {
+        gap: 9px;
+        white-space: nowrap;
+      }
+      #jx-blueprint-workspace .jw-brand [data-symbol='blueprint'] svg {
+        height: 19px;
+        width: 19px;
+        color: var(--shell-text);
+      }
+      #jx-blueprint-workspace .jw-brand strong {
+        font-size: 14px;
+        letter-spacing: 0.01em;
+        font-weight: 610;
+      }
+      #jx-blueprint-workspace .jw-brand b {
+        font-weight: 550;
+        font-size: 13px;
+      }
+      #jx-blueprint-workspace .jw-slash {
+        color: var(--shell-muted);
+        opacity: 0.55;
+      }
+      #jx-blueprint-workspace .jw-branch {
+        color: var(--shell-dim);
+        gap: 4px;
+        font:
+          11.5px ui-monospace,
+          monospace;
+      }
+      #jx-blueprint-workspace .jw-branch svg {
+        width: 14px;
+        height: 14px;
+      }
+      #jx-blueprint-workspace .jw-sample {
+        color: var(--shell-muted);
+        font-size: 11px;
+        border: 1px solid var(--shell-border);
+        border-radius: 4px;
+        padding: 0 5px;
+      }
+      #jx-blueprint-workspace .jw-actions {
+        gap: 5px;
+        color: var(--shell-muted);
+      }
+      #jx-blueprint-workspace .jw-search {
+        display: flex;
+        align-items: center;
+        background: var(--shell-hover);
+        border-radius: 5px;
+        gap: 6px;
+        padding: 0 9px;
+        min-width: 0;
+      }
+      #jx-blueprint-workspace .jw-search input {
+        width: clamp(108px, 16cqi, 185px);
+        min-width: 0;
+        height: 29px;
+        padding: 0;
+        outline: none;
+        border: 0;
+        background: transparent;
+        color: var(--shell-text);
+        font: inherit;
+      }
+      #jx-blueprint-workspace .jw-search:focus-within {
+        box-shadow: 0 0 0 1px var(--interaction-accent);
+      }
+      #jx-blueprint-workspace .jw-search input::placeholder {
+        color: var(--shell-dim);
+      }
+      #jx-blueprint-workspace .jw-ghost {
+        height: 29px;
+        padding: 0 8px;
+        gap: 5px;
+      }
+      #jx-blueprint-workspace .jw-favcount:empty {
+        display: none;
+      }
+      #jx-blueprint-workspace .jw-square {
+        width: 29px;
+        height: 29px;
+        color: var(--shell-muted);
+        flex-shrink: 0;
+      }
+      #jx-blueprint-workspace .jw-divide {
+        width: 1px;
+        height: 15px;
+        background: var(--bp-divider);
+        margin: 0 3px;
+        flex-shrink: 0;
+      }
+      #jx-blueprint-workspace
+        :is(
+          .jw-ghost,
+          .jw-square,
+          .jw-modes button,
+          .jw-aside-tabs button,
+          .jw-scale button,
+          .jw-rowbtn,
+          .jw-pop-item,
+          .jw-pager button,
+          .jw-group-head,
+          .jw-pick,
+          .jw-inline
+        ):hover:not(:disabled),
+      #jx-blueprint-workspace :is(.jw-ghost, .jw-modes button, .jw-aside-tabs button)[aria-pressed='true'] {
+        background: var(--shell-hover);
+        color: var(--shell-text);
+      }
+      #jx-blueprint-workspace #jw-pop {
+        position: absolute;
+        top: calc(100% - 2px);
+        right: 12px;
+        width: min(342px, calc(100% - 24px));
+        background: var(--shell-card);
+        padding: 7px;
+        border: 1px solid var(--shell-border);
+        border-radius: 8px;
+        box-shadow: 0 8px 28px var(--jw-shadow);
+      }
+      #jx-blueprint-workspace .jw-pop-head {
+        font-size: 12px;
+        color: var(--shell-muted);
+        justify-content: space-between;
+        padding: 0 3px 3px 7px;
+      }
+      #jx-blueprint-workspace .jw-pop-item {
+        width: 100%;
+        height: 40px;
+        padding: 0 8px;
+        justify-content: flex-start;
+        gap: 9px;
+      }
+      #jx-blueprint-workspace .jw-pop-item small {
+        margin-left: auto;
+        color: var(--shell-muted);
+        font-size: 11px;
+      }
+      #jx-blueprint-workspace .jw-pop-item .jw-icon {
+        color: var(--shell-muted);
+      }
+      #jx-blueprint-workspace .jw-pager {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 5px 3px 0;
+        color: var(--shell-muted);
+        font-variant-numeric: tabular-nums;
+      }
+      #jx-blueprint-workspace .jw-pager button {
+        height: 28px;
+        padding: 0 8px;
+      }
+      #jx-blueprint-workspace .jw-nothing {
+        padding: 20px 8px;
+        text-align: center;
+        color: var(--shell-muted);
+      }
+      #jx-blueprint-workspace .jw-split {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) clamp(257px, 29%, 370px);
+      }
+      #jx-blueprint-workspace .jw-app[data-panel='off'] .jw-split {
+        grid-template-columns: 1fr;
+      }
+      #jx-blueprint-workspace .jw-app[data-panel='off'] .jw-aside {
+        display: none;
+      }
+      #jx-blueprint-workspace .jw-canvas {
+        min-width: 0;
+        min-height: 564px;
+        background: var(--bp-map);
+        display: flex;
+        flex-direction: column;
+        container-type: inline-size;
+        container-name: map;
+      }
+      #jx-blueprint-workspace .jw-maphead {
+        justify-content: space-between;
+        gap: 6px;
+        padding: 14px 16px 0 12px;
+        min-height: 44px;
+      }
+      #jx-blueprint-workspace .jw-lead {
+        gap: 1px;
+        min-width: 0;
+      }
+      #jx-blueprint-workspace .jw-lead h2 {
+        font-size: 21px;
+        font-weight: 650;
+        line-height: 1.35;
+        letter-spacing: -0.035em;
+        margin-left: 7px;
+        white-space: nowrap;
+      }
+      #jx-blueprint-workspace .jw-sub {
+        font-size: 12px;
+        gap: 7px;
+        min-height: 31px;
+        padding: 4px 17px 6px 78px;
+        color: var(--shell-muted);
+      }
+      #jx-blueprint-workspace .jw-sub button {
+        color: var(--shell-text);
+        font-weight: 550;
+        font-size: 12px;
+      }
+      #jx-blueprint-workspace .jw-sub button:hover {
+        text-decoration: underline;
+        text-underline-offset: 3px;
+      }
+      #jx-blueprint-workspace .jw-sub .jw-icon {
+        height: 13px;
+        width: 13px;
+      }
+      #jx-blueprint-workspace .jw-modes {
+        align-self: center;
+        gap: 2px;
+        color: var(--shell-muted);
+        font-size: 12px;
+      }
+      #jx-blueprint-workspace .jw-modes button {
+        min-height: 29px;
+        padding: 5px 9px;
+        gap: 5px;
+      }
+      #jx-blueprint-workspace .jw-modes button[aria-pressed='true'] {
+        font-weight: 580;
+      }
+      #jx-blueprint-workspace .jw-modes .jw-icon {
+        height: 15px;
+        width: 15px;
+      }
+      #jx-blueprint-workspace .jw-plot {
+        flex: auto;
+        min-height: 442px;
+        position: relative;
+        overflow: hidden;
+        isolation: isolate;
+        touch-action: pan-y;
+        user-select: none;
+        cursor: grab;
+      }
+      #jx-blueprint-workspace .jw-plot::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        z-index: -1;
+        background: radial-gradient(circle, var(--jw-dot) 0.85px, transparent 1.12px) 50% 50%/18px 18px;
+        mask-image: linear-gradient(transparent, #000 7%, #000 95%, transparent);
+      }
+      #jx-blueprint-workspace .jw-plot.dragging {
+        cursor: grabbing;
+      }
+      #jx-blueprint-workspace .jw-world,
+      #jx-blueprint-workspace .jw-edges,
+      #jx-blueprint-workspace .jw-nodes {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
+      }
+      #jx-blueprint-workspace .jw-world {
+        transform-origin: center;
+        will-change: transform;
+      }
+      #jx-blueprint-workspace .jw-nodes > * {
+        position: absolute;
+        pointer-events: auto;
+      }
+      #jx-blueprint-workspace .jw-foot {
+        justify-content: space-between;
+        gap: 5px;
+        min-height: 48px;
+        padding: 4px 15px 11px 18px;
+        color: var(--shell-muted);
+        font-size: 11.5px;
+      }
+      #jx-blueprint-workspace .jw-legend {
+        gap: 15px;
+        flex-wrap: wrap;
+      }
+      #jx-blueprint-workspace .jw-legend > span {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+      #jx-blueprint-workspace .jw-legend i {
+        display: inline-block;
+        width: 18px;
+        border-top: 2px solid var(--shell-accent);
+        position: relative;
+      }
+      #jx-blueprint-workspace .jw-legend i::after {
+        content: '';
+        position: absolute;
+        box-sizing: border-box;
+        width: 6px;
+        height: 6px;
+        top: -4px;
+        left: 6px;
+        background: var(--bp-map);
+        border-radius: 50%;
+        border: 1.5px solid var(--shell-accent);
+      }
+      #jx-blueprint-workspace .jw-legend .jw-mutedwire {
+        border-top: 1.5px solid var(--port);
+      }
+      #jx-blueprint-workspace .jw-legend .jw-mutedwire::after {
+        display: none;
+      }
+      #jx-blueprint-workspace .jw-legend .jw-secondline {
+        border-color: var(--route-b);
+      }
+      #jx-blueprint-workspace .jw-legend .jw-secondline::after {
+        border-color: var(--route-b);
+      }
+      #jx-blueprint-workspace .jw-scale {
+        border: 1px solid var(--shell-border);
+        border-radius: 6px;
+        background: var(--shell-card);
+        padding: 2px;
+      }
+      #jx-blueprint-workspace .jw-scale button {
+        width: 28px;
+        min-height: 26px;
+      }
+      #jx-blueprint-workspace .jw-scale [data-do='normal'] {
+        font:
+          11.5px ui-monospace,
+          monospace;
+        width: 43px;
+      }
+      #jx-blueprint-workspace .jw-scale .jw-icon {
+        width: 15px;
+        height: 15px;
+      }
+      #jx-blueprint-workspace .jw-group {
+        background: var(--shell-card);
+        border-radius: 8px;
+        border: 1px solid var(--shell-border);
+        padding: 5px;
+        transition:
+          border-color 0.15s,
+          background 0.15s;
+      }
+      #jx-blueprint-workspace .jw-group[data-active='yes'] {
+        border-color: var(--interaction-accent);
+        box-shadow: 0 0 0 0.5px var(--interaction-accent);
+      }
+      #jx-blueprint-workspace .jw-group:hover {
+        border-color: var(--interaction-accent);
+      }
+      #jx-blueprint-workspace .jw-group-head {
+        display: flex;
+        justify-content: flex-start;
+        text-align: left;
+        gap: 7px;
+        min-height: 33px;
+        padding: 2px 6px 3px;
+        width: 100%;
+        color: var(--shell-text);
+        font-size: 14px;
+        font-weight: 610;
+      }
+      #jx-blueprint-workspace .jw-group-head .jw-icon {
+        width: 17px;
+        height: 17px;
+        color: var(--shell-muted);
+      }
+      #jx-blueprint-workspace .jw-group-head .jw-icon:last-child {
+        margin-left: auto;
+        width: 14px;
+        height: 14px;
+      }
+      #jx-blueprint-workspace .jw-group[data-active='yes'] .jw-group-head .jw-icon:first-child {
+        color: var(--shell-accent);
+      }
+      #jx-blueprint-workspace .jw-list {
+        margin-top: 3px;
+        padding-top: 4px;
+        border-top: 1px solid var(--bp-divider);
+        display: grid;
+        gap: 1px;
+      }
+      #jx-blueprint-workspace .jw-pick {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        justify-content: flex-start;
+        width: 100%;
+        padding: 0 7px;
+        height: 29px;
+        font-size: 12px;
+        color: var(--jw-steps);
+        text-align: left;
+        white-space: nowrap;
+        border-radius: 4px;
+      }
+      #jx-blueprint-workspace .jw-pick .jw-icon {
+        width: 14px;
+        height: 14px;
+        color: var(--shell-dim);
+      }
+      #jx-blueprint-workspace .jw-pick .jw-pin {
+        margin-left: auto;
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: var(--shell-accent);
+        flex-shrink: 0;
+      }
+      #jx-blueprint-workspace .jw-pick[aria-current='true'] {
+        color: var(--shell-accent);
+        font-weight: 570;
+        background: var(--jw-sel);
+      }
+      #jx-blueprint-workspace .jw-pick[aria-current='true'] svg {
+        color: inherit;
+      }
+      #jx-blueprint-workspace .jw-pick .jw-pin-star {
+        margin-left: auto;
+        color: var(--status-warning);
+        display: flex;
+      }
+      #jx-blueprint-workspace .jw-pick .jw-pin-star svg {
+        width: 12px;
+        height: 12px;
+        fill: currentColor;
+        color: inherit;
+      }
+      #jx-blueprint-workspace .jw-topic {
+        padding: 12px;
+        align-items: stretch;
+        justify-content: center;
+        flex-direction: column;
+        border: 1px solid var(--shell-border);
+        border-radius: 5px;
+        background: var(--shell-card);
+        gap: 5px;
+      }
+      #jx-blueprint-workspace .jw-topic:hover {
+        border-color: var(--interaction-accent);
+        background: var(--jw-quiet);
+      }
+      #jx-blueprint-workspace .jw-topic > strong {
+        font-size: 14px;
+        font-weight: 600;
+      }
+      #jx-blueprint-workspace .jw-note-top {
+        color: var(--shell-muted);
+        gap: 6px;
+        font-size: 11px;
+      }
+      #jx-blueprint-workspace .jw-note-top .jw-icon {
+        width: 14px;
+        height: 14px;
+      }
+      #jx-blueprint-workspace .jw-note-top .jw-icon:last-child:not(:first-child) {
+        margin-left: auto;
+      }
+      #jx-blueprint-workspace .jw-topic.selected {
+        border-color: var(--interaction-accent);
+        box-shadow: 0 0 0 0.5px var(--interaction-accent);
+        padding: 15px;
+        gap: 7px;
+      }
+      #jx-blueprint-workspace .jw-topic.selected .jw-note-top {
+        color: var(--shell-accent);
+      }
+      #jx-blueprint-workspace .jw-topic.selected > strong {
+        font-size: 16px;
+      }
+      #jx-blueprint-workspace .jw-topic.jw-indirect {
+        border-style: dashed;
+        background: var(--bp-map);
+        color: var(--shell-muted);
+        border-color: var(--port);
+      }
+      #jx-blueprint-workspace .jw-topic.jw-indirect:hover {
+        border-style: solid;
+        color: var(--shell-text);
+      }
+      #jx-blueprint-workspace .jw-topic .jw-go {
+        display: flex;
+        align-items: center;
+        color: var(--shell-muted);
+        font-size: 11px;
+        gap: 5px;
+      }
+      #jx-blueprint-workspace .jw-topic .jw-go svg {
+        width: 13px;
+        height: 13px;
+      }
+      #jx-blueprint-workspace .jw-neighbor {
+        padding: 8px 10px;
+        border-radius: 8px;
+        gap: 4px;
+        align-items: center;
+      }
+      #jx-blueprint-workspace .jw-neighbor strong {
+        display: flex;
+        gap: 7px;
+        align-items: center;
+        line-height: 1.4;
+        white-space: nowrap;
+      }
+      #jx-blueprint-workspace .jw-neighbor small {
+        font-size: 11.5px;
+        color: var(--shell-muted);
+        white-space: nowrap;
+      }
+      #jx-blueprint-workspace .jw-neighbor .jw-icon {
+        width: 15px;
+        height: 15px;
+        color: var(--shell-muted);
+      }
+      #jx-blueprint-workspace .jw-caption {
+        font-size: 11.5px;
+        line-height: 1.45;
+        position: absolute;
+        transform: translate(-50%, -50%);
+        color: var(--shell-muted);
+        padding: 2px 6px;
+        background: var(--bp-map);
+        border-radius: 4px;
+        white-space: nowrap;
+      }
+      #jx-blueprint-workspace .jw-nodes .jw-caption {
+        pointer-events: none;
+      }
+      #jx-blueprint-workspace .jw-track-label {
+        color: var(--shell-muted);
+        font-size: 12px;
+        letter-spacing: 0.04em;
+        font-weight: 530;
+      }
+      #jx-blueprint-workspace .jw-stop {
+        position: absolute;
+        display: flex;
+        flex-direction: column;
+        justify-content: flex-start;
+        align-items: center;
+        gap: 0;
+        color: var(--shell-text);
+        font-size: 12px;
+        transform: translate(-50%, -21px);
+      }
+      #jx-blueprint-workspace .jw-station {
+        background: var(--shell-card);
+        color: var(--lane);
+        width: 42px;
+        height: 42px;
+        border-radius: 50%;
+        border: 2px solid var(--lane);
+        display: grid;
+        place-items: center;
+        transition:
+          box-shadow 0.15s,
+          transform 0.15s;
+      }
+      #jx-blueprint-workspace .jw-station .jw-icon {
+        width: 19px;
+        height: 19px;
+        stroke-width: 1.9;
+      }
+      #jx-blueprint-workspace .jw-stop:hover .jw-station {
+        transform: scale(1.09);
+        box-shadow: 0 0 0 4px color-mix(in srgb, var(--lane) 15%, transparent);
+      }
+      #jx-blueprint-workspace .jw-stop[aria-current='true'] .jw-station {
+        color: var(--shell-card);
+        background: var(--lane);
+        box-shadow: 0 0 0 5px color-mix(in srgb, var(--lane) 16%, transparent);
+      }
+      #jx-blueprint-workspace .jw-stop.jw-cross .jw-station {
+        outline: 1px solid var(--shell-muted);
+        outline-offset: 3px;
+      }
+      #jx-blueprint-workspace .jw-stop strong {
+        margin-top: 11px;
+        font-size: 13px;
+        font-weight: 570;
+        white-space: nowrap;
+        background: var(--bp-map);
+        padding: 1px 4px;
+        line-height: 1.4;
+      }
+      #jx-blueprint-workspace .jw-stop[aria-current='true'] strong {
+        color: var(--lane);
+        font-weight: 650;
+      }
+      #jx-blueprint-workspace .jw-stop small {
+        background: var(--bp-map);
+        color: var(--shell-muted);
+        font-size: 11.5px;
+        padding: 1px 3px;
+        white-space: nowrap;
+      }
+      #jx-blueprint-workspace .jw-stop.jw-cross small {
+        color: var(--shell-text);
+        font-weight: 520;
+      }
+      #jx-blueprint-workspace .jw-announce {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        clip-path: inset(50%);
+        overflow: hidden;
+      }
+      #jx-blueprint-workspace .jw-aside {
+        border-left: 1px solid var(--bp-divider);
+        min-width: 0;
+        background: var(--workbench-canvas);
+        display: flex;
+        flex-direction: column;
+      }
+      #jx-blueprint-workspace .jw-aside-tabs {
+        gap: 4px;
+        padding: 8px 10px;
+        border-bottom: 1px solid var(--bp-divider);
+      }
+      #jx-blueprint-workspace .jw-aside-tabs button {
+        min-height: 30px;
+        flex: 1;
+        padding: 6px 4px;
+        color: var(--shell-muted);
+        border-radius: 6px;
+        font-size: 12px;
+      }
+      #jx-blueprint-workspace .jw-aside-tabs button[aria-pressed='true'] {
+        font-weight: 590;
+      }
+      #jx-blueprint-workspace .jw-aside-tabs .jw-icon {
+        width: 15px;
+        height: 15px;
+      }
+      #jx-blueprint-workspace .jw-rel-count {
+        font:
+          11px ui-monospace,
+          monospace;
+        color: var(--shell-muted);
+      }
+      #jx-blueprint-workspace .jw-reader {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        min-width: 0;
+        padding: 14px 17px 17px;
+      }
+      #jx-blueprint-workspace .jw-file-head {
+        justify-content: space-between;
+        gap: 3px;
+      }
+      #jx-blueprint-workspace .jw-filetag {
+        font-size: 12px;
+        color: var(--shell-muted);
+        gap: 6px;
+      }
+      #jx-blueprint-workspace .jw-filetag button {
+        padding: 2px 0;
+      }
+      #jx-blueprint-workspace .jw-filetag button:hover {
+        color: var(--shell-accent);
+      }
+      #jx-blueprint-workspace .jw-tools {
+        gap: 2px;
+        margin-right: -4px;
+      }
+      #jx-blueprint-workspace .jw-tools [aria-pressed='true'] svg {
+        fill: var(--status-warning);
+        color: var(--status-warning);
+      }
+      #jx-blueprint-workspace .jw-reader h3 {
+        font-weight: 630;
+        font-size: 19px;
+        line-height: 1.4;
+        letter-spacing: -0.025em;
+      }
+      #jx-blueprint-workspace .jw-docname {
+        margin-top: -7px;
+      }
+      #jx-blueprint-workspace .jw-stat {
+        gap: 6px;
+        font-size: 11.5px;
+        color: var(--shell-muted);
+        margin-top: 6px;
+        flex-wrap: wrap;
+      }
+      #jx-blueprint-workspace .jw-stat .jw-icon {
+        height: 14px;
+        width: 14px;
+      }
+      #jx-blueprint-workspace .jw-flag {
+        gap: 4px;
+        white-space: nowrap;
+      }
+      #jx-blueprint-workspace .jw-ok {
+        color: var(--status-success);
+      }
+      #jx-blueprint-workspace .jw-wait {
+        color: var(--status-warning);
+      }
+      #jx-blueprint-workspace .jw-copy {
+        font-size: 13px;
+        line-height: 1.85;
+        overflow-wrap: anywhere;
+        white-space: pre-wrap;
+        color: var(--jw-steps);
+      }
+      #jx-blueprint-workspace .jw-note-part {
+        border-top: 1px solid var(--bp-divider);
+        padding-top: 13px;
+      }
+      #jx-blueprint-workspace .jw-reader h4 {
+        font-size: 12.5px;
+        font-weight: 620;
+        letter-spacing: 0.01em;
+      }
+      #jx-blueprint-workspace .jw-points {
+        display: grid;
+        gap: 9px;
+        margin-top: 10px;
+      }
+      #jx-blueprint-workspace .jw-line {
+        display: flex;
+        gap: 8px;
+        align-items: flex-start;
+        font-size: 12.5px;
+        color: var(--jw-steps);
+        line-height: 1.65;
+      }
+      #jx-blueprint-workspace .jw-line .jw-icon {
+        width: 15px;
+        height: 15px;
+        margin-top: 3px;
+      }
+      #jx-blueprint-workspace .jw-line .jw-neutral {
+        color: var(--shell-dim);
+      }
+      #jx-blueprint-workspace .jw-links-head {
+        justify-content: space-between;
+        gap: 6px;
+        margin-bottom: 6px;
+      }
+      #jx-blueprint-workspace .jw-links-head small {
+        color: var(--shell-muted);
+        font-size: 11.5px;
+        font-variant-numeric: tabular-nums;
+      }
+      #jx-blueprint-workspace .jw-doc-stamp {
+        font-size: 11px;
+        color: var(--shell-muted);
+        font-weight: 450;
+        overflow-wrap: anywhere;
+      }
+      #jx-blueprint-workspace .jw-rowbtn {
+        display: flex;
+        width: calc(100% + 10px);
+        margin-left: -5px;
+        padding: 6px 5px;
+        min-height: 33px;
+        align-items: center;
+        justify-content: flex-start;
+        gap: 8px;
+        font-size: 12.5px;
+      }
+      #jx-blueprint-workspace .jw-rowbtn .jw-icon {
+        width: 15px;
+        height: 15px;
+        color: var(--shell-muted);
+      }
+      #jx-blueprint-workspace .jw-rowbtn .jw-icon:last-child {
+        width: 13px;
+        height: 13px;
+      }
+      #jx-blueprint-workspace .jw-rowbtn small {
+        font-size: 11.5px;
+        color: var(--shell-muted);
+        margin-left: auto;
+        white-space: nowrap;
+      }
+      #jx-blueprint-workspace .jw-rowbtn[data-now='true'] {
+        background: var(--jw-hint);
+        font-weight: 560;
+      }
+      #jx-blueprint-workspace .jw-read-actions {
+        margin-top: auto;
+        gap: 8px;
+        padding-top: 4px;
+      }
+      #jx-blueprint-workspace .jw-read-actions button {
+        flex: 1;
+        min-height: 33px;
+        padding: 6px 5px;
+        font-size: 12.5px;
+        font-weight: 510;
+        gap: 6px;
+        border: 1px solid var(--shell-border);
+        border-radius: 5px;
+        white-space: nowrap;
+      }
+      #jx-blueprint-workspace .jw-read-actions .jw-icon {
+        width: 15px;
+        height: 15px;
+      }
+      #jx-blueprint-workspace .jw-read-actions button:hover {
+        background: var(--shell-hover);
+      }
+      #jx-blueprint-workspace .jw-read-actions .jw-solid {
+        background: var(--jw-heavy);
+        border-color: var(--jw-heavy);
+        color: var(--workbench-canvas);
+      }
+      #jx-blueprint-workspace .jw-read-actions .jw-solid:hover {
+        background: var(--shell-text);
+      }
+      #jx-blueprint-workspace .jw-aside .jw-compact {
+        color: var(--shell-muted);
+        font-size: 12px;
+        line-height: 1.7;
+      }
+      #jx-blueprint-workspace .jw-rel-label {
+        gap: 6px;
+        color: var(--shell-muted);
+        font-size: 12px;
+      }
+      #jx-blueprint-workspace .jw-rel-label .jw-icon {
+        width: 14px;
+        height: 14px;
+      }
+      #jx-blueprint-workspace .jw-ed-label {
+        display: block;
+        font-weight: 560;
+        font-size: 12px;
+      }
+      #jx-blueprint-workspace .jw-ed-label textarea {
+        font:
+          400 13px/1.75 system-ui,
+          sans-serif;
+        display: block;
+        min-height: 135px;
+        width: 100%;
+        margin-top: 8px;
+        padding: 9px;
+        resize: vertical;
+        color: var(--shell-text);
+        background: var(--shell-card);
+        border: 1px solid var(--interaction-accent);
+        border-radius: 5px;
+        overflow-wrap: anywhere;
+      }
+      #jx-blueprint-workspace .jw-count {
+        font-variant-numeric: tabular-nums;
+        margin-left: auto;
+        font-size: 11.5px;
+        white-space: nowrap;
+        color: var(--shell-muted);
+      }
+      #jx-blueprint-workspace .jw-change {
+        padding: 9px 11px;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        background: var(--jw-hint);
+        color: var(--jw-steps);
+        border-radius: 5px;
+        font-size: 12.5px;
+        line-height: 1.75;
+      }
+      #jx-blueprint-workspace .jw-after {
+        background: color-mix(in srgb, var(--status-success) 8%, var(--workbench-canvas));
+        border-left: 2px solid var(--status-success);
+      }
+      #jx-blueprint-workspace .jw-change b {
+        display: block;
+        font-size: 11px;
+        margin-bottom: 3px;
+      }
+      #jx-blueprint-workspace .jw-inline {
+        font-size: 11.5px;
+        gap: 5px;
+        padding: 4px 6px;
+      }
+      #jx-blueprint-workspace .jw-inline[aria-pressed='true'] {
+        background: var(--shell-hover);
+        color: var(--shell-text);
+      }
+      #jx-blueprint-workspace .jw-inline .jw-icon {
+        width: 14px;
+        height: 14px;
+      }
+      #jx-blueprint-workspace .jw-read-mark {
+        font-size: 11px;
+        color: var(--status-success);
+      }
+      @container (max-width:842px) {
+        #jx-blueprint-workspace .jw-split {
+          grid-template-columns: minmax(0, 1fr) 242px;
+        }
+        #jx-blueprint-workspace .jw-reader {
+          padding: 12px 14px 14px;
+          gap: 13px;
+        }
+        #jx-blueprint-workspace .jw-maphead {
+          padding-inline: 10px;
+        }
+        #jx-blueprint-workspace .jw-sub {
+          padding-left: 76px;
+        }
+        #jx-blueprint-workspace .jw-top {
+          padding-inline: 11px;
+        }
+        #jx-blueprint-workspace .jw-rowbtn {
+          gap: 5px;
+        }
+      }
+      @container (max-width:705px) {
+        #jx-blueprint-workspace .jw-split {
+          display: block;
+        }
+        #jx-blueprint-workspace .jw-aside {
+          border-left: none;
+          border-top: 1px solid var(--bp-divider);
+        }
+        #jx-blueprint-workspace .jw-reader {
+          padding: 11px 17px 17px;
+          gap: 12px;
+        }
+        #jx-blueprint-workspace .jw-canvas {
+          min-height: 0;
+        }
+        #jx-blueprint-workspace .jw-plot {
+          min-height: 410px;
+        }
+        #jx-blueprint-workspace .jw-reader h3 {
+          font-size: 18px;
+        }
+        #jx-blueprint-workspace .jw-read-actions {
+          max-width: 410px;
+          width: 100%;
+        }
+        #jx-blueprint-workspace .jw-aside-tabs {
+          padding-block: 6px;
+        }
+        #jx-blueprint-workspace .jw-links-head {
+          margin-bottom: 2px;
+        }
+      }
+      @container (max-width:590px) {
+        #jx-blueprint-workspace .jw-top {
+          flex-wrap: wrap;
+          gap: 6px;
+          padding: 8px 11px;
+        }
+        #jx-blueprint-workspace .jw-actions {
+          width: 100%;
+        }
+        #jx-blueprint-workspace .jw-search {
+          flex: 1;
+        }
+        #jx-blueprint-workspace .jw-search input {
+          flex: 1;
+        }
+        #jx-blueprint-workspace .jw-favtitle {
+          display: none;
+        }
+        #jx-blueprint-workspace .jw-ghost {
+          padding: 0 5px;
+        }
+        #jx-blueprint-workspace .jw-brand .jw-sample {
+          margin-left: auto;
+        }
+        #jx-blueprint-workspace .jw-brand {
+          width: 100%;
+        }
+      }
+      @container map (max-width:584px) {
+        #jx-blueprint-workspace .jw-lead h2 {
+          font-size: 18px;
+          margin-left: 4px;
+        }
+        #jx-blueprint-workspace .jw-group-head {
+          padding-inline: 4px;
+          gap: 5px;
+          font-size: 13px;
+        }
+        #jx-blueprint-workspace .jw-group-head .jw-icon {
+          width: 15px;
+          height: 15px;
+        }
+        #jx-blueprint-workspace .jw-pick {
+          padding-inline: 4px;
+          gap: 4px;
+          font-size: 12px;
+        }
+        #jx-blueprint-workspace .jw-pick .jw-icon {
+          width: 13px;
+          height: 13px;
+        }
+        #jx-blueprint-workspace .jw-legend {
+          gap: 9px;
+          font-size: 11px;
+        }
+        #jx-blueprint-workspace .jw-modes button {
+          padding: 5px 7px;
+        }
+        #jx-blueprint-workspace .jw-foot {
+          padding-inline: 12px;
+        }
+        #jx-blueprint-workspace .jw-stop strong {
+          font-size: 12px;
+        }
+      }
+      @container map (max-width:459px) {
+        #jx-blueprint-workspace .jw-plot[data-mode='0'] {
+          min-height: 543px;
+        }
+        #jx-blueprint-workspace .jw-plot[data-mode='1'] {
+          min-height: 405px;
+        }
+        #jx-blueprint-workspace .jw-plot[data-mode='2'] {
+          min-height: 493px;
+        }
+        #jx-blueprint-workspace .jw-maphead {
+          padding: 8px 8px 0;
+          min-height: 40px;
+        }
+        #jx-blueprint-workspace .jw-modes button {
+          padding: 6px 7px;
+          gap: 3px;
+        }
+        #jx-blueprint-workspace .jw-modes svg {
+          display: none;
+        }
+        #jx-blueprint-workspace .jw-sub {
+          padding-left: 14px;
+          min-height: 33px;
+        }
+        #jx-blueprint-workspace .jw-lead h2 {
+          font-size: 17px;
+        }
+        #jx-blueprint-workspace .jw-topic {
+          padding: 8px;
+          gap: 4px;
+        }
+        #jx-blueprint-workspace .jw-topic > strong {
+          font-size: 12px;
+        }
+        #jx-blueprint-workspace .jw-topic.selected > strong {
+          font-size: 14px;
+        }
+        #jx-blueprint-workspace .jw-legend {
+          gap: 4px 8px;
+          flex-wrap: wrap;
+        }
+        #jx-blueprint-workspace .jw-legend > span {
+          gap: 4px;
+        }
+        #jx-blueprint-workspace .jw-legend i {
+          width: 13px;
+        }
+        #jx-blueprint-workspace .jw-scale [data-do='normal'] {
+          width: 38px;
+        }
+        #jx-blueprint-workspace .jw-scale button {
+          width: 25px;
+        }
+        #jx-blueprint-workspace .jw-foot {
+          padding-inline: 9px;
+        }
+        #jx-blueprint-workspace .jw-track-label {
+          writing-mode: vertical-rl;
+        }
+        #jx-blueprint-workspace .jw-edges text {
+          font-size: 11px;
+        }
+      }
+      @media (pointer: coarse) {
+        #jx-blueprint-workspace .jw-app button:not(.jw-stop) {
+          min-height: 44px;
+        }
+        #jx-blueprint-workspace .jw-app :is(.jw-square, .jw-scale button, .jw-ghost, .jw-modes button) {
+          min-width: 44px;
+        }
+        #jx-blueprint-workspace .jw-app .jw-search input {
+          font-size: 16px;
+          height: 44px;
+          width: 100%;
+        }
+        #jx-blueprint-workspace .jw-app .jw-ed-label textarea {
+          font-size: 16px;
+        }
+        #jx-blueprint-workspace .jw-plot[data-mode='0'] {
+          min-height: 558px;
+        }
+        @container map (max-width:459px) {
+          #jx-blueprint-workspace .jw-plot[data-mode='0'] {
+            min-height: 675px;
+          }
+          #jx-blueprint-workspace .jw-lead h2 {
+            font-size: 15px;
+          }
+          #jx-blueprint-workspace .jw-maphead {
+            padding-inline: 4px;
+          }
+          #jx-blueprint-workspace .jw-foot {
+            flex-wrap: wrap;
+          }
+          #jx-blueprint-workspace .jw-scale {
+            margin-left: auto;
+          }
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #jx-blueprint-workspace * {
+          animation: none !important;
+          transition: none !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="jx-blueprint-workspace" lang="zh-Hans" aria-label="JanusX 蓝图">
+      <div class="jw-app">
+        <header class="jw-top">
+          <div class="jw-brand">
+            <span data-symbol="blueprint"></span><strong>蓝图</strong><span class="jw-slash">/</span><b>JanusX</b
+            ><span class="jw-branch"><span data-symbol="branch"></span>dev</span
+            ><span class="jw-sample">示例</span>
+          </div>
+          <div class="jw-actions">
+            <div class="jw-search">
+              <span data-symbol="search"></span
+              ><input
+                type="search"
+                placeholder="搜索模块或文档"
+                autocomplete="off"
+                aria-label="搜索模块或文档"
+                aria-controls="jw-pop"
+                aria-expanded="false"
+              />
+            </div>
+            <button type="button" data-do="favorites" class="jw-ghost" aria-label="我的收藏">
+              <span data-symbol="star"></span><span class="jw-favtitle">收藏</span
+              ><span class="jw-favcount"></span>
+            </button>
+            <span class="jw-divide"></span>
+            <button type="button" class="jw-square" data-do="theme" aria-label="切换主题"></button>
+            <button type="button" class="jw-square" data-do="panel" aria-label="切换文档面板">
+              <span data-symbol="panel"></span>
+            </button>
+          </div>
+          <div id="jw-pop" hidden></div>
+        </header>
+        <div class="jw-split">
+          <section class="jw-canvas" aria-label="蓝图画布">
+            <div class="jw-maphead">
+              <div class="jw-row jw-lead">
+                <button type="button" class="jw-square" data-do="back" aria-label="后退" title="后退">
+                  <span data-symbol="back"></span></button
+                ><button type="button" class="jw-square" data-do="forward" aria-label="前进" title="前进">
+                  <span data-symbol="forward"></span>
+                </button>
+                <h2></h2>
+              </div>
+              <div class="jw-modes" role="group" aria-label="视图">
+                <button type="button" data-do="mode" data-id="0" aria-label="模块总览">
+                  <span data-symbol="grid"></span>总览
+                </button>
+                <button type="button" data-do="mode" data-id="1" aria-label="关联聚焦">
+                  <span data-symbol="focus"></span>聚焦
+                </button>
+                <button type="button" data-do="mode" data-id="2" aria-label="文档追溯">
+                  <span data-symbol="route"></span>追溯
+                </button>
+              </div>
+            </div>
+            <div class="jw-sub"></div>
+            <div class="jw-plot">
+              <div class="jw-world">
+                <svg class="jw-edges" aria-hidden="true"></svg>
+                <div class="jw-nodes"></div>
+              </div>
+            </div>
+            <div class="jw-foot">
+              <div class="jw-legend"></div>
+              <div class="jw-scale">
+                <button type="button" data-do="out" aria-label="缩小"><span data-symbol="minus"></span></button>
+                <button type="button" data-do="normal" aria-label="恢复原始大小"></button>
+                <button type="button" data-do="in" aria-label="放大"><span data-symbol="plus"></span></button>
+                <span class="jw-divide"></span>
+                <button type="button" data-do="fit" aria-label="适应画布" title="适应画布">
+                  <span data-symbol="fit"></span>
+                </button>
+              </div>
+            </div>
+          </section>
+          <aside class="jw-aside" aria-label="文档详情">
+            <div class="jw-aside-tabs" role="group" aria-label="文档面板">
+              <button type="button" data-do="tab" data-id="0"><span data-symbol="file"></span>原文</button>
+              <button type="button" data-do="tab" data-id="1">
+                <span data-symbol="link"></span>关联<span class="jw-rel-count"></span>
+              </button>
+            </div>
+            <div class="jw-reader"></div>
+          </aside>
+        </div>
+        <div class="jw-announce" aria-live="polite"></div>
+      </div>
+    </div>
+
+    <script>
+      ;(() => {
+        'use strict'
+        const root = document.getElementById('jx-blueprint-workspace')
+        const find = (s) => root.querySelector(s),
+          all = (s) => [...root.querySelectorAll(s)]
+        const app = find('.jw-app'),
+          plot = find('.jw-plot'),
+          world = find('.jw-world'),
+          edges = find('.jw-edges'),
+          nodes = find('.jw-nodes'),
+          reader = find('.jw-reader'),
+          search = find('.jw-search input'),
+          pop = find('#jw-pop')
+        const sym = {
+          blueprint: 'M3 3h18v18H3z M3 9h6V3 M9 9h6v6H9z M15 15h6 M15 15v6 M5 17l2-2 M17 7l2-2',
+          branch: 'M6 3v12M18 9c0 5-5 8-9 8 M6 15a3 3 0 1 0 .01 0M18 3a3 3 0 1 0 .01 0',
+          search: 'M17.5 10.5a7 7 0 1 1-14 0 7 7 0 1 1 14 0M16 16l5 5',
+          back: 'M19 12H4M11 5l-7 7 7 7',
+          forward: 'M5 12h15m-7-7 7 7-7 7',
+          next: 'M9 5l7 7-7 7',
+          enter: 'M7 17 17 7M7 7h10v10',
+          star: 'm12 2 3 6.4 7 .9-5.1 4.9 1.25 7L12 17.9 5.85 21.2l1.25-7L2 9.3l7-.9Z',
+          panel: 'M4 3.5h16a1 1 0 0 1 1 1v15a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-15a1 1 0 0 1 1-1ZM14.5 4v16',
+          moon: 'M20.8 14a9 9 0 1 1-10.7-10.8A7.5 7.5 0 0 0 20.8 14Z',
+          sun: 'M16 12a4 4 0 1 0-8 0 4 4 0 0 0 8 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M19 5l-1.5 1.5m-11 11L5 19',
+          grid: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
+          focus:
+            'M8 3H4a1 1 0 0 0-1 1v4m13-5h4a1 1 0 0 1 1 1v4M3 16v4a1 1 0 0 0 1 1h4m8 0h4a1 1 0 0 0 1-1v-4M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0',
+          route:
+            'M3 6a3 3 0 1 0 6 0 3 3 0 1 0-6 0m6 0h9a3 3 0 1 1 0 6H6a3 3 0 0 0 0 6h9m0 0a3 3 0 1 0 6 0 3 3 0 1 0-6 0',
+          file: 'M5 3a1 1 0 0 1 1-1h8l5 5v14a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1zM13 2v6h6M9 12h6m-6 4h6',
+          link: 'M9 15l6-6M10 7l2-2a5 5 0 0 1 7 7l-2 2M14 17l-2 2a5 5 0 0 1-7-7l2-2',
+          fit: 'M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6',
+          minus: 'M5 12h14',
+          plus: 'M5 12h14M12 5v14',
+          flag: 'M5 21V4c5-4 9 4 15 0v10c-6 4-10-4-15 0',
+          diamond: 'm12 2 10 10-10 10L2 12Z M9 12h6',
+          code: 'm7 7-5 5 5 5m10-10 5 5-5 5M14.5 4l-5 16',
+          verify: 'M9 3h6v4H9zM9 5H5v16h14V5h-4M8.5 14l2.4 2.4 4.8-5',
+          done: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M8 12l3 3 5-6',
+          clock: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l3 2',
+          edit: 'm14.5 5.5 4 4M4 16l13-13c1-1 2.5-1 3.5 0s1 2.5 0 3.5L7.5 19.5 3 21Z',
+          close: 'M6 6l12 12m0-12L6 18',
+          dash: 'M6 12h12',
+          box: 'M3 7l9-5 9 5v10l-9 5-9-5Zm0 0 9 5 9-5m-9 5v10',
+          0: 'M2 8a16 16 0 0 1 20 0M5.5 11.5a11 11 0 0 1 13 0M9 15a5 5 0 0 1 6 0M12 19h.05',
+          1: 'M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-6 4ZM7 8h10M7 12h6',
+          2: 'M3 5a1 1 0 0 1 1-1h5l3 3h8a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1ZM3 10h18',
+          3: 'M3 4h18v16H3zM7 9l3 3-3 3m6 0h4',
+          4: 'M12 3v4M9 3h3M4 8h16v12H4zM2 13h2m16 0h2M9 12v3m6-3v3',
+          5: 'M4 3h6v6H4zm10 0h6v6h-6ZM4 14h6v6H4zm13-1v8m-4-4h8',
+        }
+        const icon = (key, cls = '') =>
+          '<svg class="jw-icon ' +
+          cls +
+          '" viewBox="0 0 24 24" aria-hidden="true"><path d="' +
+          sym[key] +
+          '"/></svg>'
+        all('[data-symbol]').forEach((p) => (p.innerHTML = icon(p.dataset.symbol)))
+        const escapeText = (s) =>
+          String(s)
+            .replaceAll('&', '&amp;')
+            .replaceAll('<', '&lt;')
+            .replaceAll('>', '&gt;')
+            .replaceAll('"', '&quot;')
+        // 每个模块含三篇连续的示例文档。lanes 按需求、决策、实现、验证保存文档下标。
+        const modules = ['远程连接', '会话管理', '工作空间', '终端系统', '智能体', '插件系统']
+        const categories = ['需求', '决策', '实现', '验证']
+        const symbols = ['flag', 'diamond', 'code', 'verify']
+        const names = ['模块总览', '关联聚焦', '文档追溯']
+        const docs = [
+          [
+            '弱网自动重连',
+            0,
+            '网络短暂中断后，仍有授权的设备自动回到原会话，保留上次的阅读位置。',
+            ['恢复网络后无需再次扫码', '授权已撤销时要求重新配对'],
+          ],
+          [
+            '身份校验',
+            1,
+            '重连和跨端续接都要先核对设备身份与当前授权，校验通过后才能恢复会话。',
+            ['设备标识只用于定位会话', '授权失效时回到配对入口'],
+          ],
+          [
+            '断线演练',
+            3,
+            '在会话中途模拟断网，验证网络恢复后的续接行为。撤销授权的分支还需补测。',
+            ['保留授权并恢复网络', '离线期间移除设备后重试'],
+          ],
+          [
+            '跨端续接',
+            0,
+            '从手机切换到桌面端时回到同一项目和最近打开的会话，保留当前阅读位置。',
+            ['已授权设备可以继续阅读', '更换项目后清空旧选择'],
+          ],
+          [
+            '会话快照',
+            2,
+            '保存当前项目、会话标识与最后读取的消息序号。连接恢复后只补齐缺失的消息。',
+            ['会话标识与工作树共同定位', '按消息序号去重并补齐缺口'],
+          ],
+          [
+            '续接测试',
+            3,
+            '在两台已授权设备上切换同一会话，比较阅读位置和打开的文档。',
+            ['阅读位置与原会话一致', '新项目不沿用上一个项目的选择'],
+          ],
+          [
+            '项目切换',
+            0,
+            '切换到另一个工作树时，终端和插件都要跟随当前项目，避免旧操作写入新目录。',
+            ['恢复当前项目的工作区', '阻止旧窗口提交待处理修改'],
+          ],
+          [
+            '目录映射',
+            1,
+            '用项目和工作树的稳定标识定位目录。目录失效时，让用户重新选择目标。',
+            ['不按文件夹名称猜测位置', '启动终端前重新核对目录'],
+          ],
+          [
+            '工作树绑定',
+            2,
+            '工作区按项目与实际根目录建立绑定。项目切换时取消旧订阅并清空未提交预览。',
+            ['切换前保存当前阅读位置', '重新连接时检查根目录'],
+          ],
+          [
+            '终端恢复',
+            0,
+            '重新进入工作区后，可以继续查看已打开的终端和断线期间产生的输出。',
+            ['保留仍在运行的终端', '恢复期间的输出无重复或缺失'],
+          ],
+          [
+            '缓冲回放',
+            2,
+            '按最后确认的序号回放缓冲区，再接入实时输出，确保同一条消息只出现一次。',
+            ['校验当前工作树的终端标识', '回放结束后接入增量输出'],
+          ],
+          [
+            '回放测试',
+            3,
+            '连续两次断开同一个终端，检查记录的顺序与完整性。仍需覆盖缓冲区已满的情况。',
+            ['连续断线后序号递增', '缓冲区截断后明确提示缺口'],
+          ],
+          [
+            '工具授权',
+            0,
+            '智能体在当前会话中只使用项目已授权的工具。用户可以随时撤销授权。',
+            ['授权前不显示受限工具', '撤销后阻止新的调用'],
+          ],
+          [
+            '调用范围',
+            1,
+            '每次调用都要核对会话、项目和工具权限，不能沿用其他工作树的授权。',
+            ['授权与具体工作树绑定', '读取文档不自动授予写权限'],
+          ],
+          [
+            '上下文恢复',
+            2,
+            '根据会话与工作树的绑定，恢复最近打开的原文、章节和阅读位置。',
+            ['先检查设备和项目身份', '引用失效时保留返回入口'],
+          ],
+          [
+            '能力清单',
+            2,
+            '汇总当前已启用插件提供的能力，按项目授权过滤后展示给智能体。',
+            ['区分已安装与已授权', '权限改变后刷新可用工具'],
+          ],
+          [
+            '权限测试',
+            3,
+            '启用插件后撤销其项目权限，再请求同一工具，检查调用结果与项目内容。',
+            ['原授权下调用成功', '撤销后拒绝调用且文件不变'],
+          ],
+          [
+            '隔离验证',
+            3,
+            '在两个工作树中打开同名文档，切换项目并重试旧修改，确保原文保持隔离。',
+            ['两次读取定位到各自的版本', '旧工作树的预览无法提交'],
+          ],
+        ]
+        const lanes = [
+          [0, 1, 4, 2],
+          [3, 1, 14, 5],
+          [9, 7, 10, 11],
+          [6, 7, 8, 17],
+          [12, 13, 15, 16],
+        ]
+        const group = (m) => [m * 3, m * 3 + 1, m * 3 + 2],
+          owner = (d) => Math.floor(d / 3)
+        const affected = (d) => lanes.map((a, i) => (a.includes(d) ? i : -1)).filter((i) => i >= 0)
+        const expanded = (r) => lanes.map((a, i) => (a[1] === lanes[r][1] ? i : -1)).filter((n) => n >= 0)
+        const near = (d) => [...new Set(affected(d).flatMap((i) => lanes[i]))].filter((x) => x !== d)
+        const title = (d) => docs[d][0],
+          kind = (d) => categories[docs[d][1]],
+          symbol = (d) => symbols[docs[d][1]]
+        const waiting = (d) => [0, 2, 9, 11].includes(d)
+        const primary = (m) => group(m).find((i) => docs[i][1] === 0) ?? m * 3
+        const edgesSpec = [
+          [0, 1, '会话续接'],
+          [0, 3, '断线恢复'],
+          [0, 2, '项目绑定'],
+          [1, 4, '上下文'],
+          [2, 4, '工具范围'],
+          [2, 5, '插件加载'],
+          [3, 5, '扩展命令'],
+        ]
+        const b = (action, id, content, cls = '', more = '') =>
+          '<button type="button" class="' +
+          cls +
+          '" data-do="' +
+          action +
+          '" data-id="' +
+          id +
+          '" ' +
+          more +
+          '>' +
+          content +
+          '</button>'
+        const accessible = (t) => 'aria-label="' + t + '"'
+        const initial = () => ({
+          mode: 0,
+          doc: 0,
+          route: 0,
+          tab: 0,
+          zoom: 1,
+          x: 0,
+          y: 0,
+          only: false,
+          byModule: false,
+        })
+        let state = initial(),
+          prev = [],
+          next = [],
+          stars = new Set(),
+          edits = {},
+          edit = '',
+          draft = '',
+          lastSaved = -1,
+          hidePanel = false,
+          theme = '',
+          popup = '',
+          page = 0,
+          drag = null,
+          lastDims = ''
+        const storageKey = 'janusx.blueprint.demo.v1'
+        const mDark = matchMedia('(prefers-color-scheme: dark)'),
+          reduce = matchMedia('(prefers-reduced-motion: reduce)'),
+          touch = matchMedia('(pointer:coarse)')
+        const body = (d) => edits[d] ?? docs[d][2]
+        const announce = (t) => {
+          find('.jw-announce').textContent = t
+        }
+        const validDoc = (x) => Number.isInteger(x) && !!docs[x]
+        function checked(o) {
+          if (
+            !o ||
+            !validDoc(o.doc) ||
+            ![0, 1, 2].includes(o.mode) ||
+            !Number.isInteger(o.route) ||
+            !lanes[o.route]?.includes(o.doc)
+          )
+            return initial()
+          const bound = (v, a, b) => (Number.isFinite(v) ? Math.min(b, Math.max(a, v)) : 0)
+          return {
+            mode: o.mode,
+            doc: o.doc,
+            route: o.route,
+            tab: o.tab === 1 ? 1 : 0,
+            zoom: bound(o.zoom, 0.9, 1.8) || 1,
+            x: bound(o.x, -1500, 1500),
+            y: bound(o.y, -1500, 1500),
+            only: !!o.only,
+            byModule: o.mode === 1 && !!o.byModule,
+          }
+        }
+        function save() {
+          const v = {
+            state: { ...state },
+            stars: [...stars],
+            edits: { ...edits },
+            prev: prev.slice(-8),
+            next: next.slice(-8),
+            hidePanel,
+            theme,
+          }
+          try {
+            sessionStorage.setItem(storageKey, JSON.stringify(v))
+          } catch {
+            // Some browsers disable storage when opening a local file. The demo still runs in memory.
+          }
+        }
+        function restore() {
+          let v
+          try {
+            v = JSON.parse(sessionStorage.getItem(storageKey))
+          } catch {
+            v = null
+          }
+          const range = (a) => (Array.isArray(a) ? a.slice(-8).map(checked) : [])
+          state = checked(v?.state)
+          prev = range(v?.prev)
+          next = range(v?.next)
+          stars = new Set(Array.isArray(v?.stars) ? v.stars.filter(validDoc) : [])
+          edits = {}
+          if (v?.edits)
+            Object.entries(v.edits).forEach(([id, t]) => {
+              if (validDoc(+id) && typeof t === 'string' && t.trim() && t.length <= 150) edits[+id] = t
+            })
+          hidePanel = !!v?.hidePanel
+          theme = ['light', 'dark'].includes(v?.theme) ? v.theme : ''
+          paint(false)
+        }
+        function navigation(d, mode, route, keepTab = false, byModule = false) {
+          const r = lanes[route]?.includes(d)
+            ? route
+            : lanes[state.route].includes(d)
+              ? state.route
+              : affected(d)[0]
+          const target = {
+            ...initial(),
+            doc: d,
+            mode,
+            route: r,
+            tab: keepTab ? state.tab : 0,
+            only: mode === 1 && byModule === state.byModule && state.only,
+            byModule,
+          }
+          if (mode === state.mode && mode === 2 && expanded(r).includes(state.route))
+            Object.assign(target, { zoom: state.zoom, x: state.x, y: state.y })
+          if (state.doc !== d || state.mode !== mode || state.route !== r || state.byModule !== byModule) {
+            prev.push({ ...state })
+            prev = prev.slice(-28)
+            next = []
+          }
+          state = target
+          edit = ''
+          lastSaved = -1
+        }
+        function history(dir) {
+          const a = dir ? next : prev,
+            b = dir ? prev : next
+          if (!a.length) return
+          b.push({ ...state })
+          state = a.pop()
+          edit = ''
+          lastSaved = -1
+        }
+        function themeNow() {
+          document.documentElement.style.colorScheme = theme
+          const dark = theme ? theme === 'dark' : mDark.matches
+          const tg = find('[data-do=theme]')
+          tg.innerHTML = icon(dark ? 'sun' : 'moon')
+          const name = dark ? '切换浅色主题' : '切换深色主题'
+          tg.setAttribute('aria-label', name)
+          tg.title = name
+        }
+        function popView() {
+          const fav = popup === 'fav',
+            q = search.value.trim().toLowerCase()
+          const results = fav
+            ? [...stars]
+            : docs
+                .map((v, d) => d)
+                .filter((d) =>
+                  [title(d), modules[owner(d)], kind(d), body(d)].some((x) => x.toLowerCase().includes(q)),
+                )
+                .sort((a, b) => Number(title(b).includes(q)) - Number(title(a).includes(q)))
+          const cap = 5
+          page = Math.max(0, Math.min(page, Math.ceil(results.length / cap) - 1))
+          pop.hidden = !popup
+          search.setAttribute('aria-expanded', String(popup === 'search'))
+          find('[data-do=favorites]').setAttribute('aria-pressed', String(fav))
+          if (!popup) {
+            pop.innerHTML = ''
+            return
+          }
+          const head = fav ? '我的收藏' : q ? '搜索结果' : '项目文档'
+          pop.innerHTML =
+            '<div class="jw-pop-head">' +
+            head +
+            ' · ' +
+            results.length +
+            b('closepop', '', icon('close'), 'jw-square', accessible('关闭列表')) +
+            '</div>' +
+            (results.length
+              ? results
+                  .slice(page * cap, page * cap + cap)
+                  .map((d) =>
+                    b(
+                      'open',
+                      d,
+                      icon(symbol(d)) + title(d) + '<small>' + modules[owner(d)] + ' · ' + kind(d) + '</small>',
+                      'jw-pop-item',
+                    ),
+                  )
+                  .join('')
+              : '<div class="jw-nothing">' + (fav ? '还没有收藏的文档' : '没有匹配的文档') + '</div>') +
+            (results.length > cap
+              ? '<div class="jw-pager">' +
+                b('page', -1, '上一页', '', page === 0 ? 'disabled' : '') +
+                (page + 1) +
+                ' / ' +
+                Math.ceil(results.length / cap) +
+                b('page', 1, '下一页', '', (page + 1) * cap >= results.length ? 'disabled' : '') +
+                '</div>'
+              : '')
+        }
+        function closePop() {
+          popup = ''
+          page = 0
+          search.value = ''
+          popView()
+        }
+        function status(d) {
+          const type = docs[d][1],
+            open = waiting(d)
+          const outcome = open ? '待验证' : ['已验证', '已采纳', '已实现', '已通过'][type]
+          const tag = open
+            ? '1 / 2 项通过'
+            : type === 1
+              ? '关联 ' + affected(d).length + ' 条需求'
+              : type === 2
+                ? '已关联验证记录'
+                : '2 / 2 项通过'
+          return (
+            '<div class="jw-stat"><span class="jw-flag ' +
+            (open ? 'jw-wait' : 'jw-ok') +
+            '">' +
+            icon(open ? 'clock' : 'done') +
+            outcome +
+            '</span><span>·</span><span>' +
+            tag +
+            '</span></div>'
+          )
+        }
+        function row(d, here = false, label = kind(d)) {
+          return b(
+            'related',
+            d,
+            icon(symbol(d)) + title(d) + '<small>' + label + '</small>' + icon('next'),
+            'jw-rowbtn',
+            'data-now="' + here + '"',
+          )
+        }
+        function details() {
+          const d = state.doc,
+            m = owner(d),
+            [name, ty, , points] = docs[d],
+            related = near(d),
+            saved = stars.has(d),
+            extra = edits[d] !== undefined
+          const showRel = state.tab === 1 && !edit
+          all('.jw-aside-tabs button').forEach((btn) => {
+            btn.setAttribute('aria-pressed', String(Number(btn.dataset.id) === (showRel ? 1 : 0)))
+            btn.disabled = !!edit
+          })
+          find('.jw-rel-count').textContent = related.length
+          const head =
+            '<div class="jw-file-head"><div class="jw-filetag">' +
+            (edit ? icon('edit') + '编辑示例' : b('home', m, modules[m])) +
+            '<span class="jw-slash">/</span>' +
+            kind(d) +
+            '</div><div class="jw-tools">' +
+            (edit
+              ? ''
+              : b(
+                  'star',
+                  d,
+                  icon('star'),
+                  'jw-square',
+                  accessible((saved ? '取消收藏' : '收藏') + name) +
+                    ' aria-pressed="' +
+                    saved +
+                    '" title="' +
+                    (saved ? '取消收藏' : '收藏') +
+                    '"',
+                ) + b('edit', d, icon('edit'), 'jw-square', accessible('编辑正文') + ' title="编辑正文"')) +
+            '</div></div>' +
+            '<div class="jw-docname"><h3>' +
+            name +
+            '</h3>' +
+            (edit ? '' : status(d)) +
+            '</div>'
+          const actions = (t) => '<div class="jw-read-actions">' + t + '</div>'
+          if (edit) {
+            const preview = edit === 'preview'
+            reader.innerHTML =
+              head +
+              (preview
+                ? '<div class="jw-change"><b>修改前</b>' +
+                  escapeText(body(d)) +
+                  '</div><div class="jw-change jw-after"><b>修改后</b>' +
+                  escapeText(draft.trim()) +
+                  '</div>'
+                : '<label class="jw-ed-label"><div class="jw-bits">正文<span class="jw-count">' +
+                  draft.length +
+                  ' / 150</span></div><textarea aria-label="文档正文" maxlength="150">' +
+                  escapeText(draft) +
+                  '</textarea></label>') +
+              '<div class="jw-compact">修改仅保留在此原型中，项目文件不会改变。</div>' +
+              actions(
+                preview
+                  ? b('editback', d, '继续编辑') + b('apply', d, '确认修改', 'jw-solid')
+                  : b('cancel', d, '取消') +
+                      b(
+                        'preview',
+                        d,
+                        '预览差异',
+                        'jw-solid',
+                        !draft.trim() || draft.trim() === body(d) ? 'disabled' : '',
+                      ),
+              )
+            return
+          }
+          let content = ''
+          const section = (name, info, snippet) =>
+            '<section class="jw-note-part"><div class="jw-links-head"><h4>' +
+            name +
+            '</h4><small>' +
+            info +
+            '</small></div>' +
+            snippet +
+            '</section>'
+          if (showRel) {
+            const deps = affected(d)
+            content += section('关联文档', related.length + ' 篇', related.map((i) => row(i)).join(''))
+            content += section(
+              '所属路径',
+              deps.length + ' 条',
+              deps
+                .map((n) =>
+                  b(
+                    'path',
+                    n,
+                    icon('route') + title(lanes[n][0]) + '<small>追溯</small>' + icon('next'),
+                    'jw-rowbtn',
+                  ),
+                )
+                .join(''),
+            )
+            content +=
+              '<div class="jw-rel-label">' + icon(m) + modules[m] + ' · ' + group(m).length + ' 篇文档</div>'
+          } else {
+            const pointList = points
+              .map(
+                (s, i) =>
+                  '<div class="jw-line">' +
+                  (ty === 0 || ty === 3
+                    ? waiting(d) && i === 1
+                      ? icon('clock', 'jw-wait')
+                      : icon('done', 'jw-ok')
+                    : icon('dash', 'jw-neutral')) +
+                  '<span>' +
+                  s +
+                  '</span></div>',
+              )
+              .join('')
+            content =
+              '<div class="jw-copy">' +
+              escapeText(body(d)) +
+              '</div>' +
+              (extra
+                ? '<span class="jw-read-mark">' + (lastSaved === d ? '已保存到此原型' : '已编辑示例') + '</span>'
+                : '') +
+              section(
+                ['验收条件', '决策约束', '实现要点', '验证结果'][ty],
+                waiting(d) ? '1 项待验证' : '',
+                '<div class="jw-points">' + pointList + '</div>',
+              )
+            const shared = affected(d).length > 1,
+              sel = shared ? affected(d).map((r) => lanes[r][0]) : related
+            content += section(
+              shared ? '共用这项决策的需求' : '关联文档',
+              sel.length + ' 篇',
+              sel.map((i) => row(i)).join(''),
+            )
+          }
+          const first =
+            state.mode === 1 ? b('mode', 0, icon('grid') + '回到总览') : b('mode', 1, icon('focus') + '聚焦关联')
+          const last =
+            state.mode === 2
+              ? b('mode', 0, icon('grid') + '回到总览')
+              : b('mode', 2, icon('route') + '追溯路径', 'jw-solid')
+          reader.innerHTML = head + content + actions(first + last)
+        }
+        const pos = (x, y, w, h) =>
+          'left:' +
+          Math.round(x - w / 2) +
+          'px;top:' +
+          Math.round(y - h / 2) +
+          'px;width:' +
+          Math.round(w) +
+          'px;' +
+          (h ? 'height:' + h + 'px;' : '')
+        const at = (x, y) => 'left:' + x + 'px;top:' + y + 'px;'
+        const caption = (x, y, t, more = '') =>
+          '<span aria-hidden="true" class="jw-caption ' + more + '" style="' + at(x, y) + '">' + t + '</span>'
+        function segment(x, y, u, v, vertical, accent, dotted = false, diameter = 3) {
+          const dx = (u - x) * 0.52,
+            dy = (v - y) * 0.52
+          const p = vertical
+            ? 'C' + x + ' ' + (y + dy) + ' ' + u + ' ' + (v - dy) + ' ' + u + ' ' + v
+            : 'C' + (x + dx) + ' ' + y + ' ' + (u - dx) + ' ' + v + ' ' + u + ' ' + v
+          const color = accent ? 'var(--shell-accent)' : 'var(--jw-wire)'
+          const port = (a, b) =>
+            '<circle cx="' +
+            a +
+            '" cy="' +
+            b +
+            '" r="' +
+            diameter +
+            '" fill="var(--shell-card)" stroke="' +
+            (accent ? color : 'var(--port)') +
+            '" stroke-width="1.45"/>'
+          return (
+            '<path d="M' +
+            x +
+            ' ' +
+            y +
+            p +
+            '" fill="none" stroke="' +
+            color +
+            '" stroke-width="' +
+            (accent ? 1.8 : 1.35) +
+            '" ' +
+            (dotted ? 'stroke-dasharray="4 4"' : '') +
+            ' stroke-linecap="round"/>' +
+            port(x, y) +
+            port(u, v)
+          )
+        }
+        function moduleBox(n, x, y, boxW, boxH, focused = false) {
+          return (
+            '<div class="jw-group" role="group" aria-label="' +
+            modules[n] +
+            '" data-node="m' +
+            n +
+            '" data-active="' +
+            (n === owner(state.doc) ? 'yes' : 'no') +
+            '" style="' +
+            pos(x, y - boxH / 2, boxW, 0) +
+            '">' +
+            b(
+              focused ? 'home' : 'module',
+              n,
+              icon(n) + modules[n] + icon(focused ? 'grid' : 'enter'),
+              'jw-group-head',
+              accessible((focused ? '返回总览' : '聚焦') + modules[n]),
+            ) +
+            '<div class="jw-list">' +
+            group(n)
+              .map((id) =>
+                b(
+                  'pick',
+                  id,
+                  icon(symbol(id)) +
+                    title(id) +
+                    (stars.has(id)
+                      ? '<span class="jw-pin-star">' + icon('star') + '</span>'
+                      : id === state.doc
+                        ? '<span class="jw-pin"></span>'
+                        : ''),
+                  'jw-pick',
+                  'aria-current="' +
+                    (id === state.doc) +
+                    '" data-node="d' +
+                    id +
+                    '" ' +
+                    accessible(title(id) + '，' + kind(id)),
+                ),
+              )
+              .join('') +
+            '</div></div>'
+          )
+        }
+        function overview(w, h) {
+          const narrow = w < 460,
+            m = owner(state.doc),
+            coarse = touch.matches
+          const order = narrow
+            ? [
+                [1, 4],
+                [0, 2],
+                [3, 5],
+              ]
+            : [
+                [1, 0, 3],
+                [4, 2, 5],
+              ]
+          const columns = order[0].length,
+            rows = order.length
+          const boxH = coarse ? 198 : 142
+          const gap = narrow ? Math.min(w * 0.087, 41) : Math.min(100, Math.max(25, (w - 440) * 0.16 + 22))
+          const pad = narrow ? Math.min(13, w * 0.032) : Math.min(40, w * 0.035)
+          const boxW = Math.min(narrow ? 180 : 220, Math.floor((w - 2 * pad - (columns - 1) * gap) / columns))
+          const centers = [],
+            step = Math.min((w - boxW - 2 * pad) / (columns - 1), boxW + gap * 1.42)
+          const yFree = h - boxH * rows
+          const offset = narrow ? 0 : Math.min(55, yFree * 0.326)
+          const top = narrow ? Math.max(8, yFree * 0.17) : Math.max(8, (yFree - offset) * 0.205)
+          const stepY = (h - boxH - 2 * top - offset) / (rows - 1)
+          order.forEach((ar, r) =>
+            ar.forEach((n, c) => {
+              centers[n] = [
+                Math.round(w / 2 + (c - (columns - 1) / 2) * step),
+                Math.round(boxH / 2 + top + stepY * r + (c === 1 || narrow ? 0 : offset)),
+              ]
+            }),
+          )
+          let wires = '',
+            html = ''
+          edgesSpec.forEach(([a, c, s]) => {
+            const [x, y] = centers[a],
+              [u, v] = centers[c],
+              vertical = x === u,
+              sel = a === m || c === m
+            const dx = vertical ? 0 : Math.sign(u - x) * (boxW * 0.5 + 2),
+              dy = vertical ? Math.sign(v - y) * (boxH * 0.5 + 2) : 0
+            wires += segment(x + dx, y + dy, u - dx, v - dy, vertical, sel, false, 2.8)
+            if (vertical && Math.abs(y - v) - boxH > 36) html += caption((x + u) / 2, (y + v) / 2, s)
+            else if (!vertical && !narrow && Math.abs(x - u) - boxW > 50 && sel)
+              html += caption((x + u) / 2, (y + v) / 2, s.slice(-2))
+          })
+          order.flat().forEach((n) => {
+            const [x, y] = centers[n]
+            html += moduleBox(n, x, y, boxW, boxH)
+          })
+          return [wires, html]
+        }
+        function moduleFocus(w, h) {
+          const n = owner(state.doc),
+            centerX = w / 2,
+            centerY = h / 2,
+            short = w < 460
+          const centerH = touch.matches ? 198 : 142,
+            centerW = Math.max(150, Math.min(212, w * 0.346))
+          const cardW = Math.min(168, Math.floor(w * (short ? 0.277 : 0.262))),
+            cardH = short ? 61 : 68
+          const sides = { 0: [1, 3, 2], 1: [0, 4], 2: [4, 5, 0], 3: [0, 5], 4: [1, 2], 5: [3, 2] }[n]
+          const others = { 0: [4, 5], 1: [3, 2], 2: [1, 3], 3: [1, 2], 4: [0, 5], 5: [0, 4] }[n]
+          const uy = cardH / 2 + Math.min(28, h * 0.047),
+            ly = h - uy,
+            dx = Math.min(w * 0.325, 289)
+          let wires = '',
+            html = ''
+          const neighbor = (id, x, y, indirect = false) =>
+            b(
+              'module',
+              id,
+              '<strong>' +
+                icon(id) +
+                modules[id] +
+                '</strong><small>' +
+                (indirect ? '间接关联' : group(id).length + ' 篇文档') +
+                '</small>',
+              'jw-topic jw-neighbor' + (indirect ? ' jw-indirect' : ''),
+              'style="' +
+                pos(x, y, cardW, cardH) +
+                '" data-node="m' +
+                id +
+                '" ' +
+                accessible('聚焦' + modules[id]),
+            )
+          sides.forEach((id, j) => {
+            const lower = j === 2,
+              sign = lower ? 0 : j === 0 ? -1 : 1
+            const x = centerX + sign * dx,
+              y = lower ? ly : uy,
+              offset = lower ? 1 : -1
+            const sx = centerX + sign * centerW * 0.32,
+              sy = centerY + (centerH / 2 + 2) * offset,
+              ey = y - (cardH / 2 + 2) * offset
+            const meaning = edgesSpec.find(([a, z]) => (a === n && z === id) || (a === id && z === n))[2]
+            html += neighbor(id, x, y)
+            wires += segment(sx, sy, x, ey, true, true)
+            html += caption((x + sx) / 2, (sy + ey) / 2, meaning)
+            if (!state.only && !lower) {
+              html += neighbor(others[j], x, ly, true)
+              const side = x + sign * cardW * 0.27
+              wires += segment(side, y + cardH / 2 + 2, side, ly - cardH / 2 - 2, true, false, true, 2.5)
+            }
+          })
+          html += moduleBox(n, centerX, centerY, centerW, centerH, true)
+          return [wires, html]
+        }
+        function focusView(w, h) {
+          if (state.byModule) return moduleFocus(w, h)
+          const d = state.doc,
+            m = owner(d),
+            row = lanes[state.route],
+            partners = expanded(state.route),
+            hub = affected(d).length > 1
+          const narrow = w < 460,
+            compact = w < 555,
+            xy = [],
+            tight = narrow && hub && !state.only
+          const g = hub && !state.only ? 3 : 2
+          const bw = Math.floor(
+            Math.min(190, (w - 2 * Math.max(9, w * 0.033) - (g - 1) * Math.min(22, w * 0.032)) / g),
+          )
+          const boxH = tight ? 71 : compact ? 76 : 82,
+            mainH = compact ? 100 : 112
+          const mainW = Math.min(225, Math.max(155, w * 0.31)),
+            cx = w / 2,
+            cy = h / 2
+          const upper = h * 0.154,
+            lower = h * 0.846
+          let ln = '',
+            html = ''
+          const rel = ['需求', '依据', '实现', '验证']
+          const relName = (u) =>
+            docs[d][1] === 0 ? ['', '决策依据', '实现方式', '验证记录'][docs[u][1]] : rel[docs[u][1]]
+          function block(id, x, y, center = false, indirect = false) {
+            const isTight = tight && !center
+            const headText = isTight ? kind(id) : modules[owner(id)] + ' · ' + kind(id)
+            const top =
+              '<span class="jw-note-top">' +
+              icon(symbol(id)) +
+              headText +
+              (stars.has(id) && !isTight ? icon('star') : '') +
+              '</span>'
+            return b(
+              center ? 'mode' : 'recentre',
+              center ? 2 : id,
+              top +
+                '<strong>' +
+                title(id) +
+                '</strong>' +
+                (center ? '<span class="jw-go">' + icon('route') + '追溯路径' + icon('next') + '</span>' : ''),
+              'jw-topic' + (center ? ' selected' : indirect ? ' jw-indirect' : ''),
+              'style="' +
+                pos(x, y, center ? mainW : bw, center ? mainH : boxH) +
+                (isTight ? 'padding:6px;' : '') +
+                '" data-node="d' +
+                id +
+                '" ' +
+                accessible((center ? '追溯' : '聚焦') + title(id)) +
+                ' aria-current="' +
+                center +
+                '"',
+            )
+          }
+          if (hub && !state.only) {
+            partners.forEach((r, i) => {
+              const route = lanes[r]
+              ;[0, 2, 3].forEach((idx, j) =>
+                xy.push({
+                  id: route[idx],
+                  x: cx + (j - 1) * Math.min(w * 0.321, bw + 64),
+                  y: i ? lower : upper,
+                  col: j - 1,
+                }),
+              )
+            })
+          } else {
+            const others = row.filter((x) => x !== d)
+            const indirect = !hub && partners.length === 2 && !state.only
+            const first = others.find((x) => docs[x][1] === 1) ?? others[0]
+            const rest = others.filter((x) => x !== first)
+            const diff = Math.min(w * 0.256, (w - bw) / 2 - 11)
+            xy.push({ id: first, x: indirect ? cx - diff : cx, y: upper, col: indirect ? -1 : 0 })
+            if (indirect)
+              xy.push({
+                id: lanes[partners.find((r) => r !== state.route)][0],
+                x: cx + diff,
+                y: upper,
+                indirect: true,
+              })
+            rest.forEach((id, i) => xy.push({ id, x: cx + (i ? diff : -diff), y: lower, col: i ? 1 : -1 }))
+          }
+          for (const obj of xy) {
+            const { id, x, y, col, indirect } = obj
+            if (indirect) {
+              const start = xy[0].x + bw / 2 + 2,
+                finish = x - bw / 2 - 2
+              ln += segment(start, y, finish, y, false, false, true, 2.5)
+              html += caption(cx, finish - start > 75 ? y : y - boxH * 0.5 - 10, '共用决策')
+            } else {
+              const dir = Math.sign(y - cy),
+                offset = col * mainW * 0.33
+              const sx = cx + offset,
+                sy = cy + (mainH / 2 + 1) * dir,
+                ey = y - (boxH * 0.5 + 1) * dir
+              const primaryLink = !hub || row.includes(id)
+              ln += segment(sx, sy, x, ey, true, primaryLink, false, 2.8)
+              html += caption((sx + x) / 2, (sy + ey) / 2, relName(id))
+            }
+            html += block(id, x, y, false, indirect)
+          }
+          html += block(d, cx, cy, true)
+          return [ln, html]
+        }
+        function traceView(w, h) {
+          const d = state.doc,
+            ids = expanded(state.route),
+            cross = ids.length === 2,
+            vert = w < 460
+          const where = (stage, rank) => {
+            const spine = vert ? [0.082, 0.34, 0.593, 0.845] : [0.132, 0.376, 0.623, 0.87]
+            const lane = vert
+              ? cross
+                ? stage === 1
+                  ? 0.55
+                  : rank
+                    ? 0.776
+                    : 0.322
+                : 0.55
+              : cross
+                ? stage === 1
+                  ? 0.455
+                  : rank
+                    ? 0.665
+                    : 0.245
+                : 0.455
+            return vert ? [w * lane, h * spine[stage]] : [w * spine[stage], h * lane]
+          }
+          let lines = '',
+            under = '',
+            html = ''
+          categories.forEach((t, k) => {
+            const [x, y] = where(k, 0)
+            under +=
+              '<path d="' +
+              (vert ? 'M' + w * 0.116 + ' ' + y + 'H' + w * 0.966 : 'M' + x + ' ' + h * 0.13 + 'V' + h * 0.89) +
+              '" stroke="var(--jw-wire)" opacity=".65" stroke-dasharray="3 6" stroke-width="1"/>'
+            html += caption(vert ? w * 0.061 : x, vert ? y : h * 0.074, t, 'jw-track-label')
+          })
+          ids.forEach((rid, i) => {
+            const active = rid === state.route,
+              c = active ? 'var(--shell-accent)' : 'var(--route-b)'
+            let path = ''
+            lanes[rid].forEach((id, j) => {
+              const [x, y] = where(j, i),
+                shared = j === 1 && cross
+              if (j) {
+                const [a, f] = where(j - 1, i)
+                const vx = (x - a) * 0.59,
+                  vy = (y - f) * 0.59
+                path += vert
+                  ? ' C' + a + ' ' + (f + vy) + ' ' + x + ' ' + (y - vy) + ' ' + x + ' ' + y
+                  : ' C' + (a + vx) + ' ' + f + ' ' + (x - vx) + ' ' + y + ' ' + x + ' ' + y
+              } else path = 'M' + x + ' ' + y
+              if (shared && i > 0) return
+              const name = title(id),
+                sub = shared ? '2 条需求共用' : j === 3 ? (waiting(id) ? '待补验' : '已验证') : modules[owner(id)]
+              const label =
+                '<span class="jw-station">' +
+                icon(shared ? 'link' : symbol(id)) +
+                '</span><strong>' +
+                name +
+                '</strong><small>' +
+                sub +
+                '</small>'
+              html += b(
+                'station',
+                id,
+                label,
+                'jw-stop' + (shared ? ' jw-cross' : ''),
+                'data-node="d' +
+                  id +
+                  '" aria-current="' +
+                  (id === d) +
+                  '" style="' +
+                  at(x, y) +
+                  '--lane:' +
+                  (shared ? 'var(--jw-heavy)' : c) +
+                  ';width:' +
+                  Math.min(145, vert ? w * 0.403 : w * 0.233) +
+                  'px" ' +
+                  accessible(name + '，' + kind(id)),
+              )
+            })
+            lines +=
+              '<path d="' +
+              path +
+              '" stroke="' +
+              c +
+              '" stroke-width="' +
+              (active ? 3.5 : 2.8) +
+              '" opacity="' +
+              (active ? 1 : 0.78) +
+              '" fill="none" stroke-linecap="round"/>'
+          })
+          return [under + lines, html]
+        }
+        function zoomPaint(moving = false) {
+          const z = state.zoom,
+            xmax = (plot.clientWidth * (z - 0.45)) / 2,
+            ymax = (plot.clientHeight * (z - 0.45)) / 2
+          state.x = Math.min(xmax, Math.max(-xmax, state.x))
+          state.y = Math.min(ymax, Math.max(-ymax, state.y))
+          world.style.transition = !moving && !reduce.matches ? 'transform .2s ease' : 'none'
+          world.style.transform = 'translate(' + state.x + 'px,' + state.y + 'px) scale(' + z + ')'
+          find('[data-do=normal]').textContent = Math.round(z * 100) + '%'
+          find('[data-do=out]').disabled = z <= 0.9
+          find('[data-do=in]').disabled = z >= 1.8
+        }
+        function mapPaint(animate) {
+          const w = plot.clientWidth,
+            h = plot.clientHeight
+          if (w < 1 || h < 1) return
+          const before = new Map(),
+            tween = animate && !reduce.matches
+          if (tween)
+            nodes
+              .querySelectorAll('[data-node]')
+              .forEach((n) => before.set(n.dataset.node, n.getBoundingClientRect()))
+          const [paths, content] = [overview, focusView, traceView][state.mode](w, h)
+          edges.setAttribute('viewBox', '0 0 ' + w + ' ' + h)
+          edges.innerHTML = paths
+          nodes.innerHTML = content
+          zoomPaint(true)
+          lastDims = w + 'x' + h
+          if (tween && edges.animate) {
+            edges.animate([{ opacity: 0.1 }, { opacity: 1 }], { duration: 340, easing: 'ease-out' })
+            nodes.querySelectorAll('.jw-topic,.jw-stop,.jw-group,.jw-caption').forEach((n) => {
+              const old = before.get(n.dataset.node)
+              const loc = n.getBoundingClientRect()
+              const x = old ? (old.left + old.width / 2 - (loc.left + loc.width / 2)) / state.zoom : 0,
+                y = old ? (old.top + old.height / 2 - (loc.top + loc.height / 2)) / state.zoom : 4
+              n.animate(
+                [
+                  { translate: x + 'px ' + y + 'px', opacity: old ? 0.64 : 0.15 },
+                  { translate: '0 0', opacity: 1 },
+                ],
+                { duration: old ? 340 : 215, easing: 'cubic-bezier(.2,.68,.25,1)' },
+              )
+            })
+          }
+        }
+        function paint(animate = false) {
+          const { mode, doc: d, only } = state,
+            m = owner(d),
+            family = expanded(state.route)
+          app.dataset.panel = hidePanel ? 'off' : 'on'
+          plot.dataset.mode = mode
+          themeNow()
+          find('[data-do=panel]').setAttribute('aria-pressed', String(!hidePanel))
+          find('[data-do=panel]').title = hidePanel ? '展开文档' : '收起文档'
+          find('[data-do=back]').disabled = !prev.length
+          find('[data-do=forward]').disabled = !next.length
+          find('.jw-favcount').textContent = stars.size || ''
+          find('.jw-lead h2').textContent = names[mode]
+          all('.jw-modes button').forEach((t) =>
+            t.setAttribute('aria-pressed', String(mode === Number(t.dataset.id))),
+          )
+          const parent = b('mode', 0, '项目')
+          find('.jw-sub').innerHTML =
+            mode === 0
+              ? modules.length + ' 个模块<span>·</span>' + docs.length + ' 篇文档'
+              : mode === 1
+                ? parent + icon('next') + b('home', m, modules[m]) + icon('next') + '<span>' + title(d) + '</span>'
+                : b('mode', 1, modules[m]) +
+                  icon('next') +
+                  '<span>' +
+                  title(lanes[state.route][0]) +
+                  '</span><span>·</span><span>' +
+                  (family.length === 2 ? '共用' + title(lanes[state.route][1]) : '独立路径') +
+                  '</span>'
+          const hot = '<span><i></i>',
+            cool = '<span><i class="jw-mutedwire"></i>'
+          find('.jw-legend').innerHTML =
+            mode === 0
+              ? hot + '当前关联</span>' + cool + '其他关联</span>'
+              : mode === 1
+                ? family.length === 2
+                  ? b(
+                      'only',
+                      '',
+                      icon('link') + (only ? '显示全部关联' : '仅看当前需求'),
+                      'jw-inline',
+                      'aria-pressed="' + only + '"',
+                    )
+                  : '<span>' + kind(d) + ' · ' + near(d).length + ' 篇关联文档</span>'
+                : hot +
+                  title(lanes[state.route][0]) +
+                  '</span>' +
+                  (family.length === 2
+                    ? '<span><i class="jw-secondline"></i>' +
+                      title(lanes[family.find((n) => n !== state.route)][0]) +
+                      '</span>'
+                    : '')
+          if (mode === 1 && state.byModule) {
+            find('.jw-sub').innerHTML =
+              parent +
+              icon('next') +
+              '<span>' +
+              modules[m] +
+              '</span><span>·</span>' +
+              edgesSpec.filter(([a, z]) => a === m || z === m).length +
+              ' 个直连模块'
+            find('.jw-legend').innerHTML = b(
+              'only',
+              '',
+              icon('link') + (only ? '显示间接关联' : '仅看直连'),
+              'jw-inline',
+              'aria-pressed="' + only + '"',
+            )
+          } else if (mode === 1)
+            find('.jw-sub').innerHTML =
+              parent + icon('next') + b('module', m, modules[m]) + icon('next') + '<span>' + title(d) + '</span>'
+          details()
+          mapPaint(animate)
+          popView()
+        }
+        root.addEventListener('click', (e) => {
+          const el = e.target.closest('[data-do]')
+          if (!el || !root.contains(el) || el.disabled) return
+          const act = el.dataset.do,
+            id = Number(el.dataset.id),
+            keyed = e.detail === 0,
+            oldDoc = state.doc,
+            oldMode = state.mode,
+            oldScope = state.byModule
+          if (act === 'favorites') {
+            const was = popup === 'fav'
+            closePop()
+            if (!was) {
+              popup = 'fav'
+              popView()
+            }
+            return
+          }
+          if (act === 'page') {
+            page += id
+            popView()
+            return
+          }
+          if (act === 'closepop') {
+            closePop()
+            return
+          }
+          if (popup) closePop()
+          switch (act) {
+            case 'back':
+            case 'forward':
+              history(act === 'forward')
+              break
+            case 'theme':
+              theme = (theme ? theme === 'dark' : mDark.matches) ? 'light' : 'dark'
+              themeNow()
+              save()
+              return
+            case 'panel':
+              hidePanel = !hidePanel
+              break
+            case 'mode':
+              navigation(state.doc, id, state.route, true)
+              break
+            case 'home':
+              navigation(state.doc, 0, state.route)
+              break
+            case 'module':
+              navigation(owner(state.doc) === id ? state.doc : primary(id), 1, undefined, false, true)
+              break
+            case 'pick':
+            case 'open':
+            case 'recentre':
+              navigation(id, 1)
+              hidePanel = false
+              break
+            case 'related':
+            case 'station':
+              navigation(id, state.mode === 2 ? 2 : 1)
+              hidePanel = false
+              break
+            case 'path':
+              navigation(state.doc, 2, id)
+              break
+            case 'only':
+              state.only = !state.only
+              break
+            case 'tab':
+              state.tab = id
+              break
+            case 'star':
+              if (stars.has(id)) stars.delete(id)
+              else stars.add(id)
+              announce((stars.has(id) ? '已收藏' : '已取消收藏') + title(id))
+              break
+            case 'in':
+            case 'out':
+            case 'normal':
+            case 'fit': {
+              const old = state.zoom
+              if (act === 'fit' || act === 'normal') {
+                state.zoom = 1
+                state.x = 0
+                state.y = 0
+              } else {
+                state.zoom = Math.min(
+                  1.8,
+                  Math.max(0.9, Math.round((old + (act === 'in' ? 1 : -1) * 0.1) * 10) / 10),
+                )
+                state.x *= state.zoom / old
+                state.y *= state.zoom / old
+              }
+              zoomPaint()
+              save()
+              return
+            }
+            case 'edit':
+            case 'editback':
+              if (act === 'edit') draft = body(id)
+              edit = 'draft'
+              details()
+              reader.querySelector('textarea').focus({ preventScroll: true })
+              return
+            case 'cancel':
+              edit = ''
+              details()
+              return
+            case 'preview':
+              if (!draft.trim() || draft.trim() === body(id)) return
+              edit = 'preview'
+              details()
+              reader.querySelector('[data-do=editback]').focus({ preventScroll: true })
+              return
+            case 'apply':
+              if (edit !== 'preview' || !draft.trim()) return
+              if (draft.trim() === docs[id][2]) delete edits[id]
+              else edits[id] = draft.trim()
+              lastSaved = id
+              edit = ''
+              state.tab = 0
+              announce('已更新示例原文')
+              break
+            default:
+              return
+          }
+          const changed = oldMode !== state.mode || oldDoc !== state.doc || oldScope !== state.byModule
+          paint(changed || act === 'only')
+          if (changed) announce(names[state.mode] + '，' + modules[owner(state.doc)] + '，' + title(state.doc))
+          if (keyed && !root.contains(el)) {
+            const restore =
+              find('[data-do="' + act + '"][data-id="' + id + '"]') ||
+              find('[data-node="d' + state.doc + '"]') ||
+              find('.jw-modes [aria-pressed=true]')
+            restore?.focus({ preventScroll: true })
+          }
+          save()
+        })
+        search.addEventListener('focus', () => {
+          popup = 'search'
+          page = 0
+          popView()
+        })
+        search.addEventListener('input', () => {
+          popup = 'search'
+          page = 0
+          popView()
+        })
+        search.addEventListener('click', () => {
+          if (!popup) {
+            popup = 'search'
+            page = 0
+            popView()
+          }
+        })
+        search.addEventListener('keydown', (e) => {
+          if (e.isComposing) return
+          if (e.key === 'Enter' || e.key === 'ArrowDown') {
+            const match = pop.querySelector('[data-do=open]')
+            if (!match) return
+            e.preventDefault()
+            if (e.key === 'Enter') match.click()
+            else match.focus()
+          }
+        })
+        reader.addEventListener('input', (e) => {
+          if (e.target.tagName !== 'TEXTAREA') return
+          draft = e.target.value
+          find('.jw-count').textContent = draft.length + ' / 150'
+          find('[data-do=preview]').disabled = !draft.trim() || draft.trim() === body(state.doc)
+        })
+        document.addEventListener('pointerdown', (e) => {
+          if (popup && !pop.contains(e.target) && !e.target.closest('.jw-search,[data-do=favorites]')) closePop()
+        })
+        root.addEventListener('keydown', (e) => {
+          if (e.isComposing) return
+          if (e.key === 'Escape') {
+            if (popup) {
+              closePop()
+              search.blur()
+            } else if (edit) {
+              edit = ''
+              details()
+            } else if (prev.length) find('[data-do=back]').click()
+          }
+          if (pop.contains(e.target) && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+            const list = [...pop.querySelectorAll('[data-do=open]')],
+              at = list.indexOf(e.target)
+            if (at >= 0) {
+              e.preventDefault()
+              list[(at + list.length + (e.key === 'ArrowUp' ? -1 : 1)) % list.length].focus()
+            }
+          }
+        })
+        plot.addEventListener('pointerdown', (e) => {
+          if (e.button !== 0 || e.target.closest('button') || (e.pointerType === 'touch' && state.zoom <= 1))
+            return
+          drag = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: state.x, dy: state.y }
+          plot.setPointerCapture(e.pointerId)
+          plot.classList.add('dragging')
+        })
+        plot.addEventListener('pointermove', (e) => {
+          if (!drag || drag.id !== e.pointerId) return
+          state.x = drag.dx + e.clientX - drag.x
+          state.y = drag.dy + e.clientY - drag.y
+          zoomPaint(true)
+        })
+        function stopDrag(e) {
+          if (!drag || e.pointerId !== drag.id) return
+          drag = null
+          plot.classList.remove('dragging')
+          save()
+        }
+        plot.addEventListener('pointerup', stopDrag)
+        plot.addEventListener('pointercancel', stopDrag)
+        plot.addEventListener('dblclick', (e) => {
+          if (!e.target.closest('button')) find('[data-do=fit]').click()
+        })
+        const onSize = new ResizeObserver(() => {
+          if (lastDims !== plot.clientWidth + 'x' + plot.clientHeight) mapPaint(false)
+        })
+        restore()
+        onSize.observe(plot)
+        mDark.addEventListener('change', themeNow)
+        touch.addEventListener('change', () => mapPaint(false))
+      })()
+    </script>
+  </body>
+</html>
