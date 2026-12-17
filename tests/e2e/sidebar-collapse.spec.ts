@@ -38,7 +38,7 @@ test('expanded sidebar scales with the workbench and floats below 1100px', async
   await expect(slot).toHaveCSS('width', '0px')
 })
 
-test('the sidebar fills the workspace’s two left corners, including over glass', async ({ page }) => {
+test('the sidebar fades into the workspace along its left edge and both corners', async ({ page }) => {
   await page.goto('/onboarding.html?existing&theme=dark')
   const shell = page.locator('.workbench-shell')
   const slot = (await page.locator('.workbench-sidebar-slot').boundingBox())!
@@ -49,7 +49,11 @@ test('the sidebar fills the workspace’s two left corners, including over glass
     node.style.setProperty('--workbench-material', 'teal')
   })
   for (const glass of [false, true]) {
-    await shell.evaluate((node, glass) => node.toggleAttribute('data-sidebar-glass', glass), glass)
+    await shell.evaluate((node, glass) => {
+      document.documentElement.dataset.sidebarMaterial = 'native'
+      node.toggleAttribute('data-sidebar-glass', glass)
+      node.style.setProperty('--sidebar-transparency', glass ? '50%' : '0%')
+    }, glass)
     const strip = await page.screenshot({ clip: { x: edge - 8, y: 0, width: 16, height: page.viewportSize()!.height } })
     const pixels = await page.evaluate(async png => {
       const image = new Image()
@@ -57,12 +61,18 @@ test('the sidebar fills the workspace’s two left corners, including over glass
       await image.decode()
       const ctx = new OffscreenCanvas(image.width, image.height).getContext('2d')!
       ctx.drawImage(image, 0, 0)
-      const pixel = (x: number, y: number) => Array.from(ctx.getImageData(x, y, 1, 1).data)
-      return { top: pixel(10, 3), bottom: pixel(10, image.height - 4), sidebar: pixel(4, 30), canvas: pixel(10, 30) }
+      // Teal has more green than the dark canvas or the magenta backdrop.
+      const green = (x: number, y: number) => ctx.getImageData(x, y, 1, 1).data[1]
+      return [3, image.height - 4, 30].map(y => {
+        const edge = y === 30 ? 8 : 12
+        return [green(0, y), green(edge - 3, y), green(edge - 1, y), green(15, y)]
+      })
     }, strip.toString('base64'))
-    expect(pixels.top).toEqual(pixels.sidebar)
-    expect(pixels.bottom).toEqual(pixels.sidebar)
-    expect(pixels.sidebar).not.toEqual(pixels.canvas)
+    for (const [sidebar, inner, outer, canvas] of pixels) {
+      expect(sidebar).toBeGreaterThan(inner)
+      expect(inner).toBeGreaterThan(outer)
+      expect(outer).toBeGreaterThan(canvas)
+    }
   }
 })
 

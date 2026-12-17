@@ -795,12 +795,14 @@ html[data-sidebar-material] .workbench-shell:has(.window-controls[data-platform=
   width: 100%;
   padding-right: var(--workspace-radius);
   --edge: calc(100% - var(--workspace-radius) - var(--compact-rail-cover, 0px));
-  --rim: color-mix(in srgb, var(--shell-text) 8%, transparent);
-  --rim-stop: var(--rim) calc(var(--workspace-radius) + .5px), transparent calc(var(--workspace-radius) + 1.5px);
+  /* Feather only the background, following the same radius through both corners. */
+  --edge-fade: 5px;
+  --edge-tint: color-mix(in srgb, var(--workbench-page) 80%, transparent);
+  --corner-fade: var(--edge-tint) var(--workspace-radius), transparent calc(var(--workspace-radius) + var(--edge-fade));
   background:
-    radial-gradient(circle at right bottom, var(--rim-stop)) top / 100% var(--workspace-radius) no-repeat,
-    radial-gradient(circle at right top, var(--rim-stop)) bottom / 100% var(--workspace-radius) no-repeat,
-    linear-gradient(var(--rim), var(--rim)) right var(--workspace-radius) center / 1px calc(100% - 2 * var(--workspace-radius)) no-repeat,
+    radial-gradient(circle at right bottom, var(--corner-fade)) top / 100% var(--workspace-radius) no-repeat,
+    radial-gradient(circle at right top, var(--corner-fade)) bottom / 100% var(--workspace-radius) no-repeat,
+    linear-gradient(to left, var(--edge-tint), transparent) right var(--workspace-radius) center / var(--edge-fade) calc(100% - 2 * var(--workspace-radius)) no-repeat,
     var(--workbench-material);
   clip-path: shape(from 0 0, hline to calc(var(--edge) + var(--workspace-corner)),
     arc to var(--edge) var(--workspace-corner) of var(--workspace-corner) ccw,
@@ -835,6 +837,10 @@ html[data-sidebar-material] .workbench-shell:has(.window-controls[data-platform=
   }
   html[data-sidebar-material] .workbench-shell::before {
     opacity: calc(100% - var(--sidebar-transparency));
+  }
+  /* Continue the fade as the sidebar skin itself becomes transparent. */
+  html[data-sidebar-material] .workbench-shell[data-sidebar-glass]:not([data-sidebar-folded], [data-sidebar-narrow], [data-conversation-wallpaper])::after {
+    box-shadow: -2px 0 4px color-mix(in srgb, var(--workspace-underlay, var(--workbench-page)) var(--sidebar-transparency), transparent);
   }
 }
 /* Session panes and the settings preview share one theme-tinted image. Fade the
