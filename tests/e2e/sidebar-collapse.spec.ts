@@ -34,7 +34,33 @@ test('expanded sidebar scales with the workbench and floats below 1100px', async
   await page.locator('[aria-controls="workspace-sidebar-content"]').click()
   await expect(panel).not.toHaveAttribute('inert', '')
   await expect(panel).toHaveCSS('width', '198px')
+  await expect(panel).toHaveCSS('border-radius', '10px')
   await expect(slot).toHaveCSS('width', '0px')
+})
+
+test('the workspace fills both rounded sidebar corners, including over glass', async ({ page }) => {
+  await page.goto('/sidebar.html?theme=dark')
+  const shell = page.locator('.workbench-shell')
+  const slot = (await page.locator('.workbench-sidebar-slot').boundingBox())!
+  const edge = slot.x + slot.width
+  // A contrasting backdrop makes any gap between the two material layers visible.
+  await shell.evaluate(node => { node.style.background = 'magenta' })
+  for (const glass of [false, true]) {
+    await shell.evaluate((node, glass) => node.toggleAttribute('data-sidebar-glass', glass), glass)
+    const strip = await page.screenshot({ clip: { x: edge - 8, y: 0, width: 16, height: page.viewportSize()!.height } })
+    const pixels = await page.evaluate(async png => {
+      const image = new Image()
+      image.src = 'data:image/png;base64,' + png
+      await image.decode()
+      const ctx = new OffscreenCanvas(image.width, image.height).getContext('2d')!
+      ctx.drawImage(image, 0, 0)
+      const pixel = (x: number, y: number) => Array.from(ctx.getImageData(x, y, 1, 1).data)
+      return { top: pixel(6, 3), bottom: pixel(6, image.height - 4), sidebar: pixel(6, 30), canvas: pixel(12, 3) }
+    }, strip.toString('base64'))
+    expect(pixels.top).toEqual(pixels.canvas)
+    expect(pixels.bottom).toEqual(pixels.canvas)
+    expect(pixels.sidebar).not.toEqual(pixels.canvas)
+  }
 })
 
 test('collapsed project children leave the tab order and the sidebar toggle retains focus', async ({ page }) => {
