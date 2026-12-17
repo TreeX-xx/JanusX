@@ -9,7 +9,9 @@ import { parse } from 'yaml'
 
 const sha = text => createHash('sha256').update(text).digest('hex')
 const unique = items => [...new Set(items)].sort()
-const isTopic = path => path.startsWith('.agents/topics/') && path.endsWith('.md')
+const inKnowledge = path => path.startsWith('.agents/knowledge/')
+const isAsset = path => inKnowledge(path) && path.includes('/assets/')
+const isTopic = path => inKnowledge(path) && !isAsset(path) && path.endsWith('.md')
 
 function load(sample = 'project') {
   const root = join(import.meta.dirname, sample)
@@ -163,8 +165,16 @@ function projectViews(project) {
   const designs = []
   const sections = new Map()
   const assets = new Map()
+  const assetOwners = new Map()
+  const assetIssues = []
+  const moduleAssets = new Map(modules.map(t => [t.id, new Set()]))
   for (const path of project.files.keys()) {
-    if (path.startsWith('.agents/assets/')) assets.set(path, new Set())
+    if (!isAsset(path)) continue
+    // 原件随第一个 assets/ 的所属模块归档，尚无引用时也能浏览。
+    const home = owners.get(path.slice(0, path.indexOf('/assets/')))
+    assetOwners.set(path, home)
+    assets.set(path, new Set())
+    moduleAssets.get(home)?.add(path)
   }
   for (const t of topics) {
     for (const section of readSections(t)) {
@@ -175,37 +185,37 @@ function projectViews(project) {
     const checks = Object.values(t.checks ?? {})
     const refs = [t, ...checks].flatMap(item => item.rules ?? [])
     for (const id of unique(refs)) decisions.get(id)?.push(t.id)
-    for (const source of t.sources ?? []) assets.get(source.path)?.add(t.id)
-    for (const check of checks) assets.get(check.proof?.report?.path)?.add(t.id)
+    const reports = checks.map(c => c.proof?.report).filter(r => r && isAsset(r.path))
+    for (const { path, sha256 } of [...(t.sources ?? []), ...reports]) {
+      if (!assets.has(path) || sha(project.files.get(path)) !== sha256) {
+        assetIssues.push([t.id, path])
+        continue
+      }
+      assets.get(path).add(t.id)
+      moduleAssets.get(owner(t.path))?.add(path)
+    }
   }
-  // 复用原件的反向引用。每个模块显示一次，同一份原件可以出现在多个模块中。
-  const moduleAssets = new Map(modules.map(t => [t.id, new Set()]))
-  for (const [path, refs] of assets) {
-    for (const id of refs) moduleAssets.get(owner(project.topics.get(id).path))?.add(path)
-  }
-  return { cards, decisions, nodes, parents, edges, unresolved, assets, moduleAssets, sections, designs }
+  return { cards, decisions, nodes, parents, edges, unresolved, assets, assetOwners, moduleAssets, assetIssues, sections, designs }
 }
 
-test('模拟 JanusX 导航目录改名及拆出关注模块，两篇需求继续引用同一份原件', () => {
+test('JanusX 导航拆出关注子模块时，原件仍归导航所有，跨模块使用不复制原件', () => {
   const p = janusX()
-  const path = '.agents/assets/导航交互稿.md'
-  p.files.set(path, '导航交互稿样例')
-  const source = { path, sha256: sha(p.files.get(path)) }
   const browse = p.topics.get('module-browsing')
   const focus = p.topics.get('module-focus')
-  browse.sources = [{ ...source }]
-  focus.sources = [{ ...source }]
+  const { path, sha256 } = browse.sources[0]
+  const dir = posix.dirname(browse.path)
   const before = projectViews(p)
+  assert.deepEqual(before.assetIssues, [])
+  assert.equal(before.assetOwners.get(path), 'navigation')
   assert.deepEqual(before.moduleAssets.get('navigation'), new Set([path]))
 
-  for (const t of p.topics.values()) t.path = t.path.replace('/navigation/', '/browsing/')
-  focus.path = '.agents/topics/browsing/tools/focus/module-focus.md'
+  focus.path = dir + '/tools/focus/module-focus.md'
   const grouped = projectViews(p)
   assert.equal(grouped.cards.find(c => c.id === focus.id).module, 'navigation')
   assert.deepEqual(grouped.moduleAssets, before.moduleAssets)
   p.topics.set('focus', {
     id: 'focus', role: 'module', state: 'confirmed',
-    path: '.agents/topics/browsing/tools/focus/module.md', title: '关注定位', body: ''
+    path: dir + '/tools/focus/module.md', title: '关注定位', body: ''
   })
   const after = projectViews(p)
   assert.equal(after.parents.get('focus'), 'navigation')
@@ -215,13 +225,14 @@ test('模拟 JanusX 导航目录改名及拆出关注模块，两篇需求继续
   assert.deepEqual(after.moduleAssets.get('focus'), new Set([path]))
   assert.deepEqual(after.assets.get(path), new Set([browse.id, focus.id]))
   assert.equal(after.assets.size, 1)
-  assert.deepEqual([browse.sources[0], focus.sources[0]], [source, source])
+  assert.equal(after.assetOwners.get(path), 'navigation')
   delete browse.sources
   delete focus.sources
   const detached = projectViews(p)
   assert.deepEqual(detached.assets.get(path), new Set())
   assert.deepEqual(detached.moduleAssets.get('focus'), new Set())
-  assert.equal(sha(p.files.get(path)), source.sha256)
+  assert.deepEqual(detached.moduleAssets.get('navigation'), new Set([path]))
+  assert.equal(sha(p.files.get(path)), sha256)
 })
 
 test('JanusX 的同一篇需求同时提供卡片、模块设计和局部决策，共用规则独立显示', t => {
@@ -230,7 +241,8 @@ test('JanusX 的同一篇需求同时提供卡片、模块设计和局部决策�
   const local = 'module-browsing#section/root-home'
   const design = 'module-browsing#section/browse-scope'
   assert.deepEqual(v.cards.map(c => c.id).sort(), ['module-browsing', 'module-focus'])
-  assert.deepEqual([...v.nodes.keys()], ['navigation'])
+  assert.deepEqual([...v.nodes.keys()].sort(), ['blueprint', 'navigation'])
+  assert.equal(v.parents.get('navigation'), 'blueprint')
   assert.deepEqual(v.edges, [])
   assert.deepEqual(v.designs, [{ module: 'navigation', ref: design }])
   assert.deepEqual(v.decisions.get(local), ['module-browsing'])
@@ -283,6 +295,41 @@ test('提取后的共用决策变更只影响两个返回条件，同篇的首�
 
 const initial = { 'reconnect#resume': 'pass', 'reconnect#revoked': 'untested', 'handoff#transfer': 'pass' }
 
+test('整体移动模块后定位失效的引用，同时修复模块内、跨模块和报告路径', () => {
+  const p = load()
+  const demand = p.topics.get('reconnect')
+  const handoff = p.topics.get('handoff')
+  handoff.sources = [{ ...demand.sources[0] }]
+  const report = demand.checks.resume.proof.report
+  const rename = path => path.replace('/network/', '/connection/')
+  for (const t of p.topics.values()) t.path = rename(t.path)
+  for (const [path, data] of [...p.files]) {
+    if (rename(path) === path) continue
+    p.files.delete(path)
+    p.files.set(rename(path), data)
+  }
+  assert.equal(projectViews(p).assetIssues.length, 3)
+  assert.equal(status(p, demand, 'resume'), 'unknown')
+  for (const ref of [demand.sources[0], handoff.sources[0], report]) ref.path = rename(ref.path)
+  const view = projectViews(p)
+  assert.deepEqual(view.assetIssues, [])
+  assert.equal(view.assetOwners.get(handoff.sources[0].path), 'network')
+  assert.deepEqual(view.assets.get(handoff.sources[0].path), new Set(['reconnect', 'handoff']))
+  assert.deepEqual(projectChecks(p), initial)
+})
+
+test('项目级资料可待归属，其他模块的同名原件不能替代缺失版本', () => {
+  const p = load()
+  const path = '.agents/knowledge/assets/interview.txt'
+  const ref = p.topics.get('reconnect').sources[0]
+  p.files.set(path, '同名的新访谈')
+  p.files.delete(ref.path)
+  const view = projectViews(p)
+  assert.equal(view.assetOwners.get(path), undefined)
+  assert.deepEqual(view.assets.get(path), new Set())
+  assert.deepEqual(view.assetIssues, [['reconnect', ref.path]])
+})
+
 test('从原文重新读取，两个主题共用一条规则，各自保留检查结果', () => {
   const p = load()
   const source = p.topics.get('reconnect').sources[0]
@@ -320,10 +367,12 @@ test('原始资料按文件列出，能反查多个引用，未整理的 Markdow
   const p = load()
   const t = p.topics.get('reconnect')
   p.topics.get('handoff').sources = t.sources
-  const raw = '.agents/assets/interviews/requirement.md'
+  const raw = '.agents/knowledge/network/assets/interviews/module.md'
   p.files.set(raw, '---\nid: example\nrole: requirement\n---\n# 访谈原稿')
   assert.equal(isTopic(raw), false)
-  const { assets } = projectViews(p)
+  const { assets, assetOwners, moduleAssets } = projectViews(p)
+  assert.equal(assetOwners.get(raw), 'network')
+  assert.ok(moduleAssets.get('network').has(raw))
   assert.equal(assets.size, 3)
   assert.deepEqual(assets.get(raw), new Set())
   assert.deepEqual(assets.get(t.sources[0].path), new Set(['handoff', 'reconnect']))
@@ -384,7 +433,7 @@ test('仅修改背景说明不影响验证，报告被替换后不能继续显�
   const p = load()
   p.topics.get('reconnect').body += ' 背景补充。'
   assert.deepEqual(projectChecks(p), initial)
-  p.files.set('.agents/assets/reports/reconnect.json', '{}')
+  p.files.set(p.topics.get('reconnect').checks.resume.proof.report.path, '{}')
   assert.deepEqual(projectChecks(p), { ...initial, 'reconnect#resume': 'unknown' })
 })
 

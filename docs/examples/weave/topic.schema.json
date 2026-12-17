@@ -14,12 +14,13 @@
     "state": { "enum": ["draft", "confirmed", "retired"], "default": "draft" },
     "sources": {
       "type": "array",
+      "description": "原件位于所属模块的 assets/ 内，可跨模块引用同一版本。路径相对项目根。",
       "minItems": 1,
       "uniqueItems": true,
       "items": {
         "allOf": [
           { "$ref": "#/definitions/reference" },
-          { "properties": { "path": { "pattern": "^\\.agents/assets/" } } }
+          { "properties": { "path": { "pattern": "^\\.agents/knowledge/(?:[^/]+/)*assets/" } } }
         ]
       }
     },
