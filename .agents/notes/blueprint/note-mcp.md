@@ -5,7 +5,7 @@
   "kind": "note",
   "lifecycle": "accepted",
   "created": "2026-10-09",
-  "updated": "2026-12-17T09:04:12.941Z",
+  "updated": "2026-12-17T09:27:53.475Z",
   "class": "architecture",
   "tags": ["note","mcp","onboarding","blueprint"],
   "module": "note://972afef3-2fc7-49de-a3ee-7e041225d28c/f12d99b4-c116-48dc-96d9-e3ac74ae41cd",
@@ -104,7 +104,8 @@ JanusX 可通过已有的会话入口传入短规则。对外部客户端分别�
 - 已在本地校验[锁定的 MCP 1.1.0](../../../plugins/workflowx/upstream/workflowx-release.json)产物并直接读取规则。`workflowx_read` 省略参数时与 `xdo` 返回相同内容，包含 orchestrateX、engineeringX、noteX 和 proseX。单独读取 `skills/socratesX/SKILL.md` 成功，原规则明确排除 xdo、xdel 自动加载。当前默认说明未包含这项日常协作要求。
 - [项目聊天](../../../src/main/llm/chat-orchestrator.ts)在符合条件的项目回合里将[连接返回的说明](../../../src/main/plugins/workflow-chat.ts)加入上下文，工具和写权限另行控制。[终端配置](../../../src/main/plugins/session-mcp.ts)提供 MCP 启动参数。成功连接只能证明接入可用，日常表现仍需分别实测。
 - [短提示词基线](../../../docs/validation/weave-mcp/first-turn.md)、[分段读取](../../../docs/validation/weave-mcp/progressive-loading.md)和[合并首次查询](../../../docs/validation/weave-mcp/combined-query.md)均在隔离副本里通过 Codex 和 Claude Code 运行 GPT‑6.3 Astra。三轮各十个正式会话，主动调用分别为 7、10、10 个。合并原文、代码入口和查重结果后，模型侧 MCP 往返从第二轮 61 次降至 19 次，含缓存总量下降 27.4%。六个额外对照均无写入请求。两端都尝试记录确认的决策和暂缓的想法，只有预授权的 Claude Code 成功写入。仍需区分检索命中、审批和实际落盘，另测 Claude 系列模型。
-- 小样本合并查询把部分成本移到本地服务。对本地 382 篇文档的独立回放中，十条查询按全仓排序有八条在前三命中目标需求，给定正确导航模块后十条命中。蓝图已有明确选中模块时可优先在其范围内查询，证据不足再扩大范围。全仓索引和跨语言回退修正尚未用于真实模型测试。
+- [382 篇文档的隔离实测](../../../docs/validation/weave-mcp/full-corpus.md)沿用第三轮提示词，在副本内按工作树建立增量索引，指定当前导航模块。正式题 10/10 主动检索，跨客户端四次盲读均正确。改文后各重解析一篇。与六篇样本相比，含缓存总量降低 16.2%，未命中输入加输出增加 13.7%。检索可参考当前模块，选错模块时应保留全仓候选。
+- 两端在测试进程内预授权受限写工具后，六次新建均可从原版服务读回。未预批、只读和用户禁止记录的八个对照均未落盘。实验只允许在指定模块新建确认决策或想法草稿，未验证已有文档的自动修改和跨仓引用。索引和权限限制仍是实验实现。
 - 单独安装蓝图即可浏览图谱、在 Janus 对话中读取项目原文、生成维护提案、预览文件差异并确认应用。蓝图原生服务维护已保存的审核建议和处理状态。[原生服务](../../../plugins/blueprint/src/main/service.ts) · [读写验收](../../../tests/unit/blueprint-native.test.ts)
 - 蓝图设置提供 WorkflowX 入口。未安装时打开市场详情，已经安装但未启用时打开插件管理，已启用时进入 WorkflowX 自己的设置。查看蓝图或打开入口均不授予插件权限。[设置入口](../../../plugins/blueprint/src/ui/WorkflowXSettings.tsx)
 - 单独安装 WorkflowX 即可在获准的工作区按工程标准维护原始 Note。MCP 提供规则、项目 Note 列表、分页原文、模块上下文、初始化和按源版本校验的事务写入。蓝图和 WorkflowX 使用相同的 `harness-note/2` 身份与格式。启用插件本身不会在项目创建文件。[市场设计与同步](../plugins/workflowx-plugin.md) · [协议验收](../../../tests/unit/workflowx-note-mcp.test.ts)
