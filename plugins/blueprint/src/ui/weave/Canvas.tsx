@@ -1,10 +1,11 @@
 import { Button } from '@janusx/ui'
-import { useEffect, useRef, type ReactNode } from 'react'
-import { Background, ConnectionMode, Controls, Handle, MarkerType, Position, ReactFlow, useReactFlow, useStore, useViewport, type Edge, type Node, type NodeProps, type Viewport } from '@xyflow/react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Background, BaseEdge, ConnectionMode, Controls, getBezierPath, Handle, MarkerType, Position, ReactFlow, useReactFlow, useStore, useViewport, type Edge, type EdgeProps, type Node, type NodeProps, type Viewport } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import { ArrowLeft, ArrowRight, ArrowUpRight } from '../WorkbenchIcons'
 import { t } from '../i18n'
-import { Contents, Directory, groupsFor, type Group } from './Overview'
+import { Contents, type overviewFor } from './Overview'
+import { dependencyGrid } from './dependencies'
 import { Glyph } from './icons'
 import { kindName, type Item, type Link, type Project, type Selection } from './model'
 
@@ -12,50 +13,87 @@ export type View = {
   model: Project; active: Item; selection: Selection; select(ref: string): void; enter(ref: string): void
   trace(ref: string, check?: string): void
 }
-type Card = Node<{ children: ReactNode; selected: boolean }, 'card'>
-type Layout = { nodes: Card[]; edges: Edge[] }
-const width = 236
+type Direction = 'out' | 'in' | 'other'
+type Overview = ReturnType<typeof overviewFor>
+type Card = Node<{ children: ReactNode; selected: boolean; related?: Direction | 'origin' }, 'card'>
+type Wire = Edge<{ start: number; end: number; bypass?: number }, 'wire'>
+type Layout = { nodes: Card[]; edges: Wire[] }
+const width = 252
 const positions = Object.values(Position)
 function ModuleCard({ data }: NodeProps<Card>) {
-  return <div className="wv-card nopan" data-active={data.selected}>
+  return <div className="wv-card nopan" data-active={data.selected} data-related={data.related}>
     {positions.map(side => <Handle type="source" key={side} id={side} position={side} isConnectable={false} />)}
     {data.children}
   </div>
 }
 const types = { card: ModuleCard }
-function add(layout: Layout, id: string, x: number, y: number, selected: boolean, children: ReactNode) {
-  layout.nodes.push({ id, type: 'card', position: { x, y }, data: { selected, children }, width, zIndex: selected ? 1 : 0 })
-}
-function connect(layout: Layout, from: string, to: string, active: boolean, label?: string) {
-  const a = layout.nodes.find(n => n.id === from), b = layout.nodes.find(n => n.id === to)
-  if (!a || !b || a === b) return
-  const dx = b.position.x - a.position.x, dy = b.position.y - a.position.y
-  const [sourceHandle, targetHandle] = Math.abs(dx) > Math.abs(dy) ?
-    (dx > 0 ? [Position.Right, Position.Left] : [Position.Left, Position.Right]) :
-    (dy > 0 ? [Position.Bottom, Position.Top] : [Position.Top, Position.Bottom])
-  const color = active ? 'var(--wv-hot)' : 'var(--wv-wire)'
-  layout.edges.push({ id: from + '→' + to, source: from, target: to, sourceHandle, targetHandle,
-    label, labelStyle: { fill: 'var(--shell-muted)', fontSize: 11 }, labelBgStyle: { fill: 'var(--wv-bg)' },
-    markerEnd: { type: MarkerType.ArrowClosed, width: 14, height: 14, color },
-    style: { stroke: color, strokeWidth: active ? 1.8 : 1.35 } })
+function add(layout: Layout, id: string, x: number, y: number, selected: boolean, children: ReactNode, related?: Card['data']['related']) {
+  layout.nodes.push({ id, type: 'card', position: { x, y }, data: { selected, children, related }, width, zIndex: selected ? 1 : 0 })
 }
 
-function overview(view: View, groups: Group[]): Layout {
-  const { model, active } = view
-  const layout: Layout = { nodes: [], edges: [] }
-  const degree = (g: Group) => model.links.get(g.id)?.filter(l => l.label === '依赖' || l.label === '被依赖').length ?? 0
-  if (groups.length >= 3) {
-    const hub = groups.reduce((a, b) => degree(a) >= degree(b) ? a : b)
-    if (degree(hub)) { groups.splice(groups.indexOf(hub), 1); groups.splice(1, 0, hub) }
+function DependencyWire(props: EdgeProps<Wire>) {
+  const { sourceX: x, targetX: tx, data, style, markerEnd, sourcePosition, targetPosition } = props
+  const y = props.sourceY + (data?.start ?? 0), ty = props.targetY + (data?.end ?? 0)
+  const top = data?.bypass
+  let path: string
+  if (top === undefined) {
+    path = getBezierPath({ ...props, sourceY: y, targetY: ty, curvature: .36 })[0]
+  } else {
+    // Cross intermediate columns above the cards, using a side gutter when
+    // there is another card directly above an endpoint.
+    const d = Math.sign(tx - x), r = 14 * d
+    const a = sourcePosition === Position.Top ? x : x + 36 * d
+    const b = targetPosition === Position.Top ? tx : tx - 36 * d
+    path = `M ${x} ${y}`
+    if (a !== x) path += ` H ${a - r} Q ${a} ${y} ${a} ${y - 14}`
+    path += ` V ${top + 14} Q ${a} ${top} ${a + r} ${top} H ${b - r} Q ${b} ${top} ${b} ${top + 14}`
+    path += b === tx ? ` V ${ty}` : ` V ${ty - 14} Q ${b} ${ty} ${b + r} ${ty} H ${tx}`
   }
-  const columns = groups.length === 4 ? 2 : Math.max(3, Math.ceil(Math.sqrt(groups.length)))
-  groups.forEach((group, index) => {
-    const col = index % columns, row = Math.floor(index / columns)
-    add(layout, group.id, col * (width + 82), row * 302 + (columns === 3 && col !== 1 ? 52 : 0), group.selected,
-      <Contents group={group} view={view} expanded={false}/>)
-  })
-  for (const { module } of groups) if (module) for (const target of module.topic?.dependsOn ?? []) {
-    connect(layout, module.ref, target, [active.ref, active.module].some(ref => ref === module.ref || ref === target), t('依赖'))
+  return <>
+    <BaseEdge path={path} style={style} markerEnd={markerEnd} interactionWidth={0}/>
+    <circle cx={x} cy={y} r={3.5} fill={style?.stroke}/>
+  </>
+}
+const edgeTypes = { wire: DependencyWire }
+function connect(layout: Layout, source: string, target: string, sourceHandle: Position, targetHandle: Position, direction: Direction, data?: Wire['data']) {
+  const color = direction === 'out' ? 'var(--bp-blue)' : direction === 'in' ? 'var(--bp-teal)' : 'var(--wv-wire)'
+  layout.edges.push({ id: source + '→' + target, type: 'wire', source, target, data, className: 'wv-wire-' + direction,
+    sourceHandle, targetHandle,
+    markerEnd: { type: MarkerType.ArrowClosed, markerUnits: 'userSpaceOnUse', width: 19, height: 19, color },
+    style: { stroke: color, strokeWidth: direction === 'other' ? 1.9 : 2.5, strokeDasharray: direction === 'in' ? '6 4' : undefined } })
+}
+
+function overview(view: View, { groups, nodes, dense }: Overview, hover?: string): Layout {
+  const layout: Layout = { nodes: [], edges: [] }
+  const grid = dependencyGrid(nodes)
+  const origin = hover && nodes.has(hover) ? hover : groups.find(g => g.selected)?.id
+  // Separate arrows that meet at the same card, in the order of their neighbours.
+  function ports(refs: string[]) {
+    const sorted = [...refs].sort((a, b) => grid.get(a)!.row - grid.get(b)!.row)
+    return new Map(sorted.map((ref, i) => [ref, (i - (refs.length - 1) / 2) * Math.min(12, 56 / refs.length)]))
+  }
+  const ends = new Map([...nodes].map(([id, node]) => [id, ports(node.incoming)]))
+  let bypasses = 0
+  for (const [id, { group, incoming, outgoing }] of nodes) {
+    const { col, row } = grid.get(id)!
+    const related = !origin ? undefined : id === origin ? 'origin' : incoming.includes(origin) ? 'out' : outgoing.includes(origin) ? 'in' : 'other'
+    const counts = dense ? { incoming: incoming.length, outgoing: outgoing.length } : undefined
+    add(layout, id, col * (width + 112), row * (dense ? 143 : 274), group.selected,
+      <Contents group={group} view={view} expanded={false} counts={counts}/>, related)
+    const starts = ports(outgoing)
+    for (const target of outgoing) {
+      const columns = grid.get(target)!.col - col
+      const long = Math.abs(columns) > 1
+      // Draw reciprocal edges on separate tracks so neither arrow hides the other.
+      const offset = incoming.includes(target) ? Math.sign(columns) * 6 : 0
+      const from = long && grid.get(id)!.first ? Position.Top : columns > 0 ? Position.Right : Position.Left
+      const to = long && grid.get(target)!.first ? Position.Top : columns > 0 ? Position.Left : Position.Right
+      connect(layout, id, target, from, to, origin === id ? 'out' : origin === target ? 'in' : 'other', {
+        start: from === Position.Top ? 0 : starts.get(target)! + offset,
+        end: to === Position.Top ? 0 : ends.get(target)!.get(id)! + offset,
+        bypass: long ? -24 - 7 * (bypasses++ % 3) : undefined,
+      })
+    }
   }
   return layout
 }
@@ -84,7 +122,9 @@ function focus({ model, active, select, trace }: View, page: number) {
     list.forEach((link, i) => {
       const item = model.items.get(link.ref)!
       add(layout, item.ref, (index ? 1 : -1) * (width + 92), (i - (list.length - 1) / 2) * 147, false, chip(item, link.label === '章节' ? t(kindName[item.kind]) : t(link.label)))
-      connect(layout, link.incoming ? item.ref : active.ref, link.incoming ? active.ref : item.ref, true)
+      const forward = Boolean(index) !== link.incoming
+      connect(layout, link.incoming ? item.ref : active.ref, link.incoming ? active.ref : item.ref,
+        forward ? Position.Right : Position.Left, forward ? Position.Left : Position.Right, link.incoming ? 'in' : 'out')
     })
   }
   return { layout, pages }
@@ -108,33 +148,31 @@ function FitOnResize() {
   }, [size, flow])
   return null
 }
-export function Canvas(props: View & { cameras: Map<string, Viewport>; layout(next: Pick<Selection, 'graph' | 'page'>): void }) {
-  const { mode, scope, graph = false, page = 0 } = props.selection
-  const groups = mode === 'overview' ? groupsFor(props) : []
-  const { layout, pages } = mode === 'focus' ? focus(props, page) : { layout: overview({ ...props, enter: ref => {
+export function Canvas(props: View & { overview?: Overview; cameras: Map<string, Viewport>; layout(next: Pick<Selection, 'graph' | 'page'>): void }) {
+  const { mode, scope, page = 0 } = props.selection
+  const [hover, setHover] = useState<string>()
+  const { layout, pages } = !props.overview ? focus(props, page) : { layout: overview({ ...props, enter: ref => {
     if (ref === scope) props.layout({ graph: false })
     else props.enter(ref)
-  } }, groups), pages: 1 }
-  const dense = groups.length > 6 || groups.some(g => g.current && g.children.length > 4)
-  const directory = mode === 'overview' && (!layout.edges.length || dense && !graph)
+  } }, props.overview, hover), pages: 1 }
   const key = JSON.stringify([mode, scope, layout.nodes.map(n => n.id)])
   const saved = props.cameras.get(key)
-  return <>
-    {dense && !!layout.edges.length && <Button variant="plain" className="wv-switch" onClick={() => props.layout({ graph: !graph })}>{graph ? t('按模块浏览') : t('查看依赖图')}</Button>}
-    {directory ? <Directory groups={groups} view={props}/> :
-      <ReactFlow key={key} nodes={layout.nodes} edges={layout.edges} nodeTypes={types}
-        defaultViewport={saved} fitView={!saved} fitViewOptions={{ padding: .09, maxZoom: 1.1 }}
-        onMoveEnd={(_, viewport) => props.cameras.set(key, viewport)}
-        nodesDraggable={false} nodesConnectable={false} elementsSelectable={false} minZoom={.15} maxZoom={1.8}
-        connectionMode={ConnectionMode.Loose} zoomOnDoubleClick={false} proOptions={{ hideAttribution: true }}>
-        <Background gap={19} size={1} color="var(--wv-dot)"/><Zoom/><FitOnResize/>
-        {mode === 'overview' && <div className="wv-legend"><i/>{t('当前关联')}<i/>{t('其他关联')}</div>}
-        {mode === 'focus' && <div className="wv-legend">
-          {pages === 1 ? layout.edges.length ? t('点击节点切换焦点') : t('暂无关联') :
-            <><Button variant="plain" title={t('上一组')} disabled={!page} onClick={() => props.layout({ page: Math.min(page, pages - 1) - 1 })}><ArrowLeft/></Button>
-              {Math.min(page + 1, pages)} / {pages}
-              <Button variant="plain" title={t('下一组')} disabled={page >= pages - 1} onClick={() => props.layout({ page: page + 1 })}><ArrowRight/></Button></>}
-        </div>}
-      </ReactFlow>}
-  </>
+  return <ReactFlow key={key} nodes={layout.nodes} edges={layout.edges} nodeTypes={types} edgeTypes={edgeTypes}
+    onNodeMouseEnter={mode === 'overview' ? (_, node) => setHover(node.id) : undefined}
+    onNodeMouseLeave={() => setHover(undefined)}
+    defaultViewport={saved} fitView={!saved} fitViewOptions={{ padding: .09, maxZoom: 1.1 }}
+    onMoveEnd={(_, viewport) => props.cameras.set(key, viewport)}
+    nodesDraggable={false} nodesConnectable={false} elementsSelectable={false} minZoom={.15} maxZoom={1.8}
+    connectionMode={ConnectionMode.Loose} zoomOnDoubleClick={false} proOptions={{ hideAttribution: true }}>
+    <Background gap={19} size={1} color="var(--wv-dot)"/><Zoom/><FitOnResize/>
+    {mode === 'overview' && <div className="wv-legend">
+      <i data-direction="out"/>{t('依赖')}<i data-direction="in"/>{t('被依赖')}<i/>{t('其他关联')}
+    </div>}
+    {mode === 'focus' && <div className="wv-legend">
+      {pages === 1 ? layout.edges.length ? t('点击节点切换焦点') : t('暂无关联') :
+        <><Button variant="plain" title={t('上一组')} disabled={!page} onClick={() => props.layout({ page: Math.min(page, pages - 1) - 1 })}><ArrowLeft/></Button>
+          {Math.min(page + 1, pages)} / {pages}
+          <Button variant="plain" title={t('下一组')} disabled={page >= pages - 1} onClick={() => props.layout({ page: page + 1 })}><ArrowRight/></Button></>}
+    </div>}
+  </ReactFlow>
 }

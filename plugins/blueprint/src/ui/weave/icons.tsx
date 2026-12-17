@@ -20,5 +20,5 @@ const icons = {
 }
 export function Glyph({ kind, size = 15 }: { kind: Kind; size?: number }) {
   const Icon = icons[kind]
-  return <Icon size={size} />
+  return <Icon size={size} data-kind={kind} />
 }

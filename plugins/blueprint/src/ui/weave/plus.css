@@ -3,7 +3,7 @@
   --wv-bg: var(--workbench-canvas);
   --wv-hot: var(--shell-accent-strong);
   --wv-line: color-mix(in srgb, var(--shell-muted) 22%, transparent);
-  --wv-wire: color-mix(in srgb, var(--shell-muted) 57%, var(--wv-bg));
+  --wv-wire: color-mix(in srgb, var(--bp-blue) 64%, var(--wv-bg));
   --wv-dot: color-mix(in srgb, var(--shell-muted) 25%, var(--wv-bg));
   display: flex; flex-direction: column; height: 100dvh; overflow: hidden;
   background: var(--shell-card); font: 13px/1.55 system-ui, sans-serif; color: var(--shell-text);
@@ -13,6 +13,12 @@
   min-width: 0; border: 0; border-radius: 5px; color: var(--shell-muted); background: transparent;
 }
 .wv svg { flex: none; stroke-width: 1.65; }
+.wv svg[data-kind=module], .wv-top > svg { color: var(--bp-blue); }
+.wv svg[data-kind=module] { fill: var(--shell-accent-soft); }
+.wv svg:is([data-kind=requirement],[data-kind=input]) { color: var(--bp-teal); }
+.wv svg:is([data-kind=decision],[data-kind=architecture]) { color: var(--bp-violet); }
+.wv svg[data-kind=idea] { color: var(--bp-rose); }
+.wv svg:is([data-kind=asset],[data-kind=knowledge]) { color: color-mix(in srgb, var(--bp-blue) 45%, var(--shell-muted)); }
 .wv button:not([data-jx-control=select]):where(:hover:not(:disabled), [aria-pressed=true]) { color: var(--shell-text); background: var(--shell-hover); }
 .wv button:disabled { cursor: default; opacity: .46; }
 .wv button:focus-visible, .wv :is(input, textarea):focus-visible { outline: 1px solid var(--wv-hot); outline-offset: -1px; }
@@ -55,26 +61,48 @@
 .wv-head { gap: 2px; }
 .wv-head h1 { margin-left: 4px; white-space: nowrap; }
 .wv-head button.wv-tab:not([data-jx-control=select]) { font-size: 12px; padding: 6px 11px; }
-.wv-head button[aria-pressed=true] { font-weight: 600; }
+.wv :is(.wv-head, .wv-filters, .wv-reader nav, .wv-finder) button[aria-pressed=true]:not([data-jx-control=select]) {
+  background: var(--shell-accent-soft); color: var(--wv-hot); font-weight: 600;
+}
 .wv-trail { margin: 4px 0 6px 64px; height: 23px; font-size: 12px; color: var(--shell-muted); }
 .wv-surface { flex: 1; min-height: 0; overflow: auto; position: relative; scrollbar-width: thin; container-type: inline-size; }
-.wv-surface .react-flow { --xy-controls-button-color: var(--shell-muted); --xy-controls-button-background-color: var(--shell-card); --xy-controls-button-background-color-hover: var(--shell-hover); }
-.wv-surface .react-flow__controls { align-items: center; background: var(--shell-card); border-radius: 6px; border: 1px solid var(--wv-line); box-shadow: none; }
-.wv-surface .react-flow__controls button { height: 30px; min-width: 32px; }
+.wv-surface .react-flow__controls {
+  --xy-controls-button-border-color: transparent;
+  align-items: center; background: var(--shell-card); border-radius: 8px; padding: 3px; gap: 2px;
+  border: 1px solid var(--wv-line); box-shadow: 0 2px 8px color-mix(in srgb, var(--shell-void) 12%, transparent);
+}
+.wv .react-flow__controls.horizontal button { height: 28px; min-width: 29px; border: 0; }
+.wv .react-flow__controls.horizontal button:enabled:hover { background: var(--shell-accent-soft); color: var(--wv-hot); }
 .wv-surface .react-flow__controls svg { width: 11px; height: 11px; }
-.wv-surface button.wv-zoom { font: 11px monospace; min-width: 43px; }
-.wv-legend { position: absolute; z-index: 5; bottom: 19px; left: 18px; display: flex; align-items: center; gap: 7px; font-size: 11px; color: var(--shell-muted); pointer-events: auto; }
-.wv-legend i { width: 18px; height: 1.5px; background: var(--wv-wire); margin-left: 6px; }
-.wv-legend i:first-child { background: var(--wv-hot); }
+.wv .react-flow__controls.horizontal button.wv-zoom { font: 11px ui-monospace, monospace; min-width: 44px; color: var(--shell-text); }
+.wv-legend { position: absolute; z-index: 5; bottom: 19px; left: 18px; display: flex; align-items: center; gap: 7px; font-size: 11.5px; color: var(--shell-muted); pointer-events: auto; }
+.wv-legend i { width: 18px; height: 0; border-top: 2px solid var(--wv-wire); margin-left: 6px; position: relative; }
+.wv-legend i[data-direction=out] { border-color: var(--bp-blue); }
+.wv-legend i[data-direction=in] { border-color: var(--bp-teal); border-top-style: dashed; }
 .wv-card { border: 1px solid var(--wv-dot); border-radius: 9px; padding: 7px; background: var(--shell-card); color: var(--shell-text); }
-.wv-card[data-active=true] { border-color: var(--shell-muted); box-shadow: 0 0 0 .4px var(--shell-muted); }
+.wv-card[data-active=true] { border-color: var(--wv-hot); box-shadow: 0 0 0 3px var(--shell-accent-soft); }
+.wv-surface .react-flow:has(.wv-card[data-related=origin]) .wv-wire-other { opacity: .36; }
+.wv-surface .wv-wire-other { transition: opacity .16s ease; }
+.wv-surface .wv-card[data-related=origin] { border-color: var(--bp-blue); box-shadow: 0 0 0 4px var(--shell-accent-soft); }
+.wv-card[data-related=out] { border-color: var(--shell-accent-border); }
+.wv-card[data-related=in] { border-color: color-mix(in srgb, var(--bp-teal) 56%, var(--wv-line)); }
+.wv-card:has(.wv-counts) { background: linear-gradient(115deg, color-mix(in srgb, var(--bp-blue) 6%, transparent), transparent 80%), var(--shell-card); }
+.wv-card:has(.wv-counts) header { margin: 0; border: 0; padding: 0; }
+.wv-card:has(.wv-counts) header strong {
+  white-space: normal; overflow-wrap: anywhere; text-wrap: balance;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+}
+.wv-counts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 6px; font-size: 11px; font-variant-numeric: tabular-nums; }
+.wv-counts small { margin-right: auto; }
+.wv-counts span { display: flex; align-items: center; gap: 3px; color: var(--bp-blue); }
+.wv-counts span[data-incoming] { color: var(--bp-teal); }
 /* Non-draggable Flow nodes disable pointer events. Keep their actions reachable above the pan surface. */
 .react-flow__node .wv-card { pointer-events: auto; }
 .wv-card .react-flow__handle { opacity: 0; }
 .wv-card header { display: flex; border-bottom: 1px solid var(--wv-line); padding: 0 0 5px; margin-bottom: 4px; }
 .wv-card header button:first-child:not([data-jx-control=select]) { flex: 1; justify-content: start; font-size: 14px; padding-block: 4px; color: var(--shell-text); gap: 9px; }
-.wv-card header svg { color: var(--shell-muted); }
-.wv-card[data-active=true] header button:first-child svg { color: var(--wv-hot); }
+.wv-card header svg:not([data-kind]) { color: var(--shell-muted); }
+.wv-card header button:first-child:hover strong, .wv-card[data-active=true] header strong { color: var(--wv-hot); }
 .wv-rows { flex: 1; }
 .wv-rows > small { display: block; padding: 8px; }
 .wv-rows button:not([data-jx-control=select]) { width: 100%; justify-content: start; gap: 9px; min-height: 30px; font-size: 12.5px; }
@@ -97,7 +125,6 @@
 .wv-reader { width: clamp(324px, 29vw, 420px); display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--wv-line); background: var(--shell-card); }
 .wv-reader nav { padding: 8px 10px; border-bottom: 1px solid var(--wv-line); }
 .wv-reader nav button:not(:last-child) { flex: 1; font-size: 12px; height: 30px; }
-.wv-reader nav button[aria-pressed=true] { font-weight: 600; }
 .wv-reading { flex: 1; overflow: auto; padding: 12px 18px; scrollbar-width: thin; overflow-wrap: anywhere; }
 .wv-context { color: var(--shell-muted); font-size: 12px; }
 .wv-context button:not([data-jx-control=select]) { padding: 4px; }
@@ -105,9 +132,13 @@
 .wv-reading > h2 { margin: 9px 0 4px; }
 .wv-status { font-size: 11.5px; color: var(--shell-muted); margin-bottom: 14px; }
 .wv :is(span,small,i)[data-status=pass] { color: var(--status-success); }
-.wv :is(span,small,i):is([data-status=stale], [data-status=untested], [data-status=unknown]) { color: var(--status-warning); }
+.wv :is(span,small,i)[data-status=untested] { color: var(--bp-violet); }
+.wv :is(span,small,i):is([data-status=stale], [data-status=unknown]) { color: var(--bp-rose); }
 .wv :is(span,small,i):is([data-status=fail],[data-status=blocked]) { color: var(--status-danger); }
 .wv-reading .markdown { font-size: 13px; padding: 0; color: color-mix(in srgb, var(--shell-text) 83%, var(--shell-muted)); line-height: 1.85; }
+.wv-reading .markdown strong { color: var(--shell-text); white-space: normal; }
+.wv-reading .markdown blockquote { border-color: var(--shell-accent-border); }
+.wv-reading .markdown :not(pre) > code { color: var(--bp-teal); }
 .wv-reading pre, .wv-editor pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; }
 .wv-reading section { border-top: 1px solid var(--wv-line); padding-top: 13px; margin-top: 15px; }
 .wv-reading section > h3 { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; font-size: 12.5px; }

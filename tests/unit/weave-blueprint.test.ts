@@ -10,6 +10,7 @@ import { projectWorkflowLaunch } from '../../src/main/plugins/session-mcp'
 import { WeaveWorkbench } from '../../src/main/plugins/weave-workbench'
 import { body, initialScope, linkedItem, project, type Snapshot, type Topic } from '../../plugins/blueprint/src/ui/weave/model'
 import type { Original, Plan } from '../../plugins/blueprint/src/ui/weave/api'
+import { dependencies, dependencyGrid } from '../../plugins/blueprint/src/ui/weave/dependencies'
 
 const cleanup: Array<() => Promise<unknown>> = []
 afterEach(async () => { for (const close of cleanup.splice(0).reverse()) await close() })
@@ -164,6 +165,24 @@ it('orders requirements by explicit prerequisites and current evidence without a
   expect(model.items.get('offline')?.work?.refs).toEqual(['switch'])
   expect(model.links.get('auth')?.map(l => l.ref)).toEqual(['resume', 'switch'])
   expect(model.items.get('bug')?.work?.detail).toBe(check.expect)
+})
+
+it('layers only visible dependencies, preserving cycles and keeping disconnected modules outside the routes', () => {
+  const group = (id: string, dependsOn: string[] = []) => {
+    const topic: Topic = { id, path: id + '/module.md', title: id, role: 'module', state: 'confirmed', hash: 'a', dependsOn, checks: [], sections: [] }
+    return { id, module: { ref: id, kind: 'module' as const, title: id, path: topic.path, topic }, current: false, selected: false, children: [] }
+  }
+  const nodes = dependencies([group('entry', ['base', 'api']), group('api', ['base']), group('base'), group('alone', ['outside'])])
+  const grid = dependencyGrid(nodes)
+  expect(nodes.get('base')!.incoming).toEqual(['entry', 'api'])
+  expect(nodes.get('alone')!.outgoing).toEqual([])
+  expect(['entry', 'api', 'base'].map(id => grid.get(id)!.col)).toEqual([0, 1, 2])
+  expect(grid.get('alone')!.row).toBeGreaterThan(grid.get('entry')!.row)
+  const loop = dependencies([group('a', ['b']), group('b', ['a'])])
+  const cyclic = dependencyGrid(loop)
+  expect(cyclic.get('a')!.col).not.toEqual(cyclic.get('b')!.col)
+  expect(loop.get('a')!.incoming).toEqual(['b'])
+  expect(loop.get('b')!.incoming).toEqual(['a'])
 })
 
 it('keeps a single root, nested counts, inline sections and indexed Markdown links in the same model', () => {

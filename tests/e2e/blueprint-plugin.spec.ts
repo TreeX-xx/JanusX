@@ -642,11 +642,40 @@ for (const [sample, name] of Object.entries(plusSamples)) test(name, async () =>
     await expect(page.locator('.wv-reading .markdown')).toContainText('短暂断网')
     await expect(page.locator('.wv-status')).toContainText('1 / 2')
     await expect(page.locator('.react-flow__edge')).toHaveCount(2)
+    const controls = page.locator('.wv-surface .react-flow__controls button')
+    const checkPalette = async () => {
+      await expect(controls).toHaveCount(4)
+      expect(await controls.evaluateAll(items => items.map(el => getComputedStyle(el).borderRightWidth))).toEqual(Array(4).fill('0px'))
+      const colors = await page.evaluate(() => {
+        const probe = document.createElement('span')
+        document.body.append(probe)
+        const color = (token: string) => { probe.style.color = 'var(' + token + ')'; return getComputedStyle(probe).color }
+        const selected = getComputedStyle(document.querySelector('.wv-rows [aria-pressed=true]')!).color
+        const result = { selected, blue: color('--bp-blue'), warning: color('--status-warning'), violet: color('--status-degraded') }
+        probe.remove()
+        return result
+      })
+      expect(colors.selected).toBe(colors.blue)
+      expect(colors.warning).toBe(colors.violet)
+      expect(colors.selected).not.toBe(colors.warning)
+    }
+    await checkPalette()
+    await page.locator('.react-flow__node[data-id=identity] .wv-card').hover()
+    await expect(page.locator('.wv-wire-in')).toHaveCount(2)
+    await page.locator('.wv-reader').hover()
+    await expect(page.locator('.wv-wire-out')).toHaveCount(1)
+    await expect(page.locator('.wv-reading > h2')).toHaveText('弱网自动重连')
+    await page.locator('.wv-zoom').click()
+    await expect(page.locator('.wv-zoom')).toHaveText('100%')
+    await page.locator('.react-flow__controls-zoomout').click()
+    await expect(page.locator('.wv-zoom')).not.toHaveText('100%')
+    await page.locator('.react-flow__controls-fitview').click()
     await page.screenshot({ path: 'artifacts/plugins/blueprint-plus-dark.png' })
     const theme = getThemeDefinition('white')
     await app.evaluate((_e, value) => (globalThis as any).blueprintProbe.theme(value), { id: theme.id,
       tokens: Object.fromEntries(Object.entries(theme.tokens).map(([key, value]) => ['--' + key, value])) })
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme.id)
+    await checkPalette()
     await app.evaluate(() => (globalThis as any).blueprintProbe.resize(1250, 700))
     await expect.poll(() => page.evaluate(() => innerWidth)).toBe(1250)
     await expect.poll(() => page.locator('.wv-surface').evaluate(el => {

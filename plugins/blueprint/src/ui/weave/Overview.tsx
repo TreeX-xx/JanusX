@@ -1,14 +1,15 @@
 // Note: .agents/notes/blueprint/evolution-roadmap.md
 import { Button } from '@janusx/ui'
-import { ArrowUpRight, ChevronRight } from '../WorkbenchIcons'
+import { ArrowLeft, ArrowRight, ArrowUpRight, ChevronRight } from '../WorkbenchIcons'
 import { t } from '../i18n'
 import { Glyph } from './icons'
+import { dependencies } from './dependencies'
 import { isModule, kindName, statusName, type Item } from './model'
 import type { View } from './Canvas'
 
 export type Group = { id: string; module?: Item; children: Item[]; current: boolean; selected: boolean }
 
-export function groupsFor({ model, active, selection }: View) {
+export function overviewFor({ model, active, selection }: View) {
   const scope = selection.scope
   const content = model.children.get(scope) ?? []
   const modules = content.filter(isModule)
@@ -20,12 +21,37 @@ export function groupsFor({ model, active, selection }: View) {
   const loose = content.filter(i => !isModule(i))
   if (loose.length || !modules.length) add(model.items.get(scope ?? ''), loose, true)
   for (const module of modules) add(module, model.children.get(module.ref) ?? [], false)
-  return groups
+  const nodes = dependencies(groups)
+  const dense = groups.length > 6 || groups.some(g => g.current && g.children.length > 4)
+  const connected = groups.some(g => nodes.get(g.id)!.outgoing.length)
+  return { groups, nodes, dense, connected }
 }
 
-export function Contents({ group, view, expanded }: { group: Group; view: View; expanded: boolean }) {
+type ContentsProps = { group: Group; view: View; expanded: boolean; counts?: { incoming: number; outgoing: number } }
+
+export function Contents({ group, view, expanded, counts }: ContentsProps) {
   const { active, model, select, enter } = view
   const { id, module, children, current } = group
+  const count = current ? children.length : model.totals.get(id) ?? 0
+  const header = (
+    <header>
+      <Button variant="plain" title={module?.path} onClick={() => module && select(id)} onDoubleClick={() => module && enter(id)}
+        onKeyDown={e => { if (module && e.key === 'ArrowRight') enter(id) }}>
+        <Glyph kind="module" size={17}/><strong>{module?.title ?? t('未归属')}</strong>
+        {!counts && <small title={t('文档与资料')}>{t('{0} 篇', { 0: count })}</small>}
+      </Button>
+      {module && !current && <Button variant="plain" title={t('进入模块')} aria-label={t('进入模块') + ' ' + module.title}
+        onClick={() => enter(id)}><ArrowUpRight size={15}/></Button>}
+    </header>
+  )
+  if (counts) return <>
+    {header}
+    <div className="wv-counts">
+      <small>{t('{0} 篇', { 0: count })}</small>
+      {counts.outgoing > 0 && <span><ArrowRight size={13}/>{t('依赖')} {counts.outgoing}</span>}
+      {counts.incoming > 0 && <span data-incoming><ArrowLeft size={13}/>{t('被依赖')} {counts.incoming}</span>}
+    </div>
+  </>
   const selected = (item: Item) => item === active || item.ref === active.parent
   const ordered = [...children].sort((a, b) => Number(b.kind === 'module') - Number(a.kind === 'module') ||
     Number(a.kind === 'asset') - Number(b.kind === 'asset'))
@@ -33,17 +59,8 @@ export function Contents({ group, view, expanded }: { group: Group; view: View; 
   const shown = expanded ? ordered : ordered.slice(0, limit)
   const highlighted = ordered.find(selected)
   if (highlighted && !shown.includes(highlighted)) shown[limit - 1] = highlighted
-  const count = current ? children.length : model.totals.get(id) ?? 0
   return <>
-    <header>
-      <Button variant="plain" title={module?.path} onClick={() => module && select(id)} onDoubleClick={() => module && enter(id)}
-        onKeyDown={e => { if (module && e.key === 'ArrowRight') enter(id) }}>
-        <Glyph kind="module" size={17}/><strong>{module?.title ?? t('未归属')}</strong>
-        <small title={t('文档与资料')}>{t('{0} 篇', { 0: count })}</small>
-      </Button>
-      {module && !current && <Button variant="plain" title={t('进入模块')} aria-label={t('进入模块') + ' ' + module.title}
-        onClick={() => enter(id)}><ArrowUpRight size={15}/></Button>}
-    </header>
+    {header}
     <div className="wv-rows nodrag">
       {shown.map(item => <Button variant="plain" key={item.ref} data-ref={item.ref} title={item.title + (item.status ? ' · ' + t(statusName[item.status]) : '') + ' · ' + item.path}
         aria-pressed={selected(item)} onClick={() => isModule(item) ? enter(item.ref) : select(item.ref)}>

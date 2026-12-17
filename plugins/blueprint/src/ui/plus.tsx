@@ -13,6 +13,7 @@ import { Board } from './weave/Board'
 import { Finder } from './weave/Finder'
 import { TraceView } from './weave/TraceView'
 import { Canvas } from './weave/Canvas'
+import { Directory, overviewFor } from './weave/Overview'
 import { Editor, type Edit } from './weave/Editor'
 import { Reader } from './weave/Reader'
 import { Add, CheckBox, Focus, Mark, Overview, Panel, Trace } from './weave/icons'
@@ -182,6 +183,7 @@ function Workbench({ context }: { context: PluginContext }) {
     })
   }
   const props = model && active ? { model, active, selection: view, select, enter, trace } : undefined
+  const overview = props && view.mode === 'overview' ? overviewFor(props) : undefined
   const trail = model?.trail(view?.scope).filter(i => i !== model.root) ?? []
   const by = (direction: number) => {
     let at = history.at + direction
@@ -241,17 +243,26 @@ function Workbench({ context }: { context: PluginContext }) {
               return <Button variant="plain" className="wv-tab" key={key} aria-pressed={view.mode === key} title={t(tab)} onClick={() => mode(key)}><Icon size={15}/><span>{t(tab)}</span></Button>
             })}
           </div>
-          <div className="wv-trail">
-            {view.mode === 'work' ? t('按前置条件与验收证据分组') :
-              view.mode !== 'overview' ? origin?.title : !trail.length ? t('{0} 个模块 · {1} 篇文档 · {2} 份资料',
-              { 0: model.modules.length - Number(!!model.root), 1: model.topics.length - model.modules.length, 2: model.assets.length }) :
-              <><Button variant="plain" onClick={() => navigate({ ...view, scope: model.root?.ref, ref: model.first!.ref })}>{model.root?.title ?? name}</Button>{trail.map(m =>
-                <Button variant="plain" key={m.ref} onClick={() => enter(m.ref)}><ChevronRight size={12}/>{m.title}</Button>)}</>}
+          <div className="wv-pathbar">
+            <div className="wv-trail">
+              {view.mode === 'work' ? t('按前置条件与验收证据分组') :
+                view.mode !== 'overview' ? origin?.title : !trail.length ? t('{0} 个模块 · {1} 篇文档 · {2} 份资料',
+                { 0: model.modules.length - Number(!!model.root), 1: model.topics.length - model.modules.length, 2: model.assets.length }) :
+                <><Button variant="plain" onClick={() => navigate({ ...view, scope: model.root?.ref, ref: model.first!.ref })}>{model.root?.title ?? name}</Button>{trail.map(m =>
+                  <Button variant="plain" key={m.ref} onClick={() => enter(m.ref)}><ChevronRight size={12}/>{m.title}</Button>)}</>}
+            </div>
+            {overview?.dense && overview.connected && <Button variant="plain" className="wv-switch"
+              onClick={() => layout({ graph: !view.graph })}>
+              {view.graph ? <Overview size={14}/> : <Focus size={14}/>}
+              {view.graph ? t('按模块浏览') : t('查看依赖图')}
+            </Button>}
           </div>
         </header>
         <div className="wv-surface" key={surfaceKey} ref={surface} onScroll={e => positions.set(surfaceKey, e.currentTarget.scrollTop)}>
           {view.mode === 'work' ? <Board {...props} filter={view.filter ?? {}} change={filterBoard}/> :
-            view.mode === 'trace' ? <TraceView {...props}/> : <Canvas {...props} cameras={cameras} layout={layout}/>}
+            view.mode === 'trace' ? <TraceView {...props}/> :
+            overview && (!overview.connected || overview.dense && !view.graph) ? <Directory groups={overview.groups} view={props}/> :
+            <Canvas {...props} overview={overview} cameras={cameras} layout={layout}/>}
         </div>
       </div>
       {reader && <Reader key={active.ref} {...props} starred={!!stars?.includes(active.ref)} star={star} mode={mode}
