@@ -18,6 +18,7 @@ function immediate(name: string, text: string) {
   // MCP extensions arrive via mcp_search, already selected by the user/model.
   if (core.has(name) || /^(?:mcp|memo|workflowx)_/.test(name) || text.includes(name)) return true
   if (name.startsWith('automation_')) return automationIntent.test(text) && ['automation_review', 'automation_reminder'].includes(name)
+  if (name.startsWith('blueprint_view_')) return /蓝图|专属视图|想法地图|依赖图|可视化|(?:创建|调整|保存|修改).{0,8}视图|blueprint|personal view/i.test(text)
   if (name.startsWith('browser_')) return /浏览器|网页|网址|网站|https?:\/\/|\b(?:browser|webpage|website)\b/i.test(text)
   if (name.startsWith('computer_')) return /桌面操作|电脑控制|操作电脑|\b(?:computer|desktop)\b/i.test(text)
   if (name.startsWith('note_')) return /笔记|文档|\bnotes?\b/i.test(text)

@@ -3,7 +3,7 @@
   "id": "official.blueprint",
   "name": "Blueprint",
   "description": "Explore project modules, decisions and verification evidence with Blueprint Plus and Weave.",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "engines": {
     "pluginApi": ">=1.0.0 <2.0.0"
   },
@@ -100,6 +100,7 @@
       "settings.credential-set",
       "models.catalog",
       "weave.workbench",
+      "views.plan",
       "workflowx.status",
       "workflowx.open",
       "jobs.read",

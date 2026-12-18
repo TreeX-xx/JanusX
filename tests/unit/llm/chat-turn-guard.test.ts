@@ -4,6 +4,7 @@ import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { configureWorkflowMcp } from '../../../src/main/plugins/session-mcp'
+import { configureBlueprintViews } from '../../../src/main/plugins/workflow-chat'
 import type { KnowledgeContextResult } from '../../../src/shared/knowledge'
 
 const { search, searchWithUser, recordAccess, recordProjectAccess, capture, streamText, getSession, executeFunctionCall, listTools, capturePersonTurn, capturePersonEpisode } = vi.hoisted(() => ({
@@ -119,6 +120,20 @@ describe('chat turn guard (S6-a)', () => {
       expect(executeFunctionCall).toHaveBeenCalled()
       expect(await readFile(workspace, 'utf8')).toBe('module.exports = 1')
       expect((await readdir(root)).sort()).toEqual(['counter.js', 'rules.cjs'])
+      const views = vi.fn(async () => ({ revision: 1, result: 'ViewSpec' }))
+      configureBlueprintViews((id, path) => id === workspaceId && path === root ? views : undefined)
+      immediateStream('Preview requested.')
+      streamText.mockImplementationOnce(async options => {
+        expect(options.tools).toHaveProperty('blueprint_view_read')
+        expect(options.tools).toHaveProperty('blueprint_view_preview')
+        expect(options.tools).toHaveProperty('blueprint_view_save')
+        return step('blueprint_view_read', {})
+      })
+      await handleChatStream({ reply } as never, { ...base, requestId: 'personal-view', messages: [
+        { role: 'user', content: '帮我把移动端通信机制整理成一个可以交互的专属视图。' },
+      ] })
+      expect(views).toHaveBeenCalledOnce()
+      expect(views.mock.calls[0][0]).toEqual({ op: 'read' })
       immediateStream('Read-only analysis.')
       streamText.mockImplementationOnce(async options => {
         expect(options.tools).toHaveProperty('workflowx_read')
@@ -147,7 +162,7 @@ describe('chat turn guard (S6-a)', () => {
       expect(reply.mock.calls.filter(([channel]) => channel === 'llm:chat:error')).toEqual([])
       expect(executeFunctionCall).toHaveBeenCalledTimes(1)
       expect(await readFile(workspace, 'utf8')).toBe('module.exports = 1')
-    } finally { configureWorkflowMcp(async () => undefined); await rm(root, { recursive: true, force: true }) }
+    } finally { configureBlueprintViews(() => undefined); configureWorkflowMcp(async () => undefined); await rm(root, { recursive: true, force: true }) }
   })
   it('answers ordinary conceptual questions with no schema, handshake or engineering reminder', async () => {
     immediateStream('TCP gives applications an ordered byte stream.')

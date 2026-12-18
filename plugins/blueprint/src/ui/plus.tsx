@@ -8,7 +8,8 @@ import { call, plugin } from './client'
 import { Draft } from './draft'
 import { t } from './i18n'
 import { Select } from './Select'
-import { ArrowLeft, ArrowRight, ChevronRight, RefreshCw, X } from './WorkbenchIcons'
+import { ArrowLeft, ArrowRight, ChevronRight, RefreshCw, X, icon } from './WorkbenchIcons'
+import { Personal } from './weave/Personal'
 import { Board } from './weave/Board'
 import { Finder } from './weave/Finder'
 import { TraceView } from './weave/TraceView'
@@ -21,10 +22,14 @@ import { initialScope, isModule, onBoard, project, sameSelection, type BoardFilt
 import { weave } from './weave/api'
 import './weave/plus.css'
 import './weave/views.css'
+import './weave/personal.css'
 
 const modes = {
   overview: { icon: Overview, tab: '总览', title: '模块总览' },
   work: { icon: CheckBox, tab: '需求', title: '需求看板' },
+  ideas: { icon: icon('M9 18c0-4-4-4-4-9a7 7 0 0 1 14 0c0 5-4 5-4 9zM10 21h4'), tab: '想法', title: '想法地图' },
+  dependencies: { icon: icon('M9 2h6v6H9zM2 16h6v6H2zM16 16h6v6h-6zM5 16v-4h14v4m-7-4V8'), tab: '依赖', title: '工程依赖' },
+  personal: { icon: Mark, tab: '专属', title: '专属视图' },
   focus: { icon: Focus, tab: '聚焦', title: '关联聚焦' },
   trace: { icon: Trace, tab: '追溯', title: '文档追溯' },
 }
@@ -80,6 +85,13 @@ function Workbench({ context }: { context: PluginContext }) {
         }
         const item = next.items.get(target ?? '') ?? next.first
         if (!item) return { entries: [], at: -1 }
+        // A personal view can outlive its selected source. Keep the view so it can
+        // identify the missing binding instead of silently falling back to overview.
+        if (!target && last && (last.mode === 'personal' || last.mode === 'ideas' || last.mode === 'dependencies')) {
+          const entries = previous.entries.slice()
+          entries[previous.at] = { ...last, ref: item.ref, check: undefined, related: false }
+          return { entries, at: previous.at }
+        }
         const entries = target ? previous.entries.slice(0, previous.at + 1) : []
         entries.push({ mode: 'overview', ref: item.ref, scope: initialScope(next, item) })
         return { entries, at: entries.length - 1 }
@@ -111,8 +123,9 @@ function Workbench({ context }: { context: PluginContext }) {
   const view = history.entries[history.at]
   const active = model?.items.get(view?.ref)
   const origin = model?.items.get(view?.anchor ?? '') ?? active
+  const isMap = view?.mode === 'ideas' || view?.mode === 'dependencies' || view?.mode === 'personal'
   const surfaceKey = JSON.stringify([view?.mode, view?.mode === 'overview' ? view.scope :
-    view?.mode === 'work' ? view.filter : origin?.ref])
+    view?.mode === 'work' ? view.filter : isMap ? view?.personal : origin?.ref])
   useLayoutEffect(() => {
     const el = surface.current
     if (!el) return
@@ -124,7 +137,7 @@ function Workbench({ context }: { context: PluginContext }) {
     const entries = [...history.entries.slice(0, history.at + 1), selection].slice(-80)
     setHistory({ entries, at: entries.length - 1 })
   }
-  function layout(next: Pick<Selection, 'graph' | 'page'>) {
+  function layout(next: Pick<Selection, 'graph' | 'page' | 'map'>) {
     const entries = history.entries.slice()
     entries[history.at] = { ...view, ...next }
     setHistory({ ...history, entries })
@@ -140,6 +153,11 @@ function Workbench({ context }: { context: PluginContext }) {
   function select(ref: string, search = false) {
     const item = model?.items.get(ref)
     if (!item || !model) return
+    if (isMap && !search) {
+      navigate({ ...view, ref, related: false, check: undefined })
+      showReader()
+      return
+    }
     let mode = view.mode
     if (search) mode = item.status === 'retired' || item.kind === 'input' ? 'focus' : 'overview'
     else if (view.mode === 'work' && item.kind !== 'requirement') mode = 'focus'
@@ -170,7 +188,12 @@ function Workbench({ context }: { context: PluginContext }) {
   function mode(mode: Mode) {
     if (!model || !active) return
     if (mode === 'trace') return trace(active.ref)
-    if (mode === 'work' && mode !== view.mode) {
+    if (mode === 'dependencies' && mode !== view.mode) {
+      const member = model.items.get(active.parent ?? '') ?? active
+      const module = isModule(member) ? member : model.items.get(member.module ?? '')
+      const selected = module && module !== model.root && isModule(module) ? module.ref : undefined
+      navigate({ mode, ref: selected ?? active.ref, map: { module: selected } })
+    } else if (mode === 'work' && mode !== view.mode) {
       const parent = model.items.get(active.parent ?? '')
       const subject = [active, parent, origin].find(i => i && onBoard(model, i))
       const filter = subject && !onBoard(model, subject, view.filter) ? undefined : view.filter
@@ -256,7 +279,7 @@ function Workbench({ context }: { context: PluginContext }) {
           </div>
           <div className="wv-pathbar">
             <div className="wv-trail">
-              {view.mode === 'work' ? t('按工程进度分组') :
+              {isMap ? t('当前文档') + ' · ' + active.title : view.mode === 'work' ? t('按工程进度分组') :
                 view.mode !== 'overview' ? origin?.title : !trail.length ? t('{0} 个模块 · {1} 篇文档 · {2} 份资料',
                 { 0: model.modules.length - Number(!!model.root), 1: model.topics.length - model.modules.length, 2: model.assets.length }) :
                 <><Button variant="plain" onClick={() => navigate({ ...view, scope: model.root?.ref, ref: model.first!.ref })}>{model.root?.title ?? name}</Button>{trail.map(m =>
@@ -270,7 +293,10 @@ function Workbench({ context }: { context: PluginContext }) {
           </div>
         </header>
         <div className="wv-surface" key={surfaceKey} ref={surface} onScroll={e => positions.set(surfaceKey, e.currentTarget.scrollTop)}>
-          {view.mode === 'work' ? <Board {...props} filter={view.filter ?? {}} change={filterBoard}/> :
+          {isMap ? <Personal model={model} active={active} selection={view} stars={stars ?? []}
+            open={(ref, check) => { navigate({ ...view, ref, check, related: false }); showReader() }}
+            choose={(next, replace) => replace ? layout({ map: next.map }) : navigate(next)}/> :
+            view.mode === 'work' ? <Board {...props} filter={view.filter ?? {}} change={filterBoard}/> :
             view.mode === 'trace' ? <TraceView {...props}/> :
             overview && (!overview.connected || overview.dense && !view.graph) ? <Directory groups={overview.groups} view={props}/> :
             <Canvas {...props} overview={overview} cameras={cameras} layout={layout}/>}

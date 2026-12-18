@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "id": "mobile-connection",
+  "title": "手机断开后，电脑进程会停吗？",
+  "kind": "scene",
+  "steps": [
+    {"id":"expire","label":"二维码到期","source":{"topic":"remote-mobile-android","check":"ac-9"},"note":"旧二维码失效。已授权的连接和电脑进程继续运行。"},
+    {"id":"offline","label":"手机断网","source":{"topic":"remote-mobile-android","check":"ac-4"},"note":"任务继续运行。选择「模拟重连」查看同一终端恢复后的行为。"},
+    {"id":"resume","label":"重新连接","source":{"topic":"remote-mobile-android","check":"ac-4"},"note":"按序补齐输出，已执行的输入不会再次提交。"},
+    {"id":"revoke","label":"撤销授权","source":{"topic":"remote-mobile-android","check":"ac-1"},"note":"手机失去终端访问权。当前验收条件未规定是否同时终止电脑进程。","wholeTopic":true},
+    {"id":"close","label":"关闭远程","source":{"topic":"remote-mobile-android","check":"ac-6"},"note":"远程入口和服务关闭，电脑端已经启动的终端继续运行。"}
+  ],
+  "nodes": [
+    {"id":"phone","icon":"phone","label":"已授权手机","x":3,"y":50,"when":["expire","resume"],"tone":"green","variant":"symbol"},
+    {"id":"blocked","icon":"phone","label":"无法访问","x":3,"y":50,"when":["close","revoke"],"tone":"rose","variant":"symbol"},
+    {"id":"offline","icon":"phone","label":"暂时离线","x":3,"y":50,"when":["offline"],"tone":"violet","variant":"symbol"},
+    {"id":"running","icon":"desktop","label":"进程继续运行","x":97,"y":50,"when":["expire","resume","close","offline"],"tone":"green","variant":"symbol"},
+    {"id":"unknown","icon":"desktop","label":"进程行为待确认","x":97,"y":50,"when":["revoke"],"tone":"violet","variant":"symbol"},
+    {"id":"source-expire","source":{"topic":"remote-mobile-android","check":"ac-9"},"label":"二维码到期","x":50,"y":6,"when":["expire"],"variant":"tag"},
+    {"id":"source-offline","source":{"topic":"remote-mobile-android","check":"ac-4"},"label":"手机断网","x":50,"y":6,"when":["offline"],"variant":"tag"},
+    {"id":"source-resume","source":{"topic":"remote-mobile-android","check":"ac-4"},"label":"重新连接","x":50,"y":6,"when":["resume"],"variant":"tag"},
+    {"id":"source-revoke","source":{"topic":"remote-mobile-android","check":"ac-1"},"label":"撤销授权","x":50,"y":6,"when":["revoke"],"variant":"tag"},
+    {"id":"source-close","source":{"topic":"remote-mobile-android","check":"ac-6"},"label":"关闭远程","x":50,"y":6,"when":["close"],"variant":"tag"},
+    {"id":"reconnect","icon":"check","label":"模拟重连","go":"resume","x":50,"y":94,"when":["offline"],"tone":"green","variant":"tag"},
+    {"id":"output","label":"补齐输出","line":[[0,60],[21,60],[30,83],[36,7],[43,82],[51,52],[78,52],[100,42]],"tone":"green","x":50,"y":94,"when":["resume"],"variant":"symbol"}
+  ],
+  "edges": [
+    {"from":"phone","to":"running","style":"flow","tone":"green","bend":-12},
+    {"from":"running","to":"phone","style":"flow","tone":"green","bend":-12},
+    {"from":"offline","to":"running","style":"broken","tone":"violet"},
+    {"from":"blocked","to":"unknown","style":"broken","tone":"rose"},
+    {"from":"blocked","to":"running","style":"broken","tone":"rose"}
+  ]
+}

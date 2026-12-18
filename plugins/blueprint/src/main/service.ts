@@ -22,6 +22,7 @@ import { WorkspaceBlueprintService } from './notes/workspace-blueprint'
 import { BlueprintDiscussion, discussionRequest } from './blueprint/discussion'
 import { migrateLegacyData } from './legacy-data'
 import { GraphTransfers } from './graph-transfer'
+import { planView } from './view-plan'
 import { LegacyBlueprints } from './notes/legacy-blueprints'
 
 const id = z.string().uuid(), hash = z.string().regex(/^[a-f0-9]{64}$/)
@@ -122,6 +123,14 @@ export async function createBlueprintService(raw: JsonValue, host: Pick<NativePe
       if (method === 'agent.tool') return models.tool(value)
       if (method === 'agent.progress') return models.progress(value)
       const request = requestSchema.parse(value), input = request.input
+      if (method === 'views.plan') {
+        if (!request.project || request.instanceId) throw new NativeServiceError('PATH_NOT_GRANTED')
+        try { return json(await planView(input)) }
+        catch (e) {
+          const issue = e instanceof z.ZodError ? e.issues[0] : undefined
+          return json({ error: issue ? issue.path.join('.') + ' ' + issue.message : String(e).slice(0, 240) })
+        }
+      }
       const scopeSignal = AbortSignal.any([signal, lifetime.signal, owner().controller.signal])
       scopeSignal.throwIfAborted()
       // Application configuration has no file target and can be read from the settings view.

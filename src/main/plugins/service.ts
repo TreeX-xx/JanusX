@@ -447,6 +447,45 @@ export class PluginService {
     if (!record?.manifest.capabilities.required.includes('design.preview.v1') || !this.officialNative(DESIGN_PLUGIN, projectId)) return
     return this.packages.get(DESIGN_PLUGIN)
   }
+  blueprintViews(projectId: string, path: string) {
+    const plugin = 'official.blueprint', key = 'weave-views-v1'
+    const blueprint = this.officialNative(plugin, projectId, 'plugin.storage')
+    const weave = this.officialNative('official.workflowx', projectId)
+    if (!blueprint || !weave || !this.records.get(plugin)?.manifest.native?.methods.includes('views.plan')) return
+    return async (command: JsonValue, expected: number | undefined, signal: AbortSignal, current: () => boolean) => {
+      const valid = () => {
+        signal.throwIfAborted()
+        if (!current() || this.officialNative(plugin, projectId, 'plugin.storage') !== blueprint ||
+            this.officialNative('official.workflowx', projectId) !== weave) throw Error('View access expired')
+      }
+      valid()
+      const project = await this.deps.resolveProject(projectId, path)
+      const scope = projectId + ':' + createHash('sha256').update(project.root).digest('hex')
+      const stored = await this.storage.get(plugin, scope, key)
+      const { op, id } = command as { op: string; id?: string }
+      if (op !== 'read' && stored.revision !== expected) throw Error('View changed. Read the latest revision.')
+      let topics: JsonValue = []
+      if (op !== 'read' || id) {
+        const owner = randomUUID()
+        try {
+          const snapshot = await this.nativeCall(plugin, 'weave.workbench', { op: 'snapshot' }, projectId, project.root, signal, owner)
+          if (!snapshot || typeof snapshot !== 'object' || !('topics' in snapshot) || !Array.isArray(snapshot.topics)) throw Error('Weave index unavailable')
+          topics = snapshot.topics
+        } finally { this.weave.release(owner) }
+      }
+      valid()
+      const plan = await this.nativeCall(plugin, 'views.plan', { command, topics, book: stored.value ?? null },
+        projectId, project.root, signal) as { result: JsonValue; error?: string; next?: JsonValue }
+      valid()
+      if (plan.error) throw Error(plan.error)
+      if (op === 'read') return { revision: stored.revision, result: plan.result }
+      if (!plan.next) throw Error('Invalid view plan')
+      validatePluginCall(this.record(plugin).manifest, 'storage.set', { key, value: plan.next, expectedRevision: expected })
+      const saved = await this.storage.mutate(plugin, scope, key, plan.next, expected, valid)
+      this.storageChanged({ plugin, scope }, key, saved)
+      return { revision: saved.revision, result: plan.result }
+    }
+  }
   async figmaProjectLink(projectId: string, scopePath?: string): Promise<string | undefined> {
     const plugin = 'official.figma'
     if (!this.officialNative(plugin, projectId, 'plugin.storage')) return
@@ -1178,7 +1217,7 @@ export class PluginService {
     validatePluginCall(manifest, 'views.open', { view: command!.action.view })
     this.deps.openView(pluginId, command!.action.view)
   }
-  private storageChanged(source: Instance, key: string, value: PluginStoredValue): void {
+  private storageChanged(source: Pick<Instance, 'plugin' | 'scope'>, key: string, value: PluginStoredValue): void {
     for (const instance of this.instances.values()) if (instance.plugin === source.plugin && instance.scope === source.scope) {
       for (const [subscriptionId, sub] of instance.subscriptions) if (sub.kind === 'storage' && sub.keys.includes(key)) {
         const id = `${instance.id}:${subscriptionId}`

@@ -4,6 +4,55 @@ import { toolSchemaToZod, type ToolInputSchema } from '@janus-agent/agent-core'
 import type { ChatTurnPorts } from '@janus-agent/janus-agent'
 import type { AgentApprovalMode } from '../../shared/ipc/agent-runtime'
 import { workflowReadTools, workflowTools, type McpLaunch } from './session-mcp'
+import { z } from 'zod'
+import type { JsonValue } from '@janusx/plugin-sdk'
+
+// weave:blueprint-knowledge-to-delivery — optional project chat tools use the same
+// turn lifetime and permission mode. The signed plugin owns the view protocol.
+const revision = z.number().int().nonnegative()
+const read = z.object({ id: z.string().min(1).max(128).optional(), step: z.string().min(1).max(128).optional() }).strict()
+const preview = z.object({ revision, spec: z.string().min(2).max(24000) }).strict()
+const save = z.object({ revision, token: z.string().uuid() }).strict()
+type Run = (command: JsonValue, revision: number | undefined, signal: AbortSignal, valid: () => boolean) => Promise<{ revision: number; result: JsonValue }>
+type Connect = (project: string, root: string) => Run | undefined
+let connect: Connect = () => undefined
+export function configureBlueprintViews(provider: Connect) { connect = provider }
+
+export function blueprintViewTools(project: string, root: string, ports: ChatTurnPorts,
+  getMode: () => AgentApprovalMode | undefined, lifetime: AbortSignal): NonNullable<ChatTurnPorts['localTools']> {
+  const run = connect(project, root)
+  if (!run) return []
+  const definitions = [
+    ['read', read, '蓝图专属视图。先获取协议、已有视图和版本；传 id 读定义与待复核步骤。只读。'],
+    ['preview', preview, '按用户要求创建或调整蓝图专属视图。传 read 的 revision 和完整或局部 JSON 字符串 spec。仅暂存本地预览，提醒用户查看。'],
+    ['save', save, '仅用户已要求保存时，用预览的 revision 和 token 保存当前工作树的个人视图。'],
+  ] as const
+  return definitions.map(([op, parameters, description]) => ({
+    name: 'blueprint_view_' + op, description, parameters, executionMode: 'sequential' as const,
+    async execute(call, signal) {
+      const active = AbortSignal.any([lifetime, signal])
+      const mode = getMode()
+      const valid = () => !!mode && getMode() === mode && !active.aborted && (op === 'read' || mode !== 'plan')
+      try {
+        if (!valid()) throw Error('View unavailable in this session')
+        const args = parameters.parse(call.arguments)
+        if (op === 'save' && mode !== 'auto-run') {
+          const answer = await ports.question?.askUser({ callId: call.id, allowCustom: false, questions: [{
+            header: '蓝图 Plus', question: '将当前蓝图预览保存到本机？同名标识的个人视图将被替换。', multiple: false,
+            options: [{ label: '保存' }, { label: '取消' }],
+          }] }, active)
+          if (answer?.status !== 'answered' || !answer.answers.some(a => a.selected.includes('保存'))) throw Error('Not saved')
+        }
+        const { revision: expected, ...data } = args as { revision?: number; [k: string]: string | number | undefined }
+        const response = await run({ op, ...data } as JsonValue, expected, active, valid)
+        return { content: JSON.stringify(response) }
+      } catch (err) {
+        active.throwIfAborted()
+        return { content: String(err).slice(0, 300), isError: true }
+      }
+    },
+  }))
+}
 
 export function authorizeWorkflowNote(ports: ChatTurnPorts, getMode: () => AgentApprovalMode | undefined) {
   return async (name: string, callId: string, args: Record<string, unknown>, signal: AbortSignal, preview = false) => {

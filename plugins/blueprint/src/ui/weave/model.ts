@@ -24,7 +24,8 @@ export type Item = {
 export type Link = { ref: string; label: string; note?: string; incoming: boolean; changed?: boolean }
 export type BoardFilter = { lane?: Stage; module?: string }
 export type Selection = {
-  mode: 'overview' | 'focus' | 'trace' | 'work'; ref: string; scope?: string
+  mode: 'overview' | 'focus' | 'trace' | 'work' | 'ideas' | 'dependencies' | 'personal'; ref: string; scope?: string
+  personal?: string; map?: { module?: string; query?: string }
   anchor?: string; check?: string; filter?: BoardFilter; related?: boolean; graph?: boolean; page?: number
 }
 export const kindName: Record<Kind, string> = {
@@ -120,6 +121,7 @@ export function project(snapshot: Snapshot) {
 export type Project = ReturnType<typeof project>
 export function sameSelection(a: Selection, b: Selection) {
   return a.ref === b.ref && a.mode === b.mode && a.scope === b.scope && a.anchor === b.anchor &&
+    a.personal === b.personal && a.map?.module === b.map?.module && a.map?.query === b.map?.query &&
     a.check === b.check && !!a.related === !!b.related && a.filter?.module === b.filter?.module && a.filter?.lane === b.filter?.lane
 }
 

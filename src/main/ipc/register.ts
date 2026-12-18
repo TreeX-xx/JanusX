@@ -13,6 +13,7 @@ import { resetComputer } from '../computer/control'
 import { initializeBrowserControl, stopBrowserControl } from '../browser/control-service'
 import { registerPluginHandlers } from './plugin-handlers'
 import { configureWorkflowMcp } from '../plugins/session-mcp'
+import { configureBlueprintViews } from '../plugins/workflow-chat'
 import { stablePluginMcp } from '../plugins/stable-mcp'
 import { registerCheckpointHandlers } from './checkpoint-handlers'
 import { registerSessionHandlers } from './session-handlers'
@@ -126,6 +127,7 @@ export function registerApplicationIpc(options: RegisterApplicationIpcOptions): 
   registerBrowserHandlers(getCurrentMainWindow, options.browserSurfaces)
   registerElementPickerHandlers(getCurrentMainWindow, options.getAllowedWindows, options.browserSurfaces)
   pluginService = registerPluginHandlers(getCurrentMainWindow, options.resolveWorkspaceRoot, (method, value) => superAgent.pluginCall(method, value), choose => superAgent.prepareRemoval(choose))
+  configureBlueprintViews((id, root) => pluginService?.blueprintViews(id, root))
   configureWorkflowMcp(async workspaceId => {
     const command = await pluginService?.projectMcpCommand('official.workflowx', workspaceId)
     return command && await options.resolveWorkspaceRoot(workspaceId) ? stablePluginMcp('official.workflowx', command) : undefined

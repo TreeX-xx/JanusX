@@ -12,6 +12,7 @@ import { NativeServiceError } from '@janusx/plugin-sdk'
 import { createHash } from 'node:crypto'
 import { PluginStorage } from '../../../src/main/plugins/storage'
 import { configureWorkflowMcp } from '../../../src/main/plugins/session-mcp'
+import { blueprintViewTools, configureBlueprintViews } from '../../../src/main/plugins/workflow-chat'
 
 registerPluginScheme()
 const directory = process.env.BLUEPRINT_FIXTURE_ROOT!
@@ -121,6 +122,15 @@ void app.whenReady().then(async () => {
     theme: (value: typeof theme) => { theme = value; return updateContext() },
     continueDiscussion: () => { continueDiscussion?.(); continueDiscussion = undefined },
     snapshot: () => service.snapshot(),
+    async viewTool(op: string, args: Record<string, unknown>) {
+      configureBlueprintViews((id, path) => service.blueprintViews(id, path))
+      const signal = new AbortController().signal
+      const tools = blueprintViewTools('project', root, {} as never, () => 'auto-run', signal)
+      const name = 'blueprint_view_' + op
+      const result = await tools.find(tool => tool.name === name)!.execute({ id: op, name, arguments: args }, signal)
+      if (result.isError) throw Error(result.content)
+      return JSON.parse(result.content)
+    },
     async connectWeave() {
       const file = await originalFiles.readFile(join(directory, 'release', config.weave.basename + '.jxp'))
       await service.installOfficial(file, config.weave.signed)

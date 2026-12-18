@@ -10,7 +10,7 @@ inputs:
 ---
 # 蓝图 Plus 与工程知识
 
-蓝图 Plus 读取当前工作树的脉络文档，提供模块导航、需求看板、关联聚焦和原文追溯。旧蓝图仍可查看历史 Note。
+蓝图 Plus 读取当前工作树的脉络文档，提供模块导航、需求看板、想法地图、工程依赖、[专属视图](knowledge-to-delivery.md)、关联聚焦和原文追溯。旧蓝图仍可查看历史 Note。
 
 [安装与诊断](install.md) · [主题和资料](documents/topics.md) · [MCP 接口](mcp.md) · [重构进展与验收](roadmap.md) · [交付需求](knowledge-to-delivery.md) · [时间旅行](time-travel.md)
 

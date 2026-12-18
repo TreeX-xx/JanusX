@@ -4,7 +4,7 @@ role: requirement
 state: draft
 progress:
   stage: active
-  summary: 已接通脉络原文、进度、验收与追溯。日常讨论和工程实施已在两个客户端做隔离演练，仍需验证跨会话接续、可选计划视图和跨领域场景。
+  summary: "脉络原文、需求看板、想法地图、工程依赖和专属视图已接通。签名插件通过两类视图演练，仍需真实模型试点、跨会话验证和可选计划视图。"
 rules:
   - blueprint-shared-knowledge
 sources:
@@ -31,6 +31,23 @@ checks:
   ac-5:
     expect: 可选计划视图能分别处理无日期、只有里程碑和部分已排期三种项目。隐藏甘特图不会丢失工作、依赖或已确认日期。
   ac-6:
+    inputs:
+      - plugins/blueprint/src/ui/weave/Personal.tsx
+      - plugins/blueprint/src/ui/weave/map-data.ts
+      - plugins/blueprint/src/ui/weave/Scene.tsx
+      - plugins/blueprint/src/ui/weave/Maps.tsx
+      - plugins/blueprint/src/main/service.ts
+      - plugins/blueprint/src/shared/personal-view.ts
+      - plugins/blueprint/manifest.json
+      - src/main/plugins/workflow-chat.ts
+      - src/main/ipc/register.ts
+      - src/main/llm/on-demand-tools.ts
+      - src/main/plugins/service.ts
+      - tests/unit/blueprint-views.test.ts
+      - plugins/blueprint/src/main/view-plan.ts
+      - tests/e2e/fixtures/blueprint-plugin-main.ts
+      - docs/examples/weave/release-paths.view.json
+      - docs/examples/weave/mobile-connection.view.json
     expect: 扩展验证时，通过两个领域的样例展示不同专属视图。修改一次原文后，重新打开相关视图即可看到一致的变化，无需手动同步副本。
   ac-7:
     expect: 在没有 Task 文件的样例项目中，用户仅用自然语言提出跨会话的复杂改动。实施、补验和蓝图状态查询均能完成，项目中未生成 Task 或替代性的派工文件。
@@ -60,11 +77,14 @@ checks:
 
 前置工作未完成时显示具体阻塞项。引用丢失、依赖成环或证据不可用时显示待核实。验收失败指出待修内容，输入变化要求重新验证。只有存在可靠日期且用户需要时再考虑时间视图。
 
-## 按工程问题生成专属视图（草案）
+## 按工程问题生成专属视图
+<!-- weave: architecture id=views -->
 
-AC-6 优先探索由 Agent 根据用户的问题和工程资料设计新的图形与交互。用户可以继续用自然语言调整，也能手动修改、保存个人视图。已有组件可以复用，视图形式保持开放。
+采用声明式 ViewSpec。想法地图按模块归组，工程依赖跨层级追踪明确的 dependsOn 和间接影响，不替代需求前置。两种视图都可保存当前范围。自定义场景可组合节点、折线、连线、动画、条件切换与来源跳转。三种视图共享脉络索引、阅读器、导航与个人存储。
 
-- [移动端连接](../remote/mobile/android.md)适合推演事件。切换扫码邀请过期、断线或撤权，分别观察手机操作权、终端输出和电脑进程，点选结果回到对应的验收条件。
-- [桌面发布](../desktop/release/module.md)适合追踪产物。选择安装包或签名插件，沿各自的发布路径反查构建输入和验证依据。
+在 JanusX 项目对话中描述想看的问题，Agent 按需调用 blueprint_view_read、blueprint_view_preview 和 blueprint_view_save。先读协议或单个步骤，再提交完整定义或局部修改。宿主核验会话、两个官方插件与工作树授权。插件校验字段、来源、数量及引用关系。视图不能执行脚本、外联或写工程文件。保存必须匹配本地版本与预览身份，保留相同节点标识的手动布局。
 
-建议由脉络按需提供原文引用，蓝图负责展示与交互。个人视图只保存显示规则、引用和用户调整。资料变更时刷新对应内容，保留布局。原文未规定的行为标为待确认，引用失效时标出缺口。调整视图不改工程事实。
+直接绑定的值跟随当前索引刷新。推演按步骤核对验收原文和共用规则。判断某项行为尚未规定时，覆盖该主题下全部验收条件。依据变化时暂停对应推演，缺失引用单独提示，待 Agent 或用户核对后重新预览。不在刷新时调用模型。首版按工作树保存在本机，支持恢复最近一次替换或移除的视图，未引入第二套知识目录。
+
+- [移动端连接](../remote/mobile/android.md)推演邀请过期、断线重连、撤权和关闭远程。区分访问权与进程行为，撤权后的进程行为仍待确认。
+- [桌面发布](../desktop/release/module.md)从构建输入分别追溯安装包与签名插件的依据。两份可导入示例位于 docs/examples/weave/。

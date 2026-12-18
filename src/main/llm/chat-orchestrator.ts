@@ -59,7 +59,7 @@ import { createSuperAgentChatTurn } from '../janus/superagent/desktop-chat-turn'
 import { DesktopSuperAgentService } from '../janus/superagent/desktop-service'
 import { workspaceDirectoryTool } from '../janus/superagent/workspace-directory'
 import { projectWorkflowLaunch, workflowMcp, workflowReadTools } from '../plugins/session-mcp'
-import { authorizeWorkflowNote, openWorkflowChat } from '../plugins/workflow-chat'
+import { authorizeWorkflowNote, blueprintViewTools, openWorkflowChat } from '../plugins/workflow-chat'
 import { hasNoteMutationIntent } from '@janus-agent/harness-node'
 import { superAgentAvailable, superAgentService, superAgentSignal } from '../janus/superagent/host'
 import { endComputerTurn } from '../computer/control'
@@ -802,6 +802,9 @@ export async function handleChatStream(event: ChatStreamReplyTarget, request: Ch
         }
         ports.localTools ??= []
         ports.localTools.push(...workflowChat.tools)
+        if (resource && project && useHostTools && !discussionOnly && !mentionsMemoWorkspace(userText)) {
+          ports.localTools.push(...blueprintViewTools(project, resource.workspacePath, ports, getMode, controller.signal))
+        }
         projectContext = [projectContext, workflowChat.instructions].filter(Boolean).join('\n\n')
       }
     }

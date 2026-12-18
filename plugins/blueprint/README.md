@@ -4,7 +4,7 @@ Source is maintained here, with UI in `src/ui`, the native Note, discussion and 
 
 ## Blueprint Plus and Weave
 
-The 1.1.0 development build adds **Toolbox → Blueprint Plus**. Enable Blueprint and Weave (plugin ID `official.workflowx`, development version 0.2.0) for the same project. The host starts the signed Weave MCP for the selected worktree. The workbench and project chat use the same `.weave/` files. Blueprint Plus does not import Notes or change CLI settings.
+The 1.1.1 development build adds **Toolbox → Blueprint Plus**. Enable Blueprint and Weave (plugin ID `official.workflowx`, development version 0.2.0) for the same project. The host starts the signed Weave MCP for the selected worktree. The workbench and project chat use the same `.weave/` files. Blueprint Plus does not import Notes or change CLI settings.
 
 Open [the sample project](../../docs/examples/weave/project) to explore explicit module dependencies, focus on a requirement and trace its sources, implementation, shared decisions and checks. The board groups requirements by delivery stage. Each card shows its module and the latest progress summary, when recorded. Open the reader to inspect prerequisites and expand the verification details. Selecting a check in the trace opens its evidence directly. A module dependency never schedules work. An empty worktree offers a preview before creating `.weave/module.md`.
 
@@ -12,7 +12,13 @@ Weave agents can look up the files they changed with `workflowx_note_list({ file
 
 Use **Cmd/Ctrl + K**, the arrow keys and Enter to find a document or section. Double-click a module heading or use the arrow to enter it. Alt + Left/Right navigates the history. Esc closes the floating reader on a narrow screen. Favorites persist in local plugin storage.
 
-To explore a larger project, run `node scripts/plugins/blueprint-sample.mjs` from the repository root and add the printed directory to the development desktop. The script creates a fresh, ignored copy under `.cache/blueprint-local/samples`. It keeps the JanusX document tree and text and maps acceptance criteria to checks. Historical checkboxes supply no verification evidence. The desktop reads only the copy's `.weave/` files.
+### Personal views
+
+Open **Ideas** to search by module or title, or **Dependencies** to inspect explicit callers, dependencies and indirect impact. Save the current scope to **Personal**. Project chat can also create a preview from a request such as “Design a personal view showing what happens to the terminal when a phone disconnects.” Review its sources and save the preview. Use **Arrange** to drag nodes or move them with arrow keys. Local changes stay in the selected worktree’s plugin storage.
+
+For a reproducible JanusX example, open **Personal → New view**, paste the contents of [mobile connection](../../docs/examples/weave/mobile-connection.view.json) or [release paths](../../docs/examples/weave/release-paths.view.json), and preview. Both examples reference real JanusX topic IDs. Changing an acceptance condition refreshes its text and suspends interpretations based on the old condition until reviewed. The viewer executes no generated code. The local library holds up to 32 saved views, one preview and the last replaced or removed view within a combined 60 KiB budget.
+
+To explore a larger project, run `node scripts/plugins/blueprint-sample.mjs` from the repository root and add the printed directory to the development desktop. The script creates a fresh, ignored copy under `.cache/blueprint-local/samples`. It copies the JanusX Weave source tree, including original assets, identities, progress and check records. Historical checkboxes supply no verification evidence. The desktop reads only the copy's `.weave/` files.
 
 New documents and full Markdown edits require a preview and confirmation. A change to the source invalidates the preview. Compare your draft with the latest version before saving again. Source assets are read-only here. The workbench checks for updates every five seconds while visible and on focus. This version supports single-document edits. Cross-file operations, discussions and review in Plus remain out of scope for this build.
 
