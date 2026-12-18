@@ -7,22 +7,25 @@ test('focusing a split pane crossfades the model and smoothly retargets the cont
   }, 'c'))
   const toolbar = page.locator('[data-runtime-drawer] > div').first()
   const context = toolbar.locator('[data-context-indicator]')
+  const percent = context.locator('[data-context-percent]')
   const modelIdentity = toolbar.getByTitle('second-longer-model').locator('..')
   const left = page.locator('[data-pane-id="left"] .xterm-screen').first()
   const right = page.locator('[data-pane-id="right"] .xterm-screen').first()
-  await expect(context).toHaveText('2.0%')
+  await expect(context.getByText('Context', { exact: true })).toBeVisible()
+  await expect(percent).toHaveText('2.0%')
   const before = await context.boundingBox()
   const recording = await toolbar.evaluateHandle(el => {
     const model = el.querySelector('[title="second-longer-model"]')!.parentElement!
     const indicator = el.querySelector('[data-context-indicator]')!
     const arc = indicator.querySelector('circle[pathLength]')!
+    const value = indicator.querySelector('[data-context-percent]')!
     const samples = [] as Array<{ modelOpacity: number; percent: number; arc: number; color: string }>
     return { done: new Promise<typeof samples>(resolve => {
       document.addEventListener('pointerdown', () => {
         const start = performance.now()
         const sample = () => {
           samples.push({ modelOpacity: Number(getComputedStyle(model).opacity),
-            percent: parseFloat(indicator.textContent!), arc: parseFloat(arc.getAttribute('stroke-dasharray')!),
+            percent: parseFloat(value.textContent!), arc: parseFloat(arc.getAttribute('stroke-dasharray')!),
             color: getComputedStyle(arc).stroke })
           if (performance.now() - start < 350) requestAnimationFrame(sample)
           else resolve(samples)
@@ -37,7 +40,7 @@ test('focusing a split pane crossfades the model and smoothly retargets the cont
   expect(frames.some(f => f.arc > 2 && f.arc < 85 && Math.abs(f.arc - f.percent) <= 0.051)).toBe(true)
   expect(new Set(frames.map(f => f.color)).size).toBeGreaterThan(2)
   await expect(context).toHaveAccessibleName('Context · 85.0%')
-  await expect(context).toHaveText('85.0%')
+  await expect(percent).toHaveText('85.0%')
   await expect(context.locator('svg')).toHaveCSS('color', 'rgb(247, 139, 132)')
   expect((await context.boundingBox())!.x).toBeCloseTo(before!.x)
   await expect(modelIdentity).toHaveCSS('opacity', '1')
@@ -46,17 +49,17 @@ test('focusing a split pane crossfades the model and smoothly retargets the cont
   await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now() + 1000)))
   await left.click()
   await page.clock.runFor(64)
-  const inFlight = parseFloat((await context.textContent())!)
+  const inFlight = parseFloat((await percent.textContent())!)
   expect(inFlight).toBeGreaterThan(2)
   expect(inFlight).toBeLessThan(85)
   await right.click()
-  expect(parseFloat((await context.textContent())!)).toBe(inFlight)
+  expect(parseFloat((await percent.textContent())!)).toBe(inFlight)
   await page.clock.runFor(250)
-  await expect(context).toHaveText('85.0%')
+  await expect(percent).toHaveText('85.0%')
 
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await left.click()
-  await expect(context).toHaveText('2.0%')
+  await expect(percent).toHaveText('2.0%')
   await expect(modelIdentity).toHaveCSS('opacity', '0')
   expect(await toolbar.evaluate(el => el.getAnimations({ subtree: true }).length)).toBe(0)
 })
@@ -66,10 +69,11 @@ test('footer context ring follows live usage and the active theme', async ({ pag
   const indicator = page.locator('[data-context-indicator]')
   const arc = indicator.locator('circle[pathLength]')
   const track = indicator.locator('circle').first()
-  await expect(indicator).toHaveText('2.0%')
+  const percent = indicator.locator('[data-context-percent]')
+  await expect(percent).toHaveText('2.0%')
   const samples = [
-    [100_000, 'rgb(98, 190, 199)'],
-    [140_000, 'rgb(102, 199, 176)'],
+    [100_000, 'rgb(161, 161, 161)'],
+    [140_000, 'rgb(161, 161, 161)'],
     [148_000, 'rgb(214, 164, 150)'],
     [150_000, 'rgb(242, 155, 143)'],
     [180_000, 'rgb(250, 132, 127)'],
@@ -89,11 +93,11 @@ test('footer context ring follows live usage and the active theme', async ({ pag
   await page.evaluate(() => (window as any).paneFixture.updateUsage({ contextTokens: 200_000 }))
   await expect(arc).toHaveCSS('stroke', 'rgb(190, 52, 62)')
   await page.evaluate(() => (window as any).paneFixture.updateUsage({ contextTokens: 0 }))
-  await expect(indicator).toHaveText('0.0%')
+  await expect(percent).toHaveText('0.0%')
   await expect(arc).toHaveCount(0)
   const zeroStroke = await track.evaluate(el => getComputedStyle(el).stroke)
   await page.evaluate(() => (window as any).paneFixture.updateUsage({ contextTokens: undefined }))
-  await expect(indicator).toHaveText('–')
+  await expect(percent).toHaveText('–')
   await expect(arc).toHaveCount(0)
   await expect(track).not.toHaveCSS('stroke', zeroStroke)
 })
@@ -206,9 +210,9 @@ test('subscription quota shows both windows, keeps the tightest on narrow screen
   await expect(indicator).toHaveCount(0)
   await page.evaluate(() => (window as any).quotaFixture.signIn(true))
   const button = indicator.getByRole('button', { name: /Quota left/ })
-  await expect(button).toHaveAccessibleName('Quota left 5h window 72% · resets in 3h 45m / 7d window 38% · resets in 2d 5h')
+  await expect(button).toHaveAccessibleName('Quota left 5h window 72% · resets in 3h 45m 7d window 38% · resets in 2d 5h')
   await page.setViewportSize({ width: 390, height: 720 })
-  await expect(button).toHaveAccessibleName('Quota left 38% · resets in 2d 5h')
+  await expect(button).toHaveAccessibleName('Quota left 7d window 38% · resets in 2d 5h')
   await button.hover()
   const panel = indicator.getByRole('region')
   await expect(panel).toContainText('72% left')
@@ -222,6 +226,50 @@ test('subscription quota shows both windows, keeps the tightest on narrow screen
   await expect(page.getByRole('button', { name: 'Toggle usage panel' })).toHaveAttribute('aria-expanded', 'false')
   await page.evaluate(() => (window as any).quotaFixture.signIn(false))
   await expect(indicator).toHaveCount(0)
+})
+
+test('terminal and conversation share remaining meters with threshold colors and compact to the tightest window', async ({ page }, testInfo) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.setViewportSize({ width: 760, height: 660 })
+  await page.goto('/pane-tabs.html?single&usage&quota&theme=planche')
+  const drawer = page.locator('[data-runtime-drawer]')
+  const button = drawer.getByRole('button', { name: /Quota left|额度剩余/ })
+  const meters = button.locator('[data-level]:visible')
+  await expect(meters).toHaveCount(2)
+  const track = meters.first().locator('[aria-hidden=true] > span')
+  const ratio = () => track.evaluate(fill => fill.getBoundingClientRect().width / fill.parentElement!.getBoundingClientRect().width)
+  expect(await ratio()).toBeCloseTo(0.72)
+  await expect(button.getByText(/resets in/).first()).toHaveCSS('clip', 'rect(0px, 0px, 0px, 0px)')
+  const before = await button.boundingBox()
+  await drawer.screenshot({ path: testInfo.outputPath('terminal.png') })
+  await page.evaluate(() => (window as any).paneFixture.updateUsage({ conversationEnabled: true, conversationInitialView: 'conversation' }))
+  await expect(page.locator('[data-session-canvas="conversation"]')).toBeVisible()
+  expect(await button.boundingBox()).toEqual(before)
+  await page.evaluate(() => (window as any).paneFixture.changeLanguage('zh-CN'))
+  for (const [used, level] of [[80, 'normal'], [81, 'warning'], [95, 'warning'], [96, 'danger'], [100, 'danger']] as const) {
+    await page.evaluate(n => (window as any).quotaFixture.publish('a', n), used)
+    await expect(meters.first()).toHaveAttribute('data-level', level)
+    await expect(meters.first().locator('strong')).toHaveText(`${100 - used}%`)
+    expect(await ratio()).toBeCloseTo((100 - used) / 100)
+  }
+  await page.evaluate(() => (window as any).quotaFixture.publish('a', 92))
+  await drawer.screenshot({ path: testInfo.outputPath('conversation-low.png') })
+  await page.setViewportSize({ width: 320, height: 640 })
+  await expect(meters).toHaveCount(1)
+  await expect(button.getByText('5h')).toBeVisible()
+  await expect(button.getByText('7d')).toBeHidden()
+  await expect(button.getByText('8%', { exact: true })).toBeVisible()
+  await expect(drawer.getByRole('button', { name: '切换用量面板' }).getByText('Tabs')).toBeVisible()
+  await button.click()
+  const panel = drawer.getByRole('region')
+  await expect(panel.locator('[data-level]')).toHaveCount(2)
+  await expect(panel.getByText('7 天周期')).toBeVisible()
+  await drawer.locator('[data-context-indicator]').hover()
+  await expect(panel).toBeVisible()
+  await page.screenshot({ path: testInfo.outputPath('compact-details.png') })
+  await page.keyboard.press('Escape')
+  await expect(panel).toBeHidden()
+  expect(await drawer.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
 })
 
 test('switching Codex tabs keeps shared pushes without rereading or borrowing an unverified quota', async ({ page }) => {
@@ -274,7 +322,8 @@ test('footer detail panels share a surface and switch on hover or keyboard focus
   expect(await panel.evaluate(surface)).toEqual(contextStyle)
   const triggerBox = (await button.boundingBox())!
   const panelBox = (await panel.boundingBox())!
-  expect(panelBox.x + panelBox.width / 2).toBeCloseTo(triggerBox.x + triggerBox.width / 2, 0)
+  const drawerBox = (await page.locator('[data-runtime-drawer]').boundingBox())!
+  expect(panelBox.x + panelBox.width).toBeCloseTo(drawerBox.x + drawerBox.width - 8, 0)
   expect(panelBox.y + panelBox.height).toBeCloseTo(triggerBox.y, 0)
   await panel.hover()
   await expect(panel).toBeVisible()
@@ -300,9 +349,9 @@ test('a single reported window shows the real reset countdown in Chinese at wide
   await page.evaluate(() => (window as any).paneFixture.changeLanguage('zh-CN'))
   const indicator = page.locator('[data-codex-quota]')
   const button = indicator.getByRole('button', { name: /额度剩余/ })
-  await expect(button).toHaveAccessibleName('额度剩余 38% · 2 天 5 小时后刷新')
+  await expect(button).toHaveAccessibleName('额度剩余 7 天周期 38% · 2 天 5 小时后刷新')
   await page.setViewportSize({ width: 360, height: 720 })
-  await expect(button).toHaveAccessibleName('额度剩余 38% · 2 天 5 小时后刷新')
+  await expect(button).toHaveAccessibleName('额度剩余 7 天周期 38% · 2 天 5 小时后刷新')
   const bar = page.locator('[data-runtime-drawer] > div').first()
   expect(await bar.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
   await button.hover()
@@ -313,7 +362,7 @@ test('a single reported window shows the real reset countdown in Chinese at wide
   await expect(field('刷新时刻')).toHaveText('17:30')
   await expect(field('距离刷新')).toHaveText('2 天 5 小时')
   await page.evaluate(() => (window as any).quotaFixture.setSecondaryReset(null))
-  await expect(button).toHaveAccessibleName('额度剩余 38% · 刷新时间未知')
+  await expect(button).toHaveAccessibleName('额度剩余 7 天周期 38% · 刷新时间未知')
   await expect(field('距离刷新')).toHaveText('刷新时间未知')
   await expect(panel.getByText('刷新日期')).toHaveCount(0)
 })

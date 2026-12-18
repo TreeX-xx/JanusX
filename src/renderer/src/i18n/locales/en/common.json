@@ -451,6 +451,9 @@
     "badgeTitle": "{{count}} pending requirement"
   },
   "toolGroup": {
+    "documents": "Open documents",
+    "project": "Current project",
+    "global": "Global tools",
     "auxiliaryPanels": "File preview",
     "resizeRegions": "Resize project and tools",
     "noOpenTools": "Open a tool from the toolbox first",
@@ -468,7 +471,7 @@
     "markdown": "Markdown",
     "markdownAction": "Open a Markdown document",
     "markdownOpened": "A Markdown document is open",
-    "pinned": "Pinned to sidebar",
+    "pinned": "Pinned tools",
     "openedBadge": "Open",
     "returnToTool": "Return to {{name}}"
   },

@@ -183,12 +183,14 @@ export function TerminalContextIndicator({ terminal }: { terminal: Terminal }) {
   const color = useContextRatioColor(ratio)
   return <FooterUsagePopover state={popover} kind="context" label={`${t('terminal:context.row.context')} · ${contextPercentLabel(terminal)}`}
     trigger={<>
-      <svg className={styles.ring} width="18" height="18" viewBox="0 0 20 20" aria-hidden="true" style={{ color }}>
+      <svg className={styles.ring} width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"
+        style={{ color: ratio !== undefined && ratio <= 0.7 ? 'var(--shell-muted)' : color }}>
         <circle className={styles.ringTrack} cx="10" cy="10" r="7" />
         {progress > 0 && <circle className={styles.ringValue} cx="10" cy="10" r="7" pathLength="100"
           strokeDasharray={`${progress * 100} 100`} />}
       </svg>
-      <span className={styles.percent}>{ratio === undefined ? '–' : `${(progress * 100).toFixed(1)}%`}</span>
+      <span className={styles.contextLabel}>{t('terminal:context.row.context')}</span>
+      <span className={styles.percent} data-context-percent="">{ratio === undefined ? '–' : `${(progress * 100).toFixed(1)}%`}</span>
     </>}>
     <TerminalContextDetails terminal={terminal} />
   </FooterUsagePopover>

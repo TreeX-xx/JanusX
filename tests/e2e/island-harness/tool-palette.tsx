@@ -1,3 +1,5 @@
+import { repositoryExtension } from '@/extensions/builtins'
+import { TitlebarToolGroup } from '@/components/TitlebarToolGroup'
 import { selectSessionHistory } from '../../../src/shared/session-history'
 import type { SessionHistoryRequest } from '../../../src/shared/ipc/session'
 import { RightDockToggle } from '@/components/right-tools/RightDockToggle'
@@ -41,6 +43,8 @@ if (params.has('figma')) {
   for (const manifest of [figma, blueprint, automations, repository]) {
     extensionRegistry.register(manifestContribution(parsePluginManifest(JSON.stringify(manifest)), () => () => null))
   }
+} else {
+  extensionRegistry.register(repositoryExtension.definition)
 }
 const theme = params.get('theme') ?? 'planche'
 const previewWidth = Number(params.get('panel')) || null
@@ -121,6 +125,7 @@ Object.assign(window, { builtinExtensionFixture: {
 } })
 await initI18n()
 await changeLanguage('zh-CN')
+
 function ToolPalette() {
   const history = useWorkbenchNavigation(s => s.page === 'history')
   const { pinned, inspectorWidth, activeToolId } = useRightToolStore()
@@ -132,10 +137,15 @@ function ToolPalette() {
     hasActiveTool: activeToolId !== null,
   })
   return (
-  <main className={dockStyles.workbenchGrid} data-resizing={resizing} style={{ display: 'grid', gridTemplateColumns: `220px minmax(0, 1fr) ${layout.dockWidth}px`, height: '100vh', background: 'var(--shell-canvas)' }}>
+  <>
+  <header style={{height:48,display:'flex',alignItems:'center',justifyContent:'flex-end',gap:6,paddingInline:16}}>
+    <TitlebarToolGroup />
+    <RightDockToggle />
+  </header>
+  <main className={dockStyles.workbenchGrid} data-resizing={resizing} style={{ display: 'grid', gridTemplateColumns: `220px minmax(0, 1fr) ${layout.dockWidth}px`, height: 'calc(100vh - 48px)', background: 'var(--shell-canvas)' }}>
     <Sidebar />
     <section hidden={history} style={{ padding: 32, color: 'var(--shell-text)', position: 'relative' }}>
-      <RightDockToggle /><h1 style={{ fontSize: 20 }}>JanusX</h1><p style={{ marginTop: 12 }}>中央内容保留暖纸色，工具与菜单使用更浅的中性色。</p>
+      <h1 style={{ fontSize: 20 }}>JanusX</h1><p style={{ marginTop: 12 }}>中央内容保留暖纸色，工具与菜单使用更浅的中性色。</p>
       <button id="preview-underlay" style={{ position: 'absolute', right: 0, top: 80, bottom: 0, width: 288 }} onClick={(event) => { event.currentTarget.textContent = 'Underlay clicked' }}>Preview underlay</button>
       <div style={{ position: 'fixed', left: 0, bottom: 0 }}>
         <ThemedTooltip label={'Long edge tooltip '.repeat(30)} placement="bottom"><button id="edge-tooltip">Edge tooltip</button></ThemedTooltip>
@@ -146,6 +156,7 @@ function ToolPalette() {
       <SessionPanel />
     </section>}
   </main>
+  </>
   )
 }
 createRoot(document.getElementById('root')!).render(<ToolPalette />)

@@ -1,191 +1,146 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
-// Note: .agents/notes/plugins/integrations/service-integrations.md — declared CPA launcher in the global tools menu.
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
-import { ScrollArea } from '@janusx/ui'
-import { ChevronDown, LayoutGrid, PanelRightClose, PanelRightOpen, Pin } from 'lucide-react'
+import { FileText, LayoutGrid, Pin } from 'lucide-react'
 import { ThemedTooltip } from './ui/ThemedTooltip'
-import { ToolboxIcon } from './ui/ToolboxIcon'
-import { useGlobalToolsStore } from '@/stores/global-tools'
-import { useAuxiliaryPanelsStore } from '@/stores/auxiliary-panels'
 import { useToolbarWorkbenches } from '@/extensions/react'
 import { installExtensionShortcuts } from '@/extensions/command-shortcuts'
 import { useBrowserOcclusion } from '@/hooks/useBrowserOcclusion'
 import { useOutsidePress } from '@/hooks/useOutsidePress'
 import { openGlobalTool } from '@/lib/global-tool-entry'
 import { useI18n } from '@/i18n/useI18n'
-import { useAppStore } from '@/stores/app'
-import { useWorkbenchNavigation } from '@/stores/workbench-navigation'
+import { useEditorStore } from '@/stores/editor'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { orderedSidebarTools, useSidebarTools } from '@/stores/sidebar-tools'
 import { useToolboxEntries, type ToolboxEntry } from './useToolboxEntries'
-import sidebarStyles from './Sidebar.module.css'
 import styles from './TitlebarToolGroup.module.css'
 
-// Sidebar flyout placement: .agents/notes/workbench/global-tool-layout.md
-const MENU_WIDTH = 210
-const WINDOW_MARGIN = 8
-
-/**
- * 顶栏全局工具入口：一个可展开的工具菜单。
- *
- * 触发器只有一枚通用工具图标（工具箱=一个控件装多件工具），
- * 展开后是浏览器 / Markdown 与声明 tool-menu 入口的扩展视图，
- * 触发器外形不再随工具数量变化。
- *
- * 每个工具的目标都是"打开中央内容"，与终端流程解耦——没有终端、没有项目时
- * 同样可达。pane 工具走 {@link openGlobalTool}：先翻回工作区正面并收起遮挡的
- * 工作台，再打开目标 pane；工作台插件直接打开或定位自身，保留当前实例。
- * 本组与其余工作台入口同排，由竖分隔线隔开
- * （见 markdown-pane-entry.md 的顶栏分组）。
- *
- * 全局工具只有一个实例；重复点击定位原工具，并展开已收起的工具区。
- */
-export function TitlebarToolGroup({ sidebar = false, collapsed = false, hidden = false, onToolSelected }: { sidebar?: boolean; collapsed?: boolean; hidden?: boolean; onToolSelected?: () => void } = {}) {
-  const tools = useToolboxEntries()
-  const pinned = useSidebarTools(state => state.pinned)
-  const shortcuts = orderedSidebarTools(pinned, tools)
+function OpenDocuments({ dismiss }: { dismiss: () => void }) {
   const { t } = useI18n()
-  const paneTree = useGlobalToolsStore((s) => s.paneTree)
-  const toolsCollapsed = useGlobalToolsStore(s => s.collapsed)
-  const toolsCompact = useAuxiliaryPanelsStore(s => s.toolsCompact)
-  const activeWorkbench = useAppStore(s => s.activeWorkbench)
-  const workspaceVisible = useWorkbenchNavigation(s => s.page === 'workspace' && !s.settings && !s.runConfig)
-  const toolsVisible = workspaceVisible && !activeWorkbench && !toolsCollapsed && !toolsCompact
-  const PanelIcon = toolsVisible ? PanelRightClose : PanelRightOpen
-  useEffect(() => installExtensionShortcuts(window), [])
-  const [menuOpen, setMenuOpen] = useState(false)
-  useBrowserOcclusion(menuOpen)
-  const comboRef = useRef<HTMLDivElement | null>(null)
+  const files = useEditorStore(s => s.openFiles)
+  const embedded = useEditorStore(s => s.isEmbedded)
+  const active = useEditorStore(s => s.activeFileId)
+  if (!embedded || !files.length) return null
+  return <div role="group" aria-label={t('common:toolGroup.documents')}>
+    <div className={styles.section}>{t('common:toolGroup.documents')}</div>
+    {files.map(file => <button key={file.id} type="button" role="menuitem" className={styles.menuItem}
+      title={file.absolutePath} aria-current={active === file.id || undefined}
+      onClick={() => {
+        dismiss()
+        const editor = useEditorStore.getState()
+        editor.setActiveFile(file.id)
+        editor.showPanel()
+      }}>
+      <FileText className={styles.menuIcon} size={16} aria-hidden="true" />
+      <span className={styles.menuLabel}>{file.name}</span>
+      {file.isDirty && <span aria-hidden="true">●</span>}
+    </button>)}
+  </div>
+}
 
-  const menuRef = useRef<HTMLDivElement>(null)
-  const [menuPosition, setMenuPosition] = useState<CSSProperties>({})
+// Keep extension shortcuts installed even when the titlebar is temporarily hidden.
+export function TitlebarToolGroup({ hidden = false }: { hidden?: boolean }) {
+  const { t } = useI18n()
+  const tools = useToolboxEntries()
+  const pinned = useSidebarTools(s => s.pinned)
+  const project = useWorkspaceStore(s => s.workspaces.find(w => w.id === s.activeWorkspaceId)?.name)
+  const [open, setOpen] = useState(false)
+  const menuId = useId()
+  const anchor = useRef<HTMLButtonElement>(null)
+  const menu = useRef<HTMLDivElement>(null)
+  const [position, setPosition] = useState<CSSProperties>({})
+  const dismiss = () => setOpen(false)
+  useEffect(() => installExtensionShortcuts(window), [])
+  useBrowserOcclusion(open)
+  useOutsidePress(open, node => Boolean(anchor.current?.contains(node) || menu.current?.contains(node)), dismiss)
+
   useLayoutEffect(() => {
-    if (!sidebar || !menuOpen) return
-    if (hidden) {
-      setMenuOpen(false)
-      return
-    }
-    const anchor = comboRef.current
-    if (!anchor) return
-    const rail = anchor.closest('aside')
+    if (!open) return
+    if (hidden) { setOpen(false); return }
     const update = () => {
-      const rect = anchor.getBoundingClientRect()
-      const width = Math.min(MENU_WIDTH, window.innerWidth - 2 * WINDOW_MARGIN)
-      const right = (rail?.getBoundingClientRect().right ?? rect.right) + 6
-      const maxLeft = window.innerWidth - WINDOW_MARGIN - width
-      const beside = right <= maxLeft
-      const left = beside ? right : Math.max(WINDOW_MARGIN, Math.min(rect.left, maxLeft))
-      const top = beside ? rect.top : rect.bottom + 4
-      setMenuPosition({ top, left, width, maxHeight: Math.max(0, window.innerHeight - top - WINDOW_MARGIN) })
+      const rect = anchor.current?.getBoundingClientRect()
+      if (!rect) return
+      const width = Math.min(252, window.innerWidth - 16)
+      const top = rect.bottom + 7
+      setPosition({ width, top, left: Math.max(8, Math.min(rect.right - width, window.innerWidth - width - 8)),
+        maxHeight: Math.max(0, window.innerHeight - top - 8) })
     }
     update()
-    const observer = new ResizeObserver(update)
-    observer.observe(anchor)
-    if (rail) observer.observe(rail)
-    rail?.addEventListener('transitionend', update)
     window.addEventListener('resize', update)
+    const keydown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      event.preventDefault()
+      setOpen(false)
+      anchor.current?.focus()
+    }
+    document.addEventListener('keydown', keydown)
     return () => {
-      observer.disconnect()
-      rail?.removeEventListener('transitionend', update)
       window.removeEventListener('resize', update)
+      document.removeEventListener('keydown', keydown)
     }
-  }, [menuOpen, sidebar, hidden])
-
-  useOutsidePress(menuOpen, target => Boolean(comboRef.current?.contains(target) || menuRef.current?.contains(target)), () => setMenuOpen(false))
-  useEffect(() => {
-    if (!menuOpen) return
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault()
-        setMenuOpen(false)
-        comboRef.current?.querySelector('button')?.focus()
-      }
-    }
-    document.addEventListener('keydown', handleKeyDown)
-    return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [menuOpen])
+  }, [open, hidden])
 
   const pick = (tool: ToolboxEntry) => {
-    setMenuOpen(false)
-    onToolSelected?.()
-    // Reopening the active workbench must preserve its page and return target.
+    dismiss()
     if (tool.workbench) void tool.open()
     else openGlobalTool(tool.open)
   }
-
-  const menu = menuOpen && <div ref={menuRef} className={styles.menu} data-sidebar-flyout={sidebar || undefined}
-    style={sidebar ? menuPosition : undefined} role="menu" aria-label={t('common:toolGroup.aria')}>
-            {tools.map((tool) => (
-              <button
-                key={tool.id}
-                type="button"
-                role="menuitem"
-                className={styles.menuItem}
-                data-id={tool.id}
-                disabled={tool.disabled}
-                title={tool.actionLabel}
-                aria-label={tool.actionLabel}
-                aria-description={pinned.includes(tool.id) ? t('common:toolGroup.pinned') : undefined}
-                onClick={() => pick(tool)}
-              >
-                {tool.icon}
-                <span className={styles.menuLabel}>{tool.workbench && tool.opened ? tool.actionLabel : tool.label}</span>
-                {pinned.includes(tool.id) && <Pin className={styles.pinMark} size={12} aria-hidden="true" />}
-                {tool.opened && <span className={styles.menuBadge}>{t('common:toolGroup.openedBadge')}</span>}
-              </button>
-            ))}
-            {sidebar && paneTree && <button type="button" role="menuitem" className={styles.menuItem}
-              onClick={() => {
-                setMenuOpen(false)
-                onToolSelected?.()
-                if (toolsVisible) useGlobalToolsStore.getState().setCollapsed(true)
-                else openGlobalTool(() => useGlobalToolsStore.getState().setCollapsed(false))
-              }}>
-              <PanelIcon className={styles.menuIcon} size={14} strokeWidth={1.5} aria-hidden="true" />
-              <span className={styles.menuLabel}>{t(toolsVisible ? 'common:toolGroup.collapseTools' : 'common:toolGroup.expandTools')}</span>
-            </button>}
-          </div>
-
-  return (
-    <div className={styles.group} data-sidebar={sidebar || undefined} data-collapsed={collapsed || undefined} aria-label={t('common:toolGroup.aria')}>
-      <div className={styles.combo} ref={comboRef}>
-        <ThemedTooltip label={t('common:toolGroup.triggerAction')} disabled={menuOpen} placement={collapsed ? 'left' : 'top'}>
-          <button
-            type="button"
-            className={`${styles.trigger}${menuOpen ? ` ${styles.triggerOpen}` : ''}`}
-            data-id="tool-menu"
-            aria-haspopup="menu"
-            aria-expanded={menuOpen}
-            aria-label={t('common:toolGroup.triggerAction')}
-            onKeyDown={event => {
-              if (event.key === 'ArrowDown' || (event.key === 'Tab' && menuOpen && !event.shiftKey)) {
-                event.preventDefault()
-                setMenuOpen(true)
-                requestAnimationFrame(() => menuRef.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus())
-              }
-            }}
-            onClick={() => setMenuOpen((open) => !open)}
-          >
-            {sidebar ? <><LayoutGrid size={15} strokeWidth={1.6} aria-hidden="true" /><span data-sidebar-label>{t('common:navigation.toolbox')}</span></> : <><ToolboxIcon className={styles.icon} size={16} strokeWidth={1.5} aria-hidden="true" />
-            <ChevronDown className={styles.chevron} size={11} strokeWidth={2} aria-hidden="true" /></>}
-          </button>
-        </ThemedTooltip>
-
-        {menuOpen && (sidebar ? createPortal(menu, document.body) : menu)}
-      </div>
-      {sidebar && shortcuts.length > 0 && <ScrollArea axis="y" className={styles.shortcuts}>
-        {shortcuts.map(tool => (
-          <ThemedTooltip key={tool.id} label={tool.label} disabled={!collapsed} placement="left">
-            <button type="button" className={sidebarStyles.navRow} disabled={tool.disabled}
-              aria-label={tool.label} data-sidebar-tool={tool.id}
-              onClick={() => pick(tool)}>
-              {tool.icon}<span data-sidebar-label>{tool.label}</span>
-            </button>
-          </ThemedTooltip>
-        ))}
-      </ScrollArea>}
-    </div>
-  )
+  const focusFirst = () => requestAnimationFrame(() => menu.current?.querySelector<HTMLButtonElement>('button:enabled')?.focus())
+  const remaining = tools.filter(tool => !pinned.includes(tool.id))
+  const groups = [
+    { id: 'pinned', label: t('common:toolGroup.pinned'), entries: orderedSidebarTools(pinned, tools) },
+    { id: 'project', label: [t('common:toolGroup.project'), project].filter(Boolean).join(' · '), entries: remaining.filter(tool => tool.project) },
+    { id: 'global', label: t('common:toolGroup.global'), entries: remaining.filter(tool => !tool.project) },
+  ]
+  return <div className={styles.group}>
+    <ThemedTooltip label={t('common:navigation.toolbox')} disabled={open} placement="bottom">
+      <button ref={anchor} type="button" className={styles.trigger} data-id="tool-menu"
+        aria-haspopup="menu" aria-controls={open ? menuId : undefined} aria-expanded={open}
+        aria-label={t('common:toolGroup.triggerAction')}
+        onKeyDown={event => {
+          if (event.key === 'ArrowDown' || (event.key === 'Tab' && open && !event.shiftKey)) {
+            event.preventDefault()
+            setOpen(true)
+            focusFirst()
+          } else if (event.key === 'Tab' && open) dismiss()
+        }}
+        onClick={event => {
+          setOpen(!open)
+          if (!open && event.detail === 0) focusFirst()
+        }}>
+        <span aria-hidden="true">{t('common:navigation.toolbox')}</span>
+        <LayoutGrid className={styles.icon} size={16} strokeWidth={1.65} aria-hidden="true" />
+      </button>
+    </ThemedTooltip>
+    {open && createPortal(<div ref={menu} id={menuId} className={styles.menu} style={position}
+      role="menu" aria-label={t('common:toolGroup.aria')}
+      onKeyDown={event => {
+        if (event.key === 'Tab') {
+          dismiss()
+          anchor.current?.focus()
+          return
+        }
+        if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return
+        event.preventDefault()
+        const items = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('button:enabled'))
+        const index = items.indexOf(document.activeElement as HTMLButtonElement)
+        const delta = event.key === 'ArrowDown' ? 1 : -1
+        items[event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1 : (index + delta + items.length) % items.length]?.focus()
+      }}>
+      {groups.map(group => group.entries.length > 0 && <div key={group.id} role="group" aria-label={group.label}>
+        <div className={styles.section} title={group.label}>{group.label}</div>
+        {group.entries.map(tool => <button key={tool.id} type="button" role="menuitem" className={styles.menuItem}
+          data-id={tool.id} disabled={tool.disabled} title={tool.actionLabel} aria-label={tool.actionLabel}
+          aria-description={pinned.includes(tool.id) ? t('common:toolGroup.pinned') : undefined}
+          onClick={() => pick(tool)}>
+          {tool.icon}
+          <span className={styles.menuLabel}>{tool.workbench && tool.opened ? tool.actionLabel : tool.label}</span>
+          {group.id === 'pinned' && <Pin className={styles.pinMark} size={12} aria-hidden="true" />}
+          {tool.opened && <span className={styles.menuBadge}>{t('common:toolGroup.openedBadge')}</span>}
+        </button>)}
+      </div>)}
+      <OpenDocuments dismiss={dismiss} />
+    </div>, document.body)}
+  </div>
 }
 
 /** 工具组与工作台分组之间的竖分隔线；没有可见工作台按钮时收起。 */

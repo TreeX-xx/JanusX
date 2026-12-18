@@ -1694,7 +1694,7 @@ export function JanusChat({
         ref={messagesContainerRef}
         className="janus-chat-messages"
         data-following={showLatest?'false':'true'}
-        style={messagesHidden ? { display: 'none' } : transcriptOnly ? { overflow: 'visible', height: 'auto', flex: 'none', padding: '12px 16px', maxHeight: 'none' } : undefined}
+        style={messagesHidden ? { display: 'none' } : transcriptOnly && !superAgentTranscript ? { overflow: 'visible', height: 'auto', flex: 'none', padding: '12px 16px', maxHeight: 'none' } : undefined}
         onScrollCapture={event => {
           if (pauseFollowOnOutputScroll(event, isAtBottomRef)) {
             if (hasTranscriptContent) transcriptReadingTop.current = event.currentTarget.scrollTop
@@ -1912,7 +1912,7 @@ export function JanusChat({
       </div>
 
       {conversationStyle && !transcriptOnly && !messagesHidden && <div className="janus-chat-latest-anchor">
-        {showLatest && <button type="button" className="janus-chat-latest" aria-label={t('terminal:conversation.latest')} title={t('terminal:conversation.latest')}
+        {showLatest && <button type="button" className="janus-chat-latest" data-unread={showNewMessageBadge || undefined} aria-label={t('terminal:conversation.latest')} title={t('terminal:conversation.latest')}
           onClick={() => {
             isAtBottomRef.current = true
             setShowLatest(false)

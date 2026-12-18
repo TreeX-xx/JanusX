@@ -23,7 +23,7 @@ for (const tool of ['Browser', 'Markdown']) {
       const page = booted.page
       const trigger = page.locator('button[data-id="tool-menu"]')
       const toggle = page.locator('.workbench-titlebar [data-tools-toggle]')
-      await expect(toggle).toBeDisabled()
+      await expect(toggle).toHaveCount(0)
       const tab = page.locator(`[data-tab-id^="${tool.toLowerCase()}:"]`)
       const close = tab.locator('[data-tab-close]')
       const open = async () => {
@@ -59,7 +59,7 @@ for (const tool of ['Browser', 'Markdown']) {
       await expect(tab).toHaveCount(1)
       await close.press('Space', { delay: 1100 })
       await expect(tab).toHaveCount(0)
-      await expect(toggle).toBeDisabled()
+      await expect(toggle).toHaveCount(0)
       if (tool === 'Browser') {
         expect(await page.evaluate((id) => (window as any).electron.browser.getState(id), tabId!.slice('browser:'.length))).toBeNull()
         await expect.poll(() => app!.evaluate(({ BrowserWindow }) =>

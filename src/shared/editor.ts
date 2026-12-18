@@ -22,6 +22,7 @@ export interface FileViewState {
   useDocumentDirectory?: boolean
   viewport?: string
   zoom?: string
+  previewScrollTop?: number
   scrollTop?: number
   scrollLeft?: number
   cursor?: { lineNumber: number; column: number }

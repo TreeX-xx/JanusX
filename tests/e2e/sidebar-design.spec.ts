@@ -557,7 +557,7 @@ for (const theme of ['planche', 'dark', 'white']) {
     for (const target of [
       branch, disclosure,
       sidebar.locator('[data-sidebar-terminal="shell"]'), sidebar.locator('.ws').nth(1),
-      sidebar.getByRole('button', { name: '会话历史', exact: true }), sidebar.locator('[data-id="tool-menu"]'),
+      sidebar.getByRole('button', { name: '会话历史', exact: true }),
     ]) {
       await target.hover()
       await expect(target).toHaveCSS('background-color', clear)

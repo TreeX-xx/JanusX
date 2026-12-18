@@ -234,7 +234,7 @@ function WorkflowPlanNode({ node, flow }: { node: SuperAgentWorkflowNode; flow: 
     : decision ? t('projectWorkflow.needsAttention')
     : node.state === 'waiting' && pending.length ? t('projectWorkflow.waitingFor', { names: pending.map(row => row.label).join(', ') })
     : t(`workflow.node.${node.state}`)
-  return <button type="button" className={styles.planNode} data-current={active} data-state={node.state} disabled={!node.workId} {...highlight}
+  return <button type="button" className={styles.planNode} data-current={active} data-decision={decision || undefined} data-state={node.state} disabled={!node.workId} {...highlight}
     onClick={() => node.workId && presentation?.focusWork(flow.workspaceId, node.workId, decision ? 'decisions' : undefined)}>
     {node.state === 'done' ? <Check size={13} aria-hidden="true" /> : active ? <LoaderCircle size={13} className={styles.planSpinner} aria-hidden="true" /> : <Circle size={11} aria-hidden="true" />}
     <span>{node.label}{node.workerBackend && <small> · {node.workerBackend === 'claude' ? 'Claude Code' : 'Codex'}</small>}</span><small>{status}</small>

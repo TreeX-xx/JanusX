@@ -226,6 +226,40 @@ it('shows restored workflow plans instead of a new conversation welcome', async 
   } finally { await page.close() }
 })
 
+it('keeps parallel workflow steps, dependencies and the goal readable across split widths', async () => {
+  const page = await open()
+  try {
+    await page.evaluate(async () => {
+      const w = window as any
+      await w.previewChinese()
+      w.previewWorkers()
+      w.electron.superAgent.workflows = async () => ({ workflows: [{
+        id: 'layout', conversationId: w.registry.getController().conversationId, workspaceId: 'preview',
+        title: '优化对话体验与分屏阅读', goal: '统一对话正文与表格的字号层级，并验证工作区分屏时的阅读体验。',
+        state: 'running', history: [], repairRound: 0, maxRepairRounds: 1,
+        nodes: [
+          { key: 'review', label: '核对当前排版', state: 'done', dependencies: [] },
+          { key: 'theme', label: '调整正文与表格样式', state: 'running', workerBackend: 'codex', dependencies: ['review'] },
+          { key: 'layout', label: '适配窄屏与长文本', state: 'running', workerBackend: 'claude', dependencies: ['review'] },
+          { key: 'test', label: '验证阅读和交互', state: 'waiting', dependencies: ['theme', 'layout'] },
+        ],
+      }] })
+    })
+    const plan = page.locator('[data-workflow-plan="layout"]')
+    await plan.waitFor()
+    expect(await plan.locator(':scope > p').evaluate(el => getComputedStyle(el).fontSize)).toBe('15px')
+    const pending = plan.locator('button[data-state=waiting]')
+    expect(await pending.innerText()).toContain('适配窄屏与长文本')
+    for (const width of [1100, 390]) {
+      await page.setViewportSize({ width, height: 850 })
+      const steps = await plan.locator('button[data-current=true]').evaluateAll(nodes => nodes.map(el => el.getBoundingClientRect().top))
+      expect(steps[0] === steps[1]).toBe(width === 1100)
+      expect(await plan.evaluate(el => [el, ...el.querySelectorAll('button, summary, [data-jx-scroll-area]')].every(node => node.scrollWidth <= node.clientWidth + 1))).toBe(true)
+      await page.screenshot({ path: artifactRoot + '/conversation-plan-' + width + '.png' })
+    }
+  } finally { await page.close() }
+})
+
 it('keeps output tools compact and preserves workflow folds and Worker highlights', async () => {
   const page = await open()
   try {
@@ -1020,7 +1054,7 @@ it('renders right-aligned input bubbles and left-aligned replies across themes a
     for (const theme of ['dark', 'white', 'planche']) {
       await page.evaluate(theme => { document.documentElement.dataset.theme = theme }, theme)
       const g = await geometry()
-      expect(g.right).toBeLessThan(2); expect(g.separation).toBeGreaterThan(20); expect(g.align).toBe('left'); expect(g.radius).toBe(16); expect(g.overflow).toBe(false)
+      expect(g.right).toBeLessThan(2); expect(g.separation).toBeGreaterThan(20); expect(g.align).toBe('left'); expect(g.radius).toBe(17); expect(g.overflow).toBe(false)
       const parity = await user.evaluate(el => {
         const host = document.createElement('div'); host.dataset.superagentWorkspace = ''; host.style.cssText = 'position:fixed;left:-10000px;width:850px'
         host.innerHTML = '<div class="janus-chat" data-conversation-style><div class="janus-chat-message user"><div class="janus-chat-message-content">Native reference</div></div></div>'
@@ -2224,7 +2258,7 @@ it('aligns the composer footer and interrupts active conversation branches', asy
     await expect.poll(() => composer.evaluate(el => getComputedStyle(el).borderColor)).not.toBe(border)
     expect(await composer.locator('.janus-chat-input-hint').textContent()).toContain('Enter')
     await expect.poll(() => composer.locator('.janus-chat-input-hint').evaluate(el => getComputedStyle(el).opacity)).toBe('1')
-    expect(await composer.locator('[data-selection-trigger="model"] span').evaluate(el => getComputedStyle(el).fontSize)).toBe('11px')
+    expect(await composer.locator('[data-selection-trigger="model"] span').evaluate(el => getComputedStyle(el).fontSize)).toBe('12px')
     const add = await composer.getByRole('button', { name: 'Add context', exact: true }).boundingBox()
     const editor = await input.boundingBox()
     expect(Math.abs(add!.x - editor!.x)).toBeLessThan(1)

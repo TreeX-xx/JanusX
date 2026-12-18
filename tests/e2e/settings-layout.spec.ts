@@ -284,10 +284,10 @@ for (const theme of ['planche', 'dark', 'white']) {
   }
 }
 
-test('sidebar tools can be pinned, reordered, restored and opened from the compact rail', async ({ page }) => {
+test('pinned tools retain their order in the toolbox with a compact sidebar', async ({ page }) => {
   await page.goto('/onboarding.html?existing&appearance-preview&theme=white')
-  const shortcuts = page.locator('[data-sidebar-tool]')
-  const settings = page.getByRole('region', { name: '侧栏常驻工具' })
+  const shortcuts = page.locator('[data-pinned-tool]')
+  const settings = page.getByRole('region', { name: '工具箱常用工具' })
   const add = settings.getByRole('button', { name: '添加工具' })
   await expect(add).toBeVisible()
   await expect(shortcuts).toHaveCount(0)
@@ -307,16 +307,20 @@ test('sidebar tools can be pinned, reordered, restored and opened from the compa
   await settings.screenshot({ path: test.info().outputPath('sidebar-tools-settings.png') })
   await settings.getByRole('button', { name: '取消常驻「浏览器」' }).click()
   await expect(shortcuts).toHaveText(['Markdown'])
-  await page.locator('[data-id="tool-menu"]').click()
+  await page.keyboard.press('Escape')
+  const trigger = page.locator('[data-id="tool-menu"]')
+  await trigger.click()
   await expect(page.getByRole('menuitem').filter({ hasText: '浏览器' })).toBeVisible()
   await expect(page.getByRole('menuitem').filter({ hasText: 'Markdown' })).toBeVisible()
   await page.keyboard.press('Escape')
   await page.locator('button[aria-controls="workspace-sidebar-content"]').click()
-  const markdown = page.locator('[data-sidebar-tool="markdown"]')
+  await trigger.click()
+  const markdown = page.getByRole('group', { name: '常用工具' }).locator('[data-id="markdown"]')
   await expect(page.locator('#workspace-sidebar-content')).toHaveAttribute('data-compact', 'true')
-  await expect(markdown).toHaveAccessibleName('Markdown')
+  await expect(markdown).toHaveAccessibleName('打开 Markdown 文稿')
   await markdown.press('Enter')
   await expect(page.getByRole('region', { name: '笔记编辑器' })).toBeVisible()
+  await trigger.click()
   await markdown.click()
   await expect(page.getByRole('region', { name: '笔记编辑器' })).toHaveCount(1)
 })

@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { RefreshCw } from 'lucide-react'
 import { create } from 'zustand'
 import { FooterUsagePopover, useFooterUsagePopover } from './FooterUsagePopover'
-import { isAccountQuotaFresh, QUOTA_DETAILS_MS, type CodexQuota, type CodexQuotaEvent, type QuotaReadReason } from '../../../shared/codex-quota'
+import { isAccountQuotaFresh, QUOTA_DETAILS_MS, type CodexQuota, type CodexQuotaEvent, type CodexQuotaWindow, type QuotaReadReason } from '../../../shared/codex-quota'
 import styles from './CodexQuotaIndicator.module.css'
 
 // Main verifies which terminals share a subscription and sends each its own copy.
@@ -62,6 +62,24 @@ export function CodexQuotaNotice({ id }: { id: string }) {
 function foreground() { return !document.hidden && document.hasFocus() }
 function formatTime(ms: number, language: string) {
   return new Date(ms).toLocaleString(language, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+}
+
+function compactPeriod(minutes: number | null) {
+  if (!minutes) return '–'
+  if (minutes % 1440 === 0) return `${minutes / 1440}d`
+  if (minutes % 60 === 0) return `${minutes / 60}h`
+  return `${minutes}m`
+}
+
+function quotaReading(window: CodexQuotaWindow) {
+  const remaining = 100 - window.used
+  const level = remaining < 5 ? 'danger' : remaining < 20 ? 'warning' : 'normal'
+  const value = remaining > 0 && remaining < 0.1 ? '<0.1' : Number(remaining.toFixed(1))
+  return { remaining, level, value }
+}
+
+function QuotaBar({ remaining }: { remaining: number }) {
+  return <span className={styles.track} aria-hidden="true"><span style={{ width: `${remaining}%` }} /></span>
 }
 
 export function CodexQuotaIndicator({ id }: { id: string }) {
@@ -128,7 +146,7 @@ export function CodexQuotaIndicator({ id }: { id: string }) {
     for (const reset of new Set([primaryReset, secondaryReset])) {
       if (reset && reset > Date.now()) schedule(reset)
     }
-    // The collapsed countdown advances locally. Only a reset deadline triggers a read.
+    // The accessible countdown advances locally. Only a reset deadline triggers a read.
     const clock = timers.size ? window.setInterval(() => setNow(Date.now()), 30_000) : undefined
     return () => { clearInterval(clock); timers.forEach(window.clearTimeout) }
   }, [primaryReset, secondaryReset, front, read])
@@ -158,12 +176,16 @@ export function CodexQuotaIndicator({ id }: { id: string }) {
   const stamp = (ms: number) => formatTime(ms, i18n.language)
   return <FooterUsagePopover state={popover} kind="quota" label={title}
     trigger={<>
-      <span>{windows.length ? t('quota.remaining') : title}</span>
+      <span className={styles.label}>{windows.length ? t('quota.remaining') : title}</span>
       {windows.map((w, i) => {
         const duration = countdown(w.resetsAt)
-        return <span key={i} className={w === tightest ? undefined : styles.wide}>
-          {windows.length > 1 && <span className={styles.wide}>{i > 0 && ' / '}{period(w.minutes)} </span>}
-          {100 - w.used}% · {w.resetsAt !== null && w.resetsAt > now ? t('quota.resetsIn', { duration }) : duration}
+        const { remaining, level, value } = quotaReading(w)
+        return <span key={i} className={styles.meter} data-level={level} data-tightest={w === tightest}>
+          <span aria-hidden="true">{compactPeriod(w.minutes)}</span>
+          <span className="sr-only">{period(w.minutes)}</span>
+          <QuotaBar remaining={remaining} />
+          <strong>{value}%</strong>
+          <span className="sr-only"> · {w.resetsAt !== null && w.resetsAt > now ? t('quota.resetsIn', { duration }) : duration}</span>
         </span>
       })}
     </>}>
@@ -172,8 +194,10 @@ export function CodexQuotaIndicator({ id }: { id: string }) {
         onClick={() => read('manual')}><RefreshCw size={13} aria-hidden="true" /></button></header>
       {windows.map((w, i) => {
         const reset = w.resetsAt === null ? null : new Date(w.resetsAt)
-        return <div className={styles.row} key={i}>
-          <div className={styles.rowHeading}><span>{period(w.minutes)}</span><strong>{t('quota.left', { n: 100 - w.used })}</strong></div>
+        const { remaining, level, value } = quotaReading(w)
+        return <div className={styles.row} key={i} data-level={level}>
+          <div className={styles.rowHeading}><span>{period(w.minutes)}</span><strong>{t('quota.left', { n: value })}</strong></div>
+          <QuotaBar remaining={remaining} />
           <dl className={styles.resetDetails}>
             {reset && <>
               <dt>{t('quota.resetDate')}</dt><dd>{reset.toLocaleDateString(i18n.language, { dateStyle: 'long' })}</dd>

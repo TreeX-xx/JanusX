@@ -1,4 +1,4 @@
-import { AuxiliaryPanelButtons, ToolAreaToggle } from '@/components/right-tools/AuxiliaryPanelButtons'
+import { AuxiliaryPanelButtons, RightPanelToggle } from '@/components/right-tools/AuxiliaryPanelButtons'
 import { RightDock } from '../../../src/renderer/src/components/right-tools/RightDock'
 import { getWorkspaceDockLayout } from '../../../src/renderer/src/lib/auxiliary-layout'
 import { connectEditorToolPane } from '@/lib/editor-tool-pane'
@@ -91,7 +91,9 @@ if (new URLSearchParams(location.search).has('overflow')) {
 }
 const renderWork: number[] = []
 Object.assign(window.electron.file, {
-  read: async () => ({ content: '# File preview\n\nKeep this draft and its selected mode.' }),
+  read: async (path: string) => ({ content: path.endsWith('/long.md')
+    ? 'Long document\n\n'.repeat(100)
+    : '# File preview\n\nKeep this draft and its selected mode.' }),
   save: async () => ({ success: true }),
 })
 function MeasuredTerminalArea() {
@@ -153,8 +155,8 @@ const workbench =
       <nav style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 24, padding: 12 }}>
         {['A', 'B', 'Empty'].map((id) => <button key={id} onClick={() => workspace.setActiveWorkspace(id)}>Project {id}</button>)}
         <button onClick={() => workspace.setActiveWorkspace(null)}>No project</button>
-        <TitlebarToolGroup sidebar={withDock} />
-        {withDock && <><ToolAreaToggle /><AuxiliaryPanelButtons /></>}
+        <TitlebarToolGroup />
+        {withDock && <><RightPanelToggle /><AuxiliaryPanelButtons /></>}
         {withDock && <button onClick={() => useAppStore.getState().togglePanel()}>Toggle right workspace</button>}
       </nav>
       {withDock ? <WorkspaceWithDock /> : <div style={{ flex: 1, minHeight: 0 }}><MeasuredTerminalArea /></div>}

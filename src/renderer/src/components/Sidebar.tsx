@@ -64,7 +64,6 @@ import { terminalRecentKey, useRecentSessions } from '@/stores/recent-sessions'
 import { SidebarRecentSessions, SidebarSessionPreview, useSidebarSession } from './SidebarRecentSessions'
 import { orderedSidebarSessions, sidebarSessionLabel } from '@/lib/sidebar-session'
 import { providerLabel } from '@/lib/terminal-labels'
-import { TitlebarToolGroup } from './TitlebarToolGroup'
 import styles from './Sidebar.module.css'
 
 const WORKSPACE_DRAG_TYPE = 'application/x-janus-workspace'
@@ -1205,7 +1204,6 @@ export function Sidebar({ layout }: { layout?: WorkspaceSidebarLayout }) {
             <History aria-hidden="true" /><span data-sidebar-label>{t('common:navigation.history')}</span>
           </button>
         </ThemedTooltip>
-        <TitlebarToolGroup sidebar collapsed={compact} hidden={hidden} onToolSelected={closeOverlay} />
       </nav>
       <div className="workspace-sidebar__expanded" aria-hidden={!visible} aria-busy={visible && !treeMounted || undefined} {...(!visible ? { inert: '' } : {})}>
         {treeMounted && <>

@@ -216,7 +216,7 @@ interface EditorStore {
   acceptDelivery: (payload: EditorDelivery) => Promise<void>
   releaseScope: (workspacePath: string) => void
   exportSession: () => EditorSession
-  updateViewState: (id: string, state: Partial<FileViewState>) => void
+  updateViewState: (id: string, state: Partial<FileViewState>, workspacePath?: string) => void
 
   openFiles: OpenFile[]
   activeFileId: string | null
@@ -289,7 +289,18 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
       set({ isEmbedded: true })
     }
   },
-  updateViewState: (id, state) => set(s => ({ openFiles: s.openFiles.map(file => file.id === id ? { ...file, viewState: { ...file.viewState, ...state } } : file) })),
+  updateViewState: (id, state, workspacePath) => set(s => {
+    const update = (files: OpenFile[]) => files.map(file =>
+      file.id === id ? { ...file, viewState: { ...file.viewState, ...state } } : file)
+    // A viewer can unmount after switchScope has already parked its files in sessions.
+    const key = workspacePath && getEditorFileId(workspacePath)
+    if (!key || key === getEditorFileId(s.workspacePath ?? '')) {
+      return s.openFiles.some(file => file.id === id) ? { openFiles: update(s.openFiles) } : s
+    }
+    const session = s.sessions[key]
+    if (!session?.files.some(file => file.id === id)) return s
+    return { sessions: { ...s.sessions, [key]: { ...session, files: update(session.files) } } }
+  }),
   openFiles: [],
   activeFileId: null,
   isVisible: false,

@@ -18,12 +18,11 @@
 .empty { height: 100%; min-height: 90px; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 8px; max-width: 260px; margin: auto; }
 .empty svg { color: var(--shell-muted); margin-bottom: 4px; }
 .empty p, .status, .setup { font-size: 12px; line-height: 1.55; color: var(--shell-muted); margin: 0; }
-.turn { min-width: 0; margin: 3px 0 24px; font-size: 13px; overflow-wrap: anywhere; }
+.turn { min-width: 0; margin: 3px 0 24px; font-size: var(--conversation-font-size); overflow-wrap: anywhere; }
 .question { width: fit-content; max-width: 94%; margin: 0 0 16px auto; padding: 8px 12px; border-radius: 13px; background: light-dark(var(--conversation-user-light-background), var(--shell-hover)); }
 .question p { margin: 0; white-space: pre-wrap; line-height: 1.6; }
 .model, .controls > span { color: var(--shell-muted); font-size: 11px; }
 .model { margin-bottom: 6px; overflow-wrap: anywhere; }
-.turn :global(.conversation-markdown) { font-size: 13px; line-height: 1.65; }
 .turn :global(.conversation-markdown) pre { max-width: 100%; overflow: auto; }
 .returnBtn { color: var(--shell-muted); padding: 4px 6px; margin: 5px 0 0 -5px; }
 .footer { padding: 8px 12px 12px; }

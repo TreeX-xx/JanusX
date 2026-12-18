@@ -37,10 +37,10 @@
   border-radius: 4px;
   background: transparent;
   color: var(--shell-muted);
-  opacity: 0;
+  opacity: .65;
 }
 .filetab-close::before { content: ''; position: absolute; inset: -2px; }
-:where(.filetab:hover, .filetab:focus-within) .filetab-close { opacity: .65; }
+.filetab[data-active=true] .filetab-close { opacity: .85; }
 .filetab-close:hover, .filetab-close:focus-visible {
   opacity: 1;
   color: var(--shell-text);

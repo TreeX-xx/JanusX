@@ -196,37 +196,81 @@
 .workflowDetails ol { display:grid; gap:6px; margin:10px 0; padding-left:18px; }
 .workflowDetails li > span { margin-left:10px; }
 .workflow > .failure, .workflow > .closeConfirm { margin:10px; }
-.planList { display:grid; gap:12px; margin:16px 0; }
-.plan { border:1px solid var(--shell-border); border-radius:10px; font-size:12px; overflow:hidden; }
-.plan > summary { display:flex; align-items:center; gap:8px; padding:11px 12px; list-style:none; cursor:pointer; }
-.plan > summary::-webkit-details-marker { display:none; }
-.plan > summary strong { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:500; }
-.plan > summary span { flex-shrink:0; color:var(--shell-muted); font-size:11px; }
-.plan > summary svg { flex-shrink:0; }
-.plan[open] > summary svg { transform:rotate(90deg); }
-.planSteps { display:grid; gap:3px; padding:0 10px 10px; max-height:280px; }
-.plan .planNode { display:flex; gap:8px; align-items:baseline; width:100%; padding:8px; color:var(--shell-muted); background:transparent; border:0; border-radius:6px; cursor:pointer; font:inherit; text-align:left; }
-.planNode > svg { flex-shrink:0; }
-.planNode > span { flex:1; min-width:0; overflow-wrap:anywhere; }
-.planNode > small { flex-shrink:0; font-size:10px; font-weight:400; }
-.planNode:disabled { cursor:default; opacity:1; }
-.plan .planNode:is([data-current=true],[data-cross-highlight=true]) { background:color-mix(in srgb, var(--shell-text) 6%, transparent); color:var(--shell-text); font-weight:600; }
-.planNode[data-state=done] > svg { color:var(--status-success); }
-.planNode[data-state=blocked] > small { color:var(--status-danger); }
-.plan > summary:focus-visible { outline:2px solid var(--interaction-accent); outline-offset:-2px; }
-.planSpinner { animation:planSpin 1.4s linear infinite; }
-@keyframes planSpin { to { transform:rotate(360deg); } }
-@media (prefers-reduced-motion:reduce) { .planSpinner { animation:none; } }
-.plan button:focus-visible { outline:2px solid var(--interaction-accent); outline-offset:2px; }
-
-.planGoal { margin: 0 12px 6px; color: var(--shell-muted); white-space: pre-wrap; overflow-wrap: anywhere; }
-.planRules { margin: 0 12px 8px; }
+.planList {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  margin: 20px 0;
+  container: workflow / inline-size;
+}
+.plan {
+  min-width: 0;
+  border: 1px solid var(--shell-border);
+  border-radius: 12px;
+  color: var(--shell-text);
+  font-size: calc(var(--conversation-font-size, 15px) - 1px);
+  line-height: 1.6;
+}
+.plan > summary {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 13px 16px;
+  list-style: none;
+  cursor: pointer;
+  border-radius: inherit;
+}
+.plan > summary:hover, .plan .planNode:enabled:hover { background: var(--shell-hover); }
+.plan > summary::-webkit-details-marker { display: none; }
+.plan > summary strong { font-size: calc(var(--conversation-font-size, 15px) + 1px); font-weight: 600; line-height: 1.5; overflow-wrap: anywhere; }
+.plan > summary span { color: var(--shell-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.plan[open] > summary svg { transform: rotate(90deg); }
+.planGoal { margin: 0 16px 12px; font-size: var(--conversation-font-size, 15px); line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
+.planSteps { display: grid; grid-template-columns: minmax(0, 1fr); margin: 0 12px 12px; max-height: min(40vh, 360px); }
+.planLayer { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 4px 10px; padding: 4px 0; }
+.planLayer + .planLayer { border-top: 1px solid var(--shell-border); }
+.parallelLabel { grid-column: 1 / -1; padding: 4px 8px 0; color: var(--shell-muted); font-size: 12px; }
+.plan .planNode {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) fit-content(42%);
+  align-items: baseline;
+  gap: 2px 8px;
+  min-width: 0;
+  padding: 8px;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  border-radius: 7px;
+  cursor: pointer;
+  font: inherit;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.planNode > svg { align-self: start; margin-top: 4px; color: var(--shell-muted); }
+.planNode small { color: var(--shell-muted); font-size: 12px; font-weight: 400; }
+.planNode:disabled { cursor: default; opacity: 1; }
+.plan .planNode:is([data-current=true], [data-cross-highlight=true]) { background: color-mix(in srgb, var(--shell-text) 6%, transparent); font-weight: 600; }
+.planNode[data-current=true] > :is(svg, small) { color: var(--shell-text); }
+.planNode[data-state=done] > svg { color: var(--status-success); }
+.planNode[data-state=blocked] > small { color: var(--status-danger); }
+.planNode[data-decision=true] > small { color: var(--status-warning); font-weight: 600; }
+.plan > summary:focus-visible, .plan button:focus-visible { outline: 2px solid var(--interaction-accent); outline-offset: -2px; }
+.planSpinner { animation: planSpin 1.4s linear infinite; }
+@keyframes planSpin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .planSpinner { animation: none; } }
+.planRules:not(:empty) { margin: 0 16px 12px; font-size: 13px; }
 .planRules > button { background: transparent; border: 0; color: var(--interaction-accent); font: inherit; padding: 4px 0; cursor: pointer; }
-.planNode small { font-size: 10px; font-weight: 400; }
-.planNode > small { max-width: 48%; overflow-wrap: anywhere; }
+@container workflow (max-width: 480px) {
+  .plan > summary { grid-template-columns: 14px auto 1fr; padding: 12px; }
+  .plan > summary strong { grid-column: 2 / -1; }
+  .plan > summary span:first-of-type { grid-column: 2; }
+  .planGoal { margin-inline: 12px; }
+  .planSteps { margin-inline: 6px; }
+  .plan .planNode { grid-template-columns: 16px minmax(0, 1fr); }
+  .planNode > small { grid-column: 2; }
+}
 .handoff { display: grid; gap: 4px; margin: 6px 0; }
-.planLayer { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap: 3px; }
-.parallelLabel { grid-column: 1 / -1; padding: 4px 8px 0; color: var(--shell-muted); }
 
 .inbox { min-width: 0; border: 1px solid var(--shell-border); border-radius: 10px; overflow: hidden; }
 .inbox > summary, .inbox footer, .inbox > div { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }

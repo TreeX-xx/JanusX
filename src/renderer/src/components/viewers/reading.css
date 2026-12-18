@@ -1,0 +1,44 @@
+/* Conversation replies, Markdown files and drafts share these reading styles. */
+.markdown-preview.chat-markdown :is(strong, mark) { color: inherit; font-weight: 600; background: transparent; }
+.markdown-preview.chat-markdown em { color: inherit; }
+.markdown-preview.chat-markdown a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+.markdown-preview.chat-markdown code { font-family: 'Cascadia Code', 'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+.markdown-preview.chat-markdown :not(pre) > code { color: var(--conversation-emphasis); background: transparent; border: 0; padding: 0; overflow-wrap: break-word; }
+.markdown-preview.chat-markdown pre > code { color: var(--shell-text); line-height: 1.7; white-space: pre; }
+.markdown-preview.conversation-markdown { padding: 0; min-width: 0; font-size: var(--conversation-font-size, 15px); line-height: var(--conversation-line-height, 1.7); color: var(--shell-text); overflow-wrap: anywhere; white-space: normal; }
+.markdown-preview.conversation-markdown > :first-child { margin-top: 0; }
+.markdown-preview.conversation-markdown > :last-child { margin-bottom: 0; }
+.markdown-preview.conversation-markdown p { margin: 12px 0; }
+.markdown-preview.conversation-markdown :is(h1,h2,h3,h4,h5,h6) { margin: 24px 0 8px; padding: 0; border: 0; font-size: calc(1em + 1px); line-height: 1.5; font-weight: 600; color: inherit; }
+.markdown-preview.conversation-markdown h1 { font-size: calc(1em + 5px); }
+.markdown-preview.conversation-markdown h2 { font-size: calc(1em + 3px); }
+.markdown-preview.conversation-markdown :is(h4,h5,h6) { font-size: inherit; }
+.markdown-preview.conversation-markdown :is(ul,ol) { margin: 12px 0; padding-left: 24px; }
+.markdown-preview.conversation-markdown ul { list-style-type: disc; }
+.markdown-preview.conversation-markdown ol { list-style-type: decimal; }
+.markdown-preview.conversation-markdown li { margin: 6px 0; }
+.markdown-preview.conversation-markdown li > :is(p, ul, ol) { margin-block: 6px; }
+.markdown-preview.conversation-markdown code { font-size: calc(var(--conversation-font-size, 15px) - 2px); }
+.markdown-preview.conversation-markdown :not(pre) > code { padding: 1px 4px; border-radius: 4px; background: var(--shell-hover); overflow-wrap: anywhere; }
+.markdown-preview.conversation-markdown .md-table-wrap { margin-block: 16px; max-width: 100%; }
+.markdown-preview.conversation-markdown table { border-collapse: collapse; width: 100%; font-size: calc(var(--conversation-font-size, 15px) - 1px); line-height: 1.6; font-variant-numeric: tabular-nums; }
+.markdown-preview.conversation-markdown :is(th, td) { min-width: 5em; padding: 10px 12px; text-align: start; vertical-align: top; border-bottom: 1px solid var(--shell-border); }
+.markdown-preview.conversation-markdown th { font-weight: 600; border-color: var(--control-border); }
+.markdown-preview.conversation-markdown :is(th, td):first-child { padding-inline-start: 0; }
+.markdown-preview.conversation-markdown :is(th, td):last-child { padding-inline-end: 0; }
+.markdown-preview.conversation-markdown tbody > tr:nth-child(even):not(:hover, :focus-within) > td { background: transparent; }
+.markdown-preview.conversation-markdown pre { max-height: none; white-space: pre; overflow-wrap: normal; overflow: auto; border: 1px solid var(--shell-border); border-radius: 10px; background: var(--shell-hover); }
+.markdown-preview.conversation-markdown blockquote { margin: 12px 0; padding: 2px 14px; border-left: 2px solid var(--shell-border); color: var(--shell-muted); }
+
+/* Keep the source-line anchors in MarkdownViewer in normal block flow so
+   consecutive margins collapse exactly as they do in a reply. */
+.markdown-preview.document-reading {
+  width: 100%;
+  max-width: 856px;
+  margin-inline: auto;
+  padding: clamp(16px, 5cqi, 28px);
+  box-sizing: border-box;
+}
+.document-reading > [data-source-line]:first-child > :first-child { margin-top: 0; }
+.document-reading > [data-source-line]:last-child > :last-child { margin-bottom: 0; }
+.document-viewport { container-type: inline-size; background: var(--shell-canvas); }

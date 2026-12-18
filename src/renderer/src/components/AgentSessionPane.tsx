@@ -84,6 +84,8 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
   const [idleHidden, setIdleHidden] = useState(false)
   const [parked, setParked] = useState(false)
   const [showLatest, setShowLatest] = useState(false)
+  const [unread, setUnread] = useState(false)
+  useEffect(() => { if (!showLatest) setUnread(false) }, [showLatest])
   const [readingContext, setReadingContext] = useState(false)
   const interactionId = useId()
   const [historyView, setHistoryView] = useState<(ConversationHistoryBookmark & { threadId: string; pid?: number | null }) | null>(null)
@@ -191,6 +193,11 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
     if (next.id !== terminalId || (latest.current && next.revision < latest.current.revision)) return
     const side = useSideChats.getState().chats[terminalId]
     if (side && (side.owner.threadId !== next.threadId || side.owner.pid !== terminal?.pid)) discardSideChat(terminalId)
+    const previous = latest.current
+    const tail = next.items.at(-1)
+    const last = previous?.items.at(-1)
+    if (!previous || previous.threadId !== next.threadId) setUnread(false)
+    else if (!follow.current && tail?.type === 'agentMessage' && (tail.id !== last?.id || tail.text !== last.text)) setUnread(true)
     latest.current = next
     observeConversationOutbox(next)
     if (visibleRef.current) { setParked(false); setSnapshot(next) }
@@ -244,7 +251,7 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
       const el = scrollRef.current
       el.scrollTop = resumeAtEnd.current ? el.scrollHeight : terminal?.conversationScrollTop ?? el.scrollHeight
       resumeAtEnd.current = false
-      follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 64
+      follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 4
       setShowLatest(!follow.current)
     }
   }, [visible, parked, conversation, terminalId, terminal?.conversationScrollTop]) // Restore each view's own reading position.
@@ -468,7 +475,7 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
           const el = event.currentTarget
           if (!visible || parked) return
           readingTop.current = el.scrollTop
-          follow.current = !navigationRef.current?.isLocating() && el.scrollHeight - el.scrollTop - el.clientHeight < 64
+          follow.current = !navigationRef.current?.isLocating() && el.scrollHeight - el.scrollTop - el.clientHeight < 4
           setShowLatest(!follow.current)
         }} onBlur={() => {
           if (visible && scrollRef.current) rememberReadingPosition(terminalId, follow.current ? undefined : scrollRef.current.scrollTop)
@@ -624,7 +631,7 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
           onFeedback={snapshot?.capabilities.submit ? (path, quote) => addFeedback(path, quote, selectedFilesTurn.key) : undefined} />}
         {historyView && historyView.threadId === snapshot?.threadId && historyView.pid === terminal?.pid && visible && conversation && <ConversationHistoryBrowser key={`${terminalId}:${terminal?.pid}:${snapshot.threadId}:${snapshot.controlEpoch}`} terminalId={terminalId} threadId={snapshot.threadId} engine={snapshot.engine} workspacePath={terminal?.cwd} bookmark={historyView} openFile={openFile} close={closeHistory} />}
         </div>
-        <div className={styles.latestAnchor}>{showLatest && !historyView && <button type="button" className={styles.latest} aria-label={t('conversation.latest')} title={t('conversation.latest')} onClick={() => {
+        <div className={styles.latestAnchor}>{showLatest && !historyView && <button type="button" className={styles.latest} data-unread={unread || undefined} aria-label={t('conversation.latest')} title={t('conversation.latest')} onClick={() => {
           navigationRef.current?.cancel()
           closeHistory()
           if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight

@@ -1,3 +1,5 @@
+import { repositoryExtension } from '@/extensions/builtins'
+import { extensionRegistry } from '@/extensions/registry'
 import { selectSessionHistory } from '../../../src/shared/session-history'
 import React from 'react'
 import ReactDOM from 'react-dom/client'
@@ -22,6 +24,7 @@ import '../../../src/renderer/src/components/janus/janus-island.css'
 // Real App, terminal layout, file tree, editor and learning components. Only IPC is replaced.
 installElectronApiFallback()
 const params = new URLSearchParams(location.search)
+if (params.has('repository')) extensionRegistry.register(repositoryExtension.definition)
 if (params.has('appearance-preview')) {
   document.documentElement.dataset.sidebarMaterial = 'native'
   useAppStore.setState({ sidebarTransparency: 75, conversationTransparency: 75 })

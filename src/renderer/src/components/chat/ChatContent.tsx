@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next'
 import ReactMarkdown, { defaultUrlTransform } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import type { Nodes, Root } from 'mdast'
-import { MARKDOWN_COMPONENTS, ResolvedMarkdownImage } from '@/components/viewers/markdown-components'
+import { MARKDOWN_COMPONENTS, READING_COMPONENTS, ResolvedMarkdownImage } from '@/components/viewers/markdown-components'
 import { MarkdownAssetContext } from '@/components/viewers/local-asset'
 import { useConversationImagePreview } from '../ConversationImagePreview'
 import { ConversationImageCopy } from '../ConversationImageCopy'
@@ -121,7 +121,9 @@ const CHAT_COMPONENTS: typeof MARKDOWN_COMPONENTS = {
 
 // Both conversation surfaces share typography, code, links and asset handling.
 const CONVERSATION_COMPONENTS: typeof MARKDOWN_COMPONENTS = {
-  ...CHAT_COMPONENTS,
+  ...READING_COMPONENTS,
+  a: CHAT_COMPONENTS.a,
+  img: CHAT_COMPONENTS.img,
   pre: function ReplyCode({ node, children }) {
     const { t } = useTranslation('terminal')
     const code = node?.children[0]
@@ -134,14 +136,6 @@ const CONVERSATION_COMPONENTS: typeof MARKDOWN_COMPONENTS = {
     const source = text.value.replace(/\n$/, '')
     return <InlinePreview key={kind + source} kind={kind} source={source}>{original}</InlinePreview>
   },
-  h1: ({ children }) => <h1>{children}</h1>,
-  h2: ({ children }) => <h2>{children}</h2>,
-  h3: ({ children }) => <h3>{children}</h3>,
-  h4: ({ children }) => <h4>{children}</h4>,
-  p: ({ children }) => <p>{children}</p>,
-  ul: ({ children }) => <ul>{children}</ul>,
-  ol: ({ children, start }) => <ol start={start}>{children}</ol>,
-  blockquote: ({ children }) => <blockquote>{children}</blockquote>,
 }
 
 const MarkdownBlock = memo(function MarkdownBlock({ source, streaming, variant, previewLabel, reply }: {

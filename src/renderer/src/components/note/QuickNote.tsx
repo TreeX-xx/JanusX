@@ -50,7 +50,7 @@ import {
   type NoteEdit,
   type NoteFormatAction,
 } from './quick-note-format'
-import { MARKDOWN_COMPONENTS } from '@/components/viewers/markdown-components'
+import { READING_COMPONENTS } from '@/components/viewers/markdown-components'
 import { MarkdownIcon } from '../ui/MarkdownIcon'
 
 const EXPORT_OPTIONS: { format: QuickNoteExportFormat; label: string }[] = [
@@ -144,7 +144,6 @@ export function QuickNote({
     editor.setSelectionRange(selection.start, selection.end)
   })
 
-  const previewComponents = useMemo(() => MARKDOWN_COMPONENTS, [])
   const stats = useMemo(() => countNoteStats(active?.content ?? ''), [active?.content])
 
   const commitEdit = useCallback((edit: NoteEdit) => {
@@ -217,9 +216,11 @@ export function QuickNote({
   }
 
   const preview = (
-    <ScrollArea className={`${styles.preview} markdown-preview`} aria-label={t('terminal:note.previewAria')}>
+    <ScrollArea className={`${styles.preview} document-viewport`} aria-label={t('terminal:note.previewAria')}>
       {active && active.content.trim().length > 0
-        ? <ReactMarkdown remarkPlugins={[remarkGfm]} components={previewComponents}>{active.content}</ReactMarkdown>
+        ? <div className="markdown-preview chat-markdown conversation-markdown document-reading">
+          <ReactMarkdown remarkPlugins={[remarkGfm]} components={READING_COMPONENTS}>{active.content}</ReactMarkdown>
+        </div>
         : <div className={styles.previewEmpty}>{t('terminal:note.previewEmpty')}</div>}
     </ScrollArea>
   )

@@ -123,8 +123,8 @@
   },
   "general": {
     "sidebarTools": {
-      "heading": "Pinned sidebar tools",
-      "help": "Choose tools to show below the Toolbox in the sidebar.",
+      "heading": "Pinned tools",
+      "help": "Pin and reorder tools at the top of the toolbox in the upper right.",
       "add": "Add a tool",
       "allPinned": "All tools pinned",
       "up": "Move {{name}} up",
@@ -137,9 +137,14 @@
       "help": "Scale the workbench. Use {{modifier}} +/− to zoom or {{modifier}} 0 to reset.",
       "default": "100% (default)"
     },
+    "conversationFont": {
+      "label": "Conversation font size",
+      "help": "Resize replies, the composer and Markdown previews, including tables and code.",
+      "default": "{{size}} px (default)"
+    },
     "emphasis": {
       "label": "Content accent color",
-      "help": "Colors inline code in conversations and highlights text and selected controls in file previews and Blueprint node details. Saved separately for each theme.",
+      "help": "Colors inline code in conversations and Markdown previews, and highlights in Blueprint node details. Saved separately for each theme.",
       "picker": "Choose content accent color",
       "hex": "Content accent color hex value",
       "reset": "Reset to default",

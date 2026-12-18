@@ -37,7 +37,7 @@ export function PreviewModeToggle({ value, onChange }: PreviewModeToggleProps) {
         const Icon = mode.icon
         return (
           <ThemedTooltip key={mode.value} label={mode.label}>
-          <Button variant="tab" size="icon"
+          <Button variant="tab" size="small"
             type="button"
             role="radio"
             data-preview-mode={mode.value}
@@ -49,6 +49,7 @@ export function PreviewModeToggle({ value, onChange }: PreviewModeToggleProps) {
             className="viewer-mode"
           >
             <Icon size={15} strokeWidth={1.8} aria-hidden="true" />
+            <span aria-hidden="true">{mode.label}</span>
           </Button>
           </ThemedTooltip>
         )

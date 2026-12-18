@@ -10,8 +10,7 @@ import { WorkspaceMigrationNotice, focusWorkspaceStorageSettings } from './Works
 import type { IslandControllerAction } from '@/components/janus/islandController'
 import { useState, useCallback, useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
-import { RightDockToggle } from './right-tools/RightDockToggle'
-import { AuxiliaryPanelButtons, ToolAreaToggle } from './right-tools/AuxiliaryPanelButtons'
+import { AuxiliaryPanelButtons, RightPanelToggle } from './right-tools/AuxiliaryPanelButtons'
 import { MobileRemoteControl } from './MobileRemoteControl'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { useAppStore } from '@/stores/app'
@@ -24,7 +23,7 @@ import { PromptDialog } from '@/components/common/PromptDialog'
 import { WorkbenchSwitcher } from '@/components/WorkbenchSwitcher'
 import { PluginWorkbenchHost } from '@/extensions/PluginWorkbenchHost'
 import { PluginWorkspaceHandoffHost } from '@/extensions/PluginWorkspaceHandoffHost'
-import { TitlebarToolSeparator } from '@/components/TitlebarToolGroup'
+import { TitlebarToolGroup, TitlebarToolSeparator } from '@/components/TitlebarToolGroup'
 import { useJanusChatController } from '@/components/janus/JanusChatProvider'
 import { useGlobalRunning } from '@/components/janus/useGlobalRunning'
 import { JanusRunOrbs } from '@/components/janus/JanusRunOrbs'
@@ -295,10 +294,10 @@ export function Titlebar({ sidebar, onSessionActionsHostChange }: {
         <WorkspaceMigrationNotice onOpen={() => { focusWorkspaceStorageSettings(); openSettings({ tab: 'storage' }) }} />
         <div className="workbench-titlebar-tools titlebar-no-drag" hidden={detailOpen}>
           <TitlebarRunButton />
-          <ToolAreaToggle />
+          <TitlebarToolGroup hidden={detailOpen} />
           {page === 'workspace' && <AuxiliaryPanelButtons />}
           {!detailOpen && <MobileRemoteControl />}
-          <RightDockToggle />
+          <RightPanelToggle />
           <TitlebarToolSeparator />
           <WorkbenchSwitcher />
         </div>

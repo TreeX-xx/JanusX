@@ -54,28 +54,35 @@
 .launchCompact:active { background: color-mix(in srgb, var(--shell-text) 10%, var(--shell-hover)); }
 @media (prefers-reduced-motion: reduce) { .launchCompact { transition: none; } }
 
+.chat :global(.janus-chat-transcript-content:not(:has([data-topics-view="panes"]))) {
+  width: min(100%, 100cqi - 48px, var(--conversation-width));
+  margin-inline: auto;
+}
 .workerCaption { margin: 0; padding: 0 16px 18px; font-size: 11px; color: var(--shell-dim); }
-.workspace .body .chat[data-superagent-design] > :global(.janus-chat[data-conversation-style] .janus-chat-messages) { padding: 0 24px 18px; overflow-anchor: none; }
-.workspace .body .chat[data-superagent-design] > :global(.janus-chat[data-conversation-style] .janus-chat-input-wrapper) { width: calc(100% - 48px); max-width: 800px; margin: 0 auto 24px; padding: 17px 17px 10px; border-radius: 15px; background: var(--shell-chrome-raised); box-shadow: 0 5px 24px color-mix(in srgb, var(--bg-deep) 8%, transparent); }
-.workspace .body .chat[data-superagent-design] > :global(.janus-chat[data-conversation-style] .janus-chat-input) { min-height: 52px; max-height: 175px; font-size: var(--conversation-input-font-size); line-height: var(--conversation-input-line-height); }
-.workspace .body .chat[data-superagent-design] > :global(.janus-chat[data-conversation-style] .janus-chat-status-bar) { margin-top: 8px; padding: 8px 0 0; gap: 6px; flex-wrap: nowrap; font-size: 11px; border-top: 1px solid color-mix(in srgb, var(--shell-border) 85%, var(--shell-chrome-raised)); }
-@container (max-width: 500px) { .workspace .body .chat[data-superagent-design] > :global(.janus-chat[data-conversation-style] .janus-chat-messages) { padding: 0 12px 14px; } .workspace .body .chat[data-superagent-design] > :global(.janus-chat[data-conversation-style] .janus-chat-input-wrapper) { width: calc(100% - 24px); margin: 0 auto 22px; padding: 13px 13px 9px; } }
+.workspace .body .chat[data-superagent-design] > :global(.janus-chat[data-conversation-style] .janus-chat-messages) { padding: 0 0 18px; overflow-anchor: none; }
+.workspace .body .chat[data-superagent-design] > :global(.janus-chat[data-conversation-style] .janus-chat-input-wrapper) { width: calc(100% - 48px); max-width: var(--conversation-width); margin: 0 auto 24px; padding: 13px 17px 10px; border-radius: 17px; background: var(--shell-chrome-raised); box-shadow: 0 5px 24px color-mix(in srgb, var(--bg-deep) 8%, transparent); }
+.workspace .body .chat[data-superagent-design] > :global(.janus-chat[data-conversation-style] .janus-chat-input) { min-height: var(--conversation-input-min-height); max-height: 175px; font-size: var(--conversation-input-font-size); line-height: var(--conversation-input-line-height); }
+.workspace .body .chat[data-superagent-design] > :global(.janus-chat[data-conversation-style] .janus-chat-status-bar) { margin-top: 8px; padding: 0; gap: 6px; flex-wrap: nowrap; font-size: 12px; border-top: 0; }
+@container (max-width: 500px) {
+  .chat :global(.janus-chat-transcript-content:not(:has([data-topics-view="panes"]))) { width: min(100%, 100cqi - 24px); }
+  .workspace .body .chat[data-superagent-design] > :global(.janus-chat[data-conversation-style] .janus-chat-messages) { padding: 0 0 14px; }
+  .workspace .body .chat[data-superagent-design] > :global(.janus-chat[data-conversation-style] .janus-chat-input-wrapper) { width: calc(100% - 24px); margin: 0 auto 22px; padding: 13px 13px 9px; }
+}
 
 .workspace .body .chat[data-superagent-design] > :global(.janus-chat[data-conversation-style] .janus-chat-status-bar button:not(.janus-chat-send):not(.janus-chat-stop)) { border: 0; background: transparent; color: var(--shell-muted); font: inherit; cursor: pointer; }
 .workspace .body .chat[data-superagent-design] > :global(.janus-chat[data-conversation-style] .janus-chat-status-bar button:not(.janus-chat-send):not(.janus-chat-stop):hover:not(:disabled)) { background: var(--shell-hover); color: var(--shell-text); }
 .workspace .body .chat[data-superagent-design] > :global(.janus-chat[data-conversation-style] .janus-chat-input-wrapper) { transition: border-color 160ms, box-shadow 160ms; }
 
 /* HTML composer geometry, with SuperAgent model / context / Worker controls intact. */
-.workspace .body .chat[data-superagent-design] :global(.janus-chat[data-conversation-style] .janus-chat-input-hint) { position: absolute; left: 4px; bottom: -18px; font-size: 10px; color: var(--shell-muted); opacity: .85; transition: opacity 140ms; white-space: nowrap; pointer-events: none; }
+.workspace .body .chat[data-superagent-design] :global(.janus-chat[data-conversation-style] .janus-chat-input-hint) { position: absolute; left: 4px; bottom: -18px; font-size: 11px; color: var(--shell-muted); max-width: 100%; overflow: hidden; text-overflow: ellipsis; opacity: 0; transition: opacity 140ms; white-space: nowrap; pointer-events: none; }
 .workspace .body .chat[data-superagent-design] :global(.janus-chat[data-conversation-style] .janus-chat-input-wrapper:focus-within .janus-chat-input-hint),
 .workspace .body .chat[data-superagent-design] :global(.janus-chat[data-conversation-style] .janus-chat-input-wrapper:has(.janus-chat-stop) .janus-chat-input-hint) { opacity: 1; }
 .workspace .body .chat[data-superagent-design] :global(.janus-chat[data-conversation-style] .janus-chat-composer-submit) { gap: 6px; }
-.workspace .body .chat[data-superagent-design] :global(.janus-chat[data-conversation-style] .janus-chat-composer-submit > button) { flex-basis: 31px; width: 31px; min-width: 31px; max-width: 31px; height: 31px; border-radius: 9px; }
+.workspace .body .chat[data-superagent-design] :global(.janus-chat[data-conversation-style] .janus-chat-composer-submit > button) { flex-basis: 31px; width: 31px; min-width: 31px; max-width: 31px; height: 31px; border-radius: 50%; }
 .workspace .body .chat[data-superagent-design] :global(.janus-chat[data-conversation-style] .janus-chat-stop[data-secondary=true]) { color: var(--shell-muted); background: transparent; }
 .workspace .body .chat[data-superagent-design] :global(.janus-chat[data-conversation-style] .janus-chat-stop[data-secondary=true]:hover) { color: var(--shell-text); background: var(--shell-hover); opacity: 1; }
 @container (max-width: 520px) {
   .workspace .body .chat[data-superagent-design] :global(.janus-chat[data-conversation-style] .janus-chat-status-bar) { flex-wrap: wrap; gap: 6px; }
-  .workspace .body .chat[data-superagent-design] :global(.janus-chat[data-conversation-style] .janus-chat-input-hint) { font-size: 9px; }
 }
 
 /* Same welcome width and inset as native conversation; history and composer retain their instances. */

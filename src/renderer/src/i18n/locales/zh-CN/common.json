@@ -451,6 +451,9 @@
     "badgeTitle": "{{count}} 项待处理需求"
   },
   "toolGroup": {
+    "documents": "已打开的文档",
+    "project": "当前项目",
+    "global": "全局工具",
     "auxiliaryPanels": "文件预览",
     "resizeRegions": "调整项目与工具区宽度",
     "noOpenTools": "先从工具箱打开一个工具",
@@ -468,7 +471,7 @@
     "markdown": "Markdown",
     "markdownAction": "打开 Markdown 文稿",
     "markdownOpened": "Markdown 文稿已打开",
-    "pinned": "已常驻侧栏",
+    "pinned": "常用工具",
     "openedBadge": "已打开",
     "returnToTool": "返回{{name}}"
   },

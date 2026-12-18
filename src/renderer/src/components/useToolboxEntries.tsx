@@ -8,13 +8,14 @@ import { pluginViewIcons } from '@/extensions/plugin-icons'
 import { useGlobalToolsStore } from '@/stores/global-tools'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { useRightToolStore } from '@/stores/right-tools'
-import { canonicalRightToolId } from '@/right-tools/registry'
+import { useExtensionCommands, useExtensionViews } from '@/extensions/react'
+import { canonicalRightToolId, getRightToolDefinitions, getRightToolView, rightToolLabel, isRightToolEnabled } from '@/right-tools/registry'
+import { useExperimentalStore } from '@/stores/experimental'
 import { extensionCommands } from '@/extensions/commands'
 import { openExtensionView } from '@/extensions/workbench'
 import { getLeafPanes, usesToolPane } from '@/lib/workspace-pane'
 import { useI18n } from '@/i18n/useI18n'
 import { useAppStore } from '@/stores/app'
-import { useExtensionCommands } from '@/extensions/react'
 import { resolveGlobalToolOpenState } from '@/lib/global-tool-entry'
 import styles from './TitlebarToolGroup.module.css'
 
@@ -28,6 +29,7 @@ export interface ToolboxEntry {
   opened: boolean
   disabled?: boolean
   workbench?: boolean
+  project?: boolean
   open: () => void | Promise<void>
 }
 
@@ -42,9 +44,29 @@ export function useToolboxEntries(): ToolboxEntry[] {
   const workspaceId = useWorkspaceStore((s) => s.activeWorkspaceId)
   const openRightTools = useRightToolStore((s) => s.openToolIds)
   const activeWorkbench = useAppStore(s => s.activeWorkbench)
-  useExtensionCommands()
+  const { commands } = useExtensionCommands()
+  useExtensionViews()
+  const knowledge = useExperimentalStore(s => s.knowledge)
+  const persona = useExperimentalStore(s => s.persona)
+  // A contributed command owns its own visibility and ordering, including hidden menu items.
+  const commandViews = new Set(commands.map(command => command.viewId))
+  const dockTools = getRightToolDefinitions().filter(tool => {
+    const view = getRightToolView(tool.id)
+    return view && !commandViews.has(view.id) && isRightToolEnabled(tool.id, { knowledge, persona })
+  })
   const openState = { ...resolveGlobalToolOpenState(paneTree), browser: browserSurfaceId !== null }
   return [
+    ...dockTools.map(tool => {
+      const project = tool.id === 'files' || tool.id === 'git' || getRightToolView(tool.id)?.scope === 'project'
+      const Icon = tool.iconComponent ?? Puzzle
+      const label = rightToolLabel(tool, t)
+      return {
+        id: tool.id, icon: <Icon className={styles.menuIcon} size={16} aria-hidden="true" />,
+        label, actionLabel: label, project, disabled: project && !workspaceId,
+        opened: openRightTools.includes(tool.id),
+        open: () => useRightToolStore.getState().openTool(tool.id),
+      }
+    }),
     ...(superAgentEnabled ? [{
       id: 'superagent', icon: <SuperAgentIcon className={styles.menuIcon} size={16} />,
       label: 'Janus SuperAgent', actionLabel: t('janus:superagent.open'),
@@ -60,7 +82,7 @@ export function useToolboxEntries(): ToolboxEntry[] {
       open: () => openBrowserInWorkspace(),
     },
     {
-      id: 'markdown',
+      id: 'markdown', project: Boolean(workspaceId),
       icon: <MarkdownIcon className={`${styles.menuIcon} ${styles.markdownIcon}`} strokeWidth={1.75} aria-hidden="true" />,
       label: t('common:toolGroup.markdown'),
       actionLabel: openState.markdown ? t('common:toolGroup.markdownOpened') : t('common:toolGroup.markdownAction'),
@@ -70,7 +92,7 @@ export function useToolboxEntries(): ToolboxEntry[] {
     ...extensionCommands.getToolboxMenus(Boolean(workspaceId)).map((entry) => {
       const view = entry.view
       const Icon = view.icon ?? Puzzle
-      const title = extensionCommands.getSnapshot().commands.find((command) => command.id === entry.commandId)?.title ?? view.title
+      const title = commands.find((command) => command.id === entry.commandId)?.title ?? view.title
       const workbench = view.location === 'workbench'
       const workbenchOpen = workbench && activeWorkbench === view.id
       const actionLabel = workbenchOpen ? t('common:toolGroup.returnToTool', { name: view.title }) : title
@@ -80,6 +102,7 @@ export function useToolboxEntries(): ToolboxEntry[] {
         label: title,
         actionLabel,
         workbench,
+        project: view.scope === 'project',
         disabled: !extensionCommands.canExecute(entry.commandId, Boolean(workspaceId)),
         opened: workbench ? workbenchOpen : view.location === 'right'
           ? openRightTools.some((id) => id === canonicalRightToolId(view.id))

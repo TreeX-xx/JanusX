@@ -3,7 +3,7 @@ import { ScrollArea } from '@janusx/ui'
 import { memo, useState, useCallback, useEffect, useLayoutEffect, useMemo, useRef, type Dispatch, type SetStateAction, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useShallow } from 'zustand/react/shallow'
-import { ChevronDown, ChevronRight, Ellipsis, Minimize2, Plus, Puzzle, SquareTerminal, X } from 'lucide-react'
+import { ChevronDown, ChevronUp, Ellipsis, Minimize2, PanelsTopLeft, Plus, Puzzle, SquareTerminal, X } from 'lucide-react'
 import { SuperAgentWorkspace } from './janus/SuperAgentWorkspace'
 import { returnToSuperAgent } from '@/design/open-preview'
 import { findSuperAgentPreviewSplit, SUPERAGENT_PREVIEW_MIN_WIDTH, superAgentPreviewSplitElementId } from '@/lib/superagent-preview-split'
@@ -941,6 +941,9 @@ function LeafPane({
   // Sidebar and pane tab ownership are defined in .agents/notes/workbench/pane-tab-reorder.md.
   const actionsHost = !paneHeading && activeTerminal ? sessionActionsHost : null
   const menuId = menuScope + '/' + leaf.id
+  // The embedded file strip already provides tabs and close actions when it owns the whole tools area.
+  const filesOnly = toolsRegion && !inlineToolsToggle && !showFocusChrome
+    && leaf.tabs.length === 1 && activeTab?.type === 'file-preview'
   const showToolMenu = showFocusChrome || toolTabsOverflow
   const terminalMenuOpen = workspaceVisible && paneMenuOwner === menuId && (!toolsRegion || showToolMenu)
 
@@ -1218,7 +1221,7 @@ function LeafPane({
           </span>
         </div>
       )}
-      {paneHeading ? <div className={styles.paneHeading} data-pane-heading="">
+      {filesOnly ? null : paneHeading ? <div className={styles.paneHeading} data-pane-heading="">
         {terminalMenu}
       </div> : actionsHost ? createPortal(terminalMenu, actionsHost) : <div className={styles.header}>
         {/*-- 仅标签滚动，动作区保持为不可收缩的兄弟节点，窄 pane 与多 tab 不会把按钮滚出视口。 --*/}
@@ -1885,6 +1888,7 @@ export function TerminalArea({ auxiliaryControls = false, visible = true, workbe
 
   const panes = useMemo(() => getLeafPanes(paneTree), [paneTree])
   const activeTerminal = activeTerminalId ? terminalsById.get(activeTerminalId) ?? null : null
+  const footerWorkspace = workspaces.find(workspace => workspace.id === (activeTerminal?.workspaceId ?? activeWorkspaceId))
   // Overlapping the visible pane identities reserves their shared width during a focus change.
   const footerTerminals = panes.flatMap(pane => {
     const tab = activePaneTab(pane)
@@ -2066,36 +2070,33 @@ export function TerminalArea({ auxiliaryControls = false, visible = true, workbe
           <div className={styles.drawerBar} onClick={(event) => {
             if (!(event.target as Element).closest('button')) setDrawerOpen(value => !value)
           }}>
-            <div className={styles.drawerPrimary}>
-              <button ref={drawerToggleRef} type="button" className={styles.drawerToggle}
-                aria-expanded={drawerOpen} aria-controls={getDrawerPanelId()}
-                aria-label={t('terminal:tab.runtimePanelToggle')} onClick={() => setDrawerOpen(value => !value)}>
-                <ChevronRight size={12} strokeWidth={1.6} aria-hidden="true" className={styles.drawerChevron} />
-                <span>{t('terminal:tab.runtimeAria')}</span>
-              </button>
-              {activeTerminal ? <>
-                <span className={styles.drawerDetails}>
-                  {footerTerminals.map(terminal => {
-                    const workspace = workspaces.find(w => w.id === terminal.workspaceId)
-                    const model = modelLabel(terminal, t)
-                    const provider = providerLabel(terminal.preset, t)
-                    return <span key={terminal.id} className={styles.drawerIdentity} aria-hidden={terminal.id !== activeTerminal.id}>
-                      <ThemedTooltip disabled={terminal.id !== activeTerminal.id} label={provider + ' · ' + terminal.cwd}>
-                        <span className={styles.drawerProvider}><TerminalPresetIcon preset={terminal.preset} className="h-3.5 w-3.5 shrink-0" /><span>{provider}</span></span>
-                      </ThemedTooltip>
-                      {workspace && <span className={styles.drawerWorkspace} title={workspace.path}>{workspace.name}</span>}
-                      <span className={styles.drawerModel} title={model}>{model}</span>
-                    </span>
-                  })}
-                </span>
-                {visible && projectVisible && <FooterUsagePopoverGroup>
-                  <TerminalContextIndicator terminal={activeTerminal} />
-                  {activeTerminal.preset === 'codex' && activeTerminal.exitCode === undefined &&
-                    <CodexQuotaIndicator key={activeTerminal.id} id={activeTerminal.id} />}
-                </FooterUsagePopoverGroup>}
-              </> : <span className="truncate text-[var(--shell-dim)]">{t('terminal:tab.noTelemetryData')}</span>}
-            </div>
-            <span className={styles.drawerCount}>{terminals.length} {t('terminal:sessions.countSuffix')}</span>
+            <button ref={drawerToggleRef} type="button" className={styles.drawerToggle}
+              aria-expanded={drawerOpen} aria-controls={getDrawerPanelId()}
+              title={footerWorkspace?.path ?? t('terminal:tab.runtimeAria')}
+              aria-label={t('terminal:tab.runtimePanelToggle')} onClick={() => setDrawerOpen(value => !value)}>
+              <PanelsTopLeft size={15} strokeWidth={1.6} aria-hidden="true" />
+              <span>{footerWorkspace?.name ?? t('terminal:tab.runtimeAria')}</span>
+              <ChevronUp size={12} strokeWidth={1.6} aria-hidden="true" className={styles.drawerChevron} />
+            </button>
+            {activeTerminal ? <>
+              <span className={styles.drawerDetails}>
+                {footerTerminals.map(terminal => {
+                  const model = modelLabel(terminal, t)
+                  const provider = providerLabel(terminal.preset, t)
+                  return <span key={terminal.id} className={styles.drawerIdentity} aria-hidden={terminal.id !== activeTerminal.id}>
+                    <ThemedTooltip disabled={terminal.id !== activeTerminal.id} label={provider + ' · ' + terminal.cwd}>
+                      <span className={styles.drawerProvider}>{provider}</span>
+                    </ThemedTooltip>
+                    <span className={styles.drawerModel} title={model}>{model}</span>
+                  </span>
+                })}
+              </span>
+              {visible && projectVisible && <FooterUsagePopoverGroup>
+                <TerminalContextIndicator terminal={activeTerminal} />
+                {activeTerminal.preset === 'codex' && activeTerminal.exitCode === undefined &&
+                  <CodexQuotaIndicator key={activeTerminal.id} id={activeTerminal.id} />}
+              </FooterUsagePopoverGroup>}
+            </> : <span className="truncate text-[var(--shell-dim)]">{t('terminal:tab.noTelemetryData')}</span>}
           </div>
           <section ref={drawerPanelRef} id={getDrawerPanelId()} hidden={!drawerMounted} aria-hidden={!drawerOpen}
             aria-label={t('terminal:tab.runtimeAria')} className={styles.drawerPanel} data-open={drawerOpen}

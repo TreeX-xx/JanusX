@@ -1,5 +1,5 @@
 import { localExecutionPlatform } from '@/lib/execution-capabilities'
-import { PanelsTopLeft } from 'lucide-react'
+import { PanelRight, PanelsTopLeft } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { MinimizedEditor } from '../../../../shared/ipc/system'
 import { useAuxiliaryPanelsStore } from '@/stores/auxiliary-panels'
@@ -7,12 +7,21 @@ import { useGlobalToolsStore } from '@/stores/global-tools'
 import { useWorkbenchNavigation } from '@/stores/workbench-navigation'
 import { useAppStore } from '@/stores/app'
 import { openGlobalTool } from '@/lib/global-tool-entry'
-import { ToolboxIcon } from '../ui/ToolboxIcon'
+import { RightDockToggle } from './RightDockToggle'
+import { useRightToolStore } from '@/stores/right-tools'
 import { useI18n } from '@/i18n/useI18n'
 import { ThemedTooltip } from '../ui/ThemedTooltip'
 import styles from './RightDock.module.css'
 
 // Note: .agents/notes/workbench/global-tool-layout.md
+// The visible inspector takes priority. Otherwise restore the open tool pane.
+export function RightPanelToggle() {
+  const hasTools = useGlobalToolsStore(s => Boolean(s.paneTree))
+  const hasInspector = useRightToolStore(s => s.activeToolId !== null)
+  const inspectorHidden = useAppStore(s => s.panelCollapsed)
+  return hasTools && (!hasInspector || inspectorHidden) ? <ToolAreaToggle /> : <RightDockToggle />
+}
+
 export function ToolAreaToggle() {
   const { t } = useI18n()
   const hasTools = useGlobalToolsStore(s => !!s.paneTree)
@@ -23,11 +32,13 @@ export function ToolAreaToggle() {
   const expanded = hasTools && workspacePage && !workbench && !collapsed && !compact
   const label = t(expanded ? 'common:toolGroup.collapseTools' : 'common:toolGroup.expandTools')
   return <ThemedTooltip placement="bottom" label={hasTools ? label : t('common:toolGroup.noOpenTools')}>
-    <button type="button" className="workbench-title-action" data-tools-toggle="" disabled={!hasTools}
+    <button type="button" className="workbench-title-action workbench-panel-toggle" data-tools-toggle="" disabled={!hasTools}
       aria-label={label} aria-controls="global-tools-region" aria-expanded={expanded}
       onClick={() => expanded ? useGlobalToolsStore.getState().setCollapsed(true)
         : openGlobalTool(() => useGlobalToolsStore.getState().setCollapsed(false))}>
-      <ToolboxIcon size={16} strokeWidth={1.6} aria-hidden="true" />
+      <PanelRight size={16} strokeWidth={1.6} aria-hidden="true">
+        <path className="workbench-panel-toggle-fill" d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4Z" />
+      </PanelRight>
     </button>
   </ThemedTooltip>
 }

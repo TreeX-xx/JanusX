@@ -34,7 +34,8 @@
 .taskOutput pre { max-height: min(18vh, 140px); white-space: pre-wrap; font: 11px/1.55 ui-monospace, monospace; }
 .assistant { border-inline-start: 1px solid var(--shell-border); background: var(--bg-deep); }
 .assistantStatus { margin-inline-start: auto; }
-.messages { display: flex; flex-direction: column; gap: 12px; font-size: 13px; user-select: text; }
+.assistant textarea { width: 100%; resize: vertical; font-size: var(--conversation-input-font-size); line-height: var(--conversation-input-line-height); user-select: text; }
+.messages { display: flex; flex-direction: column; gap: 12px; font-size: var(--conversation-font-size); user-select: text; }
 .messages > * { flex: none; min-width: 0; overflow-wrap: anywhere; }
 .assistantMessage { line-height: 1.65; }
 .sendRow { display: flex; justify-content: flex-end; }

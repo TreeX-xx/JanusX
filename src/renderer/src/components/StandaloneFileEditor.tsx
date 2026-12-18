@@ -258,7 +258,7 @@ export function StandaloneFileEditor({ embedded = false, active = true, focused 
       className={`editor-window ${embedded ? 'h-full' : 'h-screen'} flex flex-col overflow-hidden`} style={{ background: 'var(--shell-canvas)', color: 'var(--shell-text)' }}>
       <div
         {...(transferring ? { inert: '' } : {})}
-        className="editor-titlebar relative h-[38px] shrink-0 flex items-center select-none"
+        className="editor-titlebar relative h-[42px] shrink-0 flex items-center select-none"
         style={titlebarDrag}
       >
         {!embedded && <div

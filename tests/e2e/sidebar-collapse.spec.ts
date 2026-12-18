@@ -137,12 +137,7 @@ test('wide folding moves the material edge and retains working controls and the 
   await expect(page.getByRole('tooltip')).toHaveText('会话历史')
   await history.click()
   await expect(history).toHaveAttribute('aria-current', 'page')
-  await panel.locator('[data-id="tool-menu"]').click()
-  const menu = page.getByRole('menu')
-  await expect(menu).toBeVisible()
-  const rail = (await panel.boundingBox())!
-  expect((await menu.boundingBox())!.x).toBeCloseTo(rail.x + rail.width + 6, 0)
-  await page.keyboard.press('Escape')
+  await expect(panel.locator('[data-id="tool-menu"]')).toHaveCount(0)
   await panel.locator('[data-settings-trigger]').click()
   await expect(panel.locator('[data-settings-trigger]')).toHaveAttribute('aria-current', 'page')
   await expect(panel).toHaveAttribute('data-compact', 'true')

@@ -1,6 +1,6 @@
 import { readFileViewState, saveFileViewState } from '@/lib/file-view-state'
 import { ScrollArea } from '@janusx/ui'
-import { useState, useCallback, useRef, useEffect, useMemo } from 'react'
+import { useLayoutEffect, useState, useCallback, useRef, useEffect, useMemo } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { Button } from '@janusx/ui'
@@ -77,6 +77,15 @@ export function MarkdownViewer({ content, originalContent, onChange, onEditorMou
   const showEditor = previewMode !== 'preview'
   const showPreview = previewMode !== 'editor'
   const isSplit = previewMode === 'split'
+  const viewport = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const element = viewport.current
+    if (!element || !showPreview || !modelPath) return
+    element.scrollTop = readFileViewState(modelPath).previewScrollTop ?? 0
+    return () => {
+      if (element.clientHeight) saveFileViewState(modelPath, { previewScrollTop: element.scrollTop }, workspacePath)
+    }
+  }, [modelPath, showPreview, workspacePath])
   useMarkdownScrollSync(containerRef, editor, syncScroll && isSplit, content)
 
   return (
@@ -98,10 +107,11 @@ export function MarkdownViewer({ content, originalContent, onChange, onEditorMou
         {isSplit && <div className="viewer-divider shrink-0 h-full" style={{ width: 3, cursor: 'col-resize', background: 'var(--shell-border-soft)' }} onMouseDown={handleDividerMouseDown} />}
         {showPreview && <ScrollArea
           aria-label={t('editor:previewMode.preview')}
-          className="preview-scroll-viewport min-w-0"
+          ref={viewport}
+          className="preview-scroll-viewport document-viewport min-w-0"
           style={{ width: isSplit ? (100 - splitRatio) + '%' : '100%' }}
         >
-          <div className="markdown-preview min-h-full p-4" style={{ background: 'var(--shell-canvas)', color: 'var(--shell-text)' }}>
+          <div className="markdown-preview chat-markdown conversation-markdown document-reading min-h-full">
             <MarkdownAssetContext.Provider value={assetScope}>
               <ReactMarkdown
                 remarkPlugins={[remarkGfm]}
