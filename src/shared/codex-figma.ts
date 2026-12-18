@@ -1,4 +1,4 @@
-// .agents/notes/plugins/integrations/service-integrations.md
+// weave:plugins-integrations
 export type CodexFigmaStatus = 'ready' | 'missing' | 'login' | 'conflict' | 'unavailable'
 export type CodexFigmaAction = 'check' | 'retry' | 'connect'
 

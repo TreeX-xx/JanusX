@@ -1,4 +1,4 @@
-// Note: .agents/notes/workbench/appearance/first-run-learning.md
+// weave:workbench-appearance-onboarding
 import { Button, ScrollArea } from '@janusx/ui'
 import { Check, ChevronDown, ChevronUp, FolderOpen, GitBranch, History, PanelLeft, SquarePen, Columns2, Files, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'

@@ -1,4 +1,4 @@
-// Note: .agents/notes/blueprint/documents/module.md — one version supplies the body, links and code references.
+// weave:blueprint-documents — one version supplies the body, links and code references.
 import { ScrollArea } from '@janusx/ui'
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import type { Components } from 'react-markdown'

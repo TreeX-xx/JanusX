@@ -1,4 +1,4 @@
-// Note: .agents/notes/workspace/workspace-runtime-import.md
+// weave:workspace-runtime
 import { registeredExternalWorkspaces, projectWorkspace } from './runtime'
 import { remoteBackendRequest } from './remote-harness'
 import { parseRuntimeResource, runtimeResource } from '../../shared/workspace-runtime'

@@ -6,6 +6,7 @@ import { parsePluginManifest, pluginThemeSchema, PLUGIN_CAPABILITIES } from '../
 import { PluginService } from '../../src/main/plugins/service'
 import { syncPluginThemes } from '../../src/shared/theme/plugin-themes'
 import { getThemeDefinition, listThemeDefinitions } from '../../src/shared/theme/registry'
+import { DEFAULT_CONVERSATION_FONT_SIZE } from '../../src/renderer/src/stores/conversation-preferences'
 import { applyThemeToDocument } from '../../src/renderer/src/services/theme'
 import { useBrowserOcclusionStore } from '../../src/renderer/src/stores/browser-occlusion'
 import { defineJanusxThemes, getMonacoThemeName } from '../../src/renderer/src/lib/monaco-theme'
@@ -72,7 +73,7 @@ describe('P7 declarative palettes', () => {
     useBrowserOcclusionStore.setState({ count: 1 }); expect(values.has('--shell-canvas')).toBe(false)
     useBrowserOcclusionStore.setState({ count: 0 }); expect(values.get('--shell-canvas')).toBe(colors.canvas)
     syncPluginThemes([]); applyThemeToDocument(id); expect(root.dataset.theme).toBe('dark'); expect(root.dataset.pluginTheme).toBe('')
-    expect(values).toEqual(new Map([['--unrelated', 'keep']]))
+    expect(values).toEqual(new Map([['--unrelated', 'keep'], ['--conversation-font-size', DEFAULT_CONVERSATION_FONT_SIZE + 'px']]))
   })
   it('requires renewed authorization when a palette changes and keeps configuration separate', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'janusx-palette-')); cleanups.push(() => rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }))

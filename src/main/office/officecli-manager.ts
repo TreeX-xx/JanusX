@@ -1,4 +1,4 @@
-// Note: OfficeCLI is a bundled asset, not a managed download — see .agents/notes/workbench/files/officecli-bundled.md
+// OfficeCLI is a bundled asset, not a managed download — see weave:workbench-files-office
 import { stat } from 'node:fs/promises'
 import { dirname, isAbsolute, resolve } from 'node:path'
 import { runProcess } from '../platform/process-host'

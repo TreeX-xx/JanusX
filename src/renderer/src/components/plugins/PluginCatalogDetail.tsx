@@ -1,4 +1,4 @@
-// Note: .agents/notes/plugins/plugin-contract-v1.md
+// weave:plugins-sdk
 import { Button } from '@janusx/ui'
 import { ArrowLeft, ArrowUpRight, Download, ShieldCheck } from 'lucide-react'
 import { useEffect, useRef, type ReactNode } from 'react'

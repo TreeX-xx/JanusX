@@ -721,7 +721,7 @@ export function useJanusChat(): UseJanusChatRegistryReturn {
     })
   }, [getHandles, updateConversation])
 
-  // Note: bounded recovery preserves evidence and avoids replaying writes — see .agents/notes/blueprint/tasks/blueprint-dialog-separation.md
+  // bounded recovery preserves evidence and avoids replaying writes — see weave:blueprint-maintenance-discussion
   const startRequest = useCallback((id: string, history: Message[], userMessage: Message, recovery?: { startedAt: number; error: string }, compact?: { keepRecentUnits: number }, boundMemo?: { binding?: MemoBinding }) => {
     userMessage = { ...userMessage, workspaceId: userMessage.workspaceId === undefined ? useWorkspaceStore.getState().activeWorkspaceId : userMessage.workspaceId }
     if (!compact) routeIslandRequest(id, userMessage.content)
@@ -746,7 +746,7 @@ export function useJanusChat(): UseJanusChatRegistryReturn {
     handles.timeline = emptyChatTimeline()
     handles.usingAgentEvents = false
 
-    // Note: plugin-specific turns run in the plugin — see .agents/notes/blueprint/blueprint-official-plugin.md
+    // plugin-specific turns run in the plugin — see weave:blueprint-install
     const nextMessages = compact ? history : [...history, userMessage]
     if (!recovery) updateConversation(id, (current) => ({
       ...current,
@@ -1164,7 +1164,7 @@ export function useJanusChat(): UseJanusChatRegistryReturn {
     setRuntime(id, () => ({ ...emptyRuntime(), ...(panel ? { approvalMode: 'plan' as const } : {}) }))
   }, [invalidateRuntime, setRuntime, updateConversation, updateConversations])
 
-  // Note: workspace lifetime survives panel unmounts — see .agents/notes/blueprint/maintenance/tasks/blueprint-workspace-dialog.md
+  // workspace lifetime survives panel unmounts — see weave:blueprint-maintenance-discussion
   useEffect(() => useWorkspaceStore.subscribe((state) => {
     if (panelWorkspaceRef.current === null) return
     const workspace = state.workspaces.find(item => item.id === state.activeWorkspaceId)
@@ -1307,7 +1307,7 @@ export function useJanusChat(): UseJanusChatRegistryReturn {
   /* One session maintains exactly one memo. Picking a memo in a session that
    * has none just records it; switching to another memo or leaving the memo
    * ends this session and opens a fresh one, keeping the ended session in the
-   * list for later viewing. See .agents/notes/knowledge/memo/user-todo-janus.md */
+   * list for later viewing. See weave:knowledge-memo */
   const bindMemo = useCallback((id: string, memoId: string | null) => {
     const current = conversationsRef.current.find((item) => item.id === id)
     if (!current) return

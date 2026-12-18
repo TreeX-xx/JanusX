@@ -58,7 +58,7 @@
   "catalogSummary": {
     "repository": "查看 GitHub 和 GitLab 的议题与合并请求。",
     "automations": "创建定时任务，查看运行记录。",
-    "workflowx": "脉络 Weave 为项目对话、终端和蓝图 Plus 提供工程规范、项目知识与验收依据。",
+    "weave": "脉络 Weave 为项目对话、终端和蓝图 Plus 提供工程规范、项目知识与验收依据。",
     "feishu": "在飞书接收任务通知，向选中的会话输入、审批或停止任务。",
     "feishu-docs": "预览迭代摘要，确认后发布到选定的飞书云盘文件夹。",
     "build-apple-apps": "在工作台构建 iOS 工程并预览 iPhone 模拟器。",

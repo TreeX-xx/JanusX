@@ -1,7 +1,7 @@
 # 手动 Windows 构建：验证后上传 Actions 附件，不创建或公开 Release。
 # tag 仅标记版本；本地 stage:win 与 publish:win 分别上传草稿和公开。
 # 引擎使用仓库内 vendor/janus-agent 的固定构建包，安装后校验内容哈希。
-# Note: reproducible inputs and release naming — see .agents/notes/desktop/release/reproducible-verification.md
+# reproducible inputs and release naming — see weave:desktop-release-build-inputs
 name: release-win
 
 on:

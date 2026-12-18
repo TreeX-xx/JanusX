@@ -1,4 +1,4 @@
-// Note: independent memory controls preserve domain ownership — see .agents/notes/knowledge/memory-domain-controls.md
+// independent memory controls preserve domain ownership — see weave:knowledge-memory-scope
 export interface PersonalMemorySettings {
   captureConversations: boolean
   inferEngineeringHabits: boolean

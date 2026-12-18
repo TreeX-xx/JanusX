@@ -1,4 +1,4 @@
-// Note: .agents/notes/desktop/platform-runtime-boundaries.md
+// weave:desktop-platforms
 import { createShellProfileSeed, shellCandidateProbes } from '../../shared/shellProfiles'
 import { findCommands } from './command-resolver'
 import { localRuntimeContext } from './runtime-context'

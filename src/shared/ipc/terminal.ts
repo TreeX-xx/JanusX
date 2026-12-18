@@ -42,7 +42,7 @@ export const TERMINAL_EVENT_CHANNELS = {
 
 export type TerminalAgentEngine = 'claude' | 'codex' | 'opencode' | 'janus' | 'pi' | 'dsh' | 'agy'
 
-// Note: six internal states route hooks and sort order; approval and input share one attention visual — see .agents/notes/terminal/terminal-status-display.md
+// six internal states route hooks and sort order; approval and input share one attention visual — see weave:terminal-status
 // Sidebar display status of a terminal entry.
 // - wait: idle / no active output stream (AI CLI back at prompt, or shell always)
 // - running: AI CLI turn open (UserPromptSubmit / session busy until Stop / session idle)

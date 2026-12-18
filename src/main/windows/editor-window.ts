@@ -7,7 +7,7 @@ import { SYSTEM_CHANNELS, type MinimizedEditor } from '../../shared/ipc/system'
 import { configService } from '../config/service'
 import { getThemeDefinition } from '../../shared/theme/registry'
 
-// Note: .agents/notes/workbench/appearance/standalone-editor-initial-theme.md
+// weave:workbench-appearance-theme
 
 export type EditorWindowPayload = import('../../shared/editor').EditorDelivery
 
@@ -27,7 +27,7 @@ export class EditorWindowManager {
   constructor(private readonly mainWindow: () => BrowserWindow | null = () => null) {}
 
   // The main rail restores the native window without opening a file or replacing its draft.
-  // Note: .agents/notes/workbench/files/unified-file-window.md
+  // weave:workbench-files-windows
   publishMinimized(): void {
     const main = this.mainWindow()
     if (!main || main.isDestroyed() || main.webContents.isDestroyed()) return

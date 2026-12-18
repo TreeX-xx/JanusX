@@ -121,7 +121,7 @@ export class AppShutdown {
   }
 
   private async runSteps(): Promise<void> {
-    // Note: .agents/notes/desktop/application-shutdown.md
+    // weave:desktop-shutdown
     // Start every independent stop before waiting. A slow worker/plugin must not
     // consume the entire exit deadline before terminals or Office receive a stop.
     const ordered: Array<[keyof AppShutdownDeps, ShutdownStep | undefined]> = [

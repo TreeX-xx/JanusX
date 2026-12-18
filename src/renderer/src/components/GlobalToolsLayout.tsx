@@ -1,4 +1,4 @@
-// Note: .agents/notes/workbench/global-tool-layout.md - shared geometry and responsive collapse.
+// weave:workbench-aux-panels - shared geometry and responsive collapse.
 import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { PanelRightOpen } from 'lucide-react'
 import { useGlobalToolsStore } from '@/stores/global-tools'
@@ -31,7 +31,7 @@ export function GlobalToolsLayout({ hasProject, projectTree, project, tools, ext
   const [resizing, setResizing] = useState(false)
   const [moving, setMoving] = useState(false)
   const reducedMotion = useReducedMotion()
-  useBrowserOcclusion(resizing || moving)
+  useBrowserOcclusion(moving, 'workspace')
   const minimum = projectMinimumWidth(projectTree)
   const available = Math.max(1, width - 9)
   const [compact, setCompact] = useState(false)
@@ -67,11 +67,12 @@ export function GlobalToolsLayout({ hasProject, projectTree, project, tools, ext
   const toolsContent = useMemo(() => tools(toolsVisible), [tools, toolsVisible])
   const divided = hasProject && toolsVisible && !compact
   const railVisible = !!paneTree && !toolsVisible && !externalControls
-  // The outer right dock also moves native guest bounds, even when tools stay open.
-  const presentation = `${toolsVisible}:${projectVisible}:${width}:${effectiveRatio}`
+  // Native views track size changes via ResizeObserver. Only cover them when
+  // a region enters or exits, otherwise dragging detaches them until release.
+  const presentation = `${toolsVisible}:${projectVisible}`
   const previousPresentation = useRef(presentation)
   useLayoutEffect(() => {
-    if (reducedMotion) {
+    if (reducedMotion || resizing) {
       previousPresentation.current = presentation
       setMoving(false)
       return
@@ -81,7 +82,7 @@ export function GlobalToolsLayout({ hasProject, projectTree, project, tools, ext
     setMoving(true)
     const timer = setTimeout(() => setMoving(false), TOOLS_MOTION_MS)
     return () => clearTimeout(timer)
-  }, [presentation, reducedMotion])
+  }, [presentation, reducedMotion, resizing])
   const resize = (next: number) => setRatio(Math.max(minRatio, Math.min(maxRatio, next)))
   return (
     <div ref={root} className={styles.layout} data-global-tools-layout="" data-compact={compact}

@@ -13,7 +13,7 @@
 //
 // This also skips electron-builder's dependency install/rebuild pass. In v26,
 // npmRebuild: false would prevent this hook from running.
-// Note: entry — see .agents/notes/desktop/release/packaged-hoisted-deps.md
+// entry — see weave:desktop-release-packaged-deps
 
 async function beforeBuild() {
   return false

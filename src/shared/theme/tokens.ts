@@ -138,6 +138,8 @@ export const SEMANTIC_TOKENS = [
   'status-success',
   'status-warning',
   'status-danger',
+  'chart-blue', 'chart-teal', 'chart-gold', 'chart-purple', 'chart-rose', 'chart-cyan',
+  'wordmark-accent',
   'shell-accent',
   'shell-accent-strong',
   'shell-accent-soft',

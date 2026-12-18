@@ -40,7 +40,7 @@ interface MonacoViewerProps {
 }
 
 function LoadingIndicator() {
-  // Note: 加载态与容器走 definition.ts 令牌管道，不写字面量 — .agents/notes/workbench/files/preview-editor-display-style.md
+  // 加载态与容器走 definition.ts 令牌管道，不写字面量 — weave:workbench-files-preview-style
   return (
     <div className="flex items-center justify-center h-full w-full" style={{ background: 'var(--shell-canvas)' }}>
       <div className="flex items-center gap-2">
@@ -58,7 +58,7 @@ function LoadingIndicator() {
 }
 
 export function MonacoViewer({ content, language, onChange, readOnly = false, onEditorMount, originalContent, modelPath, sourceRange }: MonacoViewerProps) {
-  // Note: one number per pane keeps the preview readable — see .agents/notes/workbench/files/monaco-diff-single-line-number.md
+  // one number per pane keeps the preview readable — see weave:workbench-files-diff
   const { t } = useI18n('editor')
   const containerRef = useRef<HTMLDivElement>(null)
   const diffEditorRef = useRef<MonacoEditor.IStandaloneDiffEditor | null>(null)
@@ -242,7 +242,7 @@ export function MonacoViewer({ content, language, onChange, readOnly = false, on
   }, [content])
 
 
-  // Note: 排版与折叠对齐 opencode —— .agents/notes/workbench/files/preview-editor-display-style.md
+  // 排版与折叠对齐 opencode —— weave:workbench-files-preview-style
   const commonOptions = {
     fontSize: 13,
     fontFamily: "'Cascadia Code', 'JetBrains Mono', 'Fira Code', monospace",

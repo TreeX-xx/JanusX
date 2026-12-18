@@ -1,4 +1,4 @@
-// Note: .agents/notes/workbench/files/file-editor-experience.md — WebM playback in both editor hosts.
+// weave:workbench-files-windows — WebM playback in both editor hosts.
 import { useContext, useEffect, useRef, useState } from 'react'
 import { Button } from '@janusx/ui'
 import { useTranslation } from 'react-i18next'

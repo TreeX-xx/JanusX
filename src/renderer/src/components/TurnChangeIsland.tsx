@@ -17,7 +17,7 @@ const AUTO_COLLAPSE_MS = 6000
 type FileChange = TerminalTurnChangesEvent['files'][number]
 type IslandView = 'latest' | 'history'
 
-// Note: latest clears independently of immutable change history — see .agents/notes/workbench/conversation/terminal-right-island-turn-history.md
+// latest clears independently of immutable change history — see weave:workbench-conversation-native-chat
 export const TurnChangeIsland = memo(function TurnChangeIsland({ terminalId, focused }: { terminalId: string; focused: boolean }) {
   const { t, currentLanguage } = useI18n('terminal')
   const hasScrollback = useSyncExternalStore(subscribeTerminalNavigation, () => terminalViewportState(terminalId).hasScrollback)

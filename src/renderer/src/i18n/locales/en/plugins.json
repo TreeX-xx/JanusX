@@ -58,7 +58,7 @@
   "catalogSummary": {
     "repository": "Browse GitHub and GitLab issues and pull requests.",
     "automations": "Create scheduled tasks and review their runs.",
-    "workflowx": "Use Weave for project knowledge, engineering standards and verification in chat, terminals and Blueprint Plus.",
+    "weave": "Use Weave for project knowledge, engineering standards and verification in chat, terminals and Blueprint Plus.",
     "feishu": "Receive task notifications and control a selected session from Feishu.",
     "feishu-docs": "Preview an iteration summary and publish it to a Feishu Drive folder.",
     "build-apple-apps": "Build iOS projects and preview an iPhone simulator in the workspace.",

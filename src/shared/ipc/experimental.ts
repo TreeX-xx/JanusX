@@ -3,7 +3,7 @@
  * 远程协作控制和团队协作由实验设置管理。旧配置字段保留以便兼容。
  * 缺席/非法一律回落默认，兼容旧配置。
  */
-// Note: sessions and memos are default features — see .agents/notes/workbench/appearance/experimental-preview-features.md
+// sessions and memos are default features — see weave:workbench-appearance-experiments
 export const EXPERIMENTAL_CHANNELS = {
   get: 'experimental:get',
   update: 'experimental:update',

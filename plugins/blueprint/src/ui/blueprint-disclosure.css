@@ -1,4 +1,4 @@
-/* Note: shared disclosure and card affordances — see .agents/notes/blueprint/documents/module.md */
+/* shared disclosure and card affordances — see weave:blueprint-documents */
 :where(.blueprint-canvas-wrapper, .bp-node-detail, .bp-note-wiki, .bp-source-dialog, .bp-attention-panel, .bp-note-repair) details:not(.bp-maintenance-workspace-picker) > summary {
   position: relative;
   display: flex;

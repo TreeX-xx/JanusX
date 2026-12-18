@@ -1,4 +1,4 @@
-// Note: .agents/notes/blueprint/blueprint-official-plugin.md
+// weave:blueprint-install
 import { Button } from '@janusx/ui'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Viewport } from '@xyflow/react'
@@ -261,7 +261,7 @@ function Workbench({ context }: { context: PluginContext }) {
     </div>}
     {!props || !model || !active ? <div className="wv-empty">
       <Mark size={32}/><h2>{issue || (model ? t('当前工作树还没有可用的脉络文档') : t('正在连接脉络…'))}</h2>
-      {issue && <Button variant="plain" onClick={() => void call('workflowx.open').catch(failed)}>{t('管理 Weave')}</Button>}
+      {issue && <Button variant="plain" onClick={() => void call('weave.open').catch(failed)}>{t('管理 Weave')}</Button>}
       {model?.writable && !model.issues.length && <><p>{t('在当前工作树创建 .weave/module.md，作为项目知识入口。')}</p>
         <Button variant="plain" className="wv-primary" onClick={() => setEdit({ type: 'init', name })}>{t('初始化脉络')}</Button></>}
     </div> : <div className="wv-main">

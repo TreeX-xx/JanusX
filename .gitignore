@@ -7,7 +7,7 @@ node_modules/
 dist/
 dist-electron/
 release/
-!/.agents/notes/desktop/release/
+/.agents/
 !/.weave/desktop/release/
 out/
 build/

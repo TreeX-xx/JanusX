@@ -1,4 +1,4 @@
-// Note: .agents/notes/blueprint/blueprint-official-plugin.md
+// weave:blueprint-install
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { chromium, type Browser } from 'playwright'
 import { build } from 'esbuild'

@@ -1,4 +1,4 @@
-/* Note: .agents/notes/blueprint/navigation/module.md — the canvas and inspector fit the tool pane. */
+/* weave:blueprint-navigation — the canvas and inspector fit the tool pane. */
 .blueprint-plugin.bp-project-workspace {
   --bp-map: color-mix(in srgb, var(--workbench-canvas) 68%, var(--workbench-grid));
   --bp-divider: color-mix(in srgb, var(--shell-text) 9%, transparent);

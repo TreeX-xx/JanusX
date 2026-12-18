@@ -1,3 +1,4 @@
+import type { DictationAPI } from '../../../shared/ipc/dictation'
 import type { FileAPI, FileTreeAPI, WorkspaceAPI } from '../../../shared/ipc/workspace'
 import type { WorkspaceRuntimeAPI } from '../../../shared/workspace-runtime'
 import type { TerminalAPI } from '../../../shared/ipc/terminal'
@@ -33,6 +34,8 @@ import type { UpdaterAPI } from '../../../shared/ipc/updater'
 import type { RemoteAPI } from '../../../shared/ipc/remote'
 
 interface ElectronAPI {
+  windowPreview?: import('../../../shared/ipc/window-preview').WindowPreviewAPI
+  dictation?: DictationAPI
   localIntegrations?: import('../../../shared/local-integrations').LocalIntegrationsAPI
 
   automations?: import('../../../shared/automations').AutomationsAPI

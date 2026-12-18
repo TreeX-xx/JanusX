@@ -1,4 +1,4 @@
-// Note: .agents/notes/desktop/application-shutdown.md
+// weave:desktop-shutdown
 import type { ChildProcess } from 'node:child_process'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'

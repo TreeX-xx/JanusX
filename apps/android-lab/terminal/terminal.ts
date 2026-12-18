@@ -8,7 +8,7 @@ export type TerminalEvent =
   | ({ type: 'output'; seq: number; data: string; final?: boolean } & ScreenGeometry)
 type TerminalMessage = TerminalEvent & { terminalId: string }
 
-// Note: .agents/notes/remote/mobile/android-pairing-handshake.md
+// weave:remote-mobile-pairing
 // The phone mirrors the desktop PTY size. It never competes with desktop resize.
 export class TerminalStream {
   private id = ''

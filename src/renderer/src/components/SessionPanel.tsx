@@ -56,8 +56,8 @@ function formatDate(iso: string, t: (k: string, opt?: Record<string, unknown>) =
   return Number.isFinite(d.getTime()) ? shortDates[language].format(d) : ''
 }
 
-// One selection owns the reader. See .agents/notes/sessions/records/session-card-surface.md
-// and .agents/notes/sessions/records/module.md.
+// One selection owns the reader. See weave:sessions-records-history
+// and weave:sessions-records.
 export function SessionPanel({ active = true, initialScope = 'project' }: {
   active?: boolean
   initialScope?: 'project' | 'all'
@@ -165,7 +165,7 @@ export function SessionPanel({ active = true, initialScope = 'project' }: {
   }, [expectedScopeKey, selected, selection, wide, search])
 
   // Read a fresh or cached first page before paint when the selected scope changes.
-  // See .agents/notes/sessions/records/session-open-stall.md
+  // See weave:sessions-records-history
   useLayoutEffect(() => {
     if (!active) return
     void fetchSessions(filter, { silent: true, maxAgeMs: EXTERNAL_SESSION_SYNC_MS, firstPage: true })

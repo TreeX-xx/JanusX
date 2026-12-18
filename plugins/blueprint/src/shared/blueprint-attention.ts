@@ -1,4 +1,4 @@
-// Note: version-aware reading and navigation — see .agents/notes/blueprint/navigation/note-updates-and-suggestion-navigation.md
+// version-aware reading and navigation — see weave:blueprint-navigation-reading
 import type { ReviewContext } from './blueprint-review'
 
 export interface NoteVersion { noteId: string; hash: string; path: string }

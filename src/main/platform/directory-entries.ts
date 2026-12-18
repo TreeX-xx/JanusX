@@ -1,5 +1,5 @@
 import { localPlatform } from './local-platform'
-// Note: .agents/notes/desktop/release/reproducible-verification.md
+// weave:desktop-release-build-inputs
 import * as fs from 'node:fs/promises'
 
 /** Windows Electron 45 can terminate in the native async opendir callback. */

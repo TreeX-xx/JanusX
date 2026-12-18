@@ -1,4 +1,4 @@
-// Note: original files and stable identity — see .agents/notes/blueprint/review/suggestions/module.md
+// original files and stable identity — see weave:blueprint-review-suggestions
 import { createHash } from 'node:crypto'
 import { execFile } from 'node:child_process'
 import { open, realpath } from 'node:fs/promises'

@@ -1,6 +1,5 @@
-/* Note: .agents/notes/sessions/records/session-windowed-reading.md */
+/* weave:sessions-records-transcripts */
 .surface {
-  --session-preview-muted: var(--session-preview-muted);
   box-sizing: border-box;
   padding: 8px 11px;
   border: 1px solid var(--session-preview-border);

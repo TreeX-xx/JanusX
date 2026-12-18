@@ -1,4 +1,4 @@
-// Note: rail plus singleton tools with shared icon taxonomy — see .agents/notes/workbench/right-dock.md
+// rail plus singleton tools with shared icon taxonomy — see weave:workbench-sidebar
 import type { RightToolDefinition, RightToolId } from './types'
 import type { ExperimentalFeatures } from '../../../shared/ipc/experimental'
 import { extensionRegistry } from '@/extensions/registry'

@@ -1,4 +1,4 @@
-// Note: repair must write or explain a blocker before closeout — see .agents/notes/blueprint/navigation/note-updates-and-suggestion-navigation.md
+// repair must write or explain a blocker before closeout — see weave:blueprint-navigation-reading
 import { runChatTurn, type ChatTurnRequest, type ChatTurnPorts, type ChatTurnResult } from '@janus-agent/janus-agent'
 import type { NoteRepairService } from './note-repair'
 

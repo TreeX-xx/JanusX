@@ -51,7 +51,7 @@ function useSessionText(key: string) {
   return [values, setValues] as const
 }
 
-// Note: .agents/notes/remote/mobile/mobile-conversation-updates.md
+// weave:remote-mobile-streaming
 export default function Workbench() {
   const [state, setState] = useState<WorkbenchState>(() => ({ ...initialState, dark: matchMedia('(prefers-color-scheme: dark)').matches }))
   const [panel, setPanel] = useState<Panel | null>(null)

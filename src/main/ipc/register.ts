@@ -129,8 +129,8 @@ export function registerApplicationIpc(options: RegisterApplicationIpcOptions): 
   pluginService = registerPluginHandlers(getCurrentMainWindow, options.resolveWorkspaceRoot, (method, value) => superAgent.pluginCall(method, value), choose => superAgent.prepareRemoval(choose))
   configureBlueprintViews((id, root) => pluginService?.blueprintViews(id, root))
   configureWorkflowMcp(async workspaceId => {
-    const command = await pluginService?.projectMcpCommand('official.workflowx', workspaceId)
-    return command && await options.resolveWorkspaceRoot(workspaceId) ? stablePluginMcp('official.workflowx', command) : undefined
+    const command = await pluginService?.projectMcpCommand('official.weave', workspaceId)
+    return command && await options.resolveWorkspaceRoot(workspaceId) ? stablePluginMcp('official.weave', command) : undefined
   })
   registerDesignHandlers(getCurrentMainWindow, options.resolveWorkspaceRoot, pluginService)
   initializeBrowserTerminalClients(registerLocalIntegrationHandlers(options.getAllowedWindows, options.resolveWorkspaceRoot, () => pluginService))
@@ -150,7 +150,7 @@ export function registerApplicationIpc(options: RegisterApplicationIpcOptions): 
   registerBlueprintReviewHandlers()
   registerJanusChatHandlers()
   const superAgent = registerSuperAgentHandlers({ ...options,
-    workflowxEnabled: () => !!pluginService?.snapshot().plugins.some(plugin => plugin.manifest.id === 'official.workflowx' && plugin.enabled),
+    weaveEnabled: () => !!pluginService?.snapshot().plugins.some(plugin => plugin.manifest.id === 'official.weave' && plugin.enabled),
     activation: workspaceId => pluginService?.officialNative('official.superagent', workspaceId),
     getOccupiedPaths: () => terminalManager.listInstances().map(instance => instance.config.cwd),
   })

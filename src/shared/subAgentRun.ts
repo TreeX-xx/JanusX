@@ -1,4 +1,4 @@
-export type SubAgentRunSource = 'terminal' | 'headless' | 'hook' | 'manual' | 'workflowx'
+export type SubAgentRunSource = 'terminal' | 'headless' | 'hook' | 'manual' | 'weave'
 
 export type SubAgentRunEngine = 'claude' | 'codex' | 'opencode' | 'janus' | 'pi' | 'dsh' | 'agy'
 

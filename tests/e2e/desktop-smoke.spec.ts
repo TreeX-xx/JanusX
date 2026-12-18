@@ -1161,7 +1161,7 @@ test('built desktop exposes typed Workspace, Terminal, and Project critical path
       groupName: 'Desktop smoke group',
     })
 
-    // Note: the row's ⋯ button is hover-revealed, so the row must be hovered before it has a hit box — see .agents/notes/workbench/workspace-row-hover-reveal.md
+    // the row's ⋯ button is hover-revealed, so the row must be hovered before it has a hit box — see weave:workbench-navigation
     await secondWorkspaceRow.hover()
     await secondWorkspaceRow.getByRole('button', { name: '更多操作' }).click()
     await page.getByRole('button', { name: '移出分组', exact: true }).click()
@@ -1340,7 +1340,7 @@ test('built desktop exposes typed Workspace, Terminal, and Project critical path
     const centerBox = await page.getByRole('main').boundingBox()
     expect(terminalBox?.width).toBeGreaterThan(0)
     expect(terminalBox?.width).toBeLessThanOrEqual(centerBox?.width ?? 0)
-    // Note: wait for the shell, not only xterm's DOM — see .agents/notes/desktop/release/reproducible-verification.md
+    // wait for the shell, not only xterm's DOM — see weave:desktop-release-build-inputs
     await expect(page.locator('.xterm-rows').first()).toContainText(/[>$#]\s*$/, { timeout: 30_000 })
     await terminalInput.focus()
     await terminalInput.pressSequentially('echo JANUSX_DOCK_FIT')

@@ -1,4 +1,4 @@
-// Note: .agents/notes/workbench/browser/browser-control.md and .agents/notes/workbench/browser/browser-computer-use.md
+// weave:workbench-browser-control
 import { app, dialog } from 'electron'
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
@@ -11,16 +11,17 @@ import { assertApplicationRunning } from '../shutdown/quit-state'
 import type { LocalIntegrationService } from '../local-integrations/service'
 import type { ControlKind } from '../../shared/ipc/control'
 import { beginComputerTurn, callComputer, computerTurnSignal, endComputerTurn, resetComputer } from '../computer/control'
+import { previewOwner } from '../computer/preview'
 import { computerTools, computerReadTools } from '../computer/tools'
 
 type Host = ReturnType<typeof startBrowserTerminalHost>
 const clients = new Map<ControlKind, BrowserTerminalClients>()
 const hosts = new Map<ControlKind, Host>()
 const computerAdapter: TerminalTools = {
-  open: async (id, client) => {
+  open: async (id, client, preview) => {
     const registered = (await browserTerminalClients('computer').status()).some(row => row.id === client && row.state === 'configured')
     if (!registered) throw new Error('Register this computer MCP client in Settings')
-    await beginComputerTurn(id, client)
+    await beginComputerTurn(id, client, previewOwner(preview))
     return computerTools.map(d => d.tool)
   },
   release: async id => endComputerTurn(id),

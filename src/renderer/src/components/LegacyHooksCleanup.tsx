@@ -1,4 +1,4 @@
-// Note: .agents/notes/terminal/cli/terminal-hook-launch-isolation.md
+// weave:terminal-cli-hooks
 import { useState } from 'react'
 import { useI18n } from '@/i18n/useI18n'
 import type { LegacyHookCleanupResult } from '../../../shared/ipc/workspace-storage'

@@ -2,7 +2,6 @@ import type { MouseEventHandler } from 'react'
 import styles from './RefreshIconButton.module.css'
 
 interface RefreshIconButtonProps {
-  accent: 'blue' | 'orange'
   label: string
   loading?: boolean
   onClick: MouseEventHandler<HTMLButtonElement>
@@ -10,7 +9,6 @@ interface RefreshIconButtonProps {
 }
 
 export function RefreshIconButton({
-  accent,
   label,
   loading = false,
   onClick,
@@ -22,7 +20,6 @@ export function RefreshIconButton({
     <button
       type="button"
       className={`${styles.button} ${className}`.trim()}
-      data-accent={accent}
       data-loading={loading ? 'true' : 'false'}
       onClick={onClick}
       disabled={loading}

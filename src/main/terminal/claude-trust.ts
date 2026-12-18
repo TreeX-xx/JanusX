@@ -6,7 +6,7 @@ import { sameRuntimePath } from '../../shared/runtime/path-identity'
 import { applyEdits, modify } from 'jsonc-parser'
 
 // Native Claude 2.1.318 project consent storage; see
-// .agents/notes/workbench/conversation/terminal-dialog-dual-mode.md (Claude startup trust).
+// weave:workbench-conversation-native-chat (Claude startup trust).
 export function claudeTrustDirectory(cwd: string): string {
   // Windows realpathSync preserves the caller's casing; native restores the
   // on-disk spelling used by Claude's case-sensitive workspace consent lookup.

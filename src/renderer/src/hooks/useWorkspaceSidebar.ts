@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent, type PointerEvent } from 'react'
 import { useAppStore } from '@/stores/app'
 
-// Note: .agents/notes/workbench/terminal-sidebar-states.md
+// weave:workbench-navigation
 // The native window stops at 1000px. Give its last 100px to the workspace.
 export const COMPACT_SIDEBAR_WIDTH = 48
 // Allow the 260ms CSS fold a few extra frames, then let the saved layout win

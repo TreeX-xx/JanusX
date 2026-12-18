@@ -1,4 +1,4 @@
-// Note: .agents/notes/workspace/projects/runtime-drawer-cards-resize.md
+// weave:workspace-projects-monitor
 import { isAccountQuotaFresh, QUOTA_FRESH_MS, QUOTA_MANUAL_MS, type CodexQuota,
   type CodexQuotaWindow, type QuotaReadReason } from '../../shared/codex-quota'
 import type { CodexRpc } from './codex-managed-transport'

@@ -1,5 +1,5 @@
 // Isolated native command/skill probes. No user credentials or production model.
-// Note: .agents/notes/workbench/conversation/terminal-dialog-dual-mode.md
+// weave:workbench-conversation-native-chat
 import { spawn, execFileSync } from 'node:child_process'
 import { createServer } from 'node:http'
 import { createConnection } from 'node:net'

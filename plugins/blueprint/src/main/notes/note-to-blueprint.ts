@@ -6,7 +6,7 @@
  *  original metadata, URI relations and diagnostics
  *  alongside canvas vocabulary. No renderer interprets frontmatter.
  *  Pure: no filesystem, no Electron, no network, no harness imports.
- *  See .agents/notes/blueprint/navigation/blueprint-note-graph-readonly.md
+ *  See weave:blueprint-navigation-reading
  */
 import type {
   Blueprint,
@@ -271,7 +271,7 @@ export function projectRelations(entries: NoteGraphEntry[], repoId: string | nul
  * on repoId / sourceUri, never on this id. Windows forbids case-only sibling
  * directories, so lowercasing is safe canonicalization for slash/case
  * spelling variants of one checkout.
- * See .agents/notes/blueprint/requirements/blueprint-notev2-implementation-plan.md (E0-1).
+ * See weave:blueprint-documents-legacy-reader (E0-1).
  */
 export function projectGraphId(repoId: string | null, rootKey: string): string {
   void repoId

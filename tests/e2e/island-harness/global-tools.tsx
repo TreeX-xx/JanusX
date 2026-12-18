@@ -1,3 +1,4 @@
+import { watchPreviewAnchors } from '@/lib/preview-anchors'
 import { AuxiliaryPanelButtons, RightPanelToggle } from '@/components/right-tools/AuxiliaryPanelButtons'
 import { RightDock } from '../../../src/renderer/src/components/right-tools/RightDock'
 import { getWorkspaceDockLayout } from '../../../src/renderer/src/lib/auxiliary-layout'
@@ -30,6 +31,17 @@ import '../../../src/renderer/src/styles/themes.generated.css'
 import '../../../src/renderer/src/styles/theme-hovers.css'
 
 installElectronApiFallback()
+if (new URLSearchParams(location.search).has('preview')) {
+  const owners = new Set<string>()
+  let notify: (owners: string[]) => void
+  const preview = {
+    open(owner: string) { owners.add(owner); notify([...owners]) },
+    onOwners(listener: typeof notify) { notify = listener; return () => {} },
+    layout(anchors: unknown[]) { Object.assign(window, { previewAnchors: anchors }) },
+  }
+  Object.assign(window.electron, { windowPreview: preview })
+  watchPreviewAnchors(window.electron.windowPreview!)
+}
 const language = new URLSearchParams(location.search).get('lang') === 'zh-CN' ? 'zh-CN' : 'en'
 Object.assign(window.electron.system, { getLanguage: async () => language, setLanguage: async () => undefined })
 useThemeStore.getState().applyExternal(new URLSearchParams(location.search).get('theme') ?? 'planche')
@@ -90,6 +102,7 @@ if (new URLSearchParams(location.search).has('overflow')) {
   titles.forEach((_, index) => openExtensionView(`extension:fixture.tools/view-${index}`))
 }
 const renderWork: number[] = []
+const draftInputs: string[] = []
 Object.assign(window.electron.file, {
   read: async (path: string) => ({ content: path.endsWith('/long.md')
     ? 'Long document\n\n'.repeat(100)
@@ -100,6 +113,14 @@ function MeasuredTerminalArea() {
   return <Profiler id="terminal-area" onRender={(_id, _phase, duration) => { renderWork.push(duration) }}><TerminalArea /></Profiler>
 }
 Object.assign(window, { toolsFixture: {
+  prepareAgent: (chat: boolean) => {
+    Object.assign(window.electron.terminal, {
+      input: (_id: string, text: string) => draftInputs.push(text),
+      conversation: async () => ({ mode: 'conversation' }),
+    })
+    workspace.updateTerminal('A-1', { conversationEnabled: chat, conversationDraft: 'Existing draft' })
+  },
+  agentInput: () => ({ draft: useWorkspaceStore.getState().terminals.find(row => row.id === 'A-1')?.conversationDraft, draftInputs }),
   openPreview: (view: 'design' | 'figma') => openBesideSuperAgent(view === 'design' ? 'extension:official.design/preview' : 'extension:official.figma/design', 'A'),
   resizeTools: (ratio: number) => useGlobalToolsStore.getState().setProjectRatio(ratio),
   resetRenderWork: () => { renderWork.length = 0 },

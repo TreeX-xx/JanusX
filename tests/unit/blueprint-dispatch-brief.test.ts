@@ -2,7 +2,7 @@
  * Dispatch brief: schema bounds, host-side rendering, and the guards that keep a
  * model-invented reference or a cross-scope node out of the terminal.
  *
- * Note: dispatch is not a change-set operation — see .agents/notes/blueprint/maintenance/blueprint-dispatch-panel.md
+ * dispatch is not a change-set operation — see weave:blueprint-maintenance-discussion
  */
 import { describe, expect, it } from 'vitest'
 import {

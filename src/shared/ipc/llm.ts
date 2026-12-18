@@ -56,7 +56,7 @@ export interface ChatRequest {
    * to the model, and the host blocks their execution at call time (backstop
    * against future registered tools). Absent = the standard staged offering.
    * The call-time gate itself is a host function and never crosses IPC — see
-   * .agents/notes/workspace/projects/run-config-assistant-edit-tools.md
+   * weave:workspace-projects-launch
    */
   toolAllowlist?: string[]
   /**
@@ -71,7 +71,7 @@ export interface ChatRequest {
   maintenanceTaskId?: string
   /**
    * 运行配置轮内文档：当前表单的真实 LaunchConfig + 落盘相对路径（脱敏只发生在进模型上下文的边界）。
-   * `attachLaunchConfigTools` 以它为草稿底本 — see .agents/notes/workspace/projects/run-config-assistant-edit-tools.md
+   * `attachLaunchConfigTools` 以它为草稿底本 — see weave:workspace-projects-launch
    */
   launchDraft?: { config: import('./project').LaunchConfig; projectPath: string }
 }
@@ -121,7 +121,7 @@ export interface ChatAnswerQuestionPayload {
  * Safe, request-scoped Agent lifecycle events for the Chat renderer.
  * Raw tool events stay in Main; the event set tracks chat-core's ChatAgentEvent
  * one-to-one (tool display follows the upstream raw tool call and execution events).
- * Note: alignment trade-offs live with the contract — see .agents/notes/agent/janus-agent-chat-alignment.md
+ * alignment trade-offs live with the contract — see weave:agent-runtime
  */
 export type ChatAgentEvent =
   | { type: 'memo_created'; requestId: string; conversationId: string; binding: MemoBinding }

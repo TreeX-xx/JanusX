@@ -1,4 +1,4 @@
-// Note: recover confirmed turn plans for conversation history — .agents/notes/workbench/conversation/terminal-dialog-dual-mode.md
+// recover confirmed turn plans for conversation history — weave:workbench-conversation-native-chat
 import { lstat } from 'node:fs/promises'
 import { basename } from 'node:path'
 import { scanJsonl } from '../runtime-telemetry/projected-jsonl'

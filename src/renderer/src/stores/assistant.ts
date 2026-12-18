@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 
-// Note: one assistant entry preserves independent domains — see .agents/notes/knowledge/assistant-persona-layout.md
+// one assistant entry preserves independent domains — see weave:knowledge-assistant
 export type AssistantSection = 'engineering' | 'personal' | 'review'
 export const useAssistantStore = create<{
   automationView: 'processing' | 'attention' | 'settings' | null

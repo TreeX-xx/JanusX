@@ -6,7 +6,7 @@
 .logoGhost, .logoFace, .logoAccent, .logoScan { position: absolute; inset: 0; mask-size: 100% 100%; mask-repeat: no-repeat; }
 .name .logoGhost { background: var(--startup-text); opacity: .13; }
 .logoFace { background: var(--startup-text); clip-path: inset(0 calc(100% - var(--logo-reveal)) 0 0); }
-.logoAccent { background: var(--shell-accent); }
+.logoAccent { background: var(--wordmark-accent); }
 .logoScan { pointer-events: none; background: linear-gradient(90deg, transparent calc(var(--logo-scan-x) - 3%), var(--startup-scan) var(--logo-scan-x), transparent calc(var(--logo-scan-x) + 7%)); opacity: var(--logo-scan-opacity); }
 .subtitle { margin: 20px 0 44px; color: var(--startup-dot); font-size: 14px; line-height: 1.6; letter-spacing: 2px; }
 .status { margin: 0 0 14px; color: var(--startup-muted); font-size: 11px; line-height: 1.6; }

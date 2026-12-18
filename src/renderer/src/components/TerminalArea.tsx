@@ -1,5 +1,5 @@
 import { useReducedMotion } from '@/lib/motion-preference'
-import { ScrollArea } from '@janusx/ui'
+import { Button, ScrollArea } from '@janusx/ui'
 import { memo, useState, useCallback, useEffect, useLayoutEffect, useMemo, useRef, type Dispatch, type SetStateAction, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useShallow } from 'zustand/react/shallow'
@@ -239,7 +239,7 @@ type ContentCloseProps = Pick<PaneTreeViewProps, 'onKillTerminalFromTab' | 'onCl
   tabIndex?: number
 }
 
-// Workspace contents share hold-to-close. See .agents/notes/plugins/integrations/service-integrations.md.
+// Workspace contents share hold-to-close. See weave:plugins-integrations.
 function PaneContentClose({ tab, paneId, dismissMenu, disabled, tabIndex, onKillTerminalFromTab, onCloseBrowserTab, onCloseMarkdownTab }: ContentCloseProps) {
   const { t } = useI18n('terminal')
   const label = tab.type === 'terminal' ? t(dismissMenu ? 'terminal:tab.killCurrentTerminal' : 'terminal:tab.closeTerminal')
@@ -448,6 +448,7 @@ interface SplitPaneMenu extends PaneContentPickerProps {
 }
 
 function PaneActionsMenu({
+  onPreview,
   pane,
   open,
   onToggle,
@@ -460,6 +461,7 @@ function PaneActionsMenu({
   onToggle: (event: React.MouseEvent<HTMLButtonElement>) => void
   onSelect: (preset: TerminalPresetOption) => void
   onClose: () => void
+  onPreview?: () => void
   onEndSession?: () => void
   pane?: SplitPaneMenu
   items: TerminalPresetOption[]
@@ -870,6 +872,7 @@ function PaneActionsMenu({
                 </button>
               )
             })}
+            {onPreview && <Button role="menuitem" variant="ghost" size="small" onClick={onPreview}>Codex Live</Button>}
             {pane?.commands}
             {onEndSession && (
               <HoldToConfirm role="menuitem" label={t('terminal:tab.killCurrentTerminal')}
@@ -938,7 +941,7 @@ function LeafPane({
   const activeTab = activePaneTab(leaf)
   const activeTabId = leaf.activeTabId ?? activeTab?.id ?? null
   const activeTerminal = activeTab?.type === 'terminal' ? terminalsById.get(activeTab.terminalId) ?? null : null
-  // Sidebar and pane tab ownership are defined in .agents/notes/workbench/pane-tab-reorder.md.
+  // Sidebar and pane tab ownership are defined in weave:workbench-splits.
   const actionsHost = !paneHeading && activeTerminal ? sessionActionsHost : null
   const menuId = menuScope + '/' + leaf.id
   // The embedded file strip already provides tabs and close actions when it owns the whole tools area.
@@ -1171,6 +1174,10 @@ function LeafPane({
       onCloseBrowserTab={onCloseBrowserTab} onCloseMarkdownTab={onCloseMarkdownTab} />}
   </>
   const terminalMenu = <PaneActionsMenu
+    onPreview={!toolsRegion && activeTerminal && window.electron.windowPreview ? () => {
+      onClosePaneMenu()
+      window.electron.windowPreview?.open('terminal:' + activeTerminal.id)
+    } : undefined}
     pane={paneHeading || toolsRegion ? { leaf, overflowIds: toolsRegion ? overflowIds : undefined, terminals: terminalsById, focused: isFocused, tools: toolsRegion, commands: paneCommands,
       onSelectContent: id => {
         onTabSelect(leaf.id, id)

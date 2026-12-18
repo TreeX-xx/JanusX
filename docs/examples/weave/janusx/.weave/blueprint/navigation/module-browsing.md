@@ -43,4 +43,4 @@ checks:
 
 ## 工程依据
 
-参见 JanusX [模块浏览需求](../../../../../../../.agents/notes/blueprint/navigation/requirements/module-browsing.md)的 AC-2、AC-3、AC-4、AC-8。[嵌套模块测试](../../../../../../../tests/unit/blueprint-plugin-navigation.test.ts)覆盖这里的返回条件。工作台完整预览与首页行为另行验收。
+参见 JanusX [模块浏览需求](../../../../../../../.weave/blueprint/navigation/module-browsing.md)的 AC-2、AC-3、AC-4、AC-8。[嵌套模块测试](../../../../../../../tests/unit/blueprint-plugin-navigation.test.ts)覆盖这里的返回条件。工作台完整预览与首页行为另行验收。

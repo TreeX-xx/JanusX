@@ -1,3 +1,4 @@
+import { DictationButton } from '../DictationButton'
 import { appendPickedElement, useElementPickerTarget } from '../../hooks/useElementPickerTarget'
 import { ScrollArea } from '@janusx/ui'
 import { ComputerControlActivity } from '../ComputerControlActivity'
@@ -126,7 +127,7 @@ interface JanusChatProps {
    * Hides the thread toolbar, resource scope, message edit actions, model
    * notice and the whole status bar; selection menus never open. Kept:
    * messages (author/time + thinking + tool cards), approval slot, todo strip,
-   * question gates, composer (with › prefix + square orange send).
+   * question gates, composer (with › prefix and square send button).
    */
   minimalComposer?: boolean
   /** Host-owned actions rendered after the discussion, inside its scroll area. */
@@ -1230,7 +1231,7 @@ export function JanusChat({
         ? activeElement.closest('.janus-chat')
         : null
       // Blueprint reader and toolbar controls keep native Tab navigation while Chat is open.
-      // See .agents/notes/blueprint/navigation/note-updates-and-suggestion-navigation.md
+      // See weave:blueprint-navigation-reading
       if (event.key === 'Tab' && !activeChat && activeElement instanceof Element && activeElement.closest('.bp-note-wiki, .blueprint-toolbar')) return
       // A DOM-focused Chat always owns its shortcuts. Otherwise the workspace
       // focus state chooses the owner, so switching tabs does not depend on a
@@ -1315,6 +1316,7 @@ export function JanusChat({
   const compactComposerActions = conversationStyle && Boolean(contextComposer)
   const hasComposerDraft = Boolean(editorValue.trim())
   const sendControls = <>
+    <DictationButton editor={composerInput} scope={JSON.stringify([conversations?.conversationId, contextComposer?.id, composerForm?.id])} enabled={visible && !transcriptOnly && !sendingShortcut && (!composerForm || formReady)} />
     {isStreaming && <button
       className="janus-chat-stop" onClick={handleStop} disabled={!!composerForm}
       data-secondary={compactComposerActions && hasComposerDraft || undefined}
@@ -1335,6 +1337,7 @@ export function JanusChat({
     <ConversationImagePreviewScope scopeKey={conversations?.conversationId ?? 'chat'} active={visible}>
       <div
         ref={chatRootRef}
+        data-preview-chat={visible && !transcriptOnly ? conversations?.conversationId : undefined}
         hidden={!visible}
         data-compact-navigation={compactNavigation || undefined}
         data-minimal-composer={minimalComposer || undefined}
@@ -1933,7 +1936,7 @@ export function JanusChat({
 
       {/* 输入区域：opencode 风格方框 composer；minimal 下加 › 前缀（对齐蓝图高保真） */}
       <JanusContextComposer context={referenceComposer} inputRef={richInputRef} references={references} draft={input} setDraft={setInput} onImporting={setContextImporting} pickerActive={!!selectionMenu || shortcuts.open}>
-      {(contextControl, mentionMenu) => <div className="janus-chat-input-wrapper" hidden={transcriptOnly} style={transcriptOnly ? { display: 'none' } : undefined} data-has-input={editorValue.length > 0}>
+      {(contextControl, mentionMenu) => <div className="janus-chat-input-wrapper" data-dictation-composer hidden={transcriptOnly} style={transcriptOnly ? { display: 'none' } : undefined} data-has-input={editorValue.length > 0}>
         {shortcuts.control}
         {mentionMenu}
         <div className="janus-chat-composer-row">

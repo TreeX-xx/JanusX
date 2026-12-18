@@ -1,4 +1,4 @@
-// Note: .agents/notes/blueprint/note-mcp.md
+// weave:blueprint-mcp
 import { afterEach, expect, it } from 'vitest'
 import { cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -21,7 +21,7 @@ async function fixture() {
   cleanup.push(async () => { life.abort(); await rm(home, { recursive: true, force: true, maxRetries: 5 }) })
   await cp(resolve('docs/examples/weave/project'), root, { recursive: true })
   await mkdir(other)
-  await writeFile(entry, gunzipSync(await readFile('plugins/workflowx/upstream/workflowx-mcp.cjs.gz')))
+  await writeFile(entry, gunzipSync(await readFile('plugins/weave/upstream/weave-mcp.cjs.gz')))
   const launch = { command: process.execPath, args: [entry], env: {} }
   const bridge = new WeaveWorkbench()
   const binding = { owner: 'page', project: 'demo', root, lifetime: life.signal, launch }
@@ -34,10 +34,10 @@ it('round trips the same Topic through chat and Blueprint and refuses a preview 
   const { ui, root, launch, life } = await fixture()
   const approvals: Array<{ args: Record<string, unknown>; preview?: boolean }> = []
   const chat = await openWorkflowChat(projectWorkflowLaunch(launch, root), life.signal,
-    async (name, _id, args, _signal, preview) => { if (name === 'workflowx_note_write') approvals.push({ args, preview }) })
+    async (name, _id, args, _signal, preview) => { if (name === 'weave_write') approvals.push({ args, preview }) })
   cleanup.push(chat.close)
   async function invoke<T>(tool: string, args: Record<string, unknown>): Promise<T> {
-    const name = 'workflowx_note_' + tool
+    const name = tool === 'read' ? 'weave_get' : 'weave_' + tool
     const response = await chat.tools.find(t => t.name === name)!.execute({ id: name, name, arguments: args }, life.signal)
     expect(response.isError, response.content).not.toBe(true)
     return JSON.parse(response.content)

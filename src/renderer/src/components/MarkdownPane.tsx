@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { ChevronDown, Folder } from 'lucide-react'
 import { QuickNote } from './note/QuickNote'
 import { useDraftCardStore } from '@/stores/draft-card'
 import { useWorkspaceStore } from '@/stores/workspace'
@@ -30,17 +31,20 @@ export function MarkdownPane({ panelId }: { panelId: string }) {
     migrateLegacyDraftScopes((terminalId) => scopeByTerminal.get(terminalId) ?? null)
   }, [migrateLegacyDraftScopes])
 
+  const scopePicker = global && (
+    <label className={styles.scope} title={t('common:toolGroup.draftScope')}>
+      <Folder aria-hidden="true" />
+      <select aria-label={t('common:toolGroup.draftScope')} value={scopeId} onChange={(event) => setScope(event.target.value)}>
+        {scopes.map((id) => <option key={id} value={id}>
+          {id === GLOBAL_PANE_SCOPE ? t('common:toolGroup.globalDrafts') : workspaces.find((w) => w.id === id)?.name ?? t('common:toolGroup.retainedDrafts', { id })}
+        </option>)}
+      </select>
+      <ChevronDown aria-hidden="true" />
+    </label>
+  )
   return (
     <div className={styles.pane} aria-label={t('terminal:tab.view.note')}>
-      {global && <label className={styles.scope}>
-        <span>{t('common:toolGroup.draftScope')}</span>
-        <select aria-label={t('common:toolGroup.draftScope')} value={scopeId} onChange={(event) => setScope(event.target.value)}>
-          {scopes.map((id) => <option key={id} value={id}>
-            {id === GLOBAL_PANE_SCOPE ? t('common:toolGroup.globalDrafts') : workspaces.find((w) => w.id === id)?.name ?? t('common:toolGroup.retainedDrafts', { id })}
-          </option>)}
-        </select>
-      </label>}
-      <div className="min-h-0 flex-1"><QuickNote key={scopeId} scopeId={scopeId} /></div>
+      <QuickNote key={scopeId} scopeId={scopeId} scopePicker={scopePicker} />
     </div>
   )
 }

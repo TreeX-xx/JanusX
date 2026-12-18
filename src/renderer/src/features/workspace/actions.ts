@@ -10,7 +10,7 @@ export function getActiveWorkspacePath(): string | null {
   return workspaces.find((workspace) => workspace.id === activeWorkspaceId)?.path ?? null
 }
 
-// Note: file tree follows the active worktree scope, not the workspace root — see .agents/notes/workspace/worktrees/worktree-sidebar-scoping.md
+// file tree follows the active worktree scope, not the workspace root — see weave:workspace-worktrees-scope
 /** Effective file-tree root: active worktree path when set, otherwise the workspace root. */
 export function getActiveScopePath(): string | null {
   const { workspaces, activeWorkspaceId } = useWorkspaceStore.getState()
@@ -36,7 +36,7 @@ let fileTreeLoadGeneration = 0
 // directory updates separately so the older root snapshot cannot erase newly loaded children.
 let fileTreeDirectoryMutationGeneration = 0
 const pendingDirectoryLoads = new Map<string, Promise<void>>()
-// Note: .agents/notes/workbench/files/file-tree-reveal-race.md — a newer background
+// weave:workbench-files-tree — a newer background
 // load inherits the visible load's readiness, including its failure path.
 let pendingVisualLoadPath: string | null = null
 
@@ -161,7 +161,7 @@ export async function chooseAndCreateWorkspace(): Promise<Workspace | null> {
     path: folderPath,
   })
   invalidateEditorFileCache(folderPath)
-  // Note: callers load after activation, which clears the previous tree — see .agents/notes/workbench/appearance/first-run-learning.md
+  // callers load after activation, which clears the previous tree — see weave:workbench-appearance-onboarding
   return workspace
 }
 

@@ -1,4 +1,4 @@
-// Note: local acknowledgements never modify source Notes — see .agents/notes/blueprint/navigation/note-updates-and-suggestion-navigation.md
+// local acknowledgements never modify source Notes — see weave:blueprint-navigation-reading
 import { abortableRead } from './read-task'
 import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'

@@ -1,4 +1,4 @@
-// Note: .agents/notes/workbench/browser/browser-control.md
+// weave:workbench-browser-control
 import { createServer } from 'node:http'
 import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
 import { realpath, stat, mkdir, writeFile, unlink } from 'node:fs/promises'
@@ -9,10 +9,10 @@ import type { BrowserControlBroker } from './control-broker'
 import { BROWSER_TOOLS, READ_BROWSER_TOOLS } from './control-broker'
 import { browserToolCatalog } from './tool-catalog'
 
-const connectSchema = z.object({ client: z.string().max(32), root: z.string().max(4096) }).strict()
+const connectSchema = z.object({ client: z.string().max(32), root: z.string().max(4096), preview: z.string().uuid().optional() }).strict()
 const callSchema = z.object({ session: z.string().uuid(), name: z.string().max(100), args: z.record(z.unknown()) }).strict()
 export interface TerminalTools {
-  open(id: string, client: string): Promise<Tool[]>
+  open(id: string, client: string, preview?: string): Promise<Tool[]>
   release(id: string): Promise<void>
   call(id: string, name: string, args: Record<string, unknown>, signal: AbortSignal, root: string): Promise<unknown>
   names: ReadonlySet<string>
@@ -55,7 +55,7 @@ export async function startBrowserTerminalHost(deps: { file: string; broker: Bro
         const id = randomUUID()
         sessions.set(id, { client: input.client, root, seen: Date.now(), controller: new AbortController() })
         try {
-          const catalog = await tools.open(id, input.client)
+          const catalog = await tools.open(id, input.client, input.preview)
           if (!sessions.has(id) || response.destroyed) throw new Error('Terminal connection expired')
           reply(200, { session: id, tools: catalog })
         } catch (error) {

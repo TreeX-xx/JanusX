@@ -31,7 +31,7 @@ void app.whenReady().then(async () => {
   let continueDiscussion: (() => void) | undefined
   const service = new PluginService({
     encryption: { encrypt: value => Buffer.from(`fixture:${value}`), decrypt: value => value.toString().slice(8) },
-    directory: pluginHome, official: { keys: config.keys, nativePlugins: { 'official.blueprint': ['fixture'], 'official.workflowx': ['fixture'] }, hostVersion: '0.9.13', platform: `${process.platform}-${process.arch}` },
+    directory: pluginHome, official: { keys: config.keys, nativePlugins: { 'official.blueprint': ['fixture'], 'official.weave': ['fixture'] }, hostVersion: '0.9.13', platform: `${process.platform}-${process.arch}` },
     resolveProject: async () => ({ root, name: config.weave ? 'JanusX' : 'Plugin fixture' }), changed() {},
     event: (id, packet) => { runtime?.send(id, packet); notifications.push(packet) }, closed: id => runtime?.close(id),
     openView(_plugin, view) { setTimeout(() => { void open(view).catch(console.error) }, 0) }, toast() {},
@@ -51,8 +51,8 @@ void app.whenReady().then(async () => {
         async host(method, input, signal) {
           if (method === 'models.generate' || method === 'agent.run') modelCalls++
           if (method === 'models.catalog') return [{ id: 'fixture', name: 'Fixture provider', models: [{ id: 'fixture', name: 'Fixture model' }] }]
-          if (method === 'workflowx.status') return 'available'
-          if (method === 'workflowx.open') return null
+          if (method === 'weave.status') return 'available'
+          if (method === 'weave.open') return null
           if (method === 'models.select') return { providerId: 'fixture', modelId: 'fixture', contextWindow: 262144, maxOutputTokens: 8192 }
           if (method === 'models.probe') return { ready: true }
           if (method === 'models.verify') return { model: (input as any).model, score: 1 }
@@ -110,11 +110,12 @@ void app.whenReady().then(async () => {
     mount = await service.mount('official.blueprint', view, view !== 'settings' ? 'project' : null, view !== 'settings' ? root : null)
     await runtime.create('official.blueprint', mount)
     service.active(mount.instanceId, mount.binding, true)
-    runtime.setBounds(mount.instanceId, mount.binding, { x: 0, y: 0, width: 1440, height: 920 })
+    runtime.setBounds(mount.instanceId, mount.binding, { x: 0, y: 0, width: 1440, height: 920, bottomLeftRadius: view === 'settings' ? 0 : 16 })
     return mount.url
   }
   ;(globalThis as any).blueprintProbe = { open, notifications, failedCalls, releaseInitial: () => releaseInitial?.(), releaseIndex: () => { initialPending = false; releaseIndex?.() },
-    resize: (width: number, height: number) => runtime.setBounds(mount!.instanceId, mount!.binding, { x: 0, y: 0, width, height }),
+    resize: (width: number, height: number, bottomLeftRadius?: number) =>
+      runtime.setBounds(mount!.instanceId, mount!.binding, { x: 0, y: 0, width, height, bottomLeftRadius }),
     lifecycle: () => ({ startsBeforeInstall, startsAfterInstall, nativeStarts, processes: nativeProcesses.size, modelCalls }),
     editDiscussionDraft: async (value: string) => new PluginStorage(join(pluginHome, 'data')).mutate('official.blueprint',
       `project:${createHash('sha256').update(root).digest('hex')}`, 'blueprint-discussion-draft', value, undefined, () => {}),
@@ -134,12 +135,12 @@ void app.whenReady().then(async () => {
     async connectWeave() {
       const file = await originalFiles.readFile(join(directory, 'release', config.weave.basename + '.jxp'))
       await service.installOfficial(file, config.weave.signed)
-      await service.enable('official.workflowx', ['project'])
-      configureWorkflowMcp(async id => await service.projectMcpCommand('official.workflowx', id)
-        ? { command: 'node', args: [join(directory, 'launcher.cjs'), 'official.workflowx', 'workflowx'], env: { JANUSX_PLUGIN_HOME: pluginHome } }
+      await service.enable('official.weave', ['project'])
+      configureWorkflowMcp(async id => await service.projectMcpCommand('official.weave', id)
+        ? { command: 'node', args: [join(directory, 'launcher.cjs'), 'official.weave', 'weave'], env: { JANUSX_PLUGIN_HOME: pluginHome } }
         : undefined)
     },
-    async disableWeave() { await service.disable('official.workflowx') },
+    async disableWeave() { await service.disable('official.weave') },
     async settings(value: unknown, expectedRevision: string) { return service.nativeCall('official.blueprint', 'settings.update', JSON.parse(JSON.stringify({ value, expectedRevision })), null, null, new AbortController().signal) },
     readSettings: () => service.nativeCall('official.blueprint', 'settings.snapshot', null, null, null, new AbortController().signal),
     readReview: () => service.nativeCall('official.blueprint', 'review.read', null, 'project', root, new AbortController().signal),

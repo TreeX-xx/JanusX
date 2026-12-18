@@ -1,4 +1,4 @@
-// Note: .agents/notes/blueprint/blueprint-official-plugin.md
+// weave:blueprint-install
 import { useState } from 'react'
 import { pluginIcons } from '@/extensions/plugin-icons'
 import styles from './PluginSettingsPanel.module.css'

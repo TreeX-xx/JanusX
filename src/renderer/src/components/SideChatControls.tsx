@@ -10,7 +10,7 @@ import styles from './ConversationSideChat.module.css'
 
 export type SideChatPanel = 'model' | 'effort' | null
 
-// Note: .agents/notes/workbench/conversation/terminal-dialog-dual-mode.md
+// weave:workbench-conversation-native-chat
 // These choices belong only to the child. Never dispatch settings on the terminal controller.
 export function SideChatControls({ snapshot, selection, panel, setPanel, onSelect, disabled }: {
   snapshot: ConversationSnapshot; selection: SideChatSettings; panel: SideChatPanel

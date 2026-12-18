@@ -1,4 +1,4 @@
-// Note: approval binds the displayed proposal — see .agents/notes/knowledge/requirements/unified-memory-laya-primary.md
+// approval binds the displayed proposal — see weave:knowledge
 import type { CandidateFact, CandidateGraphEdge, CandidateWikiPatch } from './knowledge'
 
 export type ReviewCandidate = CandidateFact | CandidateGraphEdge | CandidateWikiPatch

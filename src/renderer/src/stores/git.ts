@@ -113,7 +113,7 @@ export const useGitStore = create<GitStore>((set, get) => ({
   },
 
   fetchLog: async (cwd, scope = 'all') => {
-    // Note: .agents/notes/workbench/files/file-tree-reveal-race.md — history must
+    // weave:workbench-files-tree — history must
     // settle for the current scope before the shared glass clears.
     const generation = ++logGeneration
     const logCwd = normalizeGitCwd(cwd)

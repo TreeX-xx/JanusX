@@ -1,4 +1,4 @@
-// Note: legacy records require fresh confirmation against unchanged source content — see .agents/notes/knowledge/requirements/unified-memory-laya-primary.md
+// legacy records require fresh confirmation against unchanged source content — see weave:knowledge
 import { readFile } from 'node:fs/promises'
 import { assertFactReviewReady } from './fact-review-recovery'
 import { join } from 'node:path'

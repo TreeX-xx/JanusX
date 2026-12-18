@@ -47,29 +47,29 @@
       "name": "@janusx/llm-core",
       "version": "0.1.0",
       "file": "janusx-llm-core-0.1.0.tgz",
-      "sha256": "09d446645216de21e9a46f6acbdf052efef95ba3bbdf38d40a2f35153ba0975c",
-      "integrity": "sha512-XXvnAtgfWl+M6H+Ze/ZwqG880H+4R7DnaTfZis25JTMRRW3/W4Q8EbJ0uiFDAk89aG8u4kuujkzh+jIxm09/9w=="
+      "sha256": "cd18f5481a213df40cd989422aa31850cac2a77264895cd4d714f085357057dc",
+      "integrity": "sha512-6iVgYDcbeBzi0BY1CVJCht2f1WejvtbetIoQcsQem8gFuAUyQ/0W27NvWz3lEC7NHOH2RDZ36J4JcUXZOPmCvQ=="
     },
     {
       "name": "@janusx/note-tools",
       "version": "0.1.0",
       "file": "janusx-note-tools-0.1.0.tgz",
-      "sha256": "e4bb8d2c25906ad3c5d996b93a724f469bcf434cc4ae912bc9fd8b22b31bb087",
-      "integrity": "sha512-6OLuxt6IHSMY0PjjNK8YXRzrSqye6cgqz84hdy3jYYuDr3ytH7qBj7UrhMdg9GJqf5DopJgFOBPzFeCGlUHMdw=="
+      "sha256": "36ce40dd76f0c50a6d098705c9c14a96b4e2c668aa79fa649694aeb95cf9423e",
+      "integrity": "sha512-2aIwlvCqwkw656VlCsktbkq/TkKH2HrW4mfuj54vC7ly7H8g10ukoJkomnQHqoXExx50dua9ycVQROQ1ebj3Iw=="
     },
     {
       "name": "@janusx/plugin-sdk",
       "version": "0.1.0",
       "file": "janusx-plugin-sdk-0.1.0.tgz",
-      "sha256": "8c571106a89d1b59b94270893bfc81b83a04726097a61fe72d68323f1caa727c",
-      "integrity": "sha512-nmmQM/VCT7BqdjB7j/TfFemoOrQsZvF5oO3PpUMcwCCYm1joKtYwowF68Jplh3g1+lbnuJKw9A0FfchtV01ldQ=="
+      "sha256": "8bc31e397ce557da064dd8e928876953fb536dc63871e22b25099caa678afee5",
+      "integrity": "sha512-j8hOLAcKnM3+g5+N/5jKwAYAGIJg+YLyW6zXAKCTmt5yQgWJkhSmxIbxykldoBl5qvpm0xEXRCRIEzxVqBJcTg=="
     },
     {
       "name": "@janusx/ui",
       "version": "0.1.0",
       "file": "janusx-ui-0.1.0.tgz",
-      "sha256": "ba8224c0290d93cd121211b0b33abfaa23d68606194cc085a80d41f855d3a642",
-      "integrity": "sha512-qB0wrgakchQWWZZGn6LvRpn+Jx5BGBCbzQMLhP3rGWnlZQ01Htz8z5W1+JHJw6+Qb6xN4VwfO03d7FadEd2yTg=="
+      "sha256": "0cd8f155d83c977085533445e1018e7b04135bc0ded6c83eb12d5d43df665e76",
+      "integrity": "sha512-vY2dxC8NQdhb9TiVCgzZNwR4PRCvh21p1JQtnyHo1rX1/9IS889Zdksn9r5yogxgswzQNK7iUuV2bUf3BvASWw=="
     }
   ]
 }

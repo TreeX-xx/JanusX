@@ -21,7 +21,7 @@ const settingsEntries: Partial<Record<string, () => Promise<unknown>>> = {
   'feishu/settings': () => import('../../../plugins/feishu/src/settings'),
   'feishu-docs/settings': () => import('../../../plugins/feishu-docs/src/view'),
   'personal-profile/settings': () => import('../../../plugins/personal-profile/src/view'),
-  'workflowx/settings': () => import('../../../plugins/workflowx/settings'),
+  'weave/settings': () => import('../../../plugins/weave/settings'),
 }
 const key = kind + '/' + viewId
 const pluginEntry = settingsEntries[key]
@@ -85,7 +85,7 @@ if (!params.has('frame')) {
       else if (kind === 'personal-profile' && method === 'settings.read') result = { ok: true, value: { episodeTtlDays: 30 } }
       else if (method === 'context.subscribe') result = { subscriptionId: 'fixture-context' }
       else if (kind === 'superagent' && method === 'settings.read') result = {
-        workflowx: false, defaultBackend: 'codex', enabled: ['codex', 'claude'], capacity: 3, idle: 30,
+        weave: false, defaultBackend: 'codex', enabled: ['codex', 'claude'], capacity: 3, idle: 30,
         profiles: { codex: { model: null, effort: null }, claude: { model: null, effort: null } },
       }
       else if (kind === 'superagent' && method === 'settings.models') result = []
@@ -107,8 +107,8 @@ if (!params.has('frame')) {
       else if (method === 'settings.credential-status' || method === 'settings.credential-set') result = { configured: false }
       else if (method === 'settings.check') result = { generation: { status: 'ready' }, jev: { status: 'disabled' } }
       else if (method === 'migration.status') result = { steps: {} }
-      else if (method === 'workflowx.status') result = params.get('workflowx') ?? 'available'
-      else if (method === 'workflowx.open') result = null
+      else if (method === 'weave.status') result = params.get('weave') ?? 'available'
+      else if (method === 'weave.open') result = null
       else if (method === 'legacy.list') result = [{ id: 'legacy', name: 'Legacy blueprint', nodes: 1 }]
       else if (method === 'legacy.preview') result = { token: 'preview-1', notes: [{ uri: 'note://fixture', title: 'Imported note', kind: 'decision' }], warnings: [], documents: [] }
       else if (method === 'legacy.apply') result = { ok: true }

@@ -1,4 +1,4 @@
-// Note: .agents/notes/workbench/browser/browser-computer-use.md
+// weave:workbench-browser-control
 import { app } from 'electron'
 import { localPlatform } from '../platform/local-platform'
 import { runProcess } from '../platform/process-host'
@@ -11,6 +11,7 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import { z } from 'zod'
 import { configService } from '../config/service'
+import { computerPreview } from './preview'
 import { computerTools } from './tools'
 import type { ComputerActivity, ComputerPermission, ControlStatus } from '../../shared/ipc/control'
 
@@ -22,6 +23,7 @@ interface DesktopWindow { pid: number; window_id: number; app_name: string; titl
 interface Turn {
   signal: AbortController
   owner: string
+  previewOwner?: string
   session: string
   windows: Map<string, DesktopWindow>
   window?: DesktopWindow
@@ -42,6 +44,7 @@ export function computerActivities(): ComputerActivity[] {
 export function endComputerTurn(runId: string) {
   const turn = turns.get(runId)
   turns.delete(runId)
+  computerPreview(turn?.previewOwner, runId)
   turn?.signal.abort(new Error('Computer control stopped. Start a new turn or reconnect.'))
 }
 export function resetComputer() {
@@ -119,11 +122,11 @@ export async function computerStatus(): Promise<ControlStatus['computer']> {
   try { await readyClient(); return { ...base, connected: true } }
   catch (e) { return { ...base, error: e instanceof Error ? e.message : String(e), missingPermissions: e instanceof PermissionError ? e.missing : undefined } }
 }
-export async function beginComputerTurn(runId: string, owner: string) {
+export async function beginComputerTurn(runId: string, owner: string, previewOwner?: string) {
   const stamp = generation
   await readyClient()
   if (stamp !== generation || updating) throw new Error('Computer control configuration changed')
-  turns.set(runId, { owner, signal: new AbortController(), session: randomUUID(), windows: new Map(), elements: new Set() })
+  turns.set(runId, { owner, previewOwner, signal: new AbortController(), session: randomUUID(), windows: new Map(), elements: new Set() })
 }
 // Bind the generation when tools are offered, even if the first call comes much later.
 export function deferComputerTurn(runId: string, owner: string) {
@@ -131,7 +134,7 @@ export function deferComputerTurn(runId: string, owner: string) {
   let ready: Promise<void> | undefined
   return async () => {
     if (stamp !== generation || updating) throw new Error('Computer control configuration changed')
-    ready ??= beginComputerTurn(runId, owner).catch(error => { ready = undefined; throw error })
+    ready ??= beginComputerTurn(runId, owner, 'chat:' + owner).catch(error => { ready = undefined; throw error })
     await ready
   }
 }
@@ -167,6 +170,7 @@ export function callComputer(runId: string, name: string, input: Record<string, 
       const win = turn.windows.get(String(input.window))
       if (!win || [...turns.values()].some(other => other !== turn && other.window && keyOf(other.window) === keyOf(win))) throw new Error('List available windows again')
       turn.window = win
+      computerPreview(turn.previewOwner, runId, { id: win.window_id, pid: win.pid, app: win.app_name, title: win.title, display: null })
       turn.elements.clear(); turn.capture = undefined
       return { app: win.app_name, title: win.title }
     }

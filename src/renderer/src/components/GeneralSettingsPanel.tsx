@@ -14,7 +14,7 @@ import { useExperimentalStore } from '@/stores/experimental'
 import { updateExperimentalFeatures } from '@/services/experimental-features'
 import { MobileRemoteControl } from './MobileRemoteControl'
 
-// Note: .agents/notes/workspace/workspace-state-storage.md
+// weave:workspace-storage
 export function GeneralSettingsPanel({ view = 'general' }: { view?: 'general' | 'appearance' }) {
   const { t } = useI18n('settings')
   const languagePreference = useLanguagePreference()

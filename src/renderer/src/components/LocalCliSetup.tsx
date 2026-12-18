@@ -16,7 +16,7 @@ export function LocalCliSetup() {
   const { i18n, t } = useTranslation()
   const text = (zh: string, en: string) => i18n.language.startsWith('zh') ? zh : en
   const { agyProgress, cancellable, cancelling, cancelDownload } = useAgyInstallProgress(true)
-  // Note: .agents/notes/terminal/cli/cc-switch-multi-terminal.md
+  // weave:terminal-cli-cli-manager
   // The initial probe reserves the launch intent, but is not a setup request yet.
   const open = Boolean(request && !request.checking)
   useEffect(() => {

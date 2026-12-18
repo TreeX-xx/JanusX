@@ -1,4 +1,4 @@
-// .agents/notes/plugins/integrations/module.md
+// weave:plugins-integrations
 import { randomBytes, randomUUID } from 'node:crypto'
 import { readFile, rm } from 'node:fs/promises'
 import { createServer } from 'node:http'

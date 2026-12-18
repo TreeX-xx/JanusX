@@ -54,8 +54,8 @@ export async function claudeConversationFixture(firstStageGate?: Promise<void>) 
     const latest = body.messages.at(-1)?.content
     const hasResult = (Array.isArray(latest) && latest.some((item: any) => item.type === 'tool_result')) || JSON.stringify(latest).includes('<task-notification>')
     const plans: Record<string, { name: string; input: object }> = {
-      CC_WORKFLOWX_READ: { name: 'mcp__workflowx__workflowx_read', input: { resource: 'engineeringX' } },
-      CC_WORKFLOWX_NOTES: { name: 'mcp__workflowx__workflowx_note_list', input: {} },
+      CC_WEAVE_READ: { name: 'mcp__weave__weave_read', input: { resource: 'engineeringX' } },
+      CC_WEAVE_NOTES: { name: 'mcp__weave__weave_list', input: {} },
       CC_WEB_SEARCH: { name: 'WebSearch', input: { query: 'JanusX isolated approval fixture' } },
       CC_WORKER_REPORT: { name: 'mcp__janus_worker__report_work', input: { reportId: randomUUID(), kind: 'ready', summary: 'Worker fixture finished', report: fixtureWorkerReport('Native Claude MCP report') } },
       CC_QUESTION: { name: 'AskUserQuestion', input: { questions: [
@@ -71,12 +71,12 @@ export async function claudeConversationFixture(firstStageGate?: Promise<void>) 
       CC_TODO_START: { name: 'TodoWrite', input: { todos: [{ content: 'Verify legacy todo', status: 'in_progress', activeForm: 'Verifying legacy todo' }] } },
       CC_TODO_CLEAR: { name: 'TodoWrite', input: { todos: [] } },
     }
-    if (marker === 'CC_WORKFLOWX_FIX') {
+    if (marker === 'CC_WEAVE_FIX') {
       const used = new Set(body.messages.flatMap((row: any) => Array.isArray(row.content) ? row.content : [])
         .filter((block: any) => block.type === 'tool_use').map((block: any) => block.name))
       const file = join(cwd, 'counter.cjs')
       const sequence = [
-        { name: 'mcp__workflowx__workflowx_read', input: { resource: 'engineeringX' } },
+        { name: 'mcp__weave__weave_read', input: { resource: 'engineeringX' } },
         { name: 'Read', input: { file_path: file } },
         { name: 'Edit', input: { file_path: file, old_string: 'a - b', new_string: 'a + b' } },
         { name: 'Bash', input: { command: 'node check.cjs', description: 'Run the project check' } },

@@ -1,4 +1,4 @@
-// Note: .agents/notes/plugins/automations/automation-platform.md
+// weave:plugins-automations
 import { z } from 'zod'
 import type { ChatTurnPorts } from '@janus-agent/janus-agent'
 import {

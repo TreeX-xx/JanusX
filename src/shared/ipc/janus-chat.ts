@@ -59,7 +59,7 @@ export interface PersistedJanusConversation {
   toolTraces: ChatToolTraceEntry[]
   engineeringContext?: EngineeringContext
   /** The memo file this session maintains. One session owns exactly one memo;
-   *  switching or leaving it ends the session. See .agents/notes/knowledge/memo/user-todo-janus.md */
+   *  switching or leaving it ends the session. See weave:knowledge-memo */
   memoId?: string
   artifactRefs?: EngineeringNoteRef[]
   activeRunRefs?: Array<{ taskUri: string; runId: string }>

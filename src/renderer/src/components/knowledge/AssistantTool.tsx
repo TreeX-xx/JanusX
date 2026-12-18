@@ -8,7 +8,7 @@ import { MemoryReviewTool } from './MemoryReviewTool'
 import styles from './AssistantTool.module.css'
 import surface from './MemorySurface.module.css'
 
-// Note: assistant sections share the session tab pattern — see .agents/notes/knowledge/tasks/knowledge-review-status-audit-plan.md
+// assistant sections share the session tab pattern — see weave:knowledge-provenance
 export function AssistantTool({ active }: {
   active: boolean; workspaceId: string | null; workspacePath: string | null
 }) {

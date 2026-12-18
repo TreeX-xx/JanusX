@@ -1,7 +1,7 @@
 import { ScrollArea } from '@janusx/ui'
 import { useLayoutEffect, useRef } from 'react'
 import { usePluginSnapshot } from '@/extensions/plugin-runtime'
-// Note: .agents/notes/workbench/right-dock.md
+// weave:workbench-sidebar
 import { Puzzle } from 'lucide-react'
 import { getRightToolDefinitions, isRightToolEnabled, rightToolLabel } from '@/right-tools/registry'
 import type { RightToolDefinition, RightToolId } from '@/right-tools/types'

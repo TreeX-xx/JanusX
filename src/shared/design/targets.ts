@@ -1,4 +1,4 @@
-// Note: .agents/notes/plugins/design/requirements/design-plugin-live-preview.md
+// weave:plugins-design-design-preview
 // Files keep their existing worktree-relative identity. Managed pages omit their transient port.
 export const designFileExtensions = ['tsx', 'jsx', 'vue', 'html', 'htm']
 export interface DesignPageService { project: string; config: string; origin: string; managed: boolean }

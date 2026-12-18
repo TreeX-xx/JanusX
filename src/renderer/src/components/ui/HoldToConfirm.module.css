@@ -5,7 +5,7 @@
   user-select: none;
 }
 
-/* Shared workspace hold actions are documented in .agents/notes/plugins/integrations/service-integrations.md. */
+/* Shared workspace hold actions are documented in weave:plugins-integrations. */
 .holding::before {
   position: absolute;
   inset-inline: min(8px, 15%);

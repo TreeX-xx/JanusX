@@ -10,7 +10,7 @@ export function useExtensionCommands() {
   return useSyncExternalStore(extensionCommands.subscribe, extensionCommands.getSnapshot, extensionCommands.getSnapshot)
 }
 
-// Note: .agents/notes/plugins/plugin-contract-v1.md — one visible launcher per workbench.
+// weave:plugins-sdk — one visible launcher per workbench.
 export function useToolbarWorkbenches(projectOpen: boolean) {
   useExtensionViews()
   useExtensionCommands()

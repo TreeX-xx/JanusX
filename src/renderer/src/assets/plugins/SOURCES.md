@@ -10,7 +10,7 @@ The following illustrations were created for JanusX.
 - [SuperAgent](superagent.svg) connects a cream lead robot to two lilac workers on a plum tile.
 - [Personal Profile](personal-profile.svg) is an original JanusX mark. A jade profile on a cream index card sits in front of a second mint card.
 - [Roundtable](roundtable.svg) seats three apricot figures around a cream tabletop on a terracotta tile.
-- [WorkflowX](workflowx.svg) is an original JanusX flowchart. A start circle leads to an orange decision diamond. Both branches reach the checked endpoint, one directly and one through an apricot process box.
+- [Weave](weave.svg) is an original JanusX flowchart. A start circle leads to an orange decision diamond. Both branches reach the checked endpoint, one directly and one through an apricot process box.
 - The Automations plugin pairs a cream cycle arrow with an amber lightning bolt. The Repository card carries dark code brackets on two mint layers. [Automations](automations.svg) · [Repository](repository.svg)
 - [Design](design.svg) uses a cream nib and rose ink stroke on a burgundy tile.
 

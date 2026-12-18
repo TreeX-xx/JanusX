@@ -1,4 +1,4 @@
-// Note: mechanical noteX gate lives here — see .agents/notes/blueprint/documents/note-mechanical-checks.md
+// Legacy Note validation for compatibility tests and historical audits. See weave:blueprint-documents-legacy-reader
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -213,13 +213,7 @@ function rel(root, abs) {
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
-  const { errors, checked, harnessChecked, diagnostics } = checkNotes()
-  for (const d of diagnostics) console.warn(JSON.stringify(d))
-  if (errors.length) {
-    console.error('agent-notes check failed: ' + checked + ' legacy + ' + harnessChecked + ' harness Notes, ' + errors.length + ' errors')
-    for (const e of errors) console.error(`  - ${e}`)
-    process.exitCode = 1
-  } else {
-    console.log('Agent notes verified: ' + checked + ' legacy + ' + harnessChecked + ' harness Notes, 0 errors, ' + diagnostics.length + ' explicit link diagnostics.')
-  }
+  // Preserve the old CLI while the exported checker covers legacy fixtures.
+  const { checkWeave } = await import('./check-weave.mjs')
+  await checkWeave()
 }

@@ -10,14 +10,14 @@ import figma from '../../../plugins/figma/manifest.json'
 import mermaid from '../../../plugins/mermaid/manifest.json'
 import notion from '../../../plugins/notion/manifest.json'
 import roundtable from '../../../plugins/roundtable/manifest.json'
-import workflowx from '../../../plugins/workflowx/manifest.json'
+import weave from '../../../plugins/weave/manifest.json'
 import { parsePluginManifest } from '../../../packages/plugin-sdk/src/index'
 import type { PluginHostSnapshot } from '../../../src/shared/ipc/plugins'
 
 export function installPluginSettingsFixture() {
   const params = new URLSearchParams(location.search)
   const publisher = params.get('plugin-publisher') ?? 'JanusX'
-  const gallery = [blueprint, superagent, profile, roundtable, workflowx, docker, cpa, figma, automations, repository, mermaid, notion]
+  const gallery = [blueprint, superagent, profile, roundtable, weave, docker, cpa, figma, automations, repository, mermaid, notion]
   const manifests = (params.has('plugin-gallery') ? gallery : [blueprint]).map(raw => parsePluginManifest(JSON.stringify(raw)))
   const snapshot: PluginHostSnapshot = {
     developmentMode: false, plugins: [], logs: [],
@@ -32,7 +32,7 @@ export function installPluginSettingsFixture() {
       if (input.type === 'import') return { ok: true, data: { imported: false } }
       if (input.type === 'installOfficial' || input.type === 'importPackage') {
         const manifest = input.type === 'importPackage'
-          ? parsePluginManifest(JSON.stringify(workflowx))
+          ? parsePluginManifest(JSON.stringify(weave))
           : manifests.find(item => item.id === input.id)
         if (!manifest) throw new Error('Unknown fixture plugin')
         snapshot.plugins.push({ manifest, enabled: false, state: 'disabled', digest: 'synthetic-fixture',

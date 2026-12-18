@@ -7,7 +7,7 @@
 :root[data-memory-saver] { --janusx-lightweight: on; }
 
 /* Foreground loads, scoped to the content being replaced.
-   Note: .agents/notes/workbench/files/file-tree-reveal-race.md */
+   weave:workbench-files-tree */
 @media (prefers-reduced-motion: no-preference) {
   [data-refresh-content] {
     transition: filter 180ms cubic-bezier(.2, .75, .3, 1);
@@ -41,7 +41,7 @@ body {
   height: 100vh;
 }
 
-/* Note: .agents/notes/workbench/appearance/standalone-editor-initial-theme.md
+/* weave:workbench-appearance-theme
    Windows keeps the theme canvas until a surface needs alpha. AppKit also uses it for clear corners. */
 @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
   html[data-sidebar-material]:has(.workbench-shell:is([data-platform='darwin'], [data-sidebar-glass], [data-conversation-glass])) {
@@ -74,10 +74,10 @@ body.desktop-toast-body {
   --conversation-emphasis: color-mix(in srgb, var(--status-info) 70%, var(--shell-text));
   /* One reading column across native sessions, Janus and SuperAgent. */
   --conversation-width: 800px;
-  --conversation-font-size: 15px;
-  --conversation-line-height: 1.7;
+  --conversation-font-size: 14px;
+  --conversation-line-height: calc(20 / 14);
   --conversation-input-font-size: var(--conversation-font-size);
-  --conversation-input-line-height: 1.6;
+  --conversation-input-line-height: var(--conversation-line-height);
   --conversation-input-min-height: 40px;
   --conversation-bubble-padding: 9px 15px;
   --conversation-bubble-radius: 17px;
@@ -86,6 +86,18 @@ body.desktop-toast-body {
   --conversation-focus-ring: color-mix(in srgb, var(--shell-muted) 30%, transparent);
   --conversation-focus-border: color-mix(in srgb, var(--shell-muted) 30%, var(--shell-border));
   --conversation-focus-shadow: color-mix(in srgb, var(--shell-text) 5%, transparent);
+}
+
+/* Shared system text for drafts and replies. See weave:workbench-conversation-reading. */
+.conversation-markdown,
+.janus-chat[data-conversation-style] .janus-chat-message-content,
+[data-agent-session] [data-side-source="message"],
+[data-conversation-input],
+[data-question-answer-input],
+:is(.janus-chat[data-conversation-style], .rt-room) .janus-chat-input {
+  font-weight: 400;
+  letter-spacing: normal;
+  -webkit-font-smoothing: antialiased;
 }
 
 /* 输入提示色走主题 dim 令牌：行内样式输入（会话搜索、Git 提交框、文件树搜索等）
@@ -496,7 +508,7 @@ textarea::placeholder {
 }
 
 /* App dialog close controls: visible X on both platforms. */
-/* Note: .agents/notes/desktop/window-controls.md */
+/* weave:desktop-window-controls */
 .modal-close-light,
 .panel-header-action {
   width: 28px;
@@ -540,7 +552,7 @@ textarea::placeholder {
   border: 1px solid var(--shell-border);
   border-radius: 8px;
   /* 实色卡片：去掉毛玻璃，半透底 + blur 在主窗口上就是灰色玻璃壳，与桌面 Toast 同口径
-     Note: solid card without backdrop-filter — see .agents/notes/workbench/island/desktop-toast.md
+     solid card without backdrop-filter — see weave:workbench-island-notifications
      颜色走主题统一令牌（默认 planche 纸面、dark 经典黑），禁止硬编码色。 */
   background: var(--shell-card);
   box-shadow: 0 16px 42px color-mix(in srgb, var(--shadow-color) 35%, transparent), inset 0 1px 0 var(--shell-border-soft);
@@ -742,7 +754,7 @@ textarea::placeholder {
   initial-value: 0;
 }
 
-/* Note: .agents/notes/workbench/terminal-sidebar-states.md
+/* weave:workbench-navigation
    The workspace canvas slides over the glass beneath both the titlebar and the compact rail. */
 .workbench-shell {
   --workbench-expanded-width: round(nearest, clamp(216px, calc((100vw - 2 * var(--window-frame-inset)) * .1875), 280px), 1px);
@@ -768,7 +780,7 @@ html[data-sidebar-material] .workbench-shell:has(.window-controls[data-platform=
 @media (forced-colors: none) {
   .workbench-shell[data-platform='win32'] { --window-edge-width: 0px; }
 }
-/* Note: .agents/notes/desktop/window-controls.md */
+/* weave:desktop-window-controls */
 .workbench-shell:not([data-platform='darwin']):has(> .workbench-titlebar .window-controls[data-maximized='true']),
 .workbench-shell:has(> .workbench-titlebar .window-controls[data-fullscreen='true']) { --window-edge-width: 0px; }
 @media (display-mode: fullscreen) { .workbench-shell { --window-edge-width: 0px; } }
@@ -836,7 +848,7 @@ html[data-sidebar-material] .workbench-shell:has(.window-controls[data-platform=
 .workbench-grid { grid-area: 2 / 1 / 3 / -1; grid-template-columns: subgrid; }
 @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
   /* Paint the session tint once, behind the active pane and its titlebar.
-     See .agents/notes/workbench/appearance/standalone-editor-initial-theme.md. */
+     See weave:workbench-appearance-theme. */
   html[data-sidebar-material] .workbench-shell[data-conversation-glass]:has(.workbench-grid > main:not([aria-hidden=true]) [data-session-canvas]) {
     --workspace-layer: transparent;
     --workspace-underlay: color-mix(in srgb, var(--workbench-page) calc(100% - var(--conversation-transparency)), transparent);

@@ -1,4 +1,4 @@
-// Note: .agents/notes/plugins/design/requirements/design-plugin-live-preview.md
+// weave:plugins-design-design-preview
 import { randomUUID } from 'node:crypto'
 import { lstat, mkdir, readFile, readdir, realpath, rename, rm, rmdir, writeFile } from 'node:fs/promises'
 import { basename, isAbsolute, join } from 'node:path'

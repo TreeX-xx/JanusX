@@ -25,7 +25,7 @@ export interface ConversationHistoryBookmark {
   disclosures: HistoryDisclosureStates; positions: Map<string, HistoryTextPosition>
 }
 
-/** Explicit history entry and bounded pages: .agents/notes/workbench/long-session-performance.md */
+/** Explicit history entry and bounded pages: weave:workbench-long-session */
 export const ConversationHistoryBrowser = memo(function ConversationHistoryBrowser({ terminalId, threadId, engine, workspacePath, bookmark, openFile, close }: {
   terminalId: string; threadId: string; engine: ConversationEngine; workspacePath?: string; bookmark: ConversationHistoryBookmark; openFile(path: string): Promise<void>; close(): void
 }) {

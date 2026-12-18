@@ -6,7 +6,7 @@ import {
   type TapPoint,
 } from './islandInteraction'
 
-// Note: .agents/notes/workbench/island/island-hifi-optimized-alignment.md — Island activation.
+// weave:workbench-island-island — Island activation.
 const SWIPE_THRESHOLD = 60          // 下滑展开通知的阈值 px
 
 interface IslandGestureOptions {

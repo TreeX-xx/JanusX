@@ -1,4 +1,4 @@
-// Note: shared model transport retained during engineering exit — see .agents/notes/blueprint/implementation-baseline.md
+// shared model transport retained during engineering exit — see weave:blueprint-roadmap
 export function modelEndpoint(value: string, local = false): URL {
   let url: URL
   try { url = new URL(value) } catch { throw new Error('invalid-model-endpoint') }

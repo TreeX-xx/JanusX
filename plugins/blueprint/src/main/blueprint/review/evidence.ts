@@ -1,4 +1,4 @@
-// Note: review sources are opened by the agent on demand — see .agents/notes/blueprint/review/review-first-release.md
+// review sources are opened by the agent on demand — see weave:blueprint-review-review-scope
 import { createHash } from 'node:crypto'
 import { execFile } from 'node:child_process'
 import { readdir } from 'node:fs/promises'

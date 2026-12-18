@@ -1,4 +1,4 @@
-// Note: .agents/notes/workbench/global-tool-layout.md — global content has its own layout and lifetime.
+// weave:workbench-aux-panels — global content has its own layout and lifetime.
 import { create } from 'zustand'
 import { useSuperAgentUIStore } from './superagent-ui'
 import {

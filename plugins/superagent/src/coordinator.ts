@@ -1,4 +1,4 @@
-// Note: .agents/notes/agent/superagent/superagent-plugin-migration.md — one native activation owns its admitted turns.
+// weave:agent-superagent-entry — one native activation owns its admitted turns.
 import { NativeServiceError, type JsonValue } from '@janusx/plugin-sdk'
 import { z } from 'zod'
 
@@ -21,10 +21,10 @@ export function createCoordinator(host?: { call(method: string, value: JsonValue
   return {
     async call(method: string, value: JsonValue, signal: AbortSignal): Promise<JsonValue> {
       signal.throwIfAborted()
-      if (['workflowx.status', 'workflowx.open', 'settings.read', 'settings.save', 'settings.model', 'settings.models', 'settings.capacity', 'settings.idle', 'workers.list'].includes(method)) {
+      if (['weave.status', 'weave.open', 'settings.read', 'settings.save', 'settings.model', 'settings.models', 'settings.capacity', 'settings.idle', 'workers.list'].includes(method)) {
         const view = z.object({ instanceId: z.string().uuid(), input: z.unknown(), project: z.object({ id: identity }).passthrough().nullable() }).strict().parse(value)
         if (!host || method === 'workers.list' && !view.project) throw new NativeServiceError('STALE_CONTEXT')
-        if (method === 'workflowx.status' || method === 'workflowx.open') return host.call(method, null, signal)
+        if (method === 'weave.status' || method === 'weave.open') return host.call(method, null, signal)
         return host.call('superagent.' + method, { workspaceId: view.project?.id ?? null, input: view.input as JsonValue }, signal)
       }
       if (method === 'scheduler.admit') {

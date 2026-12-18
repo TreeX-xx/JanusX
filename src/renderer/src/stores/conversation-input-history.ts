@@ -1,4 +1,4 @@
-// Note: .agents/notes/workbench/conversation/terminal-dialog-dual-mode.md
+// weave:workbench-conversation-native-chat
 import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
 import { capabilityPromptParts, capabilityToken } from '../../../shared/conversation-capabilities'

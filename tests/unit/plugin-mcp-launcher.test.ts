@@ -19,16 +19,16 @@ async function fixture() {
   const directory = await mkdtemp(join(tmpdir(), 'plugin-mcp-'))
   cleanup.push(() => rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }))
   const trust = generateKeyPairSync('ed25519'), keys = { test: trust.publicKey.export({ type: 'spki', format: 'pem' }).toString() }
-  const manifest = JSON.parse(await readFile('plugins/workflowx/manifest.json', 'utf8'))
-  const bundled = gunzipSync(await readFile('plugins/workflowx/upstream/workflowx-mcp.cjs.gz'))
+  const manifest = JSON.parse(await readFile('plugins/weave/manifest.json', 'utf8'))
+  const bundled = gunzipSync(await readFile('plugins/weave/upstream/weave-mcp.cjs.gz'))
   const files = new Map([['manifest.json', Buffer.from(JSON.stringify(manifest))], ['dist/service.cjs', Buffer.from('module.exports = {}')],
-    ['dist/workflowx-mcp.cjs', bundled]])
+    ['dist/weave-mcp.cjs', bundled]])
   for (const view of manifest.contributes.views) files.set(view.entry, Buffer.from('<p>MCP fixture</p>'))
   const archive = await encodePluginArchive(files)
   const release = signPluginPayload({ schemaVersion: 1, id: manifest.id, name: manifest.name, description: '', publisher: 'Fixture', version: manifest.version,
     host: '>=0.9.13', pluginApi: manifest.engines.pluginApi, platforms: [`${process.platform}-${process.arch}`], url: 'https://example.com/test.jxp',
     bytes: archive.length, sha256: createHash('sha256').update(archive).digest('hex'), contentDigest: pluginContentDigest(files) }, 'test', trust.privateKey)
-  const options = { directory, pluginId: manifest.id, command: 'workflowx', keys, nativePlugins: { [manifest.id]: ['test'] }, hostVersion: '0.9.13', platform: `${process.platform}-${process.arch}` }
+  const options = { directory, pluginId: manifest.id, command: 'weave', keys, nativePlugins: { [manifest.id]: ['test'] }, hostVersion: '0.9.13', platform: `${process.platform}-${process.arch}` }
   const service = new PluginService({ directory, official: options, resolveProject: async () => ({ root: directory, name: 'fixture' }), changed() {}, event() {}, openView() {}, toast() {} })
   cleanup.push(() => service.dispose())
   await service.initialize(); await service.installOfficial(archive, release)
@@ -70,8 +70,8 @@ it('starts a verified installed Note MCP with no desktop and protects its live p
   transport.stderr?.on('data', () => {})
   cleanup.push(async () => { await client.close(); await transport.close() })
   await client.connect(transport)
-  expect((await client.listTools()).tools.map(tool => tool.name)).toContain('workflowx_note_read')
-  expect((await client.callTool({ name: 'workflowx_note_list', arguments: { workspacePath: workspace } })).isError).not.toBe(true)
+  expect((await client.listTools()).tools.map(tool => tool.name)).toContain('weave_get')
+  expect((await client.callTool({ name: 'weave_list', arguments: { workspacePath: workspace } })).isError).not.toBe(true)
   const packageDirectory = f.registry.plugins[0].packageDirectory
   expect(await pluginPackageInUse(f.directory, packageDirectory)).toBe(true)
   await expect(f.service.uninstall(f.manifest.id)).rejects.toThrow('Close the independent MCP clients')
@@ -79,7 +79,7 @@ it('starts a verified installed Note MCP with no desktop and protects its live p
   await client.close(); await transport.close()
   await expect.poll(() => pluginPackageInUse(f.directory, packageDirectory), { timeout: 5000 }).toBe(false)
   await f.service.uninstall(f.manifest.id)
-  await expect(resolveInstalledPluginMcp(f.options)).rejects.toThrow('Install the official plugin official.workflowx')
+  await expect(resolveInstalledPluginMcp(f.options)).rejects.toThrow('Install the official plugin official.weave')
 })
 it('keeps leased generations beyond rollback and protects their shared data until the client exits', async () => {
   const f = await fixture()
@@ -112,9 +112,9 @@ it('requires current consent, valid installed bytes and an explicitly trusted si
   f.registry.plugins[0].grant = permissionFingerprint(f.manifest)
   f.registry.plugins[0].enabled = false
   await writeFile(f.registryPath, JSON.stringify(f.registry))
-  await expect(resolveInstalledPluginMcp(f.options)).rejects.toThrow('Enable the official plugin official.workflowx')
+  await expect(resolveInstalledPluginMcp(f.options)).rejects.toThrow('Enable the official plugin official.weave')
   f.registry.plugins[0].enabled = true
   await writeFile(f.registryPath, JSON.stringify(f.registry))
-  await writeFile(join(f.registry.plugins[0].packageDirectory, 'dist/workflowx-mcp.cjs'), 'tampered')
+  await writeFile(join(f.registry.plugins[0].packageDirectory, 'dist/weave-mcp.cjs'), 'tampered')
   await expect(resolveInstalledPluginMcp(f.options)).rejects.toThrow('installed package changed')
 })

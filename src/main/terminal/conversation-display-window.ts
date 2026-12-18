@@ -3,7 +3,7 @@ import { isFinalAnswer, isProgressMessage } from '../../shared/conversation-outp
 
 // The native adapter evicts from the head at 500 items or 1M characters.
 // Leave space for the next native item (32K text + 32K file receipts).
-// See .agents/notes/workbench/long-session-performance.md
+// See weave:workbench-long-session
 const MAX_ITEMS = 500
 const MAX_CHARS = 1_000_000
 const RECENT_ITEMS = 12

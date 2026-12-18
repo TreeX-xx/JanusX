@@ -3,7 +3,7 @@ import { Button } from '@janusx/ui'
 import { useTranslation } from 'react-i18next'
 import styles from './InlinePreview.module.css'
 
-const colors = ['#538ce5', '#1ba68b', '#e29540', '#aa75dc', '#df6881', '#409ebc']
+const colors = ['var(--chart-blue)', 'var(--chart-teal)', 'var(--chart-gold)', 'var(--chart-purple)', 'var(--chart-rose)', 'var(--chart-cyan)']
 interface Series { name: string; values: number[] }
 interface Chart {
   type: 'bar' | 'line' | 'pie'

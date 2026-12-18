@@ -1,4 +1,4 @@
-/* Note: .agents/notes/knowledge/memo/user-todo-janus.md — shared island frame tokens. */
+/* weave:knowledge-memo — shared island frame tokens. */
 .janus-chat[hidden] { display: none; }
 .memo-trigger[data-compact], .janus-island-actions button { position: relative; display: inline-flex; flex: 0 0 26px; align-items: center; justify-content: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 5px; color: var(--shell-muted); background: transparent; }
 .memo-trigger[data-compact] .memo-trigger-label { display: none; }

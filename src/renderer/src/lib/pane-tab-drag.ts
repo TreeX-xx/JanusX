@@ -22,7 +22,7 @@ interface Strip {
   gap: number
 }
 
-// Note: pointer previews use untransformed tab geometry and commit only on release — see .agents/notes/workbench/pane-tab-reorder.md
+// pointer previews use untransformed tab geometry and commit only on release — see weave:workbench-splits
 export function startPaneTabDrag({ root, source, event, onActiveChange, onDrop }: PaneTabDragOptions): () => void {
   const pointerId = event.pointerId
   const origin = { x: event.clientX, y: event.clientY }

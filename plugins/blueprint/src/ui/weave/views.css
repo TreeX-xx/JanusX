@@ -1,4 +1,4 @@
-/* Note: .agents/notes/blueprint/evolution-roadmap.md */
+/* weave:blueprint-roadmap */
 .wv-finder kbd { white-space: nowrap; font: 11px system-ui; }
 .wv-results [aria-selected=true]:not([data-jx-control=select]) { background: var(--shell-active); color: var(--shell-text); }
 .wv-results button span, .wv-reader .wv-link span { white-space: normal; overflow-wrap: anywhere; }
@@ -97,7 +97,7 @@
 }
 .wv-deck .wv-request[aria-pressed=true] .wv-open { color: var(--shell-card); background: var(--shell-text); }
 @media (hover: hover) {
-  .wv-deck .wv-request:not([aria-pressed=true]):hover { border-color: var(--wv-line); box-shadow: var(--wv-shadow), 0 10px 20px -12px #0003; }
+  .wv-deck .wv-request:not([aria-pressed=true]):hover { border-color: var(--wv-line); box-shadow: var(--wv-shadow), 0 10px 20px -12px color-mix(in srgb, var(--shadow-color) 20%, transparent); }
 }
 @media (prefers-reduced-motion: no-preference) {
   .wv-request { transition: transform .18s ease-out, border-color .2s, box-shadow .2s; }

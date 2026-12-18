@@ -22,15 +22,15 @@ describe.skipIf(!binary || !['win32', 'darwin'].includes(process.platform))('nat
     const f = await claudeConversationFixture(), run = promisify(execFile)
     try {
       const rules = join(f.root, 'rules.cjs')
-      await writeFile(rules, gunzipSync(await readFile('plugins/workflowx/upstream/workflowx-mcp.cjs.gz')))
-      const projectConfig = JSON.stringify({ mcpServers: { workflowx: existingWorkflow } })
+      await writeFile(rules, gunzipSync(await readFile('plugins/weave/upstream/weave-mcp.cjs.gz')))
+      const projectConfig = JSON.stringify({ mcpServers: { weave: existingWorkflow } })
       await writeFile(join(f.cwd, '.mcp.json'), projectConfig)
       await writeFile(join(f.config, 'settings.json'), JSON.stringify({ enableAllProjectMcpServers: true }))
       await writeFile(join(f.cwd, 'counter.cjs'), 'exports.add = (a, b) => a - b\n')
       await writeFile(join(f.cwd, 'check.cjs'), "require('node:assert/strict').equal(require('./counter.cjs').add(2, 3), 5)")
       const args = workflowCliArgs('claude', { command: process.execPath, args: [rules], env: {} })
       await run(binary!, ['-p', ...args, '--no-session-persistence', '--permission-mode', 'acceptEdits',
-        '--allowedTools', 'Read,Edit,Bash(node check.cjs),mcp__workflowx__workflowx_read', '--', 'Fix add() and run the existing check. CC_WORKFLOWX_FIX'],
+        '--allowedTools', 'Read,Edit,Bash(node check.cjs),mcp__weave__weave_read', '--', 'Fix add() and run the existing check. CC_WEAVE_FIX'],
       { cwd: f.cwd, env: f.env, timeout: 45_000 })
       expect(f.requests.some(req => JSON.stringify(req.messages).includes('Use this checklist during implementation'))).toBe(true)
       expect(f.requests.some(req => JSON.stringify(req.messages).includes('node check.cjs'))).toBe(true)
@@ -48,7 +48,7 @@ describe.skipIf(!binary || !['win32', 'darwin'].includes(process.platform))('nat
     const entry = process.platform === 'darwin' ? join(process.cwd(), 'out/main/worker-mcp.js') : join(scratch, 'worker.mjs')
     const source = pathToFileURL(join(process.cwd(), 'node_modules/@janus-agent/janus-agent/dist/superagent/worker-mcp.js')).href
     if (process.platform === 'win32') await writeFile(entry, `import { runWorkerMcp } from ${JSON.stringify(source)}; await runWorkerMcp();`)
-    await writeFile(join(f.config, '.claude.json'), JSON.stringify({ hasCompletedOnboarding: true, mcpServers: { workflowx: existingWorkflow },
+    await writeFile(join(f.config, '.claude.json'), JSON.stringify({ hasCompletedOnboarding: true, mcpServers: { weave: existingWorkflow },
       customApiKeyResponses: { approved: ['local-fixture-only'], rejected: [] },
       projects: { [(await realpath(f.cwd)).replaceAll('\\', '/')]: { hasTrustDialogAccepted: true } } }))
     const options: ManagedWorkerStart = { command: binary!, cwd: await realpath(f.cwd), env: f.env, args: [], configure: async () => ({}),
@@ -56,14 +56,14 @@ describe.skipIf(!binary || !['win32', 'darwin'].includes(process.platform))('nat
       worker: { backend: 'claude', lease: {} as any, scratchPath: scratch, bridge: { command: process.execPath, entry, ...grant } } }
     let worker = new ClaudeWorkerEngine('claude-worker-fixture', () => {})
     try {
-      const rules = join(scratch, 'workflowx.cjs')
-      await writeFile(rules, gunzipSync(await readFile('plugins/workflowx/upstream/workflowx-mcp.cjs.gz')))
+      const rules = join(scratch, 'weave.cjs')
+      await writeFile(rules, gunzipSync(await readFile('plugins/weave/upstream/weave-mcp.cjs.gz')))
       await worker.startManaged({ ...options, workflowMcp: { command: process.execPath, args: [rules], env: {} } })
       const registered = JSON.parse(await readFile(join(options.worker!.scratchPath, 'worker-mcp.json'), 'utf8'))
-      expect(registered.mcpServers.workflowx.env).toMatchObject({ WORKFLOWX_WORKSPACE_ROOT: options.cwd, WORKFLOWX_NOTE_ROLE: 'worker' })
+      expect(registered.mcpServers.weave.env).toMatchObject({ WEAVE_WORKSPACE_ROOT: options.cwd, WEAVE_NOTE_ROLE: 'worker' })
       await expect.poll(() => tools.includes('__tools_discovered'), { timeout: 30000 }).toBe(true)
       const thread = worker.snapshot().threadId!
-      await worker.managedInput('CC_WORKFLOWX_READ', null)
+      await worker.managedInput('CC_WEAVE_READ', null)
       await expect.poll(() => f.requests.some(req => JSON.stringify(req.messages).includes('Use this checklist during implementation')), { timeout: 30000 }).toBe(true)
       await expect.poll(() => worker.snapshot().turnId, { timeout: 10000 }).toBeNull()
       const owner = 'Weave Worker fixture'
@@ -71,10 +71,10 @@ describe.skipIf(!binary || !['win32', 'darwin'].includes(process.platform))('nat
       const file = join(options.cwd, '.weave/module.md')
       const before = '---\nid: project\nrole: module\nstate: confirmed\n---\n# ' + owner + '\n'
       await writeFile(file, before)
-      await worker.managedInput('CC_WORKFLOWX_NOTES', null)
-      await expect.poll(() => f.requests.some(req => req.marker === 'CC_WORKFLOWX_NOTES' && JSON.stringify(req.messages).includes(owner)), { timeout: 20000 }).toBe(true)
+      await worker.managedInput('CC_WEAVE_NOTES', null)
+      await expect.poll(() => f.requests.some(req => req.marker === 'CC_WEAVE_NOTES' && JSON.stringify(req.messages).includes(owner)), { timeout: 20000 }).toBe(true)
       await expect.poll(() => worker.snapshot().turnId).toBeNull()
-      expect(f.requests.filter(req => req.marker === 'CC_WORKFLOWX_NOTES').flatMap(req => req.tools ?? [])).not.toContain('mcp__workflowx__workflowx_note_write')
+      expect(f.requests.filter(req => req.marker === 'CC_WEAVE_NOTES').flatMap(req => req.tools ?? [])).not.toContain('mcp__weave__weave_write')
       expect(await readFile(file, 'utf8')).toBe(before)
       expect(tree.length).toBeGreaterThan(0)
       await worker.managedInput('CC_WORKER_REPORT', null)
@@ -97,10 +97,10 @@ describe.skipIf(!binary || !['win32', 'darwin'].includes(process.platform))('nat
       await worker.managedInput('CC_CANCEL', null)
       await expect.poll(() => f.requests.some(req => req.marker === 'CC_CANCEL' && req.stream
         && JSON.stringify(req.messages).includes('CC_WORKER_REPORT')), { timeout: 15000 }).toBe(true)
-      expect(f.requests.filter(req => req.marker === 'CC_CANCEL').flatMap(req => req.tools ?? [])).not.toContain('mcp__workflowx__workflowx_read')
+      expect(f.requests.filter(req => req.marker === 'CC_CANCEL').flatMap(req => req.tools ?? [])).not.toContain('mcp__weave__weave_read')
       await worker.managedInput('CC_FOLLOWUP', worker.snapshot().turnId)
       await worker.dispose(); await verifyExit(tree)
-      expect(JSON.parse(await readFile(join(f.config, '.claude.json'), 'utf8')).mcpServers.workflowx).toEqual(existingWorkflow)
+      expect(JSON.parse(await readFile(join(f.config, '.claude.json'), 'utf8')).mcpServers.weave).toEqual(existingWorkflow)
     } finally {
       await worker.dispose().catch(() => {})
       await broker.close()

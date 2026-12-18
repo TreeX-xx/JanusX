@@ -1,4 +1,4 @@
-// Note: launch-only assets and native trust — .agents/notes/terminal/cli/terminal-hook-launch-isolation.md
+// launch-only assets and native trust — weave:terminal-cli-hooks
 import { workspaceIo, writeIoFile } from '@janus-agent/agent-core'
 import { app } from 'electron'
 import { runChecked } from '../platform/process-host'
@@ -294,7 +294,7 @@ public static class JanusxHookRunner {
 `
 }
 
-// Note: hook commands follow each CLI's shell contract — see .agents/notes/terminal/cli/terminal-hook-adapters.md
+// hook commands follow each CLI's shell contract — see weave:terminal-cli-hooks
 function buildHookCommand(
   platform: NodeJS.Platform,
   executablePath: string,
@@ -499,7 +499,7 @@ ${major === 1 ? `export const JanusXNotifyPlugin = async ({ directory }) => ({
 `
 }
 
-// Note: janus/pi hook coverage — see .agents/notes/terminal/cli/janus-pi-hook-management.md
+// janus/pi hook coverage — see weave:terminal-cli-hooks
 export function buildPiExtension(): string {
   return `function env(name) {
   const value = process.env[name];
@@ -804,7 +804,7 @@ export class AgentHookConfigManager {
     }
 
     // dsh has no hook contract yet (phase 1 = bare PTY via `dsh --profile dsh-tui`,
-    // see .agents/notes/terminal/cli/dsh-terminal-integration.md): no-op so a dsh launch never
+    // see weave:terminal-cli-dsh): no-op so a dsh launch never
     // touches the opencode plugin dir as a side effect.
     if (engine === 'dsh') {
       return { engine, installed: true, path: this.getHooksRootDir() }

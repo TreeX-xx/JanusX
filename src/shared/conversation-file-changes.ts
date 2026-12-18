@@ -8,7 +8,21 @@ export interface ConversationChangedFile {
   countsKnown: boolean
 }
 
-// Note: turn-local receipts, not working-tree diff — .agents/notes/workbench/conversation/terminal-dialog-dual-mode.md
+// Only unified hunks have reliable line semantics across providers.
+export function countConversationPatch(diff: string) {
+  let additions = 0, deletions = 0
+  let inHunk = false, hasHunk = false
+  for (const line of diff.split('\n')) {
+    if (line.startsWith('@@ ')) { inHunk = true; hasHunk = true; continue }
+    if (line.startsWith('diff ')) { inHunk = false; continue }
+    if (!inHunk) continue
+    if (line.startsWith('+')) additions++
+    if (line.startsWith('-')) deletions++
+  }
+  return { additions, deletions, hasHunk }
+}
+
+// turn-local receipts, not working-tree diff — weave:workbench-conversation-native-chat
 export function conversationFileChanges(items: ConversationItem[]) {
   const turns = new Map<string, { files: ConversationChangedFile[]; incomplete: boolean }>()
   for (const item of items) {
@@ -23,16 +37,9 @@ export function conversationFileChanges(items: ConversationItem[]) {
         turn.files.push(file)
       }
       file.patches.push(receipt.diff)
-      // Only unified hunks have reliable line semantics across providers.
-      let inHunk = false
-      let hasHunk = false
-      for (const line of receipt.diff.split('\n')) {
-        if (/^@@ /.test(line)) { inHunk = true; hasHunk = true; continue }
-        if (line.startsWith('diff ')) { inHunk = false; continue }
-        if (!inHunk) continue
-        if (line.startsWith('+')) file.additions++
-        if (line.startsWith('-')) file.deletions++
-      }
+      const { additions, deletions, hasHunk } = countConversationPatch(receipt.diff)
+      file.additions += additions
+      file.deletions += deletions
       file.countsKnown &&= hasHunk && !item.truncated
     }
   }

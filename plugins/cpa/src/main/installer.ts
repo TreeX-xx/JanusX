@@ -1,4 +1,4 @@
-// Note: official managed CPA component ownership — see .agents/notes/plugins/integrations/service-integrations.md
+// official managed CPA component ownership — see weave:plugins-integrations
 import { createHash, randomUUID } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import { chmod, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises'

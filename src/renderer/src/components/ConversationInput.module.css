@@ -1,4 +1,4 @@
-.editor { position: relative; display: block; width: 100%; min-height: var(--conversation-input-min-height, 40px); max-height: 200px; overflow-y: auto; outline: none; color: var(--shell-text); font-size: var(--conversation-input-font-size, 15px); line-height: var(--conversation-input-line-height, 1.6); white-space: pre-wrap; overflow-wrap: anywhere; }
+.editor { position: relative; display: block; width: 100%; min-height: var(--conversation-input-min-height, 40px); max-height: 200px; overflow-y: auto; outline: none; color: var(--shell-text); font-size: var(--conversation-input-font-size, 14px); line-height: var(--conversation-input-line-height, calc(20 / 14)); white-space: pre-wrap; overflow-wrap: anywhere; }
 /* Keep the hint out of the line with the browser's empty caret placeholder. */
 .editor[data-input-empty="true"]::before {
   content: attr(data-placeholder);

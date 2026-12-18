@@ -1,4 +1,4 @@
-// Note: .agents/notes/blueprint/blueprint-official-plugin.md; legacy Blueprint IPC never loads plugin business code.
+// weave:blueprint-install; legacy Blueprint IPC never loads plugin business code.
 import { ipcMain } from 'electron'
 import { JANUS_COMMAND_CHANNELS } from '../../shared/ipc/janus'
 import { requireBlueprintPlugin } from '../plugins/legacy-blueprint'

@@ -6,7 +6,7 @@ test('conversation font size scales the reply and its table without resizing leg
   const reply = page.getByRole('region', { name: 'Conversation output' })
   const preview = page.getByRole('region', { name: 'Chat output' }).locator('table')
   const size = page.getByLabel('Conversation font size', { exact: true })
-  await expect(size).toContainText('15 px')
+  await expect(size).toContainText('14 px')
   await size.click()
   await page.getByRole('option', { name: '17 px', exact: true }).click()
   await expect(reply.locator('p').first()).toHaveCSS('font-size', '17px')

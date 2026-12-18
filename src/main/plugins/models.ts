@@ -1,4 +1,4 @@
-// Note: .agents/notes/plugins/plugin-contract-v1.md — P6 bounded host model mediation.
+// weave:plugins-sdk — P6 bounded host model mediation.
 import { PluginError, pluginModelStepSchema, type PluginManifest, type PluginModelResult } from '@janusx/plugin-sdk'
 
 export type PluginModelChunk = { type: 'text'; text: string }

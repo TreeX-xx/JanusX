@@ -1,4 +1,4 @@
-// Note: lifecycle, implementation and valid execution are distinct — see .agents/notes/blueprint/navigation/note-status-display.md
+// lifecycle, implementation and valid execution are distinct — see weave:blueprint-navigation-status-display
 import type { BlueprintNode } from './janus/types'
 
 type StatusNode = Pick<BlueprintNode, 'kind' | 'lifecycle' | 'note' | 'noteEvidence'>

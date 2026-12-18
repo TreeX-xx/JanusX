@@ -1,4 +1,4 @@
-// Note: .agents/notes/terminal/cli/agy-cli-integration.md
+// weave:terminal-cli-antigravity
 import { createHash } from 'node:crypto'
 import type { ConversationItem } from '../../shared/conversation-display'
 import type { ConversationHistoryRequest, ConversationHistoryResult, ConversationHistoryItem } from '../../shared/conversation-history'

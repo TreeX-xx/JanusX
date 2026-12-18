@@ -40,7 +40,7 @@ import java.util.UUID;
 
 import static com.janusx.p2plab.WebRtcTransport.json;
 
-// Note: .agents/notes/remote/mobile/mobile-conversation-updates.md
+// weave:remote-mobile-streaming
 public final class MainActivity extends Activity implements LabTransport.Listener {
     private static final int CAMERA_PERMISSION_REQUEST = 2049;
     private final Handler handler = new Handler(Looper.getMainLooper());

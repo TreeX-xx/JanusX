@@ -1,13 +1,13 @@
-import { Braces, Globe, PenTool } from 'lucide-react'
+import { FileInput, Globe, Plus } from 'lucide-react'
 import { useI18n } from './client'
 import styles from './DesignPanel.module.css'
 
 export type DesignAction = 'create' | 'import' | 'projectPage'
 
 export function DesignActionMark({ kind }: { kind: DesignAction }) {
-  const Icon = { create: PenTool, import: Braces, projectPage: Globe }[kind]
+  const Icon = { create: Plus, import: FileInput, projectPage: Globe }[kind]
   return <span className={styles.actionMark} data-design-mark={kind} aria-hidden="true">
-    <span className={styles.miniature}><Icon /></span>
+    <Icon />
   </span>
 }
 

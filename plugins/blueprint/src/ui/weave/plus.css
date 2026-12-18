@@ -1,4 +1,4 @@
-/* Note: .agents/notes/blueprint/blueprint-official-plugin.md */
+/* weave:blueprint-install */
 .wv {
   --wv-bg: var(--workbench-canvas);
   --wv-ring: color-mix(in srgb, var(--shell-text) 62%, var(--shell-card));
@@ -9,7 +9,7 @@
   --wv-dot: color-mix(in srgb, var(--shell-muted) 25%, var(--wv-bg));
   --wv-edge: color-mix(in srgb, var(--shell-text) 8%, transparent);
   --wv-paper: linear-gradient(155deg, color-mix(in srgb, var(--shell-text) 3%, var(--shell-card)), var(--shell-card) 65%);
-  --wv-shadow: inset 0 1px 0 #ffffff08, 0 1px 2px #0000000a, 0 4px 10px -6px #0000001a;
+  --wv-shadow: inset 0 1px 0 color-mix(in srgb, var(--surface-tint) 3%, transparent), 0 1px 2px color-mix(in srgb, var(--shadow-color) 4%, transparent), 0 4px 10px -6px color-mix(in srgb, var(--shadow-color) 10%, transparent);
   --wv-green: color-mix(in srgb, var(--status-success) 66%, var(--shell-muted));
   --wv-violet: color-mix(in srgb, var(--status-degraded) 72%, var(--shell-muted));
   --wv-rose: color-mix(in srgb, var(--status-danger) 48%, var(--wv-violet));
@@ -25,7 +25,7 @@
 .wv svg.wv-mark { fill: currentColor; color: var(--wv-green); }
 .wv .wv-mark[data-tone="1"] { color: var(--wv-violet); }
 .wv .wv-mark[data-tone="2"] { color: var(--wv-rose); }
-.wv .wv-mark[data-tone="3"] { color: color-mix(in srgb, var(--shell-muted) 45%, #9baf74); }
+.wv .wv-mark[data-tone="3"] { color: color-mix(in srgb, var(--shell-muted) 45%, var(--git-lane-green)); }
 .wv .wv-mark[data-tone="4"] { color: color-mix(in srgb, var(--shell-muted) 40%, var(--shell-text)); }
 .wv svg[data-kind=requirement] { color: var(--wv-green); }
 .wv svg:is([data-kind=decision],[data-kind=architecture]) { color: var(--wv-violet); }

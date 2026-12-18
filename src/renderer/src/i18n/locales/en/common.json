@@ -14,6 +14,16 @@
     "you": "You"
   },
   "design": {
+    "comments": "Canvas comments",
+    "unavailableComment": "The element has changed or been removed.",
+    "comment": "Element comment",
+    "pinComment": "Pin comment",
+    "updateComment": "Update comment",
+    "removeComment": "Delete comment",
+    "closeComment": "Collapse comment",
+    "openComment": "Open comment {{number}}",
+    "commentLimit": "You can pin up to 20 comments in this session.",
+    "commentHint": "Comment on this element…",
     "turn": "Agent edit",
     "viewVersion": "View version",
     "viewNamed": "View {{name}}",

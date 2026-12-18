@@ -29,7 +29,7 @@ async function clipboardPng(image: HTMLImageElement): Promise<Blob> {
   }
 }
 
-// Output image actions: .agents/notes/workbench/conversation/terminal-dialog-dual-mode.md
+// Output image actions: weave:workbench-conversation-native-chat
 export function ConversationImageCopy({ getImage, disabled, compact }: {
   getImage(): HTMLImageElement | null | undefined
   disabled?: boolean

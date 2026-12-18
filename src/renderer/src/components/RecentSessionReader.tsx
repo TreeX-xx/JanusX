@@ -65,7 +65,7 @@ function useBoundTerminal({ session, terminalId }: Destination, revision: number
   return { live, checking: lookup && binding?.candidates !== terminals }
 }
 
-// Note: .agents/notes/sessions/records/session-windowed-reading.md
+// weave:sessions-records-transcripts
 export function RecentSessionReader({ destination, history }: { destination: Destination; history?: HistoryLayout }) {
   const { session, lastTurnOnly } = destination
   const { t, currentLanguage } = useI18n()

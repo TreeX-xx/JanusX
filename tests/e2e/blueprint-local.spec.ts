@@ -1,3 +1,4 @@
+import { createLegacyBlueprintFixture } from '../../scripts/plugins/legacy-blueprint-fixture.mjs'
 import { developerPackageButton } from '../../scripts/plugins/desktop-development.mjs'
 import { test, expect, electron, type ElectronApplication } from './fixtures/desktop-test'
 import { execFileSync } from 'node:child_process'
@@ -265,7 +266,7 @@ test('keeps the Blueprint header and native page across worktrees and workspaces
   }
 })
 
-test('local signed build installs disabled, opens in the full desktop and visualizes project Notes without WorkflowX', async ({}, testInfo) => {
+test('local signed build installs disabled, opens in the full desktop and visualizes project Notes without Weave', async ({}, testInfo) => {
   test.setTimeout(180_000)
   const cache = resolve('.cache')
   await mkdir(cache, { recursive: true })
@@ -278,9 +279,7 @@ test('local signed build installs disabled, opens in the full desktop and visual
     execFileSync(process.execPath, ['node_modules/electron-vite/bin/electron-vite.js', 'build', '--config',
       'scripts/plugins/blueprint-dev.config.ts', '--outDir', build.appDirectory], { env: compileEnv, windowsHide: true, stdio: 'pipe', maxBuffer: 32 * 1024 * 1024 })
     const project = join(directory, 'project')
-    await mkdir(join(project, '.agents/notes'), { recursive: true })
-    await cp(resolve('.agents/notes'), join(project, '.agents/notes'), { recursive: true })
-    await cp(resolve('.agents/harness.json'), join(project, '.agents/harness.json'))
+    await createLegacyBlueprintFixture(project)
     const projectDescription = (await readFile(join(project, '.agents/notes/module.md'), 'utf8')).split('## Responsibility')[1].trim().split('\n')[0]
     expect(projectDescription.length).toBeGreaterThan(10)
     // Two real Git worktrees share Note identities but contain different saved text.
@@ -460,7 +459,7 @@ test('local signed build installs disabled, opens in the full desktop and visual
     await expect(settingsGuest.getByLabel('Commits per check', { exact: true })).toHaveValue('9')
     await settingsGuest.getByRole('button', { name: 'View Weave in the marketplace' }).click()
     await expect(page.getByRole('tab', { name: 'Discover plugins', exact: true })).toHaveAttribute('aria-selected', 'true')
-    await expect(page.getByRole('searchbox', { name: 'Search plugins, features or publishers…' })).toHaveValue('official.workflowx')
+    await expect(page.getByRole('searchbox', { name: 'Search plugins, features or publishers…' })).toHaveValue('official.weave')
     await page.locator('[data-settings-trigger]').click()
     await expect(plugin.getByRole('heading', { name: 'JanusX', level: 2, exact: true })).toBeVisible()
     await expect(plugin.locator('.bp-node-card').first()).toBeVisible()
@@ -484,7 +483,7 @@ test('local signed build installs disabled, opens in the full desktop and visual
     const registry = JSON.parse(await readFile(join(build.profile, 'janusx/plugins/registry.json'), 'utf8'))
     expect(registry.plugins[0].enabled).toBe(true)
     expect(registry.plugins[0].manifest.native.mcp).toBeUndefined()
-    expect(registry.plugins.some((record: { manifest: { id: string } }) => record.manifest.id === 'official.workflowx')).toBe(false)
+    expect(registry.plugins.some((record: { manifest: { id: string } }) => record.manifest.id === 'official.weave')).toBe(false)
   } catch (cause) {
     if (app) {
       console.log('Blueprint host diagnostics:', await (await app.firstWindow()).evaluate(async () => {
@@ -520,7 +519,7 @@ test('opens Blueprint Plus through the toolbox and initializes only the selected
   let app: ElectronApplication | undefined
   try {
     execFileSync(process.execPath, ['plugins/blueprint/build.mjs'], { windowsHide: true, stdio: 'pipe' })
-    execFileSync(process.execPath, ['plugins/workflowx/build.mjs'], { windowsHide: true, stdio: 'pipe' })
+    execFileSync(process.execPath, ['plugins/weave/build.mjs'], { windowsHide: true, stdio: 'pipe' })
     const build = await prepareBlueprintPair(process.cwd(), directory)
     execFileSync(process.execPath, ['node_modules/electron-vite/bin/electron-vite.js', 'build', '--config',
       'scripts/plugins/blueprint-dev.config.ts', '--outDir', build.appDirectory], { env: { ...process.env, JANUSX_BLUEPRINT_LOCAL_DIRECTORY: directory }, windowsHide: true, stdio: 'pipe', maxBuffer: 32 * 1024 * 1024 })
@@ -558,6 +557,13 @@ test('opens Blueprint Plus through the toolbox and initializes only the selected
     const plus = plusPage()!; plus.setDefaultTimeout(15_000)
     await expect(plus.getByRole('heading', { name: '模块总览' })).toBeVisible()
     await expect(plus.locator('.wv-rows').getByText('弱网自动重连')).toBeVisible()
+    const sidebar = page.locator('[aria-controls="workspace-sidebar-content"]')
+    const corner = () => plus.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--jx-workspace-corner'))
+    await expect.poll(corner).toBe('16px')
+    await sidebar.click()
+    await expect.poll(corner).toBe('')
+    await sidebar.click()
+    await expect.poll(corner).toBe('16px')
     await plus.getByRole('button', { name: '切换工作树' }).click()
     await plus.getByRole('option', { name: /blueprint-empty/ }).click()
     await plus.getByRole('button', { name: '初始化脉络' }).click()
@@ -571,6 +577,27 @@ test('opens Blueprint Plus through the toolbox and initializes only the selected
     await expect(plus.locator('.wv-rows').getByText('弱网自动重连')).toBeVisible()
     await expect(readFile(join(project, '.weave/module.md'))).rejects.toMatchObject({ code: 'ENOENT' })
     await plus.screenshot({ path: 'artifacts/plugins/blueprint-plus-local.png' })
+
+    // Opening the launcher puts Plus on the right. A detached WebContentsView
+    // still has a live DOM, so check the window's actual child during the drag.
+    await page.getByRole('button', { name: '新建会话', exact: true }).click()
+    const layout = page.locator('[data-global-tools-layout]')
+    const divider = layout.locator(':scope > [role="separator"]')
+    await expect(divider).toBeVisible()
+    await expect(layout).toHaveAttribute('data-moving', 'false')
+    const nativeWidth = () => app!.evaluate(({ BrowserWindow, WebContentsView }) =>
+      BrowserWindow.getAllWindows().flatMap(win => win.contentView.children)
+        .find(view => view instanceof WebContentsView && view.webContents.getURL().startsWith('janusx-plugin:'))?.getBounds().width ?? 0)
+    await expect.poll(nativeWidth).toBeGreaterThan(0)
+    const initialWidth = await nativeWidth()
+    const box = (await divider.boundingBox())!
+    const x = box.x + box.width / 2, y = box.y + box.height / 2
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(x - 80, y, { steps: 8 })
+    await expect.poll(nativeWidth).toBeGreaterThan(initialWidth + 40)
+    await page.mouse.up()
+    expect(await nativeWidth()).toBeGreaterThan(initialWidth + 40)
   } catch (error) {
     for (const page of app?.context().pages() ?? []) if (page.url().startsWith('janusx-plugin:')) {
       console.log(await page.locator('body').innerText().catch(() => 'closed'))

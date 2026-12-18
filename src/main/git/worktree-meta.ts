@@ -1,5 +1,5 @@
 // Note: per-worktree creation metadata for Ship base resolution — see
-// .agents/notes/workspace/worktrees/worktree-create-delete.md
+// weave:workspace-worktrees-lifecycle
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { SerialQueue, writeFileAtomic } from '../lib/atomic-file'

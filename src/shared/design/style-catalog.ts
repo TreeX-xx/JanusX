@@ -1,4 +1,4 @@
-// Note: .agents/notes/plugins/design/ideas/design-style-catalog.md
+// weave:plugins-design-style-library
 import type { DesignScope } from '../ipc/design'
 
 /** Stable publisher/style ID and the exact revision the user previewed. */

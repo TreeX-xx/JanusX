@@ -1,4 +1,7 @@
 @import '@janusx/plugin-sdk/theme.css';
+/* The viewport background would fill the host's cutout outside the clipped page. */
+:root[data-jx-workspace-corner] { background: transparent; }
+:root[data-jx-workspace-corner] #app { min-height: 100dvh; background: var(--shell-canvas, var(--shell-chrome-raised)); }
 /* Use the workbench's neutral interaction states, including portalled menus.
    Reserve color for small content icons and status indicators. */
 body {

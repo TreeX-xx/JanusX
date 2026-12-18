@@ -23,7 +23,7 @@ const pendingFileLoads = new Map<string, Promise<LoadedFileSnapshot>>()
 // Open and reload can overlap for the same tab; only the latest read may apply.
 const fileReadRequests = new WeakMap<OpenFile, Promise<LoadedFileSnapshot>>()
 
-// Note: .agents/notes/workbench/long-session-performance.md
+// weave:workbench-long-session
 useThemeStore.subscribe((state, previous) => {
   if (state.preferences.memorySaver && !previous.preferences.memorySaver) {
     loadedFileCache.clear()

@@ -1,4 +1,4 @@
-// Engine-owned implementation. See .agents/notes/agent/superagent/ideas/superagent-harness-reliability.md
+// Engine-owned implementation. See weave:agent-superagent-recovery
 import { CodexFigmaConnection } from './codex-figma'
 import { randomUUID } from 'node:crypto'
 import { CodexConversation as NativeCodexConversation } from '@janus-agent/janus-agent/superagent/native/codex-conversation'
@@ -14,7 +14,7 @@ import type { CodexQuotaEvent, QuotaReadReason } from '../../shared/codex-quota'
 export * from '@janus-agent/janus-agent/superagent/native/codex-conversation'
 
 // Consume steers between model requests so an interrupted stream cannot discard
-// the call whose result Codex submits next. See .agents/notes/workbench/conversation/terminal-dialog-dual-mode.md.
+// the call whose result Codex submits next. See weave:workbench-conversation-native-chat.
 export const CODEX_INPUT_CONFIG = 'features.instant_interrupt=false'
 
 const RESUME_INPUTS = 32
@@ -113,7 +113,7 @@ export class DesktopCodexConversation extends NativeCodexConversation {
   protected override receive(message: CodexRpc, requestThreadId?: string): void {
     this.figma.receive(message)
     // The proxy has already forwarded these account callbacks to the TUI. Tracking their
-    // IDs as human requests would also block the TUI's reply. See .agents/notes/workbench/conversation/terminal-dialog-dual-mode.md.
+    // IDs as human requests would also block the TUI's reply. See weave:workbench-conversation-native-chat.
     if (message.id !== undefined &&
         (message.method === 'attestation/generate' || message.method === 'account/chatgptAuthTokens/refresh')) return
     if (message.method === 'thread/settings/updated' && message.params?.threadId === this.state.threadId &&

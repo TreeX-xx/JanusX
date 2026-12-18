@@ -93,7 +93,7 @@ export function FileExplorerTool({ active = true }: { active?: boolean }) {
     () => workspaces.find((workspace) => workspace.id === activeWorkspaceId)?.path ?? null,
     [activeWorkspaceId, workspaces],
   )
-  // Note: file tree follows the active worktree scope, not the workspace root — see .agents/notes/workspace/worktrees/worktree-sidebar-scoping.md
+  // file tree follows the active worktree scope, not the workspace root — see weave:workspace-worktrees-scope
   const activeScopePath = worktreeActivePath ?? activeWorkspacePath
   const fileTreeViewportRef = useRef<HTMLDivElement>(null)
   const fileChangeMap = useMemo(() => {

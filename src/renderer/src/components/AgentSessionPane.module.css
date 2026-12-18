@@ -108,14 +108,14 @@
 .scroll { flex: 1; min-height: 0; min-width: 0; overflow-anchor: none; overscroll-behavior: contain; scrollbar-gutter: stable both-edges; outline: none; }
 .scroll:focus-visible { outline: 1px solid color-mix(in srgb, var(--shell-muted) 35%, var(--bg-deep)); outline-offset: -1px; }
 .content { box-sizing: border-box; width: min(100%, 800px); margin: 0 auto; padding: 24px; overflow-wrap: anywhere; font-size: var(--conversation-font-size); line-height: var(--conversation-line-height); }
-/* Reading width and keyboard focus: .agents/notes/workbench/conversation/terminal-dialog-dual-mode.md. */
+/* Reading width and keyboard focus: weave:workbench-conversation-native-chat. */
 /* Size against the pane, so the scroll gutters are included in the inset. */
 .conversation[data-empty=false] .content { width: min(100%, 100cqi - 48px, var(--conversation-width)); padding-inline: 0; }
 .conversation[data-empty=false] .composer { max-width: var(--conversation-width); }
 .conversation:where([data-empty=true]:not([data-interaction=true])) { justify-content: center; padding-bottom: min(12vh, 96px); }
 .conversation:where([data-empty=true]:not([data-interaction=true])) .scroll { flex: 0 1 auto; }
 .answerIdentity { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; color: var(--shell-muted); font-size: 12px; font-weight: 500; }
-.user { white-space: pre-wrap; margin: 12px 0 32px auto; width: fit-content; max-width: 85%; padding: var(--conversation-bubble-padding); border-radius: var(--conversation-bubble-radius); background: var(--conversation-user-background); line-height: 1.65; }
+.user { white-space: pre-wrap; margin: 12px 0 32px auto; width: fit-content; max-width: 85%; padding: var(--conversation-bubble-padding); border-radius: var(--conversation-bubble-radius); background: var(--conversation-user-background); }
 .answer { margin: 18px 0 24px; min-width: 0; }
 .answer + .user { margin-top: 40px; }
 .answer:empty { display: none; }
@@ -156,7 +156,6 @@
 .file .diff { margin: 0; border-top: 1px solid var(--shell-border); }
 .diff span[data-change=add] { color: var(--shell-diff-add); }
 .diff span[data-change=delete] { color: var(--shell-diff-del); }
-.content > .approval { margin: 20px 0; padding: 16px; border: 1px solid var(--shell-border); border-radius: 12px; background: var(--shell-chrome); }
 .approval strong { display: flex; align-items: center; gap: 9px; font-weight: 550; font-size: 14px; }
 .approval strong svg { color: var(--shell-muted); flex-shrink: 0; }
 .approval pre { padding: 8px 0; color: var(--shell-muted); white-space: pre-wrap; }
@@ -235,7 +234,7 @@
   z-index: 3; display: flex; flex-direction: column; flex: 0 0 clamp(300px, 36%, 540px);
   min-width: 0; border-left: 1px solid var(--shell-border); background: var(--shell-canvas);
 }
-/* Turn attachments: .agents/notes/workbench/conversation/terminal-dialog-dual-mode.md */
+/* Turn attachments: weave:workbench-conversation-native-chat */
 @media (prefers-reduced-motion: no-preference) {
   .turnFilesPanel { animation: turnFilesEnter 180ms cubic-bezier(.2, .8, .2, 1); }
 }
@@ -349,7 +348,7 @@
 @keyframes modeSpin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .root *, .root *::before, .root *::after { transition: none !important; animation: none !important; } }
 
-/* Conversation context and review feedback; see .agents/notes/workbench/conversation/terminal-dialog-dual-mode.md. */
+/* Conversation context and review feedback; see weave:workbench-conversation-native-chat. */
 .contextArea { position: static; min-width: 0; }
 .contextArea:has(.contextDropHint) { position:relative; }
 .contextArea[data-context-drag=true] :global(.janus-chat-input-wrapper) { box-shadow:inset 0 0 0 2px var(--shell-muted); }

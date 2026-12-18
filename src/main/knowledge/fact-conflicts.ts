@@ -1,4 +1,4 @@
-// Note: explicit single-value conflicts require reviewed replacement — see .agents/notes/knowledge/requirements/unified-memory-laya-primary.md
+// explicit single-value conflicts require reviewed replacement — see weave:knowledge
 import { createHash } from 'node:crypto'
 import type { CandidateFact, MemoryFact } from '../../shared/knowledge'
 import type { FactReviewContext } from '../../shared/ipc/knowledge'

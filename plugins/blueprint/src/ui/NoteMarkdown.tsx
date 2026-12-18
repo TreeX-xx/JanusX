@@ -12,7 +12,7 @@ const MARKDOWN_COMPONENTS: Components = {
   img: ({ alt }) => <span>[{alt ?? 'Image'}]</span>,
 }
 
-// Note: keep one Markdown tree so references and fenced code survive folding — see .agents/notes/blueprint/documents/module.md
+// keep one Markdown tree so references and fenced code survive folding — see weave:blueprint-documents
 function sectionize() {
   return (tree: Root) => {
     const headings = tree.children.filter((node): node is Element => node.type === 'element' && /^h[1-6]$/.test(node.tagName))

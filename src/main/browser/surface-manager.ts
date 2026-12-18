@@ -1,4 +1,4 @@
-// Note: native browsing and control targets — see .agents/notes/workbench/browser/browser-surface.md
+// native browsing and control targets — see weave:workbench-browser-tabs
 import { BrowserWindow, WebContentsView, shell } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { dirname, isAbsolute } from 'node:path'

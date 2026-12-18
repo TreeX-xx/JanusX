@@ -197,16 +197,18 @@ export default function DesignPanel({ owner, scope, session, terminal, active, m
           {group && allowHistory ? <Button variant="plain" className={styles.pageToggle} aria-expanded={pagesOpen}
             title={t('common:design.pages')} aria-label={t('common:design.pages')}
             onClick={() => { setPagesOpen(value => !value); setHistoryLease(''); setSaveSource(null) }}>
-            <strong title={title}>{title}</strong><ChevronDown />
-          </Button> : <strong title={title}>{title}</strong>}
+            <strong title={label}>{title}</strong><ChevronDown />
+          </Button> : <strong title={label}>{title}</strong>}
           <span className={styles.source}><FileCode2 /><span title={label}>{label}</span></span>
         </div>
         <div className={styles.previewTools}>
           <div className={styles.modes} role="group" aria-label={t('common:design.mode')}>
             {(['design', 'interaction'] as const).map(value => <button key={value} type="button"
+              aria-label={t(value === 'design' ? 'common:design.designMode' : 'common:design.interactionMode')}
+              title={t(value === 'design' ? 'common:design.designMode' : 'common:design.interactionMode')}
               aria-pressed={mode === value} onClick={() => setDesignSession(owner, { mode: value })}>
               {value === 'design' ? <Scan aria-hidden="true" /> : <MousePointer2 aria-hidden="true" />}
-              {t(value === 'design' ? 'common:design.designMode' : 'common:design.interactionMode')}
+              <span>{t(value === 'design' ? 'common:design.designMode' : 'common:design.interactionMode')}</span>
             </button>)}
           </div>
           {!routePreview && url && allowHistory && <Button variant="plain" className={styles.icon} aria-label={t('common:design.history')}

@@ -3,7 +3,7 @@ import { persist } from 'zustand/middleware'
 import type { ConversationDisplayMode } from '../../../shared/conversation-display'
 
 export const CONVERSATION_FONT_SIZES = [14, 15, 16, 17, 18]
-export const DEFAULT_CONVERSATION_FONT_SIZE = 15
+export const DEFAULT_CONVERSATION_FONT_SIZE = 14
 
 function readingSize(value: unknown): number {
   return typeof value === 'number' && CONVERSATION_FONT_SIZES.includes(value) ? value : DEFAULT_CONVERSATION_FONT_SIZE

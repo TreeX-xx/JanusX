@@ -1,4 +1,4 @@
-// Note: one lifecycle for desktop and MCP — see .agents/notes/blueprint/review/suggestions/module.md
+// one lifecycle for desktop and MCP — see weave:blueprint-review-suggestions
 import { randomUUID } from 'node:crypto'
 import {
   REVIEW_NOTE_KINDS, reviewEvidenceSchema, reviewResultSchema, reviewSourceSchema,

@@ -1,4 +1,4 @@
-// Note: persist a turn-bound reread before touching external transcripts — see .agents/notes/knowledge/hook-evidence-extraction.md
+// persist a turn-bound reread before touching external transcripts — see weave:knowledge-capture
 import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'

@@ -1,4 +1,4 @@
-// Note: .agents/notes/blueprint/evolution-roadmap.md
+// weave:blueprint-roadmap
 import type { Evidence, Topic } from './model'
 
 // Delivery comes from the requirement, never from the number of passing checks.

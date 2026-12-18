@@ -1,6 +1,6 @@
 import type { SuperAgentService } from './service'
 
-// Note: .agents/notes/agent/superagent/superagent-plugin-migration.md — checking admission never constructs a service.
+// weave:agent-superagent-entry — checking admission never constructs a service.
 type ServiceFactory = (workspaceId?: string) => SuperAgentService
 let host: { resolve: ServiceFactory; allow: (senderId?: number, workspaceId?: string) => boolean; signal?: (workspaceId?: string) => AbortSignal | undefined } | undefined
 

@@ -2,8 +2,8 @@ import { groupTerminalsByWorktree, selectWorkspaceTerminal } from '@/lib/select-
 import { prepareSessionHistory } from '@/lib/preload-session-history'
 import { ScrollArea } from '@janusx/ui'
 import { isExternalWorkspaceRuntime } from '../../../shared/workspace-runtime'
-// Note: .agents/notes/workbench/terminal-sidebar-states.md
-// Workspace row icons: .agents/notes/workspace/worktrees/worktree-path-avatar.md
+// weave:workbench-navigation
+// Workspace row icons: weave:workspace-worktrees-scope
 import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { createPortal } from 'react-dom'
@@ -443,7 +443,7 @@ function WorktreeSubList({
               aria-current={focused && isActiveWorkspace ? 'true' : undefined}
               onClick={(event) => {
                 event.stopPropagation()
-                // Note: worktree switch rescopes the file tree with a sweep — see .agents/notes/workspace/worktrees/worktree-sidebar-scoping.md
+                // worktree switch rescopes the file tree with a sweep — see weave:workspace-worktrees-scope
                 selectBranch()
               }}
               onKeyDown={(event) => {
@@ -1336,7 +1336,7 @@ export function Sidebar({ layout }: { layout?: WorkspaceSidebarLayout }) {
           }}
         />
       )}
-      {/* Note: .agents/notes/workbench/workspace-row-actions-menu.md */}
+      {/* weave:workbench-navigation */}
       {deleteTarget && createPortal(
         <PromptDialog
           open

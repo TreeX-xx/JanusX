@@ -1,4 +1,4 @@
-// Note: concise causes retain the original error in details — see .agents/notes/blueprint/navigation/note-updates-and-suggestion-navigation.md
+// concise causes retain the original error in details — see weave:blueprint-navigation-reading
 export function reviewErrorKey(error: string) {
   if (/Structure check failed/.test(error)) return 'review.failure.structure' as const
   if (/source operation/i.test(error)) return 'review.failure.sourceOperation' as const

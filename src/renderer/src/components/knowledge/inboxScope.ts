@@ -1,4 +1,4 @@
-// Note: Inbox person/engineering columns share one scope rule — see .agents/notes/knowledge/personal-engineering-separation.md
+// Inbox person/engineering columns share one scope rule — see weave:knowledge-memory-scope
 /**
  * @file Inbox scope split (memory separation, pure)
  * @description One scope rule for the person/engineering Inbox columns: a

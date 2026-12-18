@@ -1,4 +1,4 @@
-// Note: .agents/notes/plugins/design/requirements/design-plugin-live-preview.md
+// weave:plugins-design-design-preview
 // Installed on demand inside a single leased preview. References expire with the document.
 export function designAgent() {
   let refs = new Map()

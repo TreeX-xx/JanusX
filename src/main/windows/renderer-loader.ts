@@ -57,7 +57,7 @@ export async function loadRendererWindow(
   fileQuery?: Record<string, string>,
 ): Promise<void> {
   const { webContents } = window
-  // Note: .agents/notes/desktop/module.md
+  // weave:desktop
   webContents.on('will-navigate', event => event.preventDefault())
   webContents.setWindowOpenHandler(({ url, postBody }) => {
     const target = externalLinkUrl(url)
@@ -67,7 +67,7 @@ export async function loadRendererWindow(
     }
     return { action: 'deny' }
   })
-  if (fileQuery?.desktopToast !== '1' && fileQuery?.janusPet !== '1') registerWorkbenchZoom(webContents)
+  if (fileQuery?.desktopToast !== '1' && fileQuery?.janusPet !== '1' && fileQuery?.windowPreview !== '1') registerWorkbenchZoom(webContents)
   if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
     const url = new URL(await resolveDevRendererUrl(process.env['ELECTRON_RENDERER_URL']))
     configureUrl?.(url)

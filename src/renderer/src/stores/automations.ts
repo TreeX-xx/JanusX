@@ -58,7 +58,7 @@ export function openAutomationShortcut(request: string): boolean {
 export function activateAutomationCompanion(): void {
   if (!canOpenAutomations()) return
   const island = useIslandStore.getState()
-  // Note: .agents/notes/plugins/automations/automation-platform.md
+  // weave:plugins-automations
   if (island.stage !== 'expanded' && hasOpenSuperAgent() && openBesideSuperAgent(AUTOMATIONS_VIEW, null)) {
     if (island.companionToolId !== 'automations') useIslandStore.setState({ automationLocked: true, companionToolId: 'automations' })
     return

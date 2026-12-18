@@ -52,9 +52,9 @@ async function main() {
     ? api.verifyPluginCatalog(await readJson(catalogPath), pinnedTrust.keys, 0, Date.now(), true)
     : undefined
 
-  // WorkflowX ships from JanusX-Plugins as soon as its compatible desktop is public.
+  // Weave ships from JanusX-Plugins as soon as its compatible desktop is public.
   const names = releasePlugin ? [releasePlugin] : ['automations', 'repository', 'blueprint', 'cpa', 'design', 'docker', 'roundtable', 'superagent', 'personal-profile', 'figma', 'feishu', 'feishu-docs', 'mermaid', 'notion',
-    ...(!releaseTag ? ['workflowx'] : []),
+    ...(!releaseTag ? ['weave'] : []),
     ...(macPlatforms.includes('darwin-arm64') ? ['build-apple-apps'] : [])]
   const plugins = await Promise.all(names.map(async name => {
     const directory = join(repository, 'plugins', name)

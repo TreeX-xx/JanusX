@@ -1,4 +1,4 @@
-// Note: process cards reference current business records; rendering never replays writes — see .agents/notes/workbench/conversation/requirements/chat-work-timeline.md
+// process cards reference current business records; rendering never replays writes — see weave:workbench-conversation-timeline
 import { ScrollArea } from '@janusx/ui'
 import type { ChatToolBlock } from '../../../../shared/chat-timeline'
 import { useEffect, useState } from 'react'
@@ -10,7 +10,7 @@ import type { NoteFocusEvent } from '../../../../shared/note-chat'
 import { ChangeCard } from './NoteChatActivity'
 import './note-focus.css'
 
-// Note: host chat reads sources without a Blueprint projection — see .agents/notes/blueprint/blueprint-official-plugin.md
+// host chat reads sources without a Blueprint projection — see weave:blueprint-install
 function SourceNotes({ event }: { event: NoteFocusEvent }) {
   const { t } = useI18n('blueprint')
   const [error, setError] = useState('')

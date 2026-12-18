@@ -66,7 +66,10 @@ const inputSchema = z.discriminatedUnion('type', [
     instanceKey: z.string().min(1).max(64).regex(/^[a-zA-Z0-9_-]+$/).optional(),
     document: z.object({ viewer: text, path: z.string().min(1).max(4096) }).strict().optional() }).strict(),
   ...(['close', 'devtools'] as const).map(type => z.object({ type: z.literal(type), ...instance }).strict()),
-  z.object({ type: z.literal('bounds'), ...instance, bounds: z.object({ x: z.number().finite(), y: z.number().finite(), width: z.number().finite().nonnegative(), height: z.number().finite().nonnegative() }).strict() }).strict(),
+  z.object({ type: z.literal('bounds'), ...instance, bounds: z.object({
+    x: z.number().finite(), y: z.number().finite(), width: z.number().finite().nonnegative(), height: z.number().finite().nonnegative(),
+    bottomLeftRadius: z.number().finite().nonnegative().optional(),
+  }).strict() }).strict(),
   z.object({ type: z.literal('active'), ...instance, active: z.boolean() }).strict(),
   z.object({ type: z.literal('call'), ...instance, packet: z.unknown() }).strict(),
   z.object({ type: z.literal('documentEditResult'), ...instance, editId: text, applied: z.boolean() }).strict(),
@@ -100,27 +103,40 @@ export function registerPluginHandlers(getWindow: () => BrowserWindow | null, re
     return { root, name: workspace?.name ?? basename(registered) }
   }
   let pendingMemories = 0
-  const workflowClients = externalWorkflowClients(join(app.getPath('userData'), 'janusx', 'plugins'), homedir(), process.env,
-    stablePluginMcp('official.workflowx', 'workflowx'))
+  const pluginDirectory = join(app.getPath('userData'), 'janusx', 'plugins')
+  const weaveLaunch = stablePluginMcp('official.weave', 'weave')
+  const workflowClients = externalWorkflowClients(pluginDirectory, homedir(), process.env, weaveLaunch)
+  const legacyClients = externalWorkflowClients(pluginDirectory, homedir(), process.env,
+    stablePluginMcp('official.workflowx', 'workflowx'), 'workflowx')
   const service = new PluginService({
-    removeMcpClients: async id => { if (id === 'official.workflowx') await workflowClients.removeOwned() },
+    removeMcpClients: async id => {
+      if (id === 'official.weave') await workflowClients.removeOwned()
+      if (id === 'official.workflowx') await legacyClients.removeOwned()
+    },
+    migrateWeaveClients: async legacyInstalled => {
+      if (!legacyInstalled && !await workflowClients.hasStandaloneRegistration()) return true
+      const { openWorkflowChat } = await import('../plugins/workflow-chat')
+      const probe = await openWorkflowChat(weaveLaunch, AbortSignal.timeout(15_000))
+      await probe.close()
+      return workflowClients.migrateFrom(legacyClients)
+    },
     modelBackend: hostPluginModelBackend,
-    directory: join(app.getPath('userData'), 'janusx', 'plugins'),
+    directory: pluginDirectory,
     official: { keys: officialTrust.keys, nativePlugins: officialTrust.nativePlugins, hostVersion: app.getVersion(), platform: `${process.platform}-${process.arch}` },
     createNativeService: (record, directory, stopped, credentials) => {
       let remoteHost: NativeHandler | undefined
       const desktop = new NativeDesktop(record, () => runtime, () => native, url => send(PLUGIN_CHANNELS.openBrowser, url))
       const native = createOfficialNativeService(record, directory, code => { desktop.dispose(); stopped(code) }, resolvePluginProject, credentials, async (method, value, signal) => {
-        if (['official.blueprint', 'official.superagent'].includes(record.manifest.id) && record.enabled && (method === 'workflowx.status' || method === 'workflowx.open')) {
+        if (['official.blueprint', 'official.superagent'].includes(record.manifest.id) && record.enabled && (method === 'weave.status' || method === 'weave.open')) {
           signal.throwIfAborted()
-          const pluginId = 'official.workflowx'
+          const pluginId = 'official.weave'
           const installed = service.snapshot().plugins.find(plugin => plugin.manifest.id === pluginId)
-          if (method === 'workflowx.status') return installed?.enabled ? 'enabled' : installed ? 'installed' : 'available'
+          if (method === 'weave.status') return installed?.enabled ? 'enabled' : installed ? 'installed' : 'available'
           const packet = installed?.enabled ? { type: 'openView', pluginId, viewId: 'settings' } : { type: 'openPluginListing', pluginId }
           send(PLUGIN_CHANNELS.event, { instanceId: '', packet })
           return null
         }
-        if (record.manifest.id === 'official.workflowx' && record.enabled && record.manifest.native?.mcp?.command === 'workflowx') {
+        if (record.manifest.id === 'official.weave' && record.enabled && record.manifest.native?.mcp?.command === 'weave') {
           signal.throwIfAborted()
           if (method === 'mcp.clients.status') return workflowClients.status()
           if (method === 'mcp.clients.change') { await workflowClients.change(value); return null }

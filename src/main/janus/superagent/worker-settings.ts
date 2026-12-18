@@ -32,19 +32,19 @@ export class WorkerSettingsStore {
       return minutes
     })
   }
-  private async profiles(): Promise<{ active: WorkerBackend; enabled: WorkerBackend[]; workflowx?: boolean; profiles: Record<WorkerBackend, WorkerModelSettings> }> {
+  private async profiles(): Promise<{ active: WorkerBackend; enabled: WorkerBackend[]; weave?: boolean; profiles: Record<WorkerBackend, WorkerModelSettings> }> {
     const profiles: Record<WorkerBackend, WorkerModelSettings> = { codex: { ...DEFAULT_WORKER_MODEL_SETTINGS }, claude: { ...DEFAULT_WORKER_MODEL_SETTINGS, terminal: 'claude' } }
     let raw: unknown
     try { raw = JSON.parse(await readFile(join(this.directory, 'worker-settings.json'), 'utf8')) }
     catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { active: 'codex', enabled: ['codex', 'claude'], profiles }; throw error }
     if (raw && typeof raw === 'object' && 'version' in raw) {
-      const doc = raw as { version: unknown; active: unknown; enabled?: unknown; workflowx?: unknown; profiles: Record<string, unknown> }
+      const doc = raw as { version: unknown; active: unknown; enabled?: unknown; weave?: unknown; workflowx?: unknown; profiles: Record<string, unknown> }
       if (![2, 3].includes(doc.version as number) || !['codex', 'claude'].includes(doc.active as string) || !doc.profiles) throw new Error('Invalid Worker settings')
       for (const backend of ['codex', 'claude'] as const) {
         profiles[backend] = parseWorkerModelSettings(doc.profiles[backend])
         if (profiles[backend].terminal !== backend) throw new Error('Invalid Worker settings')
       }
-      const { defaultBackend, ...policy } = parseWorkerPolicy({ defaultBackend: doc.active, enabled: doc.version === 3 ? doc.enabled : ['codex', 'claude'], workflowx: doc.workflowx })
+      const { defaultBackend, ...policy } = parseWorkerPolicy({ defaultBackend: doc.active, enabled: doc.version === 3 ? doc.enabled : ['codex', 'claude'], weave: doc.weave === undefined ? doc.workflowx : doc.weave })
       return { active: defaultBackend, ...policy, profiles }
     }
     const legacy = parseWorkerModelSettings(raw)
@@ -67,7 +67,7 @@ export class WorkerSettingsStore {
   }
   async policy(): Promise<WorkerPolicy> {
     const doc = await this.profiles()
-    return { defaultBackend: doc.active, enabled: doc.enabled, ...(doc.workflowx !== undefined ? { workflowx: doc.workflowx } : {}) }
+    return { defaultBackend: doc.active, enabled: doc.enabled, ...(doc.weave !== undefined ? { weave: doc.weave } : {}) }
   }
   async updatePolicy(value: unknown): Promise<WorkerPolicy> {
     const policy = parseWorkerPolicy(value)
@@ -75,7 +75,7 @@ export class WorkerSettingsStore {
       const doc = await this.profiles()
       const { defaultBackend, ...updated } = policy
       await writeFileAtomic(join(this.directory, 'worker-settings.json'), JSON.stringify({ version: 3, ...doc, ...updated, active: defaultBackend }, null, 2))
-      return { ...(doc.workflowx !== undefined ? { workflowx: doc.workflowx } : {}), ...policy }
+      return { ...(doc.weave !== undefined ? { weave: doc.weave } : {}), ...policy }
     })
   }
   async resolveBackend(backend?: WorkerBackend): Promise<WorkerBackend> {
@@ -115,16 +115,16 @@ export class WorkerSettingsEngine implements ManagedWorkerEngine {
     if (capability.status !== 'available') throw new Error(capability.message)
     const defaults = await this.defaults.get(this.backend())
     const previous = options.threadId ? this.sessions?.get(this.backend() + ':' + options.threadId) : undefined
-    const useWorkflow = options.worker && (await this.defaults.policy()).workflowx
+    const useWorkflow = options.worker && (await this.defaults.policy()).weave
     const workflow = useWorkflow ? await workflowMcp(options.worker!.lease.workspaceId) : undefined
-    if (useWorkflow && !workflow) throw new Error('WorkflowX is unavailable for this project. Install and enable the plugin, or turn off the Worker WorkflowX setting.')
+    if (useWorkflow && !workflow) throw new Error('Weave is unavailable for this project. Install and enable the plugin, or turn off the Worker Weave setting.')
     if (this.disposed) throw new Error('Worker is unavailable')
-    let workflowName = 'workflowx'
+    let workflowName = 'weave'
     let expectedTools = workflowTools
     await this.engine.startManaged(workflow ? workflowWorkerStart(options, workflow, (name, allowed) => { workflowName = name; expectedTools = allowed }) : options)
     if (workflow && this.backend() === 'codex') {
       const result = await this.engine.managedCall('mcpServerStatus/list', { serverName: workflowName, detail: 'toolsAndAuthOnly' })
-      if (!Array.isArray(result.data) || !result.data.some(row => row.name === workflowName && expectedTools.every(name => row.tools?.[name]))) throw new Error('Codex could not connect to the WorkflowX engineering and Note tools.')
+      if (!Array.isArray(result.data) || !result.data.some(row => row.name === workflowName && expectedTools.every(name => row.tools?.[name]))) throw new Error('Codex could not connect to the Weave engineering and Note tools.')
     }
     const state = this.snapshot()
     this.baseline = previous?.baseline ?? { model: state.model, effort: state.effort }

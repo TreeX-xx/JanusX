@@ -4,7 +4,7 @@
 // lands in app.asar and app.asar.unpacked: electron-builder's own binaries,
 // `electron`'s dist and the test toolchain were 612 MiB of a 301 MiB installer's
 // 870 MiB payload.
-// Note: entry — see .agents/notes/desktop/release/packaged-hoisted-deps.md
+// entry — see weave:desktop-release-packaged-deps
 //
 // Usage:
 //   npm run exclusions:sync                  # rewrite the marked block in electron-builder.yml

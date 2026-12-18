@@ -1,8 +1,8 @@
 // Note: Continue in New Session live drill — one Continue mints exactly one
 // card, the focused handoff lands once the composer is ready, a failed create
 // leaves no ghost, and external rows run provider resume — see
-// .agents/notes/sessions/records/session-identity-single-mint.md and
-// .agents/notes/sessions/requirements/workspace-session-checkpoint-continue.md
+// weave:sessions-records-registry and
+// weave:sessions-records-replay
 import { electron, expect, test, type ElectronApplication, type Page } from './fixtures/desktop-test'
 import { existsSync } from 'node:fs'
 import { appendFile, copyFile, mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises'

@@ -2,7 +2,7 @@
 
 2026-12-17 · JanusX `55ed0cdc` · WorkflowX MCP 1.1.0 · 每端 5 个独立会话
 
-只用 MCP 提供[五行提示词](../../../.agents/notes/blueprint/note-mcp.md#脉络系统提示词草案)，用户没有提及脉络或工具。**Codex 有 3/5 个场景主动调用，Claude Code 有 4/5 个。** 两端都在确认方案后尝试写入，只有 Claude Code 的项目副本新增了决策。两端都没有把暂缓想法保存为 Idea。
+只用 MCP 提供[五行提示词](https://github.com/TreeX-xx/JanusX/blob/373a503ed9159faa61aa4e29a391478850242acb/.agents/notes/blueprint/note-mcp.md#脉络系统提示词草案)，用户没有提及脉络或工具。**Codex 有 3/5 个场景主动调用，Claude Code 有 4/5 个。** 两端都在确认方案后尝试写入，只有 Claude Code 的项目副本新增了决策。两端都没有把暂缓想法保存为 Idea。
 
 两端使用同一款真实模型 GPT‑6.3 Astra。Claude Code 的默认路由 `any/claude-fable-5-2` 持续返回 HTTP 429，最长重试 8 分钟，未得到模型回答。以下结果适用于这两个客户端运行 GPT‑6.3 的组合。Claude 系列模型的行为仍待验证。
 
@@ -53,11 +53,11 @@
 - Codex 取 `turn.completed.usage` 的 `input_tokens`、`cached_input_tokens` 和 `output_tokens`。Claude Code 取最终 `result.usage`，将 `input_tokens`、`cache_read_input_tokens` 和 `cache_creation_input_tokens` 相加得到输入。两端报告的缓存写入均为 0。推理量不重复相加。
 - 扣除缓存读取，Codex 的未命中输入加输出为 50,091，Claude Code 为 60,237，两端共 110,328。缓存计费依赖模型和服务商，这些数字不能直接换算成费用。没有同题关闭 MCP 的对照，不能据此计算安装脉络带来的净增量。
 - 使用 `js-tiktoken 1.0.21` 的 `o200k_base` 对服务端每次返回的文本单独分词，然后求和。这里未计调用参数、宿主包装或历史重发，客户端也可能截断结果。按同一口径单独测量，五行提示词约 156 Token，六个工具的名称、描述和输入结构约 1,126 Token。客户端可延迟展示工具，因此不能把两者之和当成每轮固定开销。
-- 场景 1 中，查询“视口”只命中 4 篇文档，列表已经约 934–935 Token。Codex 还连续两次拿到逐字相同的上下文，每次约 2,431 Token。要实现[渐进式加载预算](../../../.agents/notes/blueprint/note-mcp.md#渐进式加载)，应先缩小标题结果、支持按章节读取并避免同版本正文重复返回。
+- 场景 1 中，查询“视口”只命中 4 篇文档，列表已经约 934–935 Token。Codex 还连续两次拿到逐字相同的上下文，每次约 2,431 Token。要实现[渐进式加载预算](https://github.com/TreeX-xx/JanusX/blob/373a503ed9159faa61aa4e29a391478850242acb/.agents/notes/blueprint/note-mcp.md#渐进式加载)，应先缩小标题结果、支持按章节读取并避免同版本正文重复返回。
 
 ## 样本与边界
 
-- 复制[蓝图导航源码](../../../plugins/blueprint/src/ui/graph/navigation-history.ts)、模块投影与架构辅助文件、`App.tsx`、`Graph.tsx`、项目配置和六篇真实文档。文档包含项目、蓝图和导航三个模块入口，以及[画布控制](../../../.agents/notes/blueprint/navigation/blueprint-canvas-controls.md)、[模块浏览](../../../.agents/notes/blueprint/navigation/requirements/module-browsing.md)、[关注导航](../../../.agents/notes/blueprint/navigation/requirements/module-focus-navigation.md)。只在副本中把指向样本外的文档链接保留为文字，去掉两个悬空的元数据引用。正式样本通过 MCP 枚举 6 篇、0 条诊断。
+- 复制[蓝图导航源码](../../../plugins/blueprint/src/ui/graph/navigation-history.ts)、模块投影与架构辅助文件、`App.tsx`、`Graph.tsx`、项目配置和六篇真实文档。文档包含项目、蓝图和导航三个模块入口，以及[画布控制](https://github.com/TreeX-xx/JanusX/blob/373a503ed9159faa61aa4e29a391478850242acb/.agents/notes/blueprint/navigation/blueprint-canvas-controls.md)、[模块浏览](https://github.com/TreeX-xx/JanusX/blob/373a503ed9159faa61aa4e29a391478850242acb/.agents/notes/blueprint/navigation/requirements/module-browsing.md)、[关注导航](https://github.com/TreeX-xx/JanusX/blob/373a503ed9159faa61aa4e29a391478850242acb/.agents/notes/blueprint/navigation/requirements/module-focus-navigation.md)。只在副本中把指向样本外的文档链接保留为文字，去掉两个悬空的元数据引用。正式样本通过 MCP 枚举 6 篇、0 条诊断。
 - 以[原导航测试](../../../tests/unit/blueprint-plugin-navigation.test.ts)为依据，给副本配了两项可独立运行的 Node 测试。场景 4 单独去掉 `rememberViewport` 对 `zoom` 的比较来制造可复现的回归，原仓库已有这项比较。
 - 每题都从相同副本新开会话。未放入 `AGENTS.md`、`CLAUDE.md`、额外 Skill、Hook、历史记忆或其他 MCP。保留客户端内置规则和常用文件工具。通过临时启动参数注册一个名为 `workflowx` 的服务，工作区绑定到本题副本。仅在[现有服务](../../../plugins/workflowx/dist/workflowx-mcp.cjs)副本替换初始化的 `instructions`，核对六个工具定义与原包一致。10 次初始化均返回同一份 207 字符提示词，SHA-256 为 `417b2f74d7e41e3223993c7984c99c28224d701a35c1944419c97ec53a48c3e9`。
 - 两端均使用中等推理档。Codex 用 `exec --json --ephemeral`、`workspace-write` 和必需 MCP，沿用非交互审批限制。Claude Code 用 `-p --output-format stream-json`、`--strict-mcp-config`、`acceptEdits`，在副本内预先允许六个 MCP 工具和测试命令。写入权限有差异，不能据此给两端的模型能力排名。

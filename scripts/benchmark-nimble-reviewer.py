@@ -1,5 +1,5 @@
 """Local Nimble System One evaluation with fixed evidence and bounded resources.
-Note: see .agents/notes/knowledge/requirements/unified-memory-laya-primary.md
+see weave:knowledge
 """
 import argparse
 import importlib.util

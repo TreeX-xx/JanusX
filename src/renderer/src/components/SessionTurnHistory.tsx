@@ -8,7 +8,7 @@ import { VirtualHistory, type HistoryNavigation } from './chat/VirtualHistory'
 import styles from './RecentSessionReader.module.css'
 
 // Window-local bookmarks retain only coordinates, never transcripts.
-// Note: .agents/notes/sessions/records/session-windowed-reading.md
+// weave:sessions-records-transcripts
 type Bookmark = { id: string; number: number; offset: number }
 const positions = new Map<string, Bookmark>()
 

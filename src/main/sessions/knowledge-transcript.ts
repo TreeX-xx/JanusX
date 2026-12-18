@@ -1,4 +1,4 @@
-// Note: capture bounded turn evidence, not UI excerpts or a mutable history mirror — see .agents/notes/knowledge/hook-evidence-extraction.md
+// capture bounded turn evidence, not UI excerpts or a mutable history mirror — see weave:knowledge-capture
 import { createHash } from 'node:crypto'
 import { open } from 'node:fs/promises'
 import { sameRuntimePath } from '../../shared/runtime/path-identity'

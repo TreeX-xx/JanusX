@@ -4,7 +4,7 @@ import { officeService } from '@/services/office'
 import { OfficePreviewFrame } from './OfficePreviewFrame'
 
 // Note: leases belong to the mounted host, not the migrating file session.
-// .agents/notes/workbench/files/unified-file-window.md
+// weave:workbench-files-windows
 export function OfficeFileViewer({ absolutePath, onClose }: { absolutePath: string; onClose: () => void }) {
   const [attempt, setAttempt] = useState(0)
   const [preview, setPreview] = useState<{ port?: number; status: 'starting' | 'ready' | 'error'; errorCode?: OfficeErrorCode }>({ status: 'starting' })

@@ -1,5 +1,5 @@
 import { Button } from '@janusx/ui'
-// Note: .agents/notes/blueprint/documents/module.md — a declared path alone does not authorize opening a file.
+// weave:blueprint-documents — a declared path alone does not authorize opening a file.
 import type { CodeRef } from '@janus-agent/harness-core'
 import type { NoteReadSnapshot } from '../shared/notes'
 import { blueprintText as t } from './blueprint-text'

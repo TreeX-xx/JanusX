@@ -1,4 +1,4 @@
-// Note: isolated manual plugin testing — .agents/notes/blueprint/blueprint-official-plugin.md
+// isolated manual plugin testing — weave:blueprint-install
 import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import type { PluginService } from './service'
@@ -18,7 +18,7 @@ export async function installLocalDevelopmentPlugin(service: PluginService, buil
   if (runtime.packaged || resolve(runtime.profile) !== resolve(build.profile)) {
     throw new Error('Local plugin testing requires its dedicated development profile.')
   }
-  if (build.id === 'official.blueprint' && build.weave?.id === 'official.workflowx') {
+  if (build.id === 'official.blueprint' && build.weave?.id === 'official.weave') {
     await installLocalDevelopmentPlugin(service, build.weave, runtime)
   }
   const previous = service.snapshot().plugins.find(record => record.manifest.id === build.id)

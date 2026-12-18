@@ -1,4 +1,4 @@
-// Note: .agents/notes/blueprint/evolution-roadmap.md
+// weave:blueprint-roadmap
 import { Button } from '@janusx/ui'
 import { t } from '../i18n'
 import { ArrowUpRight, ChevronRight } from '../WorkbenchIcons'

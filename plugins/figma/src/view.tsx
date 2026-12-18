@@ -14,7 +14,7 @@ async function call<T>(api: PluginApi, method: string, input: JsonValue = {}): P
   return result as T
 }
 
-// .agents/notes/plugins/integrations/service-integrations.md
+// weave:plugins-integrations
 function message(cause: unknown, t: Translate) {
   const messages: Record<string, string> = {
     'invalid-link': t('请粘贴 Figma Design 的文件、原型或画框链接。', 'Paste a Figma Design file, prototype or frame link.'),

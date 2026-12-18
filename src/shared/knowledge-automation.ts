@@ -1,4 +1,4 @@
-// Note: explainable review keeps scores and targeted actions — see .agents/notes/knowledge/tasks/knowledge-review-status-audit-plan.md
+// explainable review keeps scores and targeted actions — see weave:knowledge-provenance
 import type { CandidateStatus } from './knowledge'
 
 export function jevThreshold(value: unknown): number {

@@ -1,4 +1,4 @@
-// .agents/notes/plugins/integrations/module.md
+// weave:plugins-integrations
 import { startNativePlugin } from '@janusx/plugin-sdk/native'
 import { createService } from './service'
 

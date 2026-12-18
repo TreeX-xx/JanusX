@@ -1,4 +1,4 @@
-// 只读演算固定样例，所有变更只作用于内存。设计见 .agents/notes/blueprint/asset-model.md。
+// 只读演算固定样例，所有变更只作用于内存。设计见 weave:blueprint-documents-topics。
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'

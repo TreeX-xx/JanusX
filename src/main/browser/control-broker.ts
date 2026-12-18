@@ -1,4 +1,4 @@
-// Note: host ownership/lifecycle around upstream tools — .agents/notes/workbench/browser/browser-computer-use.md
+// host ownership/lifecycle around upstream tools — weave:workbench-browser-control
 import { randomUUID } from 'node:crypto'
 import { join, isAbsolute, relative } from 'node:path'
 import { resolveWorkspaceTarget } from '@janus-agent/agent-core'

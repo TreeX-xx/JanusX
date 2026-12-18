@@ -22,6 +22,7 @@ const REQUIRED_TREE_EXCLUSIONS = [
   'test-results',
   'release',
   '.agents',
+  '.weave',
   '.claude',
   '.codex',
   '.github',

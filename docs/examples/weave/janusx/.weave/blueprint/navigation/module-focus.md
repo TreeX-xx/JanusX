@@ -18,4 +18,4 @@ checks:
 
 用户明确请求定位某个文件时，进入该文件所属模块并预览。普通读取只更新访问记录和高亮，保留当前页面。
 
-参见 JanusX [关注工具需求](../../../../../../../.agents/notes/blueprint/navigation/requirements/module-focus-navigation.md)的 AC-2 和 AC-3。此处只检查跨模块定位后的返回行为。验证时应从关注工具发起定位，单独操作画布无法覆盖这个入口。
+参见 JanusX [关注工具需求](../../../../../../../.weave/blueprint/navigation/focus-history.md)的 AC-2 和 AC-3。此处只检查跨模块定位后的返回行为。验证时应从关注工具发起定位，单独操作画布无法覆盖这个入口。

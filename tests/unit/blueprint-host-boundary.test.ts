@@ -4,7 +4,7 @@ import { resolve } from 'node:path'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 
-// Note: downloadable Blueprint code must leave the host bundle — see .agents/notes/blueprint/blueprint-official-plugin.md
+// downloadable Blueprint code must leave the host bundle — see weave:blueprint-install
 
 const ROOT = resolve(import.meta.dirname, '../..')
 
@@ -91,7 +91,7 @@ describe('residual Blueprint sources compiled into host entries only shrink', ()
   }
 })
 
-// Note: .agents/notes/knowledge/personal-profile-plugin-migration.md
+// weave:knowledge-profile-plugin
 it('keeps personal memory engines and views out of every desktop entry', async () => {
   for (const entry of [MAIN, BACKEND, RENDERER, { entryPoints: ['src/preload/index.ts'], platform: 'node' } as BuildOptions]) {
     const inputs = await bundleInputs(entry)

@@ -40,10 +40,10 @@ jobs:
           npm ci --ignore-scripts --legacy-peer-deps
           npm run build:plugin-sdk
           npm run build:llm-core
-          if jq -e '.packages.workflowx' "$policy" >/dev/null; then
-            version=$(node -p 'require("./plugins/workflowx/upstream/workflowx-release.json").version')
-            node scripts/plugins/sync-workflowx.mjs "mcp-v$version"
-            git diff --exit-code -- plugins/workflowx
+          if jq -e '.packages.weave' "$policy" >/dev/null; then
+            version=$(node -p 'require("./plugins/weave/upstream/weave-release.json").version')
+            node scripts/plugins/sync-weave.mjs "mcp-v$version"
+            git diff --exit-code -- plugins/weave
           fi
           for plugin in $(jq -r '.packages | keys[]' "$policy"); do
             test "$(git rev-parse "HEAD:plugins/$plugin")" = "$(git -C "$GITHUB_WORKSPACE" rev-parse "$approved:plugins/$plugin")"

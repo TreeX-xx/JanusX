@@ -473,7 +473,7 @@ beforeAll(async () => {
           const [policy,codex,claude,idle,queue] = await Promise.all([api.workerPolicy(),api.workerDefaults('codex'),api.workerDefaults('claude'),api.workerIdleTimeoutMinutes(),api.schedule('workspace')])
           return {...policy, profiles:{codex,claude}, idle, capacity:queue.maxConcurrentWorkers}
         }
-        case 'workflowx.status': return 'enabled'
+        case 'weave.status': return 'enabled'
         case 'settings.models': return (await api.workerModels(value)).map(row => row.model)
         case 'settings.model': return api.updateWorkerDefaults(value)
         case 'settings.save': return api.updateWorkerPolicy(value)
@@ -507,7 +507,7 @@ beforeAll(async () => {
       workerModels:async backend=>{window.calls.push(['worker-models',backend]);if(window.catalogError)throw new Error('offline');return (backend==='codex'?['native','alternate','codex-model']:['opus']).map(model=>({model,displayName:model,efforts:[],defaultEffort:null}))},
       workerDefaults:async backend=>{if(window.deferDefaults)await(window.defaultsGate??=new Promise(resolve=>window.resolveDefaults=resolve));const active=window.defaultSettings||{terminal:'codex',model:null,effort:null};return !backend||backend===active.terminal?active:window.defaultProfiles?.[backend]||{terminal:backend,model:null,effort:null}},
       workerIdleTimeoutMinutes:async()=>window.idleMinutes??30,
-      workerPolicy:async()=>window.workerPolicy??{defaultBackend:'codex',enabled:['codex','claude'],workflowx:false},
+      workerPolicy:async()=>window.workerPolicy??{defaultBackend:'codex',enabled:['codex','claude'],weave: false},
       updateWorkerPolicy:async value=>{window.workerPolicy={...window.workerPolicy,...value};return value},
       updateWorkerIdleTimeoutMinutes:async value=>{if(window.idleError)throw new Error(window.idleError);window.idleMinutes=value;return value},
       updateWorkerDefaults:async value=>{window.calls.push(['defaults',value]);if(window.settingsError)throw new Error(window.settingsError);window.defaultSettings=value;(window.defaultProfiles||={})[value.terminal]=value;return value},
@@ -1632,10 +1632,10 @@ it('selects Claude and Codex defaults independently without changing live Worker
     await page.getByRole('option', { name: 'opus', exact: true }).click()
     await codex.getByRole('combobox', { name: 'Default model', exact: true }).click()
     await page.getByRole('option', { name: 'codex-model', exact: true }).click()
-    const workflow = panel.getByRole('checkbox', { name: 'Use WorkflowX by default for Workers' })
+    const workflow = panel.getByRole('checkbox', { name: 'Use Weave by default for Workers' })
     expect(await workflow.isChecked()).toBe(false)
     await workflow.check()
-    await page.waitForFunction(() => (window as any).workerPolicy?.workflowx === true)
+    await page.waitForFunction(() => (window as any).workerPolicy?.weave === true)
     await page.waitForFunction(() => (window as any).defaultProfiles?.claude.model === 'opus' && (window as any).defaultProfiles?.codex.model === 'codex-model')
     expect(await codex.getByRole('button', { name: 'Default', exact: true }).getAttribute('aria-pressed')).toBe('true')
     await claude.getByRole('checkbox').uncheck()

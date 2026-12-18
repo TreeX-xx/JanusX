@@ -7,7 +7,7 @@
 }
 
 .dock {
-  /* Note: .agents/notes/workbench/right-dock.md — neutral tool surfaces. */
+  /* weave:workbench-sidebar — neutral tool surfaces. */
   --shell-canvas: var(--tool-canvas);
   --shell-chrome: var(--tool-canvas);
   --shell-card: var(--tool-card);
@@ -254,7 +254,7 @@
 .panel[data-transient='true'] .resizeHandle { display: none; }
 
 
-/* Note: .agents/notes/workspace/git-workbench.md — the list remains the drag/resize anchor. */
+/* weave:workspace-git — the list remains the drag/resize anchor. */
 @property --git-reader-progress {
   syntax: '<number>';
   inherits: false;

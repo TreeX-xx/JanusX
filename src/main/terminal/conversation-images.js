@@ -1,5 +1,5 @@
 // Shared by the main process and native extensions.
-// Note: .agents/notes/workbench/conversation/terminal-dialog-dual-mode.md
+// weave:workbench-conversation-native-chat
 import { createHash } from 'node:crypto'
 import { Buffer } from 'node:buffer'
 import { mkdir, open, writeFile } from 'node:fs/promises'

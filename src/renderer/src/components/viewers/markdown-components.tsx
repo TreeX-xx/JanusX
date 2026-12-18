@@ -116,7 +116,7 @@ export const READING_COMPONENTS: Components = {
   th: ({ children, style }) => <th scope="col" style={style}>{children}</th>,
 }
 
-// Note: .agents/notes/workbench/files/markdown-preview-local-assets.md
+// weave:workbench-files-markdown
 function FileMarkdownLink({ href, children, node: _node, ...props }: ComponentPropsWithoutRef<'a'> & ExtraProps) {
   const scope = useContext(MarkdownAssetContext)
   const { t } = useI18n('editor')

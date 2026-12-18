@@ -1,4 +1,4 @@
-/* Scrollbar tokens: .agents/notes/workbench/appearance/theme-system.md */
+/* Scrollbar tokens: weave:workbench-appearance-theme */
 .sidebar {
   --sidebar-action-inset: 6px;
   --workspace-fold: 200ms cubic-bezier(.2, .75, .2, 1);
@@ -186,7 +186,7 @@
 .terminalRow[aria-current='true'] .terminalName { font-weight: 550; }
 .worktreeRow[aria-current='true'] .worktreeName { color: var(--shell-text); font-weight: 550; }
 
-/* Note: .agents/notes/workbench/workspace-row-hover-reveal.md */
+/* weave:workbench-navigation */
 @media (hover: hover) {
   .sidebar:not(:hover, :has(:focus-visible)) .headerAction:not([data-always-visible]),
   .workspaceRow:not(:hover, :focus-visible, :has(:focus-visible)) .blueprintButton:not([aria-current='true']) {
@@ -340,7 +340,7 @@
   mask-position: right center; mask-size: var(--wordmark-width) 100%; mask-repeat: no-repeat;
 }
 .janusMark::before { background: currentColor; mask-image: url('../assets/superagent-wordmark.svg'); }
-.janusMark::after { background: var(--shell-accent); mask-image: url('../assets/wordmarks/janusx-accent.svg'); }
+.janusMark::after { background: var(--wordmark-accent); mask-image: url('../assets/wordmarks/janusx-accent.svg'); }
 .sidebar[data-compact] .janusMark { width: 15px; }
 .markStrokes { position: absolute; inset: 0 0 0 auto; width: 14px; }
 .markStrokes::before, .markStrokes::after {
@@ -348,7 +348,7 @@
   background: currentColor; transform: rotate(53deg); opacity: 0;
   transition: transform 180ms ease, opacity 120ms ease;
 }
-.markStrokes::after { background: var(--shell-accent); transform: rotate(-53deg); }
+.markStrokes::after { background: var(--wordmark-accent); transform: rotate(-53deg); }
 .settingsEntry:is(:hover, :focus-visible, [aria-current='page']) .janusMark::before { clip-path: inset(0 14px 0 0); }
 .settingsEntry:is(:hover, :focus-visible, [aria-current='page']) .janusMark::after { opacity: 0; }
 .settingsEntry:is(:hover, :focus-visible, [aria-current='page']) .markStrokes::before { opacity: 1; transform: translateY(2.5px); }

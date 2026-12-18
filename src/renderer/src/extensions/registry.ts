@@ -1,4 +1,4 @@
-// Note: S1 registration and lifecycle contract — see .agents/notes/plugins/requirements/plugin-architecture-forms.md
+// S1 registration and lifecycle contract — see weave:plugins-extensions
 import type { ExtensionDefinition, ExtensionViewId, RegisteredExtensionView } from './types'
 import { BUILTIN_RIGHT_EXTENSIONS } from './builtins'
 import { pluginCommandSchema, pluginMenuSchema, pluginKeybindingSchema } from '@janusx/plugin-sdk'

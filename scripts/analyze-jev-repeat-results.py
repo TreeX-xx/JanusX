@@ -1,5 +1,5 @@
 """Post-run repeat diagnostics; preserves the frozen benchmark and original result.
-Note: see .agents/notes/knowledge/requirements/unified-memory-laya-primary.md
+see weave:knowledge
 """
 import argparse
 import importlib.util

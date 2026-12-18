@@ -11,7 +11,7 @@ import {
 import { getAdaptiveEdgeEndpoints } from './graph/adaptive-edge-geometry'
 import { getEdgeLabelPosition } from './graph/edge-label-position'
 
-// Note: .agents/notes/blueprint/navigation/blueprint-edge-partial-refresh.md
+// weave:blueprint-navigation-projection
 
 const FALLBACK_WIDTH = 240
 const FALLBACK_HEIGHT = 110

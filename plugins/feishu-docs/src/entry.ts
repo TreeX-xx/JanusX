@@ -1,4 +1,4 @@
-// Note: .agents/notes/plugins/integrations/feishu-docs.md
+// weave:plugins-integrations-feishu-docs
 import { startNativePlugin } from '@janusx/plugin-sdk/native'
 import { createService } from './service'
 

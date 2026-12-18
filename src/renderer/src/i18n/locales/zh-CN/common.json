@@ -14,6 +14,16 @@
     "you": "你"
   },
   "design": {
+    "comments": "画布批注",
+    "unavailableComment": "目标元素已更改或移除",
+    "comment": "元素批注",
+    "pinComment": "固定批注",
+    "updateComment": "更新批注",
+    "removeComment": "删除批注",
+    "closeComment": "收起批注",
+    "openComment": "打开批注 {{number}}",
+    "commentLimit": "当前会话最多固定 20 条批注",
+    "commentHint": "写下你对这个元素的想法…",
     "turn": "Agent 改稿",
     "viewVersion": "查看版本",
     "viewNamed": "查看「{{name}}」",

@@ -5,7 +5,7 @@
 .markdown-preview.chat-markdown code { font-family: 'Cascadia Code', 'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
 .markdown-preview.chat-markdown :not(pre) > code { color: var(--conversation-emphasis); background: transparent; border: 0; padding: 0; overflow-wrap: break-word; }
 .markdown-preview.chat-markdown pre > code { color: var(--shell-text); line-height: 1.7; white-space: pre; }
-.markdown-preview.conversation-markdown { padding: 0; min-width: 0; font-size: var(--conversation-font-size, 15px); line-height: var(--conversation-line-height, 1.7); color: var(--shell-text); overflow-wrap: anywhere; white-space: normal; }
+.markdown-preview.conversation-markdown { padding: 0; min-width: 0; font-size: var(--conversation-font-size, 14px); line-height: var(--conversation-line-height, calc(20 / 14)); color: var(--shell-text); overflow-wrap: anywhere; white-space: normal; }
 .markdown-preview.conversation-markdown > :first-child { margin-top: 0; }
 .markdown-preview.conversation-markdown > :last-child { margin-bottom: 0; }
 .markdown-preview.conversation-markdown p { margin: 12px 0; }
@@ -18,10 +18,10 @@
 .markdown-preview.conversation-markdown ol { list-style-type: decimal; }
 .markdown-preview.conversation-markdown li { margin: 6px 0; }
 .markdown-preview.conversation-markdown li > :is(p, ul, ol) { margin-block: 6px; }
-.markdown-preview.conversation-markdown code { font-size: calc(var(--conversation-font-size, 15px) - 2px); }
+.markdown-preview.conversation-markdown code { font-size: calc(var(--conversation-font-size, 14px) - 2px); }
 .markdown-preview.conversation-markdown :not(pre) > code { padding: 1px 4px; border-radius: 4px; background: var(--shell-hover); overflow-wrap: anywhere; }
 .markdown-preview.conversation-markdown .md-table-wrap { margin-block: 16px; max-width: 100%; }
-.markdown-preview.conversation-markdown table { border-collapse: collapse; width: 100%; font-size: calc(var(--conversation-font-size, 15px) - 1px); line-height: 1.6; font-variant-numeric: tabular-nums; }
+.markdown-preview.conversation-markdown table { border-collapse: collapse; width: 100%; font-size: calc(var(--conversation-font-size, 14px) - 1px); line-height: 1.6; font-variant-numeric: tabular-nums; }
 .markdown-preview.conversation-markdown :is(th, td) { min-width: 5em; padding: 10px 12px; text-align: start; vertical-align: top; border-bottom: 1px solid var(--shell-border); }
 .markdown-preview.conversation-markdown th { font-weight: 600; border-color: var(--control-border); }
 .markdown-preview.conversation-markdown :is(th, td):first-child { padding-inline-start: 0; }

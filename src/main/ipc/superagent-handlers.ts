@@ -28,10 +28,10 @@ import { routeWorkspace } from '../janus/superagent/workspace-directory'
 import { listSidebarWorkspaces } from '../workspace/runtime'
 import { DESIGN_CHANNELS, type WorkerPreviewEvent } from '../../shared/ipc/design'
 
-// Note: .agents/notes/agent/superagent/superagent-plugin-migration.md — construct orchestration on first use.
+// weave:agent-superagent-entry — construct orchestration on first use.
 
 interface SuperAgentHandlerOptions {
-  workflowxEnabled?(): boolean
+  weaveEnabled?(): boolean
   activation?(workspaceId?: string): NativePluginService | undefined
   getAllowedWindows(): readonly BrowserWindow[]
   resolveWorkspaceRoot(workspaceId: string): Promise<string | undefined>
@@ -151,8 +151,8 @@ export function registerSuperAgentHandlers(options: SuperAgentHandlerOptions, in
   }
   const updatePolicy = (value: unknown) => {
     const store = configureDefaults()
-    if (value && typeof value === 'object' && 'workflowx' in value && value.workflowx === true && !options.workflowxEnabled?.()) {
-      throw new Error('Enable the WorkflowX plugin first.')
+    if (value && typeof value === 'object' && 'weave' in value && value.weave === true && !options.weaveEnabled?.()) {
+      throw new Error('Enable the Weave plugin first.')
     }
     return store.updatePolicy(value)
   }
@@ -242,7 +242,7 @@ export function registerSuperAgentHandlers(options: SuperAgentHandlerOptions, in
       if (method === 'superagent.settings.read') {
         const [policy, codex, claude, idle, ledger] = await Promise.all([defaults().policy(), defaults().get('codex'), defaults().get('claude'),
           defaults().getIdleMinutes(), getService(workspace).scheduler?.ledger.snapshot()])
-        return { ...policy, workflowx: policy.workflowx ?? false, profiles: { codex: { ...codex }, claude: { ...claude } }, idle, capacity: ledger?.maxConcurrentWorkers ?? null }
+        return { ...policy, weave: policy.weave ?? false, profiles: { codex: { ...codex }, claude: { ...claude } }, idle, capacity: ledger?.maxConcurrentWorkers ?? null }
       }
       if (method === 'superagent.settings.save') return { ...await updatePolicy(value.input) }
       if (method === 'superagent.settings.model') return { ...await configureDefaults().update(value.input) }

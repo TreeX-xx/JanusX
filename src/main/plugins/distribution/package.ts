@@ -1,4 +1,4 @@
-// Note: .agents/notes/blueprint/blueprint-official-plugin.md — signed, bounded official packages.
+// weave:blueprint-install — signed, bounded official packages.
 import { createHash, createPublicKey, sign, verify, type KeyLike } from 'node:crypto'
 import { gzip, gunzip } from 'node:zlib'
 import { promisify } from 'node:util'

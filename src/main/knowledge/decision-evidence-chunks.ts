@@ -1,4 +1,4 @@
-// Note: bounded evidence windows preserve ranges without inventing aggregate confidence — see .agents/notes/knowledge/requirements/unified-memory-laya-primary.md
+// bounded evidence windows preserve ranges without inventing aggregate confidence — see weave:knowledge
 import type { MemoryDecisionInput } from './decision-scorer'
 
 export const DECISION_CHUNK_CHARS = 800

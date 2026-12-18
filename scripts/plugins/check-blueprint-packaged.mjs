@@ -1,7 +1,8 @@
 import { developerPackageButton } from './desktop-development.mjs'
-// Note: .agents/notes/blueprint/blueprint-official-plugin.md — real production package and resource evidence.
+// weave:blueprint-install — real production package and resource evidence.
 // Run after packaging: node scripts/plugins/check-blueprint-packaged.mjs RELEASE_DIR PACKAGE [BASELINE_DIR] [--compatibility | --faults]
 import { _electron, expect } from '@playwright/test'
+import { createLegacyBlueprintFixture } from './legacy-blueprint-fixture.mjs'
 import { cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import { tmpdir } from 'node:os'
@@ -100,9 +101,7 @@ try {
     }
   }
   const project = join(stage, 'project'), profile = join(stage, 'lifecycle-profile')
-  await mkdir(join(project, '.agents'), { recursive: true })
-  await cp('.agents/notes', join(project, '.agents/notes'), { recursive: true })
-  await cp('.agents/harness.json', join(project, '.agents/harness.json'))
+  await createLegacyBlueprintFixture(project)
   const notePath = join(project, '.agents/notes/module.md')
   const noteHash = createHash('sha256').update(await readFile(notePath)).digest('hex')
   const projectFiles = faults ? await fileHashes(project, ['.agents/notes']) : null

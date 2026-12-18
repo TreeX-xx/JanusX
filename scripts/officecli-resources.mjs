@@ -1,4 +1,4 @@
-// Note: .agents/notes/workbench/files/officecli-bundled.md
+// weave:workbench-files-office
 import { createHash, randomUUID } from 'node:crypto'
 import { chmod, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'

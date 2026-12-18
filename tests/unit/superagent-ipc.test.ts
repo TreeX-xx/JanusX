@@ -48,30 +48,30 @@ describe('SuperAgent host admission and IPC', () => {
     expect((await fixture.store.snapshot(scope)).inputs).toEqual([])
   })
 
-  function register(workerSettings?: WorkerSettingsEngines, workflowxEnabled = () => false) {
+  function register(workerSettings?: WorkerSettingsEngines, weaveEnabled = () => false) {
     const frame = {}
     const send = vi.fn()
     const contents = { id: 10, mainFrame: frame, isDestroyed: () => false, send }
     const window = { isDestroyed: () => false, webContents: contents }
     const closedWindow = { isDestroyed: () => true, webContents: { ...contents, id: 11, send: vi.fn() } }
-    const options = { workflowxEnabled, getAllowedWindows: () => [window, closedWindow] as unknown as BrowserWindow[], resolveWorkspaceRoot: async (id: string) => [workspace, otherWorkspace].find(row => row.workspaceId === id)?.workspacePath, workerSettings }
+    const options = { weaveEnabled, getAllowedWindows: () => [window, closedWindow] as unknown as BrowserWindow[], resolveWorkspaceRoot: async (id: string) => [workspace, otherWorkspace].find(row => row.workspaceId === id)?.workspacePath, workerSettings }
     const host = registerSuperAgentHandlers(options, service)
     const handlers = new Map(mocks.handle.mock.calls.map(([channel, callback]) => [channel, callback]))
     const event = { sender: contents, senderFrame: frame } as unknown as IpcMainInvokeEvent
     return { handlers, event, send, closedWindow, host }
   }
 
-  it('checks the current WorkflowX plugin state before enabling the Worker default', async () => {
+  it('checks the current Weave plugin state before enabling the Worker default', async () => {
     let enabled = false
     const { host } = register(new WorkerSettingsEngines(new WorkerSettingsStore(fixture.root)), () => enabled)
-    const save = (workflowx: boolean) => host.pluginCall('superagent.settings.save', {
-      workspaceId: null, input: { defaultBackend: 'codex', enabled: ['codex'], workflowx },
+    const save = (weave: boolean) => host.pluginCall('superagent.settings.save', {
+      workspaceId: null, input: { defaultBackend: 'codex', enabled: ['codex'], weave },
     })
-    await expect(save(true)).rejects.toThrow('Enable the WorkflowX plugin first')
+    await expect(save(true)).rejects.toThrow('Enable the Weave plugin first')
     enabled = true
-    await expect(save(true)).resolves.toMatchObject({ workflowx: true })
+    await expect(save(true)).resolves.toMatchObject({ weave: true })
     enabled = false
-    await expect(save(false)).resolves.toMatchObject({ workflowx: false })
+    await expect(save(false)).resolves.toMatchObject({ weave: false })
   })
 
   it('reads and invalidates only the requested project library through authorized IPC', async () => {

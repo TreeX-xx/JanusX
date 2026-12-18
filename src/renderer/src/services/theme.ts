@@ -8,7 +8,7 @@ export type { AppTheme }
 export { normalizeAppTheme }
 const ownedTokens = new Set<string>()
 let selectedTheme: AppTheme = DEFAULT_APP_THEME
-// Note: .agents/notes/workbench/requirements/auxiliary-panels-preview-controls.md
+// weave:workbench-aux-panels
 useBrowserOcclusionStore.subscribe((state, previous) => {
   if ((state.count > 0) !== (previous.count > 0) && getThemeDefinition(selectedTheme).pluginBase) {
     applyThemeToDocument(selectedTheme)

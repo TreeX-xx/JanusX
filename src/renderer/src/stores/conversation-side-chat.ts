@@ -4,7 +4,7 @@ import { setConversationReferences, useConversationContext } from './conversatio
 import type { ConversationEngine } from '../../../shared/conversation-display'
 import type { NativeSideChatOwner, SideChatSettings } from '../../../shared/conversation-side-chat'
 
-// Note: .agents/notes/workbench/conversation/terminal-dialog-dual-mode.md
+// weave:workbench-conversation-native-chat
 export interface SideChatOwner {
   terminalId: string
   workspaceId: string

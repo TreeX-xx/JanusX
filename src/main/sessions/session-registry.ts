@@ -1,10 +1,10 @@
 // Note: stable session identity over volatile terminal ids for workspace
 // session cards, scoped checkpoints, and Continue handoff — see
-// .agents/notes/sessions/workspace-sessions-v1.md
+// weave:sessions
 // Note: external provider sessions import by transcript backfill — see
-// .agents/notes/sessions/records/external-session-backfill.md
+// weave:sessions-records-history
 // Codex cached injection titles are cleared before transcript backfill — see
-// .agents/notes/sessions/records/session-content-truth-kernel.md
+// weave:sessions-records-content
 import { randomUUID } from 'node:crypto'
 import { copyFile, readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -103,8 +103,8 @@ export class AgentSessionRegistry {
   // store and stalls the main process for the length of the scan.
   // beginBatch/endBatch collapse one bulk pass into a single notify and a
   // single store write.
-  // See .agents/notes/sessions/records/session-flicker-storm.md
-  // See .agents/notes/sessions/records/session-open-stall.md
+  // See weave:sessions-records-history
+  // See weave:sessions-records-history
   private batchDepth = 0
   private batchDirty = false
   private batchPersistDirty = false
@@ -220,7 +220,7 @@ export class AgentSessionRegistry {
     // per-row writes stalled all IPC (including the panel's first list) behind
     // them. Imports inside a batch are re-derivable from transcripts, so the
     // deferred snapshot costs nothing extra on a crash.
-    // See .agents/notes/sessions/records/session-open-stall.md
+    // See weave:sessions-records-history
     if (this.batchDepth > 0) {
       this.batchPersistDirty = true
       return

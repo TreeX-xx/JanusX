@@ -1,4 +1,4 @@
-// Note: .agents/notes/plugins/plugin-contract-v1.md — P6 host Agent/public-service adapter.
+// weave:plugins-sdk — P6 host Agent/public-service adapter.
 import type { RegisteredTool, ToolRegistry } from '@janus-agent/agent-core'
 import type { PluginAgentService, PluginTaskRun, PluginAgentSkillCatalog, PluginAgentSkillResource, PluginAgentWorkflowCatalog, PluginDocumentContextCatalog, PluginDocumentContextResource } from '@janusx/plugin-sdk'
 

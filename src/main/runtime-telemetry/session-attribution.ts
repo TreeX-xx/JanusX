@@ -1,4 +1,4 @@
-// Note: hook-free terminal attribution — see .agents/notes/terminal/usage/usage-telemetry-hook-decoupling.md
+// hook-free terminal attribution — see weave:terminal-usage-ledger
 import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import os from 'node:os'

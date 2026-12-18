@@ -1,5 +1,5 @@
-// Note: .agents/notes/agent/superagent/superagent-plugin-migration.md
-// Note: .agents/notes/agent/superagent/superagent-scheduling.md
+// weave:agent-superagent-entry
+// weave:agent-superagent-work-items
 import type { SuperAgentService } from './service'
 import type { NativePluginService } from '../../plugins/native-service'
 

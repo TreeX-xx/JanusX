@@ -1,4 +1,4 @@
-// Note: .agents/notes/workbench/files/unified-file-window.md
+// weave:workbench-files-windows
 import { useEditorStore } from '@/stores/editor'
 import { useGlobalToolsStore } from '@/stores/global-tools'
 import { openGlobalTool } from './global-tool-entry'

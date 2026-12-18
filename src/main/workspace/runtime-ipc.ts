@@ -1,4 +1,4 @@
-// Note: .agents/notes/workspace/workspace-runtime-import.md
+// weave:workspace-runtime
 import { ipcMain as electronIpc, type IpcMainInvokeEvent } from 'electron'
 import { posix } from 'node:path'
 import { FILE_CHANNELS, FILE_TREE_CHANNELS, MAX_REMOTE_STL_BYTES, type StlReadResult } from '../../shared/ipc/workspace'

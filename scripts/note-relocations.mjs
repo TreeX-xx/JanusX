@@ -1,4 +1,4 @@
-// Note: preserve historical migration paths — see .agents/notes/blueprint/module-responsibilities.md
+// preserve historical migration paths — see weave:blueprint-documents
 import { existsSync, readFileSync } from 'node:fs'
 import { join, posix } from 'node:path'
 

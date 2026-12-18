@@ -1,4 +1,4 @@
-// Note: .agents/notes/plugins/plugin-contract-v1.md — P5 host-only network and credentials.
+// weave:plugins-sdk — P5 host-only network and credentials.
 import { lookup } from 'node:dns/promises'
 import { request } from 'node:https'
 import { createHash } from 'node:crypto'

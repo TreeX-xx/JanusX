@@ -1,6 +1,6 @@
 'use strict'
 
-// Note: .agents/notes/workbench/files/officecli-bundled.md
+// weave:workbench-files-office
 const verifiedBuilders = new WeakSet()
 module.exports = async function beforePack(context) {
   // Older local builder configs still call this shared hook, including those that supply their own extraResources.
@@ -19,7 +19,10 @@ module.exports = async function beforePack(context) {
     platform, arch: Arch[context.arch], root: context.packager.projectDir,
   })
   if (platform === 'darwin') {
-    // Note: .agents/notes/desktop/platform-runtime-boundaries.md (P7)
+    const { buildDictation, buildWindowPreview } = await import('./build-dictation.mjs')
+    buildDictation(context.packager.projectDir, Arch[context.arch])
+    buildWindowPreview(context.packager.projectDir, Arch[context.arch])
+    // weave:desktop-platforms (P7)
     const { checkMacNativeResources } = await import('./check-macos-resources.mjs')
     await checkMacNativeResources({ root: context.packager.projectDir, arch: Arch[context.arch] })
     const { chmod } = require('node:fs/promises')

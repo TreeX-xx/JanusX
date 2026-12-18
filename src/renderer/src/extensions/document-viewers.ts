@@ -1,5 +1,5 @@
 import { hasPluginProjectAccess } from '../../../shared/plugin-project-access'
-// Note: .agents/notes/plugins/plugin-contract-v1.md — explicit read-only document binding.
+// weave:plugins-sdk — explicit read-only document binding.
 import { matchesPluginViewer, type PluginViewer } from '@janusx/plugin-sdk'
 import type { PluginHostSnapshot } from '../../../shared/ipc/plugins'
 

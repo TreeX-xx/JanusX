@@ -25,7 +25,6 @@
   --so-accent: var(--shell-accent);
   --so-accent-ink: var(--shell-accent);
   --so-accent-hover: var(--shell-accent-strong);
-  --so-accent-rgb: 244, 125, 67;
   --janus-order: var(--so-accent);
   --so-rule: var(--shell-border);
   --so-rule-soft: var(--shell-border-soft);
@@ -368,7 +367,7 @@
   padding: 13px var(--so-body-pad-x, 22px);
   backdrop-filter: blur(16px);
   /* 吃 --shell-canvas 令牌，不写死 #151517 — 见
-     .agents/notes/workbench/appearance/settings-layout.md */
+     weave:workbench-appearance-settings */
   background: color-mix(in srgb, var(--shell-canvas) 90%, transparent);
 }
 
@@ -560,7 +559,6 @@
   --so-accent: var(--planche-red, var(--shell-accent));
   --so-accent-ink: var(--planche-red, var(--shell-accent));
   --so-accent-hover: var(--planche-red, var(--shell-accent));
-  --so-accent-rgb: 212, 61, 42;
   --janus-order: var(--planche-red, var(--shell-accent));
 }
 

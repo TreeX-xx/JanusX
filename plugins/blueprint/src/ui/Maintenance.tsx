@@ -20,7 +20,7 @@ import { ToolbarMore } from './ToolbarMore'
 import { WorkbenchPopover } from './WorkbenchPopover'
 import './discussion-composer.css'
 
-// Note: .agents/notes/blueprint/maintenance/module.md — discussion scope and task binding.
+// weave:blueprint-maintenance — discussion scope and task binding.
 export function Maintenance({
   visible,
   models,

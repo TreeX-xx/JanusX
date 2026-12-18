@@ -1,3 +1,5 @@
+import { WINDOW_PREVIEW, type WindowPreviewAPI } from '../shared/ipc/window-preview'
+import { DICTATION, type DictationAPI } from '../shared/ipc/dictation'
 import { PICKER_CHANNELS, type ElementPickerAPI } from '../shared/element-picker'
 import { PET, type JanusPetAPI, type PetCommand } from '../shared/ipc/janus-pet'
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
@@ -846,7 +848,22 @@ const pluginAPI: PluginHostAPI = {
   onEvent: callback => subscribeIpcEvent(PLUGIN_CHANNELS.event, callback),
 }
 
+const platform = process.platform
 contextBridge.exposeInMainWorld('electron', {
+  windowPreview: platform === 'darwin' && Number(process.getSystemVersion?.().split('.')[0]) >= 14 ? {
+    open: owner => ipcRenderer.send(WINDOW_PREVIEW.open, owner),
+    onOwners: listener => subscribeIpcEvent(WINDOW_PREVIEW.owners, listener),
+    layout: anchors => ipcRenderer.send(WINDOW_PREVIEW.layout, anchors),
+    act: action => ipcRenderer.send(WINDOW_PREVIEW.action, action),
+    onChange: listener => subscribeIpcEvent(WINDOW_PREVIEW.changed, listener),
+    list: request => ipcRenderer.invoke(WINDOW_PREVIEW.list, request),
+    frame: (session, id, pid) => ipcRenderer.invoke(WINDOW_PREVIEW.frame, session, id, pid),
+    stop: session => ipcRenderer.send(WINDOW_PREVIEW.stop, session),
+  } satisfies WindowPreviewAPI : undefined,
+  dictation: platform === 'darwin' ? {
+    command: command => ipcRenderer.send(DICTATION.command, command),
+    onUpdate: listener => subscribeIpcEvent(DICTATION.update, listener),
+  } satisfies DictationAPI : undefined,
   controls: {
     clients: kind => ipcRenderer.invoke(CONTROL_CHANNELS.clients, kind),
     changeClient: (input, kind) => ipcRenderer.invoke(CONTROL_CHANNELS.changeClient, input, kind),
@@ -904,9 +921,9 @@ contextBridge.exposeInMainWorld('electron', {
     dismiss: () => ipcRenderer.invoke(WORKSPACE_STORAGE_CHANNELS.dismiss),
   } satisfies WorkspaceStorageAPI,
   /*-- 同步暴露平台与 Windows build 号，供渲染端构造 xterm windowsPty 用 --*/
-  platform: process.platform,
+  platform,
   windowsBuild:
-    process.platform === 'win32' ? Number(process.getSystemVersion?.().split('.')[2]) || undefined : undefined,
+    platform === 'win32' ? Number(process.getSystemVersion?.().split('.')[2]) || undefined : undefined,
 
   /*-- Janus 人格 prompt 单一来源：主进程 Analyzer 与渲染层 JanusChat 共用 --*/
   janusPersona: JANUS_PERSONA,

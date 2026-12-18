@@ -1,4 +1,4 @@
-// Note: .agents/notes/desktop/platform-runtime-boundaries.md (P4)
+// weave:desktop-platforms (P4)
 // Pi precedence verified against installed @earendil-works/pi-coding-agent 0.85.1.
 // Node-only: the existing Linux backend uses this same provider policy.
 import { readFileSync, statSync } from 'node:fs'

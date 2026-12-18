@@ -247,7 +247,7 @@ it('keeps parallel workflow steps, dependencies and the goal readable across spl
     })
     const plan = page.locator('[data-workflow-plan="layout"]')
     await plan.waitFor()
-    expect(await plan.locator(':scope > p').evaluate(el => getComputedStyle(el).fontSize)).toBe('15px')
+    expect(await plan.locator(':scope > p').evaluate(el => getComputedStyle(el).fontSize)).toBe('14px')
     const pending = plan.locator('button[data-state=waiting]')
     expect(await pending.innerText()).toContain('适配窄屏与长文本')
     for (const width of [1100, 390]) {

@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 
-# Artwork and sizing: .agents/notes/workbench/appearance/slate-logo-redesign.md
+# Artwork and sizing: weave:workbench-appearance-slate
 cd "$(dirname "$0")/.."
 assets=resources/macos
 scratch=$(mktemp -d)

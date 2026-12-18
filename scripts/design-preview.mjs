@@ -1,4 +1,4 @@
-// Note: .agents/notes/plugins/design/requirements/design-plugin-live-preview.md
+// weave:plugins-design-design-preview
 // On-demand client for a local JanusX managed agent session.
 import process from 'node:process'
 import { request } from 'node:http'

@@ -1,4 +1,4 @@
-// Note: manual local Blueprint use — .agents/notes/blueprint/blueprint-official-plugin.md
+// manual local Blueprint use — weave:blueprint-install
 import { generateKeyPairSync, randomUUID } from 'node:crypto'
 import { cp, mkdir, open, readFile, unlink, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
@@ -14,9 +14,13 @@ export async function prepareBlueprintDevelopment(root = repository, directory =
 
 export async function prepareBlueprintPair(root, directory) {
   const build = await prepareBlueprintDevelopment(root, directory)
-  const weave = await preparePluginDevelopment(root, join(directory, 'weave'), 'workflowx')
+  const weave = await preparePluginDevelopment(root, join(directory, 'weave'), 'weave')
   const trust = async path => JSON.parse(await readFile(join(path, 'trust.json'), 'utf8'))
   const a = await trust(directory), b = await trust(join(directory, 'weave'))
+  // The previous development build used this same key under its old name.
+  // Only the isolated local profile can verify those packages during migration.
+  b.keys['workflowx-local'] = b.keys['weave-local']
+  b.nativePlugins['official.workflowx'] = ['workflowx-local']
   await writeFile(join(directory, 'trust.json'), JSON.stringify({ ...a, keys: { ...a.keys, ...b.keys },
     nativePlugins: { ...a.nativePlugins, ...b.nativePlugins } }, null, 2) + '\n')
   const pair = { ...build, weave: { ...weave, profile: build.profile } }
@@ -92,7 +96,7 @@ async function main() {
     await run(process.execPath, [npm, 'run', 'build:plugin-sdk'])
     await run(process.execPath, [npm, 'run', 'build:llm-core'])
     await run(process.execPath, [npm, 'run', 'build', '--prefix', 'plugins/' + name])
-    if (name === 'blueprint') await run(process.execPath, [npm, 'run', 'build', '--prefix', 'plugins/workflowx'])
+    if (name === 'blueprint') await run(process.execPath, [npm, 'run', 'build', '--prefix', 'plugins/weave'])
     const build = name === 'blueprint' ? await prepareBlueprintPair(repository, directory) : await preparePluginDevelopment(repository, directory, name)
     if (build.weave) console.log('Local Weave ' + build.weave.version + ' · Enable both plugins for the same project to use Blueprint Plus.')
     console.log(`\nLocal ${name} ${build.version}\nProfile: ${build.profile}\nAdd your project, then enable ${name} in Settings > Plugins.\nStop and rerun this command after changing plugin code. No Release upload is needed.\n`)

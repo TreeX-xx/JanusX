@@ -45,12 +45,12 @@ jobs:
           node-version-file: .node-version
           cache: npm
       - run: npm ci --ignore-scripts --legacy-peer-deps
-      - name: Verify the pinned public WorkflowX release before signing
-        if: inputs.plugin == 'workflowx'
+      - name: Verify the pinned public Weave release before signing
+        if: inputs.plugin == 'weave'
         run: |
-          version=$(node --print 'require("./plugins/workflowx/upstream/workflowx-release.json").version')
-          node scripts/plugins/sync-workflowx.mjs "mcp-v$version"
-          git diff --exit-code -- plugins/workflowx
+          version=$(node --print 'require("./plugins/weave/upstream/weave-release.json").version')
+          node scripts/plugins/sync-weave.mjs "mcp-v$version"
+          git diff --exit-code -- plugins/weave
       - name: Sign the selected plugin
         env:
           PLUGIN: ${{ inputs.plugin }}

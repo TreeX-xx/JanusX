@@ -2,7 +2,7 @@ import { createContext, memo, useCallback, useContext, useImperativeHandle, useL
 import { defaultRangeExtractor, useVirtualizer, type Range } from '@tanstack/react-virtual'
 import { useThemeStore } from '@/stores/theme'
 
-// Shared viewport/disclosure lifetime: .agents/notes/workbench/long-session-performance.md
+// Shared viewport/disclosure lifetime: weave:workbench-long-session
 export const DisclosureState = createContext<Map<string, boolean> | null>(null)
 export type HistoryDisclosureStates = Map<string, Map<string, boolean>>
 export function useHistoryDisclosure(key: string, fallback: boolean) {
@@ -48,7 +48,7 @@ export function VirtualHistory<T>({ items, itemKey, renderItem, scrollRef, follo
   const localStates = useRef<HistoryDisclosureStates>(new Map())
   const states = disclosureStates ?? localStates.current
   const [margin, setMargin] = useState(0)
-  // Navigation contract: .agents/notes/terminal/terminal-scrollback-navigation.md
+  // Navigation contract: weave:terminal-scroll
   const [destination, setDestination] = useState<{ key: string; messageId: string; offset: number } | null>(null)
   const locating = useRef(false)
   const count = Math.max(0, items.length - 1)

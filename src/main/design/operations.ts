@@ -1,4 +1,4 @@
-// Note: .agents/notes/plugins/design/requirements/design-plugin-live-preview.md
+// weave:plugins-design-design-preview
 import type { WebFrameMain } from 'electron'
 import { z } from 'zod'
 import { readFile, realpath, stat } from 'node:fs/promises'

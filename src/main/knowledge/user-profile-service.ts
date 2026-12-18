@@ -1,6 +1,6 @@
 import { readPersonalForgettingBarrier } from './personal-forgetting-barrier'
 import { readObservationRevocationBarrier } from './observation-revocation-barrier'
-// Note: profile snapshots derive from confirmed facts; manual overrides stay separate — see .agents/notes/knowledge/requirements/unified-memory-laya-primary.md
+// profile snapshots derive from confirmed facts; manual overrides stay separate — see weave:knowledge
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'

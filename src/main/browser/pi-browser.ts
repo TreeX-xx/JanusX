@@ -1,4 +1,4 @@
-// Note: Pi adapts the same host tools through its native extension API — .agents/notes/workbench/browser/browser-control.md
+// Pi adapts the same host tools through its native extension API — weave:workbench-browser-control
 import { fileURLToPath } from 'node:url'
 import { connectBrowserTerminal } from './terminal-connection'
 

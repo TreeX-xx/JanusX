@@ -1,4 +1,4 @@
-// Note: settings apply without a save action — .agents/notes/blueprint/review/note-content-review.md
+// settings apply without a save action — weave:blueprint-review-review-scope
 import { blueprintReviewSettingsSchema, type BlueprintReviewSettings, type BlueprintSettingsSnapshot } from '../shared/blueprint-review-settings'
 
 export type SettingsSaveState = { phase: 'pending' | 'saving' | 'saved' | 'invalid' | 'failed'; snapshot?: BlueprintSettingsSnapshot; error?: string }

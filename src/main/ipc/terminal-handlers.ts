@@ -1,3 +1,4 @@
+import { bindPreviewTerminal, forgetPreviewTerminal } from '../computer/preview'
 import { observePetHook, observePetRequests, clearPetRequests } from '../terminal/pet-requests'
 import { ipcMain, BrowserWindow, app, dialog } from 'electron'
 import { exportConversationImage } from '../terminal/conversation-image-export'
@@ -146,7 +147,7 @@ let continueSessionImpl:
   | null = null
 
 /** Continue in New Session: fresh terminal plus focused handoff for one task. */
-// Note: internal opencode rows resume natively via --session instead �?see .agents/notes/sessions/records/opencode-continue-native-resume.md
+// internal opencode rows resume natively via --session instead �?see weave:sessions-records-opencode
 export function continueAgentSession(
   sessionId: string,
   opts?: ContinueSessionOptions,
@@ -334,7 +335,7 @@ function normalizeSubmittedPrompt(text: string): string {
     .trimEnd()
 }
 
-// Note: snapshots retired; .agents/notes/sessions/checkpoints/module.md
+// snapshots retired; weave:sessions-records-replay
 function recordSubmittedPrompt(id: string, text: string): void {
   const prompt = normalizeSubmittedPrompt(text)
   if (prompt.trim() && terminalStates.has(id)) agentSessionRegistry.notePrompt(id, prompt)
@@ -348,6 +349,7 @@ export function submitCompanionTerminalLine(id: string, text: string): void {
 const terminalStorageReleases = new Map<string, () => void>()
 function forgetTerminalState(id: string): void {
   clearPetRequests(id)
+  forgetPreviewTerminal(id)
   terminalStates.delete(id)
   terminalStorageReleases.get(id)?.()
   terminalStorageReleases.delete(id)
@@ -376,7 +378,7 @@ function resolveOfficecliLaunchAssets(): {
 
 export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | null, workspaceRoot: ResolveWorkspaceRoot): void {
   // The controller still owns history, pending requests and native PTY replies.
-  // Note: .agents/notes/workbench/long-session-performance.md
+  // weave:workbench-long-session
   const conversationInterest = new WeakMap<Electron.WebContents, Set<string | null>>()
   ipcMain.on(TERMINAL_SEND_CHANNELS.conversationInterest, (event, ids: unknown) => {
     const sender = event.sender
@@ -537,7 +539,7 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
     },
   })
   const hookBridge = new AgentHookBridge({
-    // Note: .agents/notes/plugins/design/requirements/design-plugin-live-preview.md
+    // weave:plugins-design-design-preview
     onDesign: async (id, token, command) => {
       const state = terminalStates.get(id)
       if (!state || state.designToken !== token) return false
@@ -935,6 +937,7 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
       const launchEnv = {
         ...runtimeContext.env,
         ...hookEnv,
+        ...(runtimeContext.identity.platform === 'darwin' ? { JANUSX_HOOK_PREVIEW: bindPreviewTerminal(id) } : {}),
         ...(engine === 'claude' ? claudeSessionUpdateEnv() : {}),
         ...(recoveryEnv?.claudeConfigDir ? { CLAUDE_CONFIG_DIR: recoveryEnv.claudeConfigDir } : {}),
         ...(recoveryEnv?.codexHome ? { CODEX_HOME: recoveryEnv.codexHome } : {}),
@@ -1328,7 +1331,7 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
     }
   }
   // History supplies the provider identity and recovery environment. The desktop
-  // supplies the preferred view. See .agents/notes/sessions/records/session-resume-detail.md.
+  // supplies the preferred view. See weave:sessions-records-resume.
   const spawnResumeTerminal = async (
     source: AgentSessionRecord,
     resumeArgs: string[],

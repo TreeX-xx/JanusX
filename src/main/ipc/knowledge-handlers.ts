@@ -1,4 +1,4 @@
-// Note: .agents/notes/knowledge/personal-profile-plugin-migration.md
+// weave:knowledge-profile-plugin
 import { ipcMain } from 'electron'
 import { KNOWLEDGE_CHANNELS } from '../../shared/ipc/knowledge'
 import { activeProfilePlugin, callProfile } from '../personal-profile/port'

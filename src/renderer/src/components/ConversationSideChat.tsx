@@ -1,3 +1,4 @@
+import { DictationButton } from './DictationButton'
 import { ScrollArea } from '@janusx/ui'
 import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { ThemedTooltip } from './ui/ThemedTooltip'
@@ -159,7 +160,7 @@ export function ConversationSideChat({ owner, snapshot, workspacePath, visible, 
       <footer className={styles.footer}>
         {returnError && <p className={styles.error} role="alert">{t('sideChat.returnError')}</p>}
         {!canAsk && <div className={styles.setup} role="status">{t('sideChat.unavailable')}</div>}
-        <form className={styles.composer} onSubmit={e => { e.preventDefault(); send() }}>
+        <form className={styles.composer} data-dictation-composer onSubmit={e => { e.preventDefault(); send() }}>
           {chat.source && <div className={styles.pendingSource}><Source source={chat.source} />
             <button className={styles.icon} type="button" title={t('sideChat.removeSource')} aria-label={t('sideChat.removeSource')} onClick={() => editSideChat(owner, { source: undefined })}><X size={13} /></button></div>}
           <ConversationContext inputRef={editor} terminalId={contextId} workspacePath={workspacePath} references={references}
@@ -178,6 +179,7 @@ export function ConversationSideChat({ owner, snapshot, workspacePath, visible, 
                 {addControl}
                 <SideChatControls snapshot={snapshot} selection={selection} panel={panel} setPanel={setPanel} disabled={!canAsk || busy}
                   onSelect={settings => { editSideChat(owner, { settings }); editor.current?.focus() }} />
+                <DictationButton editor={editor} scope={JSON.stringify([contextId, owner.threadId])} enabled={open} />
                 {busy ? <button type="button" className={styles.send} aria-label={t('sideChat.stop')} title={t('sideChat.stop')} onClick={() => stopSideChat(owner)}><Square size={12} fill="currentColor" /></button>
                   : <button type="submit" className={styles.send} aria-label={t('sideChat.send')} title={t('sideChat.send')} disabled={!canAsk || importing || !chat.draft.trim()}><ArrowUp size={16} /></button>}</div>
             </>}

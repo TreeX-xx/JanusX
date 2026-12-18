@@ -1,5 +1,5 @@
 // Note: visible session panels pull changed provider files — see
-// .agents/notes/sessions/records/external-session-backfill.md
+// weave:sessions-records-history
 export const EXTERNAL_SESSION_SYNC_MS = 5000
 
 /** One request at a time; stop on unmount, pause hidden windows/panels.

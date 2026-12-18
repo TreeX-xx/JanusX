@@ -53,7 +53,7 @@ export function getAdaptiveEdgeEndpoints(source: NodeRect, target: NodeRect): {
   }
 }
 
-// Note: hierarchy edges stay vertical so parent links read as clean S-curves — see .agents/notes/blueprint/navigation/blueprint-edge-partial-refresh.md
+// hierarchy edges stay vertical so parent links read as clean S-curves — see weave:blueprint-navigation-projection
 export function getHierarchicalEdgeEndpoints(source: NodeRect, target: NodeRect): {
   source: EdgeEndpoint
   target: EdgeEndpoint

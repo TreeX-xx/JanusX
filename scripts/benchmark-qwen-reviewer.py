@@ -1,5 +1,5 @@
 """Local GGUF review with explicit verdicts, bounded resources and no knowledge writes.
-Note: see .agents/notes/knowledge/requirements/unified-memory-laya-primary.md
+see weave:knowledge
 """
 import argparse
 import importlib.util

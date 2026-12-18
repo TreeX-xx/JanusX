@@ -226,7 +226,7 @@
 }
 
 .searchInput {
-  /* Note: .agents/notes/workbench/right-dock.md — theme-aware search controls. */
+  /* weave:workbench-sidebar — theme-aware search controls. */
   border: 1px solid var(--shell-border);
   background: var(--shell-card);
   outline: none;

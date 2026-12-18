@@ -1,4 +1,4 @@
-// Note: .agents/notes/blueprint/note-mcp.md
+// weave:blueprint-mcp
 import { assess, delivery, stages, type Work, type Stage, type Progress } from './work'
 
 export type State = 'confirmed' | 'draft' | 'retired'

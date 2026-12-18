@@ -110,7 +110,7 @@ export function SidebarSessionPreview({ name, excerpt, details, updatedAt }: {
   </div>
 }
 
-// Note: .agents/notes/workbench/terminal-sidebar-states.md
+// weave:workbench-navigation
 export function SidebarRecentSessions({
   children, visible, terminals, workspaces, visibleTerminalId, branchOf, onSelectTerminal, onCloseSidebar,
 }: SidebarRecentSessionsProps) {

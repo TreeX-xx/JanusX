@@ -176,7 +176,7 @@
   "src/renderer/src/components/memo/MemoPanel.tsx": {"input":1,"button":22},
   "src/renderer/src/components/note/NoteChatActivity.tsx": {"button":2},
   "src/renderer/src/components/note/NoteTimelineDetails.tsx": {"button":2},
-  "src/renderer/src/components/note/QuickNote.tsx": {"button":12,"input":1,"textarea":1},
+  "src/renderer/src/components/note/QuickNote.tsx": {"button":10,"input":1,"textarea":1},
   "src/renderer/src/components/office/OfficePreviewFrame.tsx": {"button":2},
   "src/renderer/src/components/onboarding/LearningButton.tsx": {"button":1},
   "src/renderer/src/components/plugins/PluginCatalog.tsx": {"button":4},

@@ -1,4 +1,4 @@
-// Note: .agents/notes/plugins/plugin-contract-v1.md
+// weave:plugins-sdk
 import { ShieldCheck } from 'lucide-react'
 import type { InstalledPlugin } from '../../../../shared/ipc/plugins'
 import { useI18n } from '@/i18n/useI18n'

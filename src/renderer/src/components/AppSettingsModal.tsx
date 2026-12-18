@@ -43,9 +43,9 @@ interface AppSettingsModalProps {
   pluginAuthorization?: PluginAuthorizationTarget | null
 }
 
-// Note: grouped navigation preserves independent feature gates — see .agents/notes/knowledge/assistant-persona-layout.md
+// grouped navigation preserves independent feature gates — see weave:knowledge-assistant
 const TAB_GROUPS: { id: string; tabs: SettingsTab[] }[] = [
-  // Experimental opt-in retired: .agents/notes/workbench/appearance/experimental-preview-features.md
+  // Experimental opt-in retired: weave:workbench-appearance-experiments
   { id: 'models', tabs: ['usage', 'llm', 'models'] },
   { id: 'application', tabs: ['general', 'appearance', 'terminal', 'integrations', 'plugins', 'notifications', 'storage'] },
   { id: 'control', tabs: ['browser-control', 'computer-control'] },
@@ -84,7 +84,7 @@ export function AppSettingsModal({ isOpen, navigationRequest, onClose, initialTa
       (tab !== 'team' || teamCollabEnabled)),
   })).filter((group) => group.tabs.length > 0)
   const tabOrder = groups.flatMap((group) => group.tabs)
-  // Note: installation owns plugin settings navigation; see .agents/notes/blueprint/blueprint-official-plugin.md
+  // installation owns plugin settings navigation; see weave:blueprint-install
   const activeTab = selectedTab === 'personal' ? (pluginPages.find(page => page.id === 'extension:official.personal-profile/settings')?.id ?? 'plugins') : tabOrder.includes(selectedTab) ? selectedTab : selectedTab.startsWith('extension:') ? 'plugins' : 'general'
   const pluginPage = pluginPages.find(page => page.id === activeTab)
 
@@ -199,7 +199,7 @@ export function AppSettingsModal({ isOpen, navigationRequest, onClose, initialTa
             </section>
           ))}
         </ScrollArea>
-        {/* Note: .agents/notes/workbench/appearance/first-run-learning.md — keep learning outside scrolling navigation. */}
+        {/* weave:workbench-appearance-onboarding — keep learning outside scrolling navigation. */}
         <div className={styles.sidebarFooter}>
           <LearningButton variant="settings" onOpen={onClose} />
         </div>

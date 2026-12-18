@@ -1,4 +1,4 @@
-// Note: generation precedes optional claim verification — see .agents/notes/blueprint/review/review-first-release.md
+// generation precedes optional claim verification — see weave:blueprint-review-review-scope
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { reviewResultSchema, type ReviewContext, type ReviewFinding, type ReviewReport } from '../../../shared/blueprint-review'

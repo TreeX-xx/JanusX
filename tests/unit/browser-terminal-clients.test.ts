@@ -48,6 +48,7 @@ describe('browser terminal registrations', () => {
     expect((await row()).state).toBe('absent')
     await desktop.change({ client: id, action: 'import', expectedRevision: (await row()).revision })
     expect((await row()).state).toBe('configured')
+    if (id === 'codex') expect(await readFile((await row()).path, 'utf8')).toContain('JANUSX_HOOK_PREVIEW')
     expect((await status(id)).state).toBe('configured')
     await desktop.change({ client: id, action: 'remove', expectedRevision: (await row()).revision })
     expect((await row()).state).toBe('absent')

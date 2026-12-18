@@ -1,4 +1,4 @@
-// Note: checkpoints are separate from failed review jobs — see .agents/notes/blueprint/review/note-content-review.md
+// checkpoints are separate from failed review jobs — see weave:blueprint-review-review-scope
 import { readFile } from 'node:fs/promises'
 import { setTimeout as delay } from 'node:timers/promises'
 import { z } from 'zod'

@@ -1,4 +1,4 @@
-// Note: .agents/notes/terminal/cli/requirements/dsh-telemetry-completion.md
+// weave:terminal-cli-dsh-events
 import { open } from 'node:fs/promises'
 import { basename, dirname } from 'node:path'
 import { setImmediate as yieldToEventLoop } from 'node:timers/promises'

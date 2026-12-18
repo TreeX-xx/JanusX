@@ -1,4 +1,4 @@
-// Note: .agents/notes/desktop/platform-runtime-boundaries.md
+// weave:desktop-platforms
 // Standalone Node composition, with no Electron environment or diagnostics import.
 import { stopProcessTree } from './owned-tree'
 import { createProcessHost, requireProcessSuccess, type ProcessOptions } from './core'

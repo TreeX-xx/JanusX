@@ -1,5 +1,6 @@
 import { openFileForReading } from '@/lib/file-utils'
 import { forwardRef, useImperativeHandle, useLayoutEffect, useRef, useState, type KeyboardEvent, type AriaAttributes } from 'react'
+import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { referenceToken, conversationPrompt, type ConversationReference } from '../../../shared/conversation-context'
 import { capabilityToken, displayCapabilityText, type ConversationCapability } from '../../../shared/conversation-capabilities'
@@ -11,7 +12,7 @@ import { EXTERNAL_CLI_TOOL_ICONS } from '../lib/cli-tool-icons'
 import type { InputHistoryCursor } from '../stores/conversation-input-history'
 import { revealInputCaret } from '../lib/conversation-input'
 
-// Inline reference editing contract: .agents/notes/workbench/conversation/terminal-dialog-dual-mode.md
+// Inline reference editing contract: weave:workbench-conversation-native-chat
 
 export interface ConversationInputHandle {
   element: HTMLDivElement | null
@@ -36,13 +37,13 @@ export function moveInputHistory(event: KeyboardEvent, input: ConversationInputH
     (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') || !input.isHistoryBoundary(event.key)) return false
   const text = cursor.move(event.key, draft, input.selectionStart, input.selectionEnd, history())
   if (text === undefined) return false
-  event.preventDefault(); event.stopPropagation(); setDraft(text); dismiss?.(text)
-  requestAnimationFrame(() => {
-    if (input.isConnected) {
-      const position = event.key === 'ArrowUp' ? 0 : text.length
-      input.setSelectionRange(position, position)
-    }
-  })
+  event.preventDefault(); event.stopPropagation()
+  // Restore the draft and caret together, before a subsequent End or Select All.
+  flushSync(() => { setDraft(text); dismiss?.(text) })
+  if (input.isConnected && document.activeElement === input.element) {
+    const position = event.key === 'ArrowUp' ? 0 : text.length
+    input.setSelectionRange(position, position)
+  }
   return true
 }
 

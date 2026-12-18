@@ -5,6 +5,7 @@
   },
   "nativePlugins": {
     "official.workflowx": ["janusx-blueprint-20261026"],
+    "official.weave": ["janusx-blueprint-20261026"],
     "official.blueprint": [
       "janusx-blueprint-20261026"
     ],

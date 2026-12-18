@@ -147,7 +147,7 @@ export function JanusIsland({
   useBrowserOcclusion(stage === 'collapsed' && (quickOpen || notifOpen), 'workspace')
   const focusCompanion = useCallback(() =>
     shellRef.current?.querySelector<HTMLElement>('.janus-island')?.focus({ preventScroll: true }), [])
-  // Note: .agents/notes/workbench/island/ideas/janus-functional-character.md
+  // weave:workbench-island-pet
   const hasPending = !detached && pet.requests.length > 0
   const titleRequest = hasPending && !hostCovered && !quickOpen && !notifOpen && stage === 'collapsed' && pet.request
   useBrowserOcclusion(!!titleRequest, 'workspace')
@@ -342,7 +342,7 @@ export function JanusIsland({
   }
 
   // The expanded panel keeps the same eyes in a quiet reading pose with normal blinks.
-  // Note: .agents/notes/workbench/island/island-hifi-optimized-alignment.md
+  // weave:workbench-island-island
   const expanded = stage === 'expanded'
   const eyeMode = expanded && mode === 'sleep' ? 'order' : mode
   const speakBusyRef = useRef(false)

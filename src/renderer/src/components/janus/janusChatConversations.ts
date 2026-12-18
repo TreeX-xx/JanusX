@@ -72,7 +72,7 @@ export function createInitialSnapshot(): JanusChatStorageSnapshot {
   return { version: 1, activeConversationId: conversation.id, conversations: [conversation] }
 }
 
-// Note: both project entry points share one conversation - see .agents/notes/sessions/threads/project-conversation-controller.md
+// both project entry points share one conversation - see weave:sessions-threads-threads
 export function bindProjectConversation(
   conversations: PersistedJanusConversation[],
   context: EngineeringContext,

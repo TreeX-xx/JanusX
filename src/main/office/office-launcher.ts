@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Note: OfficeCLI is a bundled asset, not a managed download — see .agents/notes/workbench/files/officecli-bundled.md
+// OfficeCLI is a bundled asset, not a managed download — see weave:workbench-files-office
 import type { ChildProcess } from 'node:child_process'
 import { spawnProcess as spawn } from '../platform/process-host/core'
 import { join } from 'node:path'

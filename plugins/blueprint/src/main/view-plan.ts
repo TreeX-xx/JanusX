@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { acceptPreview, inspectView, library, prepareView, viewSchema, type ViewTopic } from '../shared/personal-view'
 
 const instructions = [
-  'Use workflowx_note_list / workflowx_note_read for real IDs and facts. Return JSON as the spec string. Read the library revision before preview. Keep existing node IDs to preserve personal layout.',
+  'Use weave_list / weave_get for real IDs and facts. Return JSON as the spec string. Read the library revision before preview. Keep existing node IDs to preserve personal layout.',
   'Version 1: {version:1,id,title,kind:"ideas"|"dependencies",module?,query? (ideas only)} or {version:1,id,title,kind:"scene",nodes,edges?,steps?}. IDs are lower-case kebab-case. Max 60 nodes, 90 edges, 16 steps. Coordinates 0..100 in percent.',
   'Node {id,x,y,label?,source?,field?:"title"|"expect"|"status",variant?:"card"|"symbol"|"tag",icon?:"phone"|"desktop"|"module"|"file"|"idea"|"check"|"circle"|"diamond",line?:[[x,y],...],tone?,when?:stepIds,go?:stepId}. Provide a label or source. Source opens evidence, go switches step. Use field:expect only with check.',
   'To edit a single step read with id and step, then preview the JSON string {update:"view-id",step:{...complete step with same id}}. To replace one node use {update:"view-id",node:{...complete node}}. Refresh evidence before a revision.',

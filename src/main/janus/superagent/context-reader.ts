@@ -1,2 +1,2 @@
-// Engine-owned implementation. See .agents/notes/agent/superagent/ideas/superagent-harness-reliability.md
+// Engine-owned implementation. See weave:agent-superagent-recovery
 export * from '@janus-agent/janus-agent/superagent/context-reader'

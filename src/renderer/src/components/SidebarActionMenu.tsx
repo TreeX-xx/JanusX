@@ -3,7 +3,7 @@ import { Ellipsis } from 'lucide-react'
 import { ActionMenu } from './ui/ActionMenu'
 import styles from './Sidebar.module.css'
 
-// Note: .agents/notes/workbench/workspace-row-actions-menu.md
+// weave:workbench-navigation
 export function SidebarActionMenu({ label, children, summary, onOpen }: {
   label: string; children: ReactNode; summary?: ReactNode; onOpen?: () => void
 }) {

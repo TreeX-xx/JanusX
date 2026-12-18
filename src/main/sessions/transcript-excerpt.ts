@@ -1,5 +1,5 @@
 // Note: transcript prose read per engine capability — see
-// .agents/notes/sessions/records/session-engine-capabilities.md
+// weave:sessions-records-registry
 import { open, readdir, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, join } from 'node:path'

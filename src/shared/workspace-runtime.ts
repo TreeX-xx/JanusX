@@ -1,4 +1,4 @@
-// Note: .agents/notes/desktop/platform-runtime-boundaries.md
+// weave:desktop-platforms
 export type ExternalWorkspaceRuntime =
   | { kind: 'wsl'; distro: string; root: string }
   | { kind: 'ssh'; host: string; user?: string; port?: number; identityFile?: string; root: string }

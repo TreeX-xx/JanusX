@@ -10,7 +10,7 @@ import styles from './ConversationNavigation.module.css'
 
 export type NavigationInput = Pick<ConversationItem, 'id' | 'turnId' | 'type' | 'text'> & { rowKey?: string }
 
-// Reading/navigation ownership: .agents/notes/terminal/terminal-scrollback-navigation.md
+// Reading/navigation ownership: weave:terminal-scroll
 export function ConversationNavigation({ items, scrollRef, navigationRef, following, onNavigate, inputByRow, turnOffset }: {
   items: NavigationInput[]; scrollRef: RefObject<HTMLDivElement>
   navigationRef: RefObject<HistoryNavigation>; onNavigate?(): void

@@ -15,7 +15,7 @@ interface TurnChangesStore {
 let subscribers = 0
 let unsubscribe: (() => void) | undefined
 
-// Note: one IPC subscription feeds latest state and nonempty history independently — see .agents/notes/workbench/conversation/terminal-right-island-turn-history.md
+// one IPC subscription feeds latest state and nonempty history independently — see weave:workbench-conversation-native-chat
 export const useTurnChangesStore = create<TurnChangesStore>((set) => ({
   changesByTerminal: {},
   historyByTerminal: {},

@@ -13,7 +13,7 @@ const idSchema = z.string().min(1).max(256)
 const revisionSchema = z.string().regex(/^[a-f0-9]{64}$/)
 const saveSchema = z.object({ query: querySchema, sourceId: idSchema, entryId: idSchema.optional(), name: z.string().min(1).max(128), content: z.string().max(256 * 1024), expectedRevision: revisionSchema }).strict()
 
-// Note: only trusted application windows may manage local native client files — .agents/notes/workbench/local-skills-mcp.md
+// only trusted application windows may manage local native client files — weave:workbench-skills-mcp
 export function registerLocalIntegrationHandlers(getAllowedWindows: () => readonly BrowserWindow[], resolveWorkspace: ResolveWorkspaceRoot, getPlugins: () => PluginService | undefined) {
   const service = new LocalIntegrationService({ home: homedir(), env: process.env, resolveWorkspace, plugins: () => getPlugins()?.snapshot().plugins ?? [], trashItem: path => shell.trashItem(path), backupDirectory: join(app.getPath('userData'), 'local-integrations-backups'), onMcpChange: disconnectBrowserTerminalClient })
   const handle = (channel: string, operation: (...args: unknown[]) => Promise<unknown>) => ipcMain.handle(channel, (event, ...args) => {

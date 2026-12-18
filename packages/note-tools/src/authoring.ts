@@ -1,4 +1,4 @@
-// Note: v2 adoption uses shared readers and writers — see .agents/notes/blueprint/workflowx-v2-adoption.md
+// v2 adoption uses shared readers and writers — see weave:blueprint-documents-legacy-reader
 import { posix } from 'node:path'
 import { readHarnessIdentity, type NoteService } from '@janus-agent/harness-node'
 

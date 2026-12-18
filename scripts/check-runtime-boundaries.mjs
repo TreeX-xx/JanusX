@@ -3,7 +3,7 @@ import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
 
-// Note: .agents/notes/desktop/platform-runtime-boundaries.md
+// weave:desktop-platforms
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const BASELINE = 'scripts/runtime-boundary-baseline.json'
 const PROCESS_MODULES = new Set(['child_process', 'node:child_process', 'execa', 'node-pty'])

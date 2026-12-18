@@ -6,7 +6,7 @@ import { isExternalWorkspaceRuntime, normalizeWorkspaceRuntime, storedWorkspaceR
 import { runtimeIdentityFromProbe } from '../../src/shared/runtime/contracts'
 import { runtimePathKey, sameRuntimePath } from '../../src/shared/runtime/path-identity'
 
-// Note: .agents/notes/desktop/platform-runtime-boundaries.md
+// weave:desktop-platforms
 const state = vi.hoisted(() => ({ root: '' }))
 vi.mock('electron', () => ({ app: { getPath: () => state.root } }))
 import { projectWorkspace, readWorkspaceRecord, resolveRuntimeResource } from '../../src/main/workspace/runtime'

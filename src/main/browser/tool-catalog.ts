@@ -1,4 +1,4 @@
-// Note: .agents/notes/workbench/browser/browser-control.md
+// weave:workbench-browser-control
 import type { Tool } from '@modelcontextprotocol/sdk/types.js'
 
 export function browserToolCatalog(tools: Tool[]): Tool[] {

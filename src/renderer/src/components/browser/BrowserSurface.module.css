@@ -1,4 +1,4 @@
-/* Note: .agents/notes/workbench/browser/browser-surface.md — quiet shared chrome for both carriers. */
+/* weave:workbench-browser-tabs — quiet shared chrome for both carriers. */
 .shell {
   display: flex;
   flex-direction: column;

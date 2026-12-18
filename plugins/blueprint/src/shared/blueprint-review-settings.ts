@@ -1,4 +1,4 @@
-// Note: independent review configuration — see .agents/notes/blueprint/review/note-content-review.md
+// independent review configuration — see weave:blueprint-review-review-scope
 import { z } from 'zod'
 
 export const blueprintReviewSettingsSchema = z.object({

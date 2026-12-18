@@ -1,4 +1,4 @@
-// Note: .agents/notes/workbench/appearance/first-run-learning.md owns first-run, progress and replay behavior.
+// weave:workbench-appearance-onboarding owns first-run, progress and replay behavior.
 import { Button, ScrollArea } from '@janusx/ui'
 import { useEffect, useRef, useState } from 'react'
 import { ArrowRight, Check, ChevronRight, Clock3, FolderOpen, Columns2, SquareTerminal, Files, X, History, GitBranch, MessageSquare, PanelsRightBottom, CalendarClock } from 'lucide-react'

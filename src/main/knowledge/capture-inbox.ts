@@ -1,4 +1,4 @@
-// Note: persist evidence before asynchronous extraction — see .agents/notes/knowledge/hook-evidence-extraction.md
+// persist evidence before asynchronous extraction — see weave:knowledge-capture
 import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'

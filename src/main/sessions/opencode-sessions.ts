@@ -1,5 +1,5 @@
 // Note: opencode sqlite backfill plus detail reads — see
-// .agents/notes/sessions/records/opencode-session-driver.md
+// weave:sessions-records-opencode
 import { DatabaseSync } from 'node:sqlite'
 import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
 import type { TranscriptTurn } from '../../shared/ipc/session'

@@ -1,6 +1,6 @@
 // Pure resolver for workspace-local preview assets (no React, no Electron).
 // Testable under node; the IPC-backed loader lives in components/viewers/local-asset.tsx.
-// Note: leading `/` means workspace-root while a workspace is known — see .agents/notes/workbench/files/markdown-preview-local-assets.md
+// leading `/` means workspace-root while a workspace is known — see weave:workbench-files-markdown
 
 import { parseRuntimeResource, runtimeResource } from '../../../shared/workspace-runtime'
 

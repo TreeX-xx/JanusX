@@ -1,4 +1,4 @@
-// Note: repair handoff, guarded writes and actual resolution — see .agents/notes/blueprint/navigation/note-updates-and-suggestion-navigation.md
+// repair handoff, guarded writes and actual resolution — see weave:blueprint-navigation-reading
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, readFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'

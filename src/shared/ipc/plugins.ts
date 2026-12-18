@@ -33,7 +33,7 @@ export interface PluginDistributionSnapshot {
 }
 export interface PluginHostSnapshot { pendingMemories?: number; developmentMode: boolean; plugins: InstalledPlugin[]; logs: PluginLog[]; island?: PluginIslandEntry[]; tasks?: PluginTaskRun[]; distribution?: PluginDistributionSnapshot }
 export interface PluginMount { instanceId: string; binding: string; url: string; location: PluginView['location']; context: PluginContext }
-export interface PluginBounds { x: number; y: number; width: number; height: number }
+export interface PluginBounds { x: number; y: number; width: number; height: number; bottomLeftRadius?: number }
 export type PluginManageRequest =
   | { type: 'taskStart'; id: string; task: string; projectId: string | null; scopePath: string | null; input: PluginMessage }
   | { type: 'taskCancel'; runId: string }

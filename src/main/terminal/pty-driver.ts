@@ -1,5 +1,5 @@
-// Note: .agents/notes/desktop/platform-runtime-boundaries.md
-// Terminal color inheritance: .agents/notes/terminal/module.md
+// weave:desktop-platforms
+// Terminal color inheritance: weave:terminal
 import { spawn, type IPty } from 'node-pty'
 import { existsSync, readdirSync } from 'node:fs'
 import { createRequire } from 'node:module'

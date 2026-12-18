@@ -1,4 +1,4 @@
-// Note: .agents/notes/agent/ideas/on-demand-tool-loading.md
+// weave:agent-lazy-tools
 import type { ChatTurnPorts } from '@janus-agent/janus-agent'
 import { z } from 'zod'
 
@@ -16,7 +16,7 @@ export const automationIntent = /自动化|提醒|通知|定时|日程|每天|�
 
 function immediate(name: string, text: string) {
   // MCP extensions arrive via mcp_search, already selected by the user/model.
-  if (core.has(name) || /^(?:mcp|memo|workflowx)_/.test(name) || text.includes(name)) return true
+  if (core.has(name) || /^(?:mcp|memo|weave)_/.test(name) || text.includes(name)) return true
   if (name.startsWith('automation_')) return automationIntent.test(text) && ['automation_review', 'automation_reminder'].includes(name)
   if (name.startsWith('blueprint_view_')) return /蓝图|专属视图|想法地图|依赖图|可视化|(?:创建|调整|保存|修改).{0,8}视图|blueprint|personal view/i.test(text)
   if (name.startsWith('browser_')) return /浏览器|网页|网址|网站|https?:\/\/|\b(?:browser|webpage|website)\b/i.test(text)

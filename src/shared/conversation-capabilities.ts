@@ -1,4 +1,4 @@
-// Note: .agents/notes/workbench/conversation/conversation-tool-shortcuts.md
+// weave:workbench-conversation-actions
 import type { FigmaCapabilityContext } from './codex-figma'
 export const conversationCapabilities = ['design', 'figma', 'automations'] as const
 export type ConversationCapability = typeof conversationCapabilities[number]

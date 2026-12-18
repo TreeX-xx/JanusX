@@ -1,4 +1,4 @@
-// Note: Janus extends the shared agentX runtime — see .agents/notes/blueprint/agentx-harness-inheritance.md
+// Janus extends the shared agentX runtime — see weave:blueprint-documents-legacy-reader
 import { BlueprintReadTasks } from '../blueprint/read-task'
 import { resolve } from 'node:path'
 import { NoteService, type NoteIndex } from '@janus-agent/harness-node'
@@ -29,7 +29,7 @@ async function waitForNoteRead<T>(read: () => Promise<T>, signal?: AbortSignal):
 }
 
 export class BlueprintNoteService extends NoteService {
-  // Note: startup and foreground reads share the cold scan — see .agents/notes/blueprint/requirements/blueprint-performance.md
+  // startup and foreground reads share the cold scan — see weave:blueprint-performance
   private indexReads = new BlueprintReadTasks<{ rev: number; index: NoteIndex }>()
 
   protected override refreshIndex(root: string): Promise<{ rev: number; index: NoteIndex }> {
@@ -61,7 +61,7 @@ export class BlueprintNoteService extends NoteService {
   private readonly projection = new BlueprintNoteProjection({
     readIndex: root => this.refreshIndex(root),
     repoName: root => this.repoName(root),
-    // Graph proof reads share the Notes lock; see .agents/notes/blueprint/blueprint-official-plugin.md.
+    // Graph proof reads share the Notes lock; see weave:blueprint-install.
     readCoverage: (root, rev, entries, repoId) => waitForNoteRead(() => this.coverageOverlay(root, rev, entries, repoId)),
   })
 

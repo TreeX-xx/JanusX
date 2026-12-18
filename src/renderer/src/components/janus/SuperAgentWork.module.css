@@ -208,7 +208,7 @@
   border: 1px solid var(--shell-border);
   border-radius: 12px;
   color: var(--shell-text);
-  font-size: calc(var(--conversation-font-size, 15px) - 1px);
+  font-size: calc(var(--conversation-font-size, 14px) - 1px);
   line-height: 1.6;
 }
 .plan > summary {
@@ -223,10 +223,10 @@
 }
 .plan > summary:hover, .plan .planNode:enabled:hover { background: var(--shell-hover); }
 .plan > summary::-webkit-details-marker { display: none; }
-.plan > summary strong { font-size: calc(var(--conversation-font-size, 15px) + 1px); font-weight: 600; line-height: 1.5; overflow-wrap: anywhere; }
+.plan > summary strong { font-size: calc(var(--conversation-font-size, 14px) + 1px); font-weight: 600; line-height: 1.5; overflow-wrap: anywhere; }
 .plan > summary span { color: var(--shell-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .plan[open] > summary svg { transform: rotate(90deg); }
-.planGoal { margin: 0 16px 12px; font-size: var(--conversation-font-size, 15px); line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
+.planGoal { margin: 0 16px 12px; font-size: var(--conversation-font-size, 14px); line-height: var(--conversation-line-height); white-space: pre-wrap; overflow-wrap: anywhere; }
 .planSteps { display: grid; grid-template-columns: minmax(0, 1fr); margin: 0 12px 12px; max-height: min(40vh, 360px); }
 .planLayer { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 4px 10px; padding: 4px 0; }
 .planLayer + .planLayer { border-top: 1px solid var(--shell-border); }

@@ -1,4 +1,4 @@
-// Note: .agents/notes/blueprint/workflowx-v2-adoption.md
+// weave:blueprint-documents-legacy-reader
 import { closeoutRun, listRuns, loadRun, type CloseoutCheck, type HarnessRun, type OpResult } from '@janus-agent/janus-agent'
 import { assertAssetPath, listTaskResults, readTaskResult, type TaskResult } from '@janus-agent/harness-node'
 import type { Diagnostic } from '@janus-agent/harness-core'
@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import type { HarnessRunState, HarnessThreadDetail, HarnessThreadSummary } from '../../shared/ipc/harness'
 import { loadTaskThread, type TaskThread } from './task-thread'
 
-// Note: desktop and terminal read the same portable proof - see .agents/notes/agent/harness/harness-execution-adapter-s8.md
+// desktop and terminal read the same portable proof - see weave:agent-harness
 function resultState(result: TaskResult, run?: HarnessRun): HarnessRunState {
   const execution = result.execution!
   return { runId: run?.runId ?? result.taskUri, taskUri: result.taskUri, mode: execution.mode, state: execution.state,

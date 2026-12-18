@@ -33,7 +33,7 @@ export interface TopicPorts {
   pendingReply?(id: string): string
 }
 
-/** Busy-input routing follows .agents/notes/agent/superagent/superagent-interface.md; the engine guards each active turn. */
+/** Busy-input routing follows weave:agent-superagent-work-items; the engine guards each active turn. */
 export class TopicScheduler {
   private routes = new Map<string, Promise<void>>()
   private workspaceRoutes = new Map<string, Promise<void>>()

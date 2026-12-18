@@ -1,4 +1,4 @@
-// Note: .agents/notes/desktop/macos-compatibility.md — static evidence, not native execution.
+// weave:desktop-platforms — static evidence, not native execution.
 import { createHash } from 'node:crypto'
 import { readFile, mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'

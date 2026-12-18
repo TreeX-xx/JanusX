@@ -1,4 +1,4 @@
-// Note: OfficeCLI is a bundled asset, not a managed download — see .agents/notes/workbench/files/officecli-bundled.md
+// OfficeCLI is a bundled asset, not a managed download — see weave:workbench-files-office
 import type { OfficecliInfo, OfficePrompt, OfficeSkillId } from '../../shared/office'
 import { OFFICE_SKILL_IDS } from '../../shared/office'
 import { officecliManager, type OfficecliManager } from './officecli-manager'

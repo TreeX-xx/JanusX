@@ -68,7 +68,7 @@ function reconcileSessions(previous: AgentSessionSummary[], incoming: AgentSessi
 }
 
 // Cache only first pages. Full prompts and older scroll pages stay owned by the
-// active view. See .agents/notes/sessions/records/session-open-stall.md
+// active view. See weave:sessions-records-history
 const firstPages = new Map<string, { page: SessionHistoryPage; at: number }>()
 const pendingLists = new Map<string, Promise<SessionHistoryPage>>()
 let generation = 0
@@ -217,7 +217,7 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
     // coalescing, each event refetched the whole card list with a loading
     // banner, which read as constant flicker. One trailing refresh per burst
     // keeps cards live without the strobe, mirroring the timeline tick.
-    // See .agents/notes/sessions/records/session-flicker-storm.md
+    // See weave:sessions-records-history
     let timer: ReturnType<typeof setTimeout> | null = null
     const unsubscribe = window.electron.session.onEvent(() => {
       cacheVersion++

@@ -1,4 +1,4 @@
-// Note: current-only persistence — see .agents/notes/blueprint/review/suggestions/module.md
+// current-only persistence — see weave:blueprint-review-suggestions
 import { createHash } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import { dirname, isAbsolute, normalize } from 'node:path'

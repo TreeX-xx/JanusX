@@ -1,4 +1,4 @@
-// Note: ordered display only; business effects remain in controllers — see .agents/notes/workbench/conversation/requirements/chat-work-timeline.md
+// ordered display only; business effects remain in controllers — see weave:workbench-conversation-timeline
 import { WorkDisclosure } from '../chat/WorkDisclosure'
 import { Fragment, type ReactNode } from 'react'
 import type { ChatTimelineSnapshot, ChatToolBlock, ChatTimelineBlock } from '../../../../shared/chat-timeline'

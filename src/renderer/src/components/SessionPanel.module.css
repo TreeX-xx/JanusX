@@ -1,4 +1,4 @@
-/* .agents/notes/sessions/records/session-card-surface.md */
+/* weave:sessions-records-history */
 .browser {
   display: flex; height: 100%; min-width: 0; container-type: inline-size;
   background: var(--shell-canvas); color: var(--shell-text);

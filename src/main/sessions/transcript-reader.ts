@@ -1,6 +1,6 @@
 // Note: transcript-driven display prose — user input and agent text replies
 // resolve from the provider store through the shared kernel — see
-// .agents/notes/sessions/records/requirements/session-content-truth.md
+// weave:sessions-records-content
 import { readFile, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -28,7 +28,7 @@ const JANUS_DOC_MAX_BYTES = 2 * 1024 * 1024
 
 // The history window and recent reader often request the same tool-heavy file.
 // Keep at most four small projections, never the raw transcript.
-// See .agents/notes/sessions/records/session-windowed-reading.md
+// See weave:sessions-records-transcripts
 const fileDetails = new Map<string, { version: string; read: Promise<TranscriptDetail | null> }>()
 const CACHE_TEXT_LIMIT = 1_000_000
 

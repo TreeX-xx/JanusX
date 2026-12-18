@@ -1,2 +1,2 @@
-// Note: .agents/notes/workbench/appearance/settings-layout.md
+// weave:workbench-appearance-settings
 export { SettingsCheckbox } from '@janusx/ui'

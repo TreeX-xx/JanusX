@@ -1,4 +1,4 @@
-// Note: .agents/notes/workspace/git-workbench.md
+// weave:workspace-git
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { useVirtualizer } from '@tanstack/react-virtual'

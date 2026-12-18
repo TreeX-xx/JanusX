@@ -1,4 +1,4 @@
-// Note: .agents/notes/workbench/requirements/session-launcher-placement.md
+// weave:workbench-new-session
 import { useWorkbenchNavigation, type LauncherTarget } from '@/stores/workbench-navigation'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { focusWorkspaceFront } from './global-tool-entry'

@@ -628,7 +628,7 @@ export const CLITerminal = memo(function CLITerminal({
         onDrop={handleDrop}
         style={{
           // Keep the PTY's measured box and parser live. xterm pauses row rendering
-          // when its screen stops intersecting. See .agents/notes/workbench/long-session-performance.md
+          // when its screen stops intersecting. See weave:workbench-long-session
           contentVisibility: visible ? undefined : 'hidden',
           opacity: hasRenderedOutput ? 1 : 0,
           boxShadow: fileDragOver ? 'inset 0 0 0 1px color-mix(in srgb, var(--primary) 45%, transparent)' : 'none',

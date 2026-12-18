@@ -1,4 +1,4 @@
-// Note: .agents/notes/desktop/platform-runtime-boundaries.md
+// weave:desktop-platforms
 export type RuntimePathFlavor = 'windows' | 'posix'
 
 export function runtimePathFlavor(path: string): RuntimePathFlavor {

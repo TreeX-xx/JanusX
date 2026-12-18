@@ -6,7 +6,7 @@ import { COMPACT_SIDEBAR_WIDTH } from './useWorkspaceSidebar'
 type DockOptions = Omit<Parameters<typeof getWorkspaceDockLayout>[0], 'availableWidth'>
 
 // CSS positions the chrome continuously. Re-render the workbench only when the dock layout changes.
-// Note: .agents/notes/workbench/terminal-sidebar-states.md
+// weave:workbench-navigation
 export function useWorkspaceDockLayout(docked: boolean, compact: boolean, options: DockOptions) {
   const gridRef = useRef<HTMLDivElement>(null)
   const width = useRef(window.innerWidth)

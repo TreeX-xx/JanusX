@@ -10,6 +10,22 @@ import { createBlueprintSample } from '../../scripts/plugins/blueprint-sample.mj
 import { packagePlugin } from '../../scripts/plugins/package-plugin.mjs'
 import { getThemeDefinition } from '../../src/shared/theme/registry'
 
+async function checkWorkspaceCorner(app: ElectronApplication, page: Page) {
+  // Sample the guest pixels. A CSS radius alone can leave an opaque viewport behind it.
+  const corners = () => app.evaluate(async ({ webContents }, url) => {
+    const view = webContents.getAllWebContents().find(item => item.getURL() === url)!
+    const image = await view.capturePage()
+    const { width, height } = image.getSize()
+    const alpha = (x: number, y: number) => image.crop({ x, y, width: 1, height: 1 }).toBitmap()[3]
+    return [alpha(0, 0), alpha(0, height - 1), alpha(width - 1, height - 1)]
+  }, page.url())
+  await expect.poll(corners).toEqual([255, 0, 255])
+  await app.evaluate(() => (globalThis as any).blueprintProbe.resize(1440, 920))
+  await expect.poll(corners).toEqual([255, 255, 255])
+  await app.evaluate(() => (globalThis as any).blueprintProbe.resize(1440, 920, 16))
+  await expect.poll(corners).toEqual([255, 0, 255])
+}
+
 test('signed Blueprint UI follows themes, preserves drafts, applies confirmed files without audit history, and restores data after reinstall', async () => {
   test.setTimeout(120_000)
   const directory = await mkdtemp(join(await realpath(tmpdir()), 'blueprint-ui-'))
@@ -70,6 +86,7 @@ test('signed Blueprint UI follows themes, preserves drafts, applies confirmed fi
     const rgb = (hex: string) => `rgb(${hex.match(/[a-f\d]{2}/gi)!.map(value => parseInt(value, 16)).join(', ')})`
     let page = await guest()
     await expect(page.locator('.blueprint-canvas-loading')).toBeVisible()
+    await checkWorkspaceCorner(app, page)
     await expect(page.getByRole('button', { name: '笔记读取问题', exact: true })).toHaveCount(0)
     await expect(page.locator('.workspace-page > .diagnostics')).toHaveCount(0)
     await expect(page.locator('.card-frame-skeleton-line').first()).toHaveCSS('animation-name', 'card-frame-shimmer')
@@ -477,7 +494,7 @@ for (const [sample, name] of Object.entries(plusSamples)) test(name, async () =>
   try {
     const pair = generateKeyPairSync('ed25519')
     const keys = { fixture: pair.publicKey.export({ type: 'spki', format: 'pem' }).toString() }
-    const trust = { keys, nativePlugins: { 'official.blueprint': ['fixture'], 'official.workflowx': ['fixture'] } }
+    const trust = { keys, nativePlugins: { 'official.blueprint': ['fixture'], 'official.weave': ['fixture'] } }
     const pack = async (source: string) => {
       const { signed, basename } = await packagePlugin({ directory: source, output: join(directory, 'release'),
         keyId: 'fixture', keys, privateKey: pair.privateKey.export({ type: 'pkcs8', format: 'pem' }).toString(),
@@ -485,9 +502,9 @@ for (const [sample, name] of Object.entries(plusSamples)) test(name, async () =>
       return { signed, basename }
     }
     if (!process.env.JANUS_BLUEPRINT_PACKAGE) execFileSync(process.execPath, ['plugins/blueprint/build.mjs'], { stdio: 'pipe' })
-    execFileSync(process.execPath, ['plugins/workflowx/build.mjs'], { stdio: 'pipe' })
+    execFileSync(process.execPath, ['plugins/weave/build.mjs'], { stdio: 'pipe' })
     const blueprint = await pack(process.env.JANUS_BLUEPRINT_PACKAGE ?? resolve('plugins/blueprint'))
-    const weave = await pack(resolve('plugins/workflowx'))
+    const weave = await pack(resolve('plugins/weave'))
     await writeFile(join(directory, 'fixture.json'), JSON.stringify({ ...blueprint, weave, keys }))
     const project = join(directory, 'project')
     const stats = sample === 'corpus' ? await createBlueprintSample(project) : undefined
@@ -526,6 +543,7 @@ for (const [sample, name] of Object.entries(plusSamples)) test(name, async () =>
     const tool = (op: string, args = {}) => app!.evaluate((_e, data) =>
       (globalThis as any).blueprintProbe.viewTool(data.op, data.args), { op, args })
     await expect(page.locator('.wv-empty')).toContainText('请安装脉络')
+    if (sample === 'project') await checkWorkspaceCorner(app, page)
     const started = Date.now()
     await app.evaluate(() => (globalThis as any).blueprintProbe.connectWeave())
     await page.getByTitle('刷新', { exact: true }).click()

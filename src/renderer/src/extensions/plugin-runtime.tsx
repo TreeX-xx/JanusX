@@ -1,5 +1,5 @@
 import { hasPluginProjectAccess } from '../../../shared/plugin-project-access'
-// Note: .agents/notes/plugins/plugin-contract-v1.md — trusted shells only; plugin code stays in isolated native pages.
+// weave:plugins-sdk — trusted shells only; plugin code stays in isolated native pages.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { SettingsLoading } from '@janusx/ui'
 import type { PluginHostEvent, PluginHostSnapshot, PluginManageRequest, PluginMount } from '../../../shared/ipc/plugins'
@@ -9,6 +9,7 @@ import { DESIGN_PLUGIN } from '../../../shared/design/plugin'
 import { DesignSlot } from '@/design/launcher'
 import { AUTOMATIONS_EXTENSION, repositoryExtension } from './builtins'
 import { manifestContribution } from './manifest'
+import { pluginBounds } from './plugin-bounds'
 import { openExtensionView } from './workbench'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { sameScopePath, useWorktreeStore } from '@/stores/worktree'
@@ -119,7 +120,7 @@ function publicTheme() {
   for (const [key, value] of Object.entries(definition.xterm)) tokens[`--terminal-${key}`] = value
   return { id: document.documentElement.dataset.pluginTheme || document.documentElement.dataset.theme || '', tokens }
 }
-// Note: .agents/notes/workbench/appearance/settings-layout.md — reuse settled or in-flight app context for application settings.
+// weave:workbench-appearance-settings — reuse settled or in-flight app context for application settings.
 export function syncPluginContext(revalidateProject = false): Promise<void> {
   const state = useWorkspaceStore.getState()
   const id = state.activeWorkspaceId
@@ -324,18 +325,21 @@ export function PluginViewShell({ pluginId, localViewId, viewId, workspaceId, wo
     let animation = 0
     const hide = () => pluginRequest({ type: 'bounds', instanceId: mount.instanceId, binding: mount.binding, bounds: { x: 0, y: 0, width: 0, height: 0 } }).catch(() => {})
     if (!visible) { void hide(); return }
+    const workspace = element.closest<HTMLElement>('.workbench-grid > main')
     const position = () => {
-      const { left, top, width, height } = element.getBoundingClientRect()
-      void pluginRequest({ type: 'bounds', instanceId: mount.instanceId, binding: mount.binding, bounds: { x: left, y: top, width, height } }).catch(() => {})
+      void pluginRequest({ type: 'bounds', instanceId: mount.instanceId, binding: mount.binding, bounds: pluginBounds(element, workspace) }).catch(() => {})
     }
     const update = () => {
       cancelAnimationFrame(animation)
       animation = requestAnimationFrame(position)
     }
     const observer = new ResizeObserver(update); observer.observe(element)
+    if (workspace) observer.observe(workspace)
     // Moving a floating panel changes the native view's origin without resizing it.
     const floatingHost = visible ? element.closest('#right-tool-panel') : null
-    const positionObserver = floatingHost ? new MutationObserver(update) : null
+    const shell = workspace?.closest('.workbench-shell')
+    const positionObserver = floatingHost || shell ? new MutationObserver(update) : null
+    if (shell) positionObserver?.observe(shell, { attributes: true, attributeFilter: ['data-sidebar-folded', 'data-sidebar-narrow'] })
     if (floatingHost) positionObserver?.observe(floatingHost, { attributes: true, attributeFilter: ['style'] })
     window.addEventListener('resize', update); window.addEventListener('scroll', update, true); document.addEventListener('transitionend', update); document.addEventListener('animationend', update)
     position()

@@ -197,7 +197,7 @@ body:has(> [data-tab-drag-overlay]) .pane iframe { pointer-events: none; }
   transition: color 140ms ease, background-color 140ms ease;
 }
 
-/* Note: .agents/notes/workbench/global-tool-layout.md */
+/* weave:workbench-aux-panels */
 [data-tool-pane] { container: tool-pane / inline-size; }
 [data-tool-pane] > .header { height: 34px; padding: 2px 5px; }
 [data-tool-pane] .strip { height: 28px; }

@@ -1,4 +1,4 @@
-// Note: .agents/notes/workbench/appearance/settings-layout.md
+// weave:workbench-appearance-settings
 import { BlueprintSettingsPage } from './Settings'
 import { mountBlueprint } from './bootstrap'
 

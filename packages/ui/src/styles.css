@@ -4,7 +4,7 @@
 pre > [data-jx-markdown-code] { color: var(--shell-text); line-height: 1.7; white-space: pre; }
 .markdown-preview .task-list-item { list-style-type: none; }
 
-/* Note: .agents/notes/workbench/appearance/theme-system.md */
+/* weave:workbench-appearance-theme */
 :is(.markdown-preview, .janus-chat-message-content) {
   & tbody > tr:nth-child(even) > td { background: color-mix(in srgb, var(--surface-tint) 2.5%, transparent); }
   & tbody > tr:is(:hover, :focus-within) > td { background: var(--shell-hover); }
@@ -19,7 +19,7 @@ pre > [data-jx-markdown-code] { color: var(--shell-text); line-height: 1.7; whit
   color: var(--shell-text);
 }
 
-/* Note: .agents/notes/workbench/appearance/settings-layout.md. Public, theme-token based controls; no brand accent. */
+/* weave:workbench-appearance-settings. Public, theme-token based controls; no brand accent. */
 :root, [data-jx-surface='settings'] {
   --jx-settings-form-width: 736px;
   --jx-settings-surface: transparent;
@@ -279,7 +279,7 @@ button[data-jx-control='select'][data-jx-appearance]:active:enabled {
 .jx-settings-client-icon { display: grid; place-items: center; width: 36px; height: 36px; flex: 0 0 36px; border: 1px solid var(--shell-border-soft); border-radius: 8px; background: var(--shell-card); }
 .jx-settings-client-icon img, .jx-settings-client-icon svg { width: 22px; height: 22px; object-fit: contain; }
 
-/* Grouped preferences and wide content share their rhythm. See .agents/notes/workbench/appearance/settings-layout.md. */
+/* Grouped preferences and wide content share their rhythm. See weave:workbench-appearance-settings. */
 [data-jx-surface][data-jx-settings-layout] {
   display: flex;
   flex-direction: column;
@@ -322,7 +322,7 @@ button[data-jx-control='select'][data-jx-appearance]:active:enabled {
 @container settings-form (max-width: 500px) {
   [data-jx-row][data-jx-row]:has(.jx-settings-text) { grid-template-columns: minmax(0, 1fr); gap: 8px; }
   /* Keep :has() on the wrapper itself. An unqualified child after :has()
-     makes Chromium restyle unrelated panes. See .agents/notes/workbench/long-session-performance.md */
+     makes Chromium restyle unrelated panes. See weave:workbench-long-session */
   [data-jx-row] > :last-child:has(.jx-settings-text),
   [data-jx-row] > .jx-settings-text:last-child, .jx-settings-text { width: 100%; justify-self: stretch; }
 }

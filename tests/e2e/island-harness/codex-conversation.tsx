@@ -450,9 +450,10 @@ export const codexWindow = Object.assign(window, { codexFixture: {
   workApproval: () => {
     state.approvals = [{ id: 42, itemId: 'work-read', kind: 'command', description: 'Allow workspace inspection' }]; publish()
   },
-  progressSnapshot: (snapshot: Pick<ConversationSnapshot, 'items' | 'turnId' | 'turnStartedAt' | 'retry' | 'needsTerminal'> & Partial<Pick<ConversationSnapshot, 'approvals'>>) => {
+  progressSnapshot: (snapshot: Pick<ConversationSnapshot, 'items' | 'turnId' | 'turnStartedAt' | 'retry' | 'needsTerminal'> & Partial<Pick<ConversationSnapshot, 'approvals' | 'questions'>>) => {
     state.items = structuredClone(snapshot.items); state.turnId = snapshot.turnId; state.turnStartedAt = snapshot.turnStartedAt
     state.retry = snapshot.retry; state.needsTerminal = snapshot.needsTerminal
+    state.questions = structuredClone(snapshot.questions ?? [])
     state.approvals = structuredClone(snapshot.approvals ?? []); state.plans = []; state.connection = 'ready'; publish()
   },
   workTruncated: (kind: 'history' | 'output' | 'unknown') => {

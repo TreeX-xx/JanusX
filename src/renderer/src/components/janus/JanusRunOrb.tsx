@@ -29,7 +29,7 @@ interface JanusRunOrbProps {
   onOpenChange: (workspaceId: string | null, focusScope?: string | null) => void
 }
 
-// Note: .agents/notes/workspace/projects/run-orb-budding.md — indicator previews; stopping lives inside its panel.
+// weave:workspace-projects-monitor — indicator previews; stopping lives inside its panel.
 export function JanusRunOrb({ info, open, leaving = false, focusScopePath = null, onOpenChange }: JanusRunOrbProps) {
   const { t } = useI18n('janus')
   const stopping = useRunningStore(s => info.workspaceId in s.stoppingByWorkspace)

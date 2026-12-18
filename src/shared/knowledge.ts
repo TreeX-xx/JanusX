@@ -341,7 +341,7 @@ export interface MemoryFact {
   updatedBy?: string | null
 }
 
-// Note: wiki sources are host-read snapshots — see .agents/notes/blueprint/documents/tasks/note-wiki-r3.md
+// wiki sources are host-read snapshots — see weave:blueprint-documents-legacy-reader
 export interface WikiNoteRef { uri: string; sourceHash: string }
 export interface WikiNoteStatus {
   uri: string
@@ -379,7 +379,7 @@ export interface WikiPage {
   updatedBy?: string | null
 }
 
-// Note: relationships publish with their owning Wiki revision — see .agents/notes/knowledge/tasks/knowledge-review-status-audit-plan.md
+// relationships publish with their owning Wiki revision — see weave:knowledge-provenance
 export interface WikiPageRelation {
   type: 'references' | 'depends_on' | 'conflicts_with'
   target: { workspaceId: string; slug: string; title: string; version: number; contentHash: string }

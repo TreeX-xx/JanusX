@@ -1,4 +1,4 @@
-// Note: .agents/notes/blueprint/navigation/module.md — use the same tracks and heading as the opened workspace.
+// weave:blueprint-navigation — use the same tracks and heading as the opened workspace.
 import { CardSkeleton } from './CardFrame'
 import { blueprintText as bt } from './blueprint-text'
 import { t } from './i18n'

@@ -131,10 +131,8 @@ it('retains unassigned and retired documents, while cross-module references do n
   expect(projectModuleBrowse(source, projectArchitecture(source), null).graph).toBe(source)
 })
 
-it('keeps every document in the maintained JanusX corpus reachable through its owner or the unassigned list', async () => {
-  const service = new HarnessNoteService(), root = process.cwd()
-  // This checks corpus ownership, not the foreground cold-read deadline.
-  // Prepare the full real index explicitly before projecting the browse view.
+it('keeps all legacy documents reachable through their owner or the unassigned list', async () => {
+  const { service, root } = await fixture()
   await service.rescan(root)
   const source = (await service.projectView(root)).blueprint
   const before = JSON.stringify(source), projection = projectArchitecture(source)

@@ -1,4 +1,4 @@
-// Note: per-terminal model detection with confidence merges — see .agents/notes/terminal/usage/terminal-model-lifecycle.md
+// per-terminal model detection with confidence merges — see weave:terminal-usage-context
 import type { TerminalPreset } from '@/types'
 import { matchAiModel } from '@janusx/llm-core/model-registry'
 import type {
@@ -59,7 +59,7 @@ export interface RuntimeTelemetryUpdate {
   modelChangedAt?: number
 }
 
-/** DSH PTY lifecycle markers: .agents/notes/terminal/cli/dsh-terminal-integration.md */
+/** DSH PTY lifecycle markers: weave:terminal-cli-dsh */
 export function extractDshTurnStatus(text: string): 'running' | 'degraded' | undefined {
   const normalized = text.replace(/\u001b\[[0-9;?]*[ -/]*[@-~]/g, '')
   const error = normalized.toLowerCase().lastIndexOf('turn error')
@@ -244,7 +244,7 @@ export function mergeRuntimeTelemetrySnapshot(
   }
 
   // Only main-process ownership evidence may update terminal identity. See
-  // .agents/notes/terminal/usage/usage-telemetry-hook-decoupling.md.
+  // weave:terminal-usage-ledger.
   if (isTerminalBound(telemetry.sessionBinding) && telemetry.sessionId
     && (telemetry.sessionId !== current.telemetrySessionId || telemetry.sessionBinding !== current.telemetrySessionBinding)) {
     patch.telemetrySessionId = telemetry.sessionId

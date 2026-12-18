@@ -110,11 +110,11 @@ export function PluginCatalog({ onNavigate, pending, onUpdate, onAuthorize, targ
     onAuthorize(installed)
   }, [busy, reviewAfterInstall, selected?.id, installed, onAuthorize])
 
-  // Catalog categories: .agents/notes/plugins/plugin-contract-v1.md
+  // Catalog categories: weave:plugins-sdk
   const groupOf = (id: string) => {
     if ([
       'official.blueprint', 'official.superagent', 'official.personal-profile',
-      'official.roundtable', 'official.workflowx', 'official.automations',
+      'official.roundtable', 'official.weave', 'official.automations',
     ].includes(id)) return 'collaborationPlugins'
     if ([
       'official.cpa', 'official.docker', 'official.figma', 'official.mermaid', 'official.notion', 'official.feishu', 'official.repository',

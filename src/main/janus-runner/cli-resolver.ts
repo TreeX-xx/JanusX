@@ -1,5 +1,5 @@
 // Compatibility entry; new consumers use platform/cli-launch.
-// Note: .agents/notes/desktop/platform-runtime-boundaries.md
+// weave:desktop-platforms
 import { resolveCliExecutable } from '../platform/cli-launch'
 import type { RuntimeContext } from '../platform/runtime-context'
 export { claudeSpawnResult, resolveClaudeBinary, selectWindowsSpawnPath, formatClaudeNativeExeError, ClaudeNativeBinaryError } from '../platform/windows-command'

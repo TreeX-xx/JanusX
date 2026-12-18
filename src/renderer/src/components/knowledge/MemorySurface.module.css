@@ -1,4 +1,4 @@
-/* Note: shared card geometry across memory domains — see .agents/notes/knowledge/assistant-persona-layout.md */
+/* shared card geometry across memory domains — see weave:knowledge-assistant */
 .card {
   min-width: 0;
   padding: 16px;

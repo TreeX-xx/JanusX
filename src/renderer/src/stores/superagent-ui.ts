@@ -1,4 +1,4 @@
-// Note: .agents/notes/agent/superagent/superagent-interface.md — presentation never owns execution.
+// weave:agent-superagent-work-items — presentation never owns execution.
 import { create } from 'zustand'
 import type { SuperAgentReport } from '../../../shared/superagent'
 import type { WorkerInboxItem } from '../../../shared/ipc/superagent'

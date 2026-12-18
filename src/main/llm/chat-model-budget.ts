@@ -3,7 +3,7 @@ import { validChatModelLimits, type ChatModelBudget } from '../../shared/chat-mo
 export type { ChatModelBudget } from '../../shared/chat-model-limits'
 const positive = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 1024 && value <= 10_000_000
 
-// Note: automatic limits precede manual fallback — see .agents/notes/agent/models/model-registry.md
+// automatic limits precede manual fallback — see weave:agent-models-registry
 export function resolveChatModelBudget(modelId: string, listed?: { contextWindow?: number; maxOutputTokens?: number }, extra?: Record<string, unknown>, metadata?: AiModelRegistryEntry): ChatModelBudget {
   const match = matchAiModel(modelId)
   const known = match.confidence === 'exact' || match.confidence === 'high' ? match.match : null

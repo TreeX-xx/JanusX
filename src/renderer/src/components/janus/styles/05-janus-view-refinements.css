@@ -1557,7 +1557,7 @@
 }
 
 .janus-island-shell[data-stage="expanded"][data-view="chat"] .janus-chat-pixel-char span.x-orange {
-  background: var(--primary);
+  background: var(--wordmark-accent);
   box-shadow: none;
 }
 
@@ -1622,7 +1622,7 @@
 }
 
 .janus-island-shell[data-stage="expanded"][data-view="chat"] .janus-chat-terminal-x-orange {
-  stroke: var(--primary);
+  stroke: var(--wordmark-accent);
   stroke-width: 10px;
 }
 
@@ -1946,8 +1946,7 @@
   }
 }
 
-/* Chat 发送控件：与圆桌统一的扁平黑灰语言（纯色不透明、无渐变、无辉光），
-   覆盖上面的橙色填充规则；橙色只出现在可发送态的图标与描边上。 */
+/* 会话和圆桌的发送按钮共用面板底色，通过图标和描边表示可用状态。 */
 .janus-island-shell[data-stage="expanded"][data-view="chat"] .janus-chat-send,
 .janus-island-shell[data-stage="expanded"][data-view="chat"] .janus-chat-stop {
   background: var(--shell-pane);

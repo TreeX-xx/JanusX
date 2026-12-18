@@ -14,7 +14,7 @@ export interface AgentHookBridgeEnv {
   JANUSX_DESIGN_CLIENT?: string
 }
 
-// Note: .agents/notes/plugins/design/requirements/design-plugin-live-preview.md
+// weave:plugins-design-design-preview
 type DesignReply = boolean | DesignEntry | DesignEntry[] | DesignPageService[] | string[] | Record<string, unknown>
 
 interface AgentHookBridgeOptions {

@@ -1,4 +1,4 @@
-// Note: manual local CPA use — .agents/notes/plugins/integrations/service-integrations.md
+// manual local CPA use — weave:plugins-integrations
 import { generateKeyPairSync, randomUUID } from 'node:crypto'
 import { cp, mkdir, open, readFile, unlink, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'

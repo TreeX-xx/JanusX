@@ -1,5 +1,5 @@
 // Note: GitLab.com provider over the user's glab CLI — see
-// .agents/notes/plugins/repository/gitlab-provider-reviews.md
+// weave:plugins-repository-gitlab
 import type {
   FailedCheckLog,
   HostedCheck,

@@ -1,4 +1,4 @@
-// Note: .agents/notes/workbench/browser/browser-control.md
+// weave:workbench-browser-control
 import { useEffect, useState } from 'react'
 import { RefreshCw, Plug, Trash2, CheckCircle2 } from 'lucide-react'
 import { Button, SettingsSection, SettingsRow, settingsStyles as styles } from '@janusx/ui'

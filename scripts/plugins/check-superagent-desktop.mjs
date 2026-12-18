@@ -1,4 +1,4 @@
-// Note: .agents/notes/agent/superagent/superagent-plugin-migration.md — isolated test trust and real Electron activation.
+// weave:agent-superagent-entry — isolated test trust and real Electron activation.
 import { generateKeyPairSync, randomUUID } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
@@ -78,7 +78,7 @@ try {
   const codex = settings.getByRole('region', { name: 'Codex', exact: true })
   const save = settings.getByRole('button', { name: /^(Save|保存)$/ })
   await expect(save).toHaveCount(0)
-  await expect(settings.locator('#worker-workflowx')).toBeDisabled()
+  await expect(settings.locator('#worker-weave')).toBeDisabled()
   await claude.getByRole('button', { name: /^(Set as default|设为默认)$/ }).click()
   await settings.locator('#worker-idle').fill('45')
   await settings.locator('#worker-capacity').fill('4')

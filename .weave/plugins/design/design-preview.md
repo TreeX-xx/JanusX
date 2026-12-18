@@ -12,6 +12,8 @@ sources:
     at: 会话中的设计预览与元素选择 · 旧版勾选 10/14
     sha256: 67e07e25c4014c1eb30cfe7b739adf663c84a4059da9641ad902bb9187339e34
 inputs:
+  - plugins/design/src/DesignPreview.tsx
+  - tests/e2e/desktop-design-formats.spec.ts
   - plugins/design/manifest.json
   - src/renderer/src/design/DesignIcon.ts
   - tests/e2e/desktop-design.spec.ts
@@ -36,12 +38,20 @@ checks:
   ac-9:
     expect: 在 macOS 从空白新建独立设计，分别使用默认位置和自选目录。通过 Finder 定位其普通文件夹，核对源码与引用素材。重启后从设计库打开，仍可修改该文件夹中的内容。离线创建、移动与多终端验收
   ac-10:
+    proof:
+      basis: 57ee5e6bb18992f255be3dc27b3e6f264f4c3eb9ded78d275e10fce2a0fb1015
+      method: "运行 tests/e2e/desktop-design.spec.ts 的受管终端桌面用例。检查交互换装、设计选取、固定和更新批注、跨会话与首页往返、删除批注、主动引用及终端未自动提交。"
+      result: pass
     expect: 通过受管会话内部接口打开 Janus 形象。默认「交互」可换装。切到「设计」点选另一形象，只更新选区。往返主页后仍保留组件和选择。点「引用到会话」才将元素定位加入草稿。桌面验收
   ac-11:
     expect: 普通 Vite React 项目可预览具名组件、切换导出、重启断开的服务，并重新定位或移除失效条目。主题变更与保留期内的会话往返保持当前组件状态。内部接口切换目标后关闭旧保存表单。桌面验收
   ac-12:
     expect: 在工具区将浏览器与「设计」分屏，两边同时可见、均可操作。切换到打开另一份设计的终端，设计栏显示对应文件，浏览器保留原网页和分屏位置。合并回同一栏后，可通过标签切换两者。
   ac-13:
+    proof:
+      basis: 6d73094e2155b3a0fdbb62ad97105df45c57a8c6112b0e249f48a341285c56a5
+      method: "运行桌面测试 tests/e2e/desktop-design-formats.spec.ts，检查静态 HTML 和关联样式、Vue 组件、React 项目路由热更新，逐一连续点选 SVG 笔画，核对画布尺寸及终端引用。"
+      result: pass
     expect: 无 npm 依赖的工作树可打开静态 HTML，修改入口或相对样式后画布更新。Vue 单文件组件保存后热更新。组件、HTML 和项目页面均能精确点选 SVG 笔画并引用到当前终端。桌面验收
   ac-14:
     expect: 保存包含查询参数和锚点的项目路由，关闭设计后原服务仍响应。以同一配置重启服务并更换端口后，设计库重新打开该路由。桌面验收

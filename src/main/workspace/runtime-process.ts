@@ -1,4 +1,4 @@
-// Note: .agents/notes/workspace/workspace-runtime-import.md
+// weave:workspace-runtime
 import { randomUUID } from 'node:crypto'
 import { resolveRuntimeResource, runtimeRequest } from './runtime'
 

@@ -1,4 +1,4 @@
-// Note: .agents/notes/agent/superagent/superagent-interface.md — presentation only, never starts execution.
+// weave:agent-superagent-work-items — presentation only, never starts execution.
 import { useReducedMotion } from '@/lib/motion-preference'
 import { useThemeStore } from '@/stores/theme'
 import { ScrollArea } from '@janusx/ui'

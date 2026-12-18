@@ -1,3 +1,4 @@
+import { createLegacyBlueprintFixture } from '../../scripts/plugins/legacy-blueprint-fixture.mjs'
 import { afterEach, beforeAll, expect, it } from 'vitest'
 import { fork, execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
@@ -6,7 +7,8 @@ import { join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 // Frozen 1.1.0 protocol regression coverage. The active 3.x integration is exercised in weave-blueprint.test.ts.
 import { gunzipSync } from 'node:zlib'
-import { openWorkflowChat } from '../../src/main/plugins/workflow-chat'
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { acquireLock, releaseLock, SUPPORTED_HARNESS_PROFILE } from '@janus-agent/harness-node'
 import { NativePluginService } from '../../src/main/plugins/native-service'
 import { NativeServiceError, type JsonValue } from '../../packages/plugin-sdk/src'
@@ -15,18 +17,21 @@ import { makeNode } from '../../plugins/blueprint/src/main/janus/blueprint-facto
 beforeAll(() => { execFileSync(process.execPath, ['plugins/blueprint/build.mjs'], { windowsHide: true, stdio: 'pipe' }) }, 30_000)
 const cleanup: Array<() => Promise<unknown>> = []
 afterEach(async () => { for (const clean of cleanup.splice(0).reverse()) await clean() })
-async function fixture() {
+async function fixture({ large = false } = {}) {
   const directory = await mkdtemp(join(tmpdir(), 'blueprint-native-'))
   cleanup.push(() => rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }))
   const root = join(directory, 'workspace'), state = join(directory, 'data')
-  await mkdir(join(root, '.agents/notes'), { recursive: true })
   await mkdir(state)
   const repoId = randomUUID(), noteId = randomUUID()
-  await writeFile(join(root, '.agents/harness.json'), JSON.stringify({ schemaVersion: 1, repoId, name: 'Native fixture', profile: SUPPORTED_HARNESS_PROFILE }))
   const notePath = join(root, '.agents/notes/module.md')
   const body = '---\n' + JSON.stringify({ schema: 'harness-note/2', id: noteId, kind: 'module', lifecycle: 'accepted', created: '2026-10-10', updated: '2026-10-10T00:00:00Z',
     moduleState: 'partial', role: 'project' }, null, 2) + '\n---\n\n# Native fixture\n\n## Responsibility\n\nStore notes.\n\n## Design\n\nA queue is planned.\n'
-  await writeFile(notePath, body)
+  if (large) await createLegacyBlueprintFixture(root, 360)
+  else {
+    await mkdir(join(root, '.agents/notes'), { recursive: true })
+    await writeFile(join(root, '.agents/harness.json'), JSON.stringify({ schemaVersion: 1, repoId, name: 'Native fixture', profile: SUPPORTED_HARNESS_PROFILE }))
+    await writeFile(notePath, body)
+  }
   const project = { id: 'granted-project', root, name: 'Native fixture' }
   const events: Array<{ name: string; value: any }> = [], failures: string[] = []
   let requestCount = 0, slow = false, service: NativePluginService, child: ReturnType<typeof fork>
@@ -43,8 +48,8 @@ async function fixture() {
           exited: listener => { child.on('exit', listener); return () => { child.off('exit', listener) } }, terminate: () => { child.kill() } }
       }, stopped: code => failures.push(code),
       async host(method, value, signal) {
-        if (method === 'workflowx.status') return 'available'
-        if (method === 'workflowx.open') return null
+        if (method === 'weave.status') return 'available'
+        if (method === 'weave.open') return null
         if (method === 'models.select') return { providerId: 'fixture', modelId: 'fixture', contextWindow: 262144, maxOutputTokens: 8192 }
         if (method === 'models.generate') return { text: JSON.stringify({ summary: 'Clarify design', operations: [{ operationId: 'clarify', type: 'update-node',
           nodeId: noteId, reason: 'User approved clarification', evidenceRefs: [], dependsOn: [], risk: 'low', after: { sections: { Design: proposedDesign } } }] }) }
@@ -76,10 +81,10 @@ async function fixture() {
     agent: (reply: NonNullable<typeof agentReply>) => { agentReply = reply } }
 }
 
-it('opens the WorkflowX marketplace from standalone Blueprint settings without a project or model', async () => {
+it('opens the Weave marketplace from standalone Blueprint settings without a project or model', async () => {
   const f = await fixture()
-  expect(await f.call('workflowx.status', null, null)).toBe('available')
-  expect(await f.call('workflowx.open', null, null)).toBeNull()
+  expect(await f.call('weave.status', null, null)).toBe('available')
+  expect(await f.call('weave.open', null, null)).toBeNull()
   expect(f.requests()).toBe(0)
   const manifest = JSON.parse(await readFile('plugins/blueprint/manifest.json', 'utf8'))
   expect(manifest.native.mcp).toBeUndefined()
@@ -91,13 +96,15 @@ it('displays a Note updated by WorkflowX under its original Blueprint identity',
   const entry = join(f.directory, 'workflowx.cjs')
   await writeFile(entry, gunzipSync(await readFile('tests/fixtures/workflowx-mcp-1.1.0.cjs.gz')))
   const signal = AbortSignal.timeout(10_000)
-  const workflow = await openWorkflowChat({ command: process.execPath, args: [entry], env: { WORKFLOWX_WORKSPACE_ROOT: f.root } }, signal, async () => {})
+  const workflow = new Client({ name: 'legacy-blueprint', version: '1' })
+  await workflow.connect(new StdioClientTransport({ command: process.execPath, args: [entry], env: { WORKFLOWX_WORKSPACE_ROOT: f.root } }))
   try {
     const uri = 'note://' + f.repoId + '/' + f.noteId
     const call = async (name: string, args: Record<string, unknown>) => {
-      const result = await workflow.tools.find(tool => tool.name === name)!.execute({ name, id: name, arguments: args }, signal)
-      expect(result.isError, result.content).not.toBe(true)
-      return JSON.parse(result.content)
+      const result = await workflow.callTool({ name, arguments: args }, undefined, { signal })
+      expect(result.isError).not.toBe(true)
+      const first = Array.isArray(result.content) && result.content[0]
+      return JSON.parse(first.text)
     }
     const { expectedHash } = await call('workflowx_note_read', { uri })
     await call('workflowx_note_write', { reason: 'Name the project module', operations: [{ type: 'update', uri, expectedHash, title: 'Shared engineering module' }] })
@@ -221,10 +228,8 @@ it('runs the real downloaded backend: graph, persisted layout, read acknowledgem
   expect((await f.call('blueprint.graph')).blueprint.collapsedNodeIds).toContain(f.noteId)
 })
 
-it('loads the repository Notes corpus through bounded native graph parts without model calls', async () => {
-  const f = await fixture()
-  await cp(resolve('.agents/notes'), join(f.root, '.agents/notes'), { recursive: true })
-  await cp(resolve('.agents/harness.json'), join(f.root, '.agents/harness.json'))
+it('loads a large legacy Notes corpus through bounded native graph parts without model calls', async () => {
+  const f = await fixture({ large: true })
   const transfer = await f.call('blueprint.graph-open')
   expect(transfer.parts).toBeGreaterThan(1)
   const parts: string[] = []

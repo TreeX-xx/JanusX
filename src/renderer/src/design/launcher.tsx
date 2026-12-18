@@ -15,7 +15,7 @@ import { readCanvas } from './canvas'
 import { useTranslation } from 'react-i18next'
 import { useGlobalToolsStore } from '@/stores/global-tools'
 
-// Note: .agents/notes/plugins/design/requirements/design-plugin-live-preview.md
+// weave:plugins-design-design-preview
 export function useDesignRequests() {
   useEffect(() => window.electron?.design?.onCanvasQuery?.(readCanvas), [])
   useEffect(() => window.electron?.design?.onLibraryChanged?.(invalidateDesignLibrary), [])

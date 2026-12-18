@@ -1,7 +1,7 @@
 import { developerPackageButton } from '../../scripts/plugins/desktop-development.mjs'
 import { expect, test, type Locator } from '@playwright/test'
 
-const workflowxIcon = 'img[data-plugin-icon="official.workflowx"]'
+const weaveIcon = 'img[data-plugin-icon="official.weave"]'
 
 test('the publisher label distinguishes JanusX plugins from the connected service and rendering library', async ({ page }) => {
   await page.goto('/settings.html?tab=plugins&plugin-market&plugin-gallery')
@@ -199,7 +199,7 @@ test('featured plugins and responsive catalog rows open standalone details and r
   const cards = page.locator('[data-catalog-id]')
   await expect(cards).toHaveCount(12)
   const collaboration = page.locator('#plugin-group-collaborationPlugins')
-  await expect.poll(() => collaboration.locator(workflowxIcon).evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
+  await expect.poll(() => collaboration.locator(weaveIcon).evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
   const first = await cards.nth(0).boundingBox()
   const second = await cards.nth(1).boundingBox()
   expect(first!.y).toBe(second!.y)
@@ -233,7 +233,7 @@ test('featured plugins and responsive catalog rows open standalone details and r
   await expect(cards).toHaveCount(1)
   await cards.first().focus()
   await page.keyboard.press('Enter')
-  await expect(detail.locator(workflowxIcon)).toBeVisible()
+  await expect(detail.locator(weaveIcon)).toBeVisible()
   await expect(cards.first()).toBeHidden()
   expect(await detail.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true)
   await page.keyboard.press('Escape')
@@ -274,20 +274,20 @@ test('quick installation reviews the individual plugin, and developer tools disc
   await expect(page.getByText('共 0 条运行记录')).toBeVisible()
 })
 
-test('importing WorkflowX before catalog listing shows its icon in the installed row and permission review', async ({ page }) => {
+test('importing Weave before catalog listing shows its icon in the installed row and permission review', async ({ page }) => {
   await page.goto('/settings.html?tab=plugins&plugin-market&en')
   await expect(page.locator('[data-catalog-id="official.blueprint"]')).toBeVisible()
-  await expect(page.locator('[data-catalog-id="official.workflowx"]')).toHaveCount(0)
+  await expect(page.locator('[data-catalog-id="official.weave"]')).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Import plugin package' })).toHaveCount(0)
   await (await developerPackageButton(page)).click()
-  const row = page.locator('[data-plugin-id="official.workflowx"]')
+  const row = page.locator('[data-plugin-id="official.weave"]')
   await expect(page.getByRole('tab', { name: /^Installed/ })).toHaveAttribute('aria-selected', 'true')
   const review = row.getByRole('region', { name: 'Review permissions' })
   await expect(review).toContainText('JanusX')
-  await expect(review.locator(workflowxIcon)).toBeVisible()
+  await expect(review.locator(weaveIcon)).toBeVisible()
   await expect(review.getByRole('button', { name: 'Grant and enable' })).toBeVisible()
   await review.getByRole('button', { name: 'Cancel' }).click()
-  await expect(row.locator(workflowxIcon)).toBeVisible()
+  await expect(row.locator(weaveIcon)).toBeVisible()
   await expect(row.getByRole('button', { name: 'Review permissions' })).toBeEnabled()
-  await expect(page.locator('[data-tab="extension:official.workflowx/settings"]')).toHaveCount(0)
+  await expect(page.locator('[data-tab="extension:official.weave/settings"]')).toHaveCount(0)
 })

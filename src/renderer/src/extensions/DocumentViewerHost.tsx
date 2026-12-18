@@ -1,4 +1,4 @@
-// Note: .agents/notes/plugins/plugin-contract-v1.md — embedded editor viewer selection and fallback.
+// weave:plugins-sdk — embedded editor viewer selection and fallback.
 import { Button, Select } from '@janusx/ui'
 import { useBrowserOcclusion } from '@/hooks/useBrowserOcclusion'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'

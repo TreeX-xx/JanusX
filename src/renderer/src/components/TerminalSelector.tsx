@@ -27,7 +27,7 @@ import { openSuperAgent } from '@/lib/superagent-navigation'
 import { JanusIcon } from './ui/JanusIcon'
 import styles from './TerminalSelector.module.css'
 
-// Note: .agents/notes/workbench/requirements/session-launcher-placement.md
+// weave:workbench-new-session
 let lastEngine = 'codex'
 let lastView: { preference: ConversationDisplayMode; mode: ConversationDisplayMode } | undefined
 

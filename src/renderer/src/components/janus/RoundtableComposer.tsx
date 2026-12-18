@@ -1,3 +1,4 @@
+import { DictationButton } from '../DictationButton'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowUp } from 'lucide-react'
 import { save, saved } from './roundtableSession'
@@ -24,7 +25,7 @@ export function RoundtableComposer({ draftKey, seed, label, action, enabled, all
     }
   }, [draftKey, receipt])
   const canSend = enabled && (allowEmpty || !!value.trim())
-  return <form className="rt-composer janus-chat-input-wrapper" data-roundtable-composer={draftKey}
+  return <form className="rt-composer janus-chat-input-wrapper" data-dictation-composer data-roundtable-composer={draftKey}
     onSubmit={event => { event.preventDefault(); if (canSend && !composing.current) onSubmit(value) }}>
     <div className="janus-chat-composer-row">
       <textarea ref={field} className="janus-chat-input" aria-label={label} placeholder={label} rows={2} value={value}
@@ -36,7 +37,9 @@ export function RoundtableComposer({ draftKey, seed, label, action, enabled, all
           if (canSend) onSubmit(value)
         }} />
     </div>
-    <div className="rt-composer-bar"><span>{label}</span>{choice}<button className="rt-send" type="submit" disabled={!canSend} aria-label={action} title={action}>
+    <div className="rt-composer-bar"><span>{label}</span>{choice}
+      <DictationButton editor={field} scope={draftKey} enabled={enabled} />
+      <button className="rt-send" type="submit" disabled={!canSend} aria-label={action} title={action}>
       <span>{action}</span><i><ArrowUp size={15} /></i>
     </button></div>
   </form>

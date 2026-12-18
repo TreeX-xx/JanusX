@@ -1,4 +1,4 @@
-// Note: .agents/notes/agent/superagent/superagent-plugin-migration.md
+// weave:agent-superagent-entry
 import { lstat, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 

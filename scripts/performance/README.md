@@ -107,9 +107,9 @@ Set `JANUSX_PERF_DIRECTORY` to a separate artifact directory when freezing a new
 ```sh
 node scripts/performance/blueprint-open.mjs build artifacts/blueprint-before
 node scripts/performance/blueprint-open.mjs build artifacts/blueprint-after
-node scripts/performance/blueprint-open.mjs sample artifacts/blueprint-before /path/to/frozen-JanusX 5
-node scripts/performance/blueprint-open.mjs sample artifacts/blueprint-after /path/to/frozen-JanusX 5
+node scripts/performance/blueprint-open.mjs sample artifacts/blueprint-before --fixture 5
+node scripts/performance/blueprint-open.mjs sample artifacts/blueprint-after --fixture 5
 node scripts/performance/blueprint-open.mjs compare /path/to/before/timings.json /path/to/after/timings.json
 ```
 
-计时从工具箱「蓝图」菜单项收到点击开始，到首页全部节点可见、项目原文可读后再过两个动画帧。另记录完整图谱和审核数据到达的时间。每组先测新进程首次打开，再关闭插件页并重新打开。`compare` 核对 Git 内容树及首页节点标题相同，输出各项中位数。首次打开和重开的首屏提速均达到 10 倍时比较命令成功。[蓝图性能记录](../../.agents/notes/blueprint/requirements/blueprint-performance.md)
+原蓝图性能测试用 `--fixture` 在临时目录生成固定的兼容样例，也可指定已冻结的旧版项目路径。计时从工具箱「蓝图」菜单项收到点击开始，到首页全部节点可见、项目原文可读后再过两个动画帧。另记录完整图谱和审核数据到达的时间。每组先测新进程首次打开，再关闭插件页并重新打开。`compare` 核对 Git 内容树及首页节点标题相同，输出各项中位数。首次打开和重开的首屏提速均达到 10 倍时比较命令成功。[蓝图性能记录](../../.weave/blueprint/performance.md)

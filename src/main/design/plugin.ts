@@ -1,4 +1,4 @@
-// Note: .agents/notes/plugins/design/requirements/design-plugin-live-preview.md
+// weave:plugins-design-design-preview
 import { protocol } from 'electron'
 import type { JsonValue } from '@janusx/plugin-sdk'
 import { DESIGN_ORIGIN, DESIGN_PLUGIN } from '../../shared/design/plugin'

@@ -1,4 +1,4 @@
-// Note: execution envelopes and source listings remain evidence, not knowledge statements — see .agents/notes/knowledge/requirements/memory-noise-progress-audit.md
+// execution envelopes and source listings remain evidence, not knowledge statements — see weave:knowledge-provenance
 import type { Observation } from '../../shared/knowledge'
 import { isUserStatement } from './memory-evidence'
 import { isRuntimeNotification } from './personal-memory-content'

@@ -1,4 +1,4 @@
-// Note: .agents/notes/planning/workflowx-plugin.md
+// weave:plugins-weave
 import { execFileSync } from 'node:child_process'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'

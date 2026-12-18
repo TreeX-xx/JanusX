@@ -1,4 +1,4 @@
-// Note: .agents/notes/workbench/conversation/module.md
+// weave:workbench-conversation
 import type { Code } from 'mdast'
 
 // CommonMark treats end-of-input as a valid fence end, even halfway through a stream.

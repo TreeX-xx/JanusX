@@ -1,4 +1,4 @@
-// Note: .agents/notes/terminal/cli/agy-cli-integration.md
+// weave:terminal-cli-antigravity
 import type { ChildProcess } from 'node:child_process'
 import { spawnProcess, stopOwnedProcess } from '../platform/process-host'
 import type { NativeLaunch } from './native-conversation'

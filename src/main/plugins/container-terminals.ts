@@ -1,4 +1,4 @@
-// Note: .agents/notes/plugins/integrations/docker-management-entry.md — activation owns sessions, pages only attach.
+// weave:plugins-integrations-docker — activation owns sessions, pages only attach.
 import { spawn, type IPty } from 'node-pty'
 import { basename, isAbsolute } from 'node:path'
 import { homedir } from 'node:os'

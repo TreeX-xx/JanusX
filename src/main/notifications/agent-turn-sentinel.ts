@@ -139,7 +139,7 @@ export function classifyTranscriptLine(line: string, sessionId?: string): Transc
   return null
 }
 
-// Note: .agents/notes/terminal/cli/terminal-hook-launch-isolation.md
+// weave:terminal-cli-hooks
 function codexTurnSignal(line: string, turn: NonNullable<SentinelTurnState['codex']>, historical: boolean): TranscriptTurnSignal | null {
   if (!/task_started|turn_context|task_complete|turn_aborted/.test(line)) return null
   let record

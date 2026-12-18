@@ -1,4 +1,4 @@
-// Note: .agents/notes/blueprint/note-mcp.md
+// weave:blueprint-mcp
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport, getDefaultEnvironment } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { nativeValueSchema, type JsonValue } from '@janusx/plugin-sdk'
@@ -57,6 +57,7 @@ export class WeaveWorkbench {
     client.onclose = stop
     const options = { signal: controller.signal, timeout: 10_000 }
     const ready = client.connect(transport, options).then(async () => {
+      if (client.getServerVersion()?.name !== 'weave') return false
       const resources = await client.listResources({}, options)
       return resources.resources.some(item => item.uri === indexUri)
     })
@@ -80,7 +81,7 @@ export class WeaveWorkbench {
       return JSON.parse(content.text)
     }
     const submit = async (tool: 'init' | 'write', params: Record<string, unknown>) => {
-      const response = await session.client.callTool({ name: 'workflowx_note_' + tool, arguments: params }, undefined, options)
+      const response = await session.client.callTool({ name: 'weave_' + tool, arguments: params }, undefined, options)
       const value = Array.isArray(response.content) && response.content[0]?.text
       if (typeof value !== 'string') throw new Error('Missing result')
       if (response.isError) return problem(/changed|expired|stale|Unknown preview|Read the complete/.test(value) ? 'conflict' : 'invalid', value)

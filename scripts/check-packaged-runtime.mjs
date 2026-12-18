@@ -3,7 +3,7 @@
 // win-unpacked/JanusX.exe next to the repo used to find any package missing from
 // the archive in the repo's own node_modules — the check passed on a build whose
 // portable and setup artifacts died during bootstrap with no window and no log.
-// Note: entry — see .agents/notes/desktop/release/packaged-hoisted-deps.md
+// entry — see weave:desktop-release-packaged-deps
 
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
@@ -15,7 +15,7 @@ import { validatePackagedPluginEntries } from './check-package-boundary.mjs'
 
 const root = process.cwd()
 const packageJson = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
-// Note: staged delivery verifies a separate output directory — see .agents/notes/knowledge/tasks/knowledge-review-status-audit-plan.md
+// staged delivery verifies a separate output directory — see weave:knowledge-provenance
 const releaseArg = process.argv.indexOf('--release-dir')
 if (releaseArg !== -1 && (!process.argv[releaseArg + 1] || process.argv[releaseArg + 1].startsWith('--'))) {
   throw new Error('--release-dir requires a directory')
@@ -121,7 +121,7 @@ const CLOSURE_EXCEPTIONS = new Map([
 
 // PDF preview is renderer-only. Removing its optional native backend must not
 // remove the actual viewer, worker or offline resources shipped to Chromium.
-// Note: .agents/notes/workbench/files/file-editor-experience.md
+// weave:workbench-files-windows
 for (const pattern of [/^out\/renderer\/assets\/PdfViewer-.*\.js$/, /^out\/renderer\/assets\/pdf\.worker.*\.mjs$/,
   /^out\/renderer\/pdfjs\/cmaps\/.+\.bcmap$/, /^out\/renderer\/pdfjs\/standard_fonts\/.+/, /^out\/renderer\/pdfjs\/wasm\/.+\.wasm$/]) {
   if (![...asarEntries].some(entry => pattern.test(entry))) throw new Error(`Packaged PDF renderer resource missing: ${pattern}`)

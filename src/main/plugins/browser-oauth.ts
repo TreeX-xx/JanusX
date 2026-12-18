@@ -1,4 +1,4 @@
-// Note: CPA callback port fallback and external authorization — see .agents/notes/plugins/integrations/service-integrations.md
+// CPA callback port fallback and external authorization — see weave:plugins-integrations
 import type { Session } from 'electron'
 import { createServer } from 'node:net'
 export interface OAuthFallback { provider: string; port: number; reason: 'restricted' | 'occupied' | 'unavailable' }

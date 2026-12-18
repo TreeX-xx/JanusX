@@ -1,4 +1,4 @@
-// Note: .agents/notes/plugins/plugin-contract-v1.md — bounded palette registration and removal.
+// weave:plugins-sdk — bounded palette registration and removal.
 import type { PluginManifest } from '@janusx/plugin-sdk'
 import { pluginThemeSchema } from '@janusx/plugin-sdk'
 import { defineTheme, getThemeDefinition, removeTheme } from './registry'
@@ -20,7 +20,7 @@ export function syncPluginThemes(manifests: PluginManifest[]): void {
       for (const key of ['shell-text', 'text', 'ink']) overrides[key] = text
       for (const key of ['shell-muted', 'shell-dim', 'text-secondary', 'text-dim', 'ink-soft', 'ink-faint']) overrides[key] = muted
       for (const key of ['shell-border', 'shell-border-soft', 'border', 'border-soft', 'line', 'line-soft', 'control-border']) overrides[key] = border
-      for (const key of ['shell-accent', 'shell-accent-strong', 'primary', 'planche-red']) overrides[key] = accent
+      for (const key of ['wordmark-accent', 'shell-accent', 'shell-accent-strong', 'primary', 'planche-red']) overrides[key] = accent
       defineTheme({ ...base, id, label: `${manifest.name} · ${palette.title} [${manifest.id}]`, pluginBase: palette.base, overrides,
         tokens: { ...base.tokens, ...overrides }, xterm: { ...base.xterm, background: canvas, foreground: text, cursor: accent, cursorAccent: canvas },
         monacoName: `janusx-plugin-${Array.from(id).map(char => char.charCodeAt(0).toString(16).padStart(2, '0')).join('')}`, monaco: { ...base.monaco, colors: { ...base.monaco.colors, 'editor.background': canvas, 'editor.foreground': text,

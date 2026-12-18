@@ -3,6 +3,7 @@ import { z } from 'zod'
 export type DesignPage = 'home' | 'preview' | 'create' | 'import' | 'projectPage'
 export type PreviewMode = 'design' | 'interaction'
 export interface DesignElement { tag: string; label: string; selector: string }
+export interface DesignComment { source: string; target: DesignElement; text: string }
 const pageTarget = z.string().min(1).max(8192)
 export const pageChange = z.union([
   z.object({ operation: z.enum(['add', 'rename']), target: pageTarget, name: z.string().trim().min(1).max(100) }).strict(),
@@ -13,6 +14,7 @@ export const viewportSize = z.object({
 }).strict().refine(size => size.width * size.height <= 8_000_000)
 export type DesignViewport = z.infer<typeof viewportSize>
 export interface DesignSession {
+  comments?: DesignComment[]
   source: string; selection?: DesignElement; page: DesignPage; thumbnail?: string; mode?: PreviewMode
   viewport?: DesignViewport
   recent: string[]

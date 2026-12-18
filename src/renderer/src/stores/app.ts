@@ -6,7 +6,7 @@ import { useExperimentalStore } from './experimental'
 
 export type ActiveWorkbench = 'blueprint' | 'knowledge' | `extension:${string}/${string}` | null
 
-// Note: .agents/notes/workbench/terminal-sidebar-states.md
+// weave:workbench-navigation
 interface SidebarPreferences {
   sidebarCollapsed: boolean
   sidebarTransparency: number

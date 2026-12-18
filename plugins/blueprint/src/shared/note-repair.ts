@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { reviewContextSchema, reviewPathSchema, type ReviewContext } from './blueprint-review'
 
-// Note: selected review issues become bounded Janus repairs — see .agents/notes/blueprint/navigation/note-updates-and-suggestion-navigation.md
+// selected review issues become bounded Janus repairs — see weave:blueprint-navigation-reading
 const base = { context: reviewContextSchema, intent: z.enum(['repair', 'discuss']) }
 export const noteRepairInputSchema = z.discriminatedUnion('kind', [
   z.object({ ...base, kind: z.literal('suggestions'), noteId: z.string().uuid(), reportRevision: z.number().int().nonnegative(),

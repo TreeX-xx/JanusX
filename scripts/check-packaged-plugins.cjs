@@ -1,4 +1,4 @@
-// Note: .agents/notes/plugins/plugin-contract-v1.md
+// weave:plugins-sdk
 const { readdir } = require('node:fs/promises')
 const { join, relative } = require('node:path')
 const { listPackage } = require('@electron/asar')

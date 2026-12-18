@@ -1,4 +1,4 @@
-// Note: .agents/notes/plugins/plugin-contract-v1.md
+// weave:plugins-sdk
 import { createLucideIcon, type LucideIcon } from 'lucide-react'
 import designIcon from '@/assets/plugins/design.svg'
 import cpaIcon from '@/assets/plugins/cpa.jpg'
@@ -10,7 +10,7 @@ import blueprintIcon from '@/assets/plugins/blueprint.svg'
 import profileIcon from '@/assets/plugins/personal-profile.svg'
 import roundtableIcon from '@/assets/plugins/roundtable.svg'
 import superagentIcon from '@/assets/plugins/superagent.svg'
-import workflowxIcon from '@/assets/plugins/workflowx.svg'
+import weaveIcon from '@/assets/plugins/weave.svg'
 import automationsIcon from '@/assets/plugins/automations.svg'
 import repositoryIcon from '@/assets/plugins/repository.svg'
 
@@ -27,7 +27,7 @@ const artwork = {
   'official.personal-profile': profileIcon,
   'official.roundtable': roundtableIcon,
   'official.superagent': superagentIcon,
-  'official.workflowx': workflowxIcon,
+  'official.weave': weaveIcon,
 }
 
 export const pluginIcons = new Map(Object.entries(artwork))

@@ -1,4 +1,4 @@
-// Note: .agents/notes/workspace/projects/runtime-drawer-cards-resize.md
+// weave:workspace-projects-monitor
 import { lstat, open } from 'node:fs/promises'
 import { basename } from 'node:path'
 import { parseJsonLine } from '../sessions/transcript-kernel'

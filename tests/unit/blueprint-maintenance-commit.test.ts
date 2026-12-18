@@ -1,4 +1,4 @@
-// Note: .agents/notes/blueprint/maintenance/blueprint-maintenance-approval-gap.md — a graph read cannot change a committed write into a failed apply.
+// weave:blueprint-maintenance-proposal — a graph read cannot change a committed write into a failed apply.
 import { afterEach, expect, it, vi } from 'vitest'
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'

@@ -1,4 +1,4 @@
-// Note: retired snapshots; .agents/notes/sessions/checkpoints/module.md
+// retired snapshots; weave:sessions-records-replay
 import { ipcMain } from 'electron'
 import { CHECKPOINT_CHANNELS } from '../../shared/ipc/checkpoint'
 

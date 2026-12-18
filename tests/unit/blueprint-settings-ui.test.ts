@@ -38,8 +38,8 @@ beforeAll(async () => {
           signal?.throwIfAborted();
           return {generation: {status: state.ready ? 'ready' : 'missing'}, jev: {status: state.value.jev.enabled ? 'ready' : 'disabled'}};
         }
-        if(method === 'workflowx.status') return 'enabled';
-        if(method === 'workflowx.open') return null;
+        if(method === 'weave.status') return 'enabled';
+        if(method === 'weave.open') return null;
         throw Error(method);
       }
     ` }))
@@ -106,7 +106,7 @@ it('edits JEV inline, masks replacement keys, clears host credentials and never 
   } finally { await page.close() }
 })
 
-it('keeps conflict recovery and navigation to WorkflowX settings at narrow widths', async () => {
+it('keeps conflict recovery and navigation to Weave settings at narrow widths', async () => {
   const page = await mount(460)
   try {
     await page.evaluate(() => { (window as any).fixture.conflict = true })
@@ -115,8 +115,8 @@ it('keeps conflict recovery and navigation to WorkflowX settings at narrow width
     expect(await page.getByLabel('每轮检查的提交数', { exact: true }).inputValue()).toBe('8')
     await page.getByRole('button', { name: '放弃草稿并重新载入', exact: true }).click()
     await expect.poll(() => page.getByLabel('每轮检查的提交数', { exact: true }).inputValue()).toBe('5')
-    await page.getByRole('group', { name: 'WorkflowX', exact: true }).getByRole('button', { name: '打开 WorkflowX 设置', exact: true }).click()
-    await expect.poll(() => count(page, 'workflowx.open')).toBe(1)
+    await page.getByRole('group', { name: 'Weave', exact: true }).getByRole('button', { name: '打开 Weave 设置', exact: true }).click()
+    await expect.poll(() => count(page, 'weave.open')).toBe(1)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     await page.screenshot({ path: 'artifacts/plugins/blueprint-settings-narrow.png', fullPage: true })
   } finally { await page.close() }

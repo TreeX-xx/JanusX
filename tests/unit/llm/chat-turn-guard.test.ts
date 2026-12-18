@@ -84,7 +84,7 @@ describe('chat turn guard (S6-a)', () => {
     const signal = { workspaceId, workspacePath: root, agentSessionId, workspaceName: 'Fixture' }
     const reply = vi.fn()
     try {
-      await writeFile(server, gunzipSync(await readFile('plugins/workflowx/upstream/workflowx-mcp.cjs.gz')))
+      await writeFile(server, gunzipSync(await readFile('plugins/weave/upstream/weave-mcp.cjs.gz')))
       await writeFile(workspace, 'module.exports = 0')
       configureWorkflowMcp(async id => id === workspaceId ? { command: process.execPath, args: [server], env: {} } : undefined)
       getSession.mockReturnValue({ id: agentSessionId, status: 'running', approvalMode: 'auto-run', workspace: { workspaceId, workspaceRoot: root } })
@@ -103,13 +103,13 @@ describe('chat turn guard (S6-a)', () => {
         yield { type: 'tool-call', toolCallId: name, toolName: name, args }; yield { type: 'finish', finishReason: 'tool-calls' }
       })() })
       streamText.mockImplementationOnce(async options => {
-        expect(options.tools).toHaveProperty('workflowx_read')
-        expect(options.tools).toHaveProperty('workflowx_note_write')
+        expect(options.tools).toHaveProperty('weave_read')
+        expect(options.tools).toHaveProperty('weave_write')
         const prompt = JSON.stringify(options.messages)
         expect(prompt).toContain('engineeringX')
         expect(prompt).toContain('socratesX')
         expect(prompt).not.toMatch(/# (engineeringX|socratesX)/)
-        return step('workflowx_read', { resource: 'engineeringX' })
+        return step('weave_read', { resource: 'engineeringX' })
       }).mockImplementationOnce(async options => {
         expect(JSON.stringify(options.messages)).toContain('# engineeringX')
         return step('workspace_edit', { path: 'counter.js', workspaceId, expectedHash: 'a'.repeat(64), replacements: [{ oldText: '0', newText: '1' }] })
@@ -136,12 +136,12 @@ describe('chat turn guard (S6-a)', () => {
       expect(views.mock.calls[0][0]).toEqual({ op: 'read' })
       immediateStream('Read-only analysis.')
       streamText.mockImplementationOnce(async options => {
-        expect(options.tools).toHaveProperty('workflowx_read')
-        expect(options.tools).toHaveProperty('workflowx_note_list')
-        expect(options.tools).not.toHaveProperty('workflowx_note_write')
-        expect(options.tools).not.toHaveProperty('workflowx_note_init')
+        expect(options.tools).toHaveProperty('weave_read')
+        expect(options.tools).toHaveProperty('weave_list')
+        expect(options.tools).not.toHaveProperty('weave_write')
+        expect(options.tools).not.toHaveProperty('weave_init')
         expect(options.tools).not.toHaveProperty('workspace_edit')
-        return step('workflowx_read', { resource: 'socratesX' })
+        return step('weave_read', { resource: 'socratesX' })
       })
       await handleChatStream({ reply } as never, { ...base, requestId: 'enabled-analysis', messages: [{ role: 'user', content: 'Analysis only. Discuss the trade-offs in counter.js.' }] })
       const analysis = streamText.mock.calls.at(-1)![0]
@@ -152,7 +152,7 @@ describe('chat turn guard (S6-a)', () => {
       immediateStream('只讨论方案。')
       await handleChatStream({ reply } as never, { ...base, requestId: 'discussion', messages: [{ role: 'user', content: '手机断线后直接恢复合适吗？先讨论，别改文件。' }] })
       const discussion = streamText.mock.calls.at(-1)![0]
-      expect(Object.keys(discussion.tools).sort()).toEqual(['workflowx_note_context', 'workflowx_note_list', 'workflowx_note_read', 'workflowx_read', 'workspace_read'])
+      expect(Object.keys(discussion.tools).sort()).toEqual(['weave_context', 'weave_get', 'weave_list', 'weave_read', 'workspace_read'])
       immediateStream('Restricted analysis.')
       await handleChatStream({ reply } as never, { ...base, requestId: 'restricted-analysis', toolAllowlist: ['workspace.read'],
         messages: [{ role: 'user', content: '只讨论，别改文件。' }] })
@@ -367,7 +367,7 @@ describe('chat turn guard (S6-a)', () => {
     expect(reply).toHaveBeenCalledWith('llm:chat:done', { requestId: command })
   })
 
-  it('returns the ordinary edit result without enforcing WorkflowX closeout', async () => {
+  it('returns the ordinary edit result without enforcing Weave closeout', async () => {
     const workspaceId = 'edit-workspace', workspacePath = '/edit', agentSessionId = 'edit-session'
     getSession.mockReturnValue({ id: agentSessionId, status: 'running', workspace: { workspaceId, workspaceRoot: workspacePath } })
     listTools.mockReturnValue([{ name: 'workspace.edit', actionRisk: 'write', description: 'Edit a file', inputSchema: { type: 'object' } }])
@@ -387,7 +387,7 @@ describe('chat turn guard (S6-a)', () => {
     expect(response).toBe('Edited the README.')
   })
 
-  it.each(['ordinary', 'superagent'] as const)('does not activate WorkflowX from an old %s conversation', async agentMode => {
+  it.each(['ordinary', 'superagent'] as const)('does not activate Weave from an old %s conversation', async agentMode => {
     const workspaceId = 'legacy-workspace', workspacePath = '/legacy', agentSessionId = 'legacy-session'
     getSession.mockReturnValue({ id: agentSessionId, status: 'running', workspace: { workspaceId, workspaceRoot: workspacePath } })
     listTools.mockReturnValue([{ name: 'workspace.edit', description: 'Edit a file', actionRisk: 'edit',
@@ -399,14 +399,14 @@ describe('chat turn guard (S6-a)', () => {
       await handleChatStream({ reply, senderFrame: frame, sender: { id: 1, mainFrame: frame } }, {
         requestId: 'history-' + agentMode, providerId: 'p', sourceTag: 'janus-chat', agentMode,
         workspaceResources: [{ workspaceId, workspaceName: 'Legacy', workspacePath, agentSessionId }],
-        messages: [{ role: 'user', content: '/xflow' }, { role: 'assistant', content: 'WorkflowX: xflow' }, { role: 'user', content: '帮我检查并修复代码' }],
+        messages: [{ role: 'user', content: '/xflow' }, { role: 'assistant', content: 'Weave: xflow' }, { role: 'user', content: '帮我检查并修复代码' }],
       })
     } finally { unbind() }
     const options = streamText.mock.calls[0][0]
     expect(options.tools ?? {}).not.toHaveProperty('workflow_execute')
     if (agentMode === 'ordinary') expect(options.tools).toHaveProperty('workspace_edit')
     const system = options.messages.filter((message: { role: string }) => message.role === 'system')
-    expect(JSON.stringify(system)).not.toMatch(/WorkflowX|workflow_execute|xdo:/i)
+    expect(JSON.stringify(system)).not.toMatch(/Weave|workflow_execute|xdo:/i)
     expect(reply).toHaveBeenCalledWith('llm:chat:done', { requestId: 'history-' + agentMode })
   })
   it.each(['maintenanceTaskId', 'noteRepairId'] as const)('rejects retired %s before model access and releases the conversation', async field => {

@@ -1,4 +1,4 @@
-// Note: effort activation on the composer — see .agents/notes/workbench/conversation/terminal-dialog-dual-mode.md
+// effort activation on the composer — see weave:workbench-conversation-native-chat
 import { useEffect, useState, type CSSProperties } from 'react'
 import { Infinity as InfinityIcon } from 'lucide-react'
 import styles from './ReasoningEffort.module.css'

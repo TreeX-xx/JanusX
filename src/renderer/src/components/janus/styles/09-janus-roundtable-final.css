@@ -329,7 +329,7 @@
   pointer-events: none;
 }
 
-/* 圆桌对话框：与 chat 一致的橙色焦点语言 —— 四周橙色边框 + 左侧橙色光晕 */
+/* 圆桌输入框沿用会话的主题焦点描边。 */
 .janus-island-shell[data-stage="expanded"][data-view="roundtable"] .janus-roundtable-center .janus-chat-input-wrapper:focus-within {
   border-color: color-mix(in srgb, var(--primary) 64%, transparent);
   box-shadow: none;
@@ -337,7 +337,7 @@
 
 /* 光晕已上移至 input-wrapper::before（贴边），行内不再绘制，避免双条 */
 /* 圆桌发送区：跟随软件整体的扁平不透明语言（纯色、无渐变、无辉光、无毛玻璃），
-   4px 直角；橙色只出现在可发送态的图标与描边上。
+   可发送时用主题强调色突出图标和描边。
    圆桌未被 05 的 chat/monitor 方形按钮覆盖，会 fallback 到 04 的 56x44 大色块，
    这里用更高特异性收敛为 32px 紧凑控件，并与输入框垂直居中。 */
 .janus-island-shell[data-stage="expanded"][data-view="roundtable"] .janus-roundtable-center .janus-chat-composer-row {
@@ -402,7 +402,6 @@
   outline-offset: 1px;
 }
 
-/* 可发送态：仍是黑灰底，仅图标变橙 + 描边带一点橙，不做任何橙色填充/辉光 */
 .janus-island-shell[data-stage="expanded"][data-view="roundtable"] .janus-roundtable-center .janus-chat-send:not(:disabled) {
   border-color: color-mix(in srgb, var(--shell-accent) 40%, transparent);
   background: var(--shell-pane);
@@ -1113,8 +1112,7 @@
   100% { transform: rotateX(62deg) rotateZ(356deg); }
 }
 
-/* The reference table uses a saturated orange chassis ring. The previous
-   blurred, semi-transparent rim read as a grey edge at normal pane sizes. */
+/* Keep the rim distinct from the table surface at normal pane sizes. */
 .janus-roundtable-table-slab--rim {
   border: 6px solid var(--shell-accent) !important;
   box-shadow: 0 0 25px color-mix(in srgb, var(--shell-accent) 55%, transparent), 0 0 8px color-mix(in srgb, var(--primary) 42%, transparent) !important;
@@ -2202,8 +2200,7 @@
   to { transform: rotate(350deg) scale(1.08); }
 }
 
-/* Final control palette: charcoal glass with a pale active state. Keep the
-   orange accent only as a restrained one-pixel scan line. */
+/* A one-pixel scan line marks the active control. */
 .janus-roundtable-camera-controls {
   border-color: color-mix(in srgb, var(--surface-tint) 16%, transparent) !important;
   background: color-mix(in srgb, var(--shell-void) 94%, transparent) !important;
@@ -2268,9 +2265,7 @@
 .janus-roundtable-scroll[data-open="true"]:focus-visible .janus-roundtable-scroll-core {
   animation-duration: 2.8s;
 }
-/* Black-orange HUD: restrained software palette. Orange survives only as
-   thin borders, text, and a 1px seat indicator — never a filled color block,
-   so the toolbar reads as part of the dark roundtable chrome. */
+/* Use the theme accent for thin borders, text and the seat indicator. */
 .janus-roundtable-focus-readout {
   border-color: color-mix(in srgb, var(--primary) 26%, transparent) !important;
   background: color-mix(in srgb, var(--shell-void) 82%, transparent) !important;
@@ -2301,8 +2296,7 @@
   color: var(--shell-accent) !important;
 }
 
-/* Active: thin orange border + orange text only. No inset glow, no fill —
-   the 1px underline is the single saturated mark. */
+/* Keep the active camera button transparent so its underline stays visible. */
 .janus-roundtable-camera-controls button[data-active="true"] {
   border-color: color-mix(in srgb, var(--primary) 44%, transparent) !important;
   background: transparent !important;

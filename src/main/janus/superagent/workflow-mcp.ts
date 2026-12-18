@@ -2,7 +2,7 @@ import type { ManagedWorkerStart } from './workers'
 import { freeWorkflowMcpName, projectWorkflowLaunch, workflowReadTools, type McpLaunch } from '../../plugins/session-mcp'
 
 export type WorkflowWorkerStart = ManagedWorkerStart & { workflowMcp?: McpLaunch }
-// Note: .agents/notes/plugins/workflowx-plugin.md
+// weave:plugins-weave
 export function workflowWorkerStart(options: ManagedWorkerStart, launch: McpLaunch, selected?: (name: string, tools: string[]) => void): WorkflowWorkerStart {
   if (options.worker?.backend === 'claude') return { ...options, workflowMcp: projectWorkflowLaunch(launch, options.cwd, { worker: true }) }
   return { ...options, configure: async config => {

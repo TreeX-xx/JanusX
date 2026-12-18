@@ -1,4 +1,4 @@
-// Note: .agents/notes/workspace/workspace-state-storage.md
+// weave:workspace-storage
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useI18n } from '@/i18n/useI18n'
 import { useWorkspaceStore } from '@/stores/workspace'

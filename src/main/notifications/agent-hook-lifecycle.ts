@@ -1,4 +1,4 @@
-// Note: shared non-statistical semantics — .agents/notes/terminal/cli/terminal-hook-launch-isolation.md
+// shared non-statistical semantics — weave:terminal-cli-hooks
 import { matchesEngineEvents } from './agent-engine-capabilities'
 import { JANUSX_SYNTHETIC_HOOK_EVENTS, type AgentHookPayload, type AgentHookSemantic } from './agent-hook-types'
 

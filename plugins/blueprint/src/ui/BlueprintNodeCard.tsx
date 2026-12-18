@@ -1,4 +1,4 @@
-// Note: .agents/notes/blueprint/navigation/note-updates-and-suggestion-navigation.md — unread versions and review suggestions are independent.
+// weave:blueprint-navigation-reading — unread versions and review suggestions are independent.
 
 import { createContext, memo, useContext } from 'react'
 import { Handle, Position, useStore, type Node, type NodeProps } from '@xyflow/react'
@@ -35,7 +35,7 @@ import type { BlueprintNodeData } from '../shared/card'
 /** Blueprint ????? React Flow Node ?? */
 export type BlueprintRFNodeType = Node<BlueprintNodeData, 'blueprint'>
 
-// Note: card labels and unread marker — see .agents/notes/blueprint/navigation/note-updates-and-suggestion-navigation.md
+// card labels and unread marker — see weave:blueprint-navigation-reading
 function BlueprintNodeCardImpl({ id, data, selected }: NodeProps<BlueprintRFNodeType>) {
   const d = data
   const actions = useContext(BlueprintCardActionsContext)
@@ -73,7 +73,7 @@ function BlueprintNodeCardImpl({ id, data, selected }: NodeProps<BlueprintRFNode
         d.searchDimmed ? 'bp-node-card--dimmed' : ''
       ].filter(Boolean).join(' ')}
     >
-      {/* Note: hierarchy edges use Top/Bottom, relation edges may exit Left/Right — see .agents/notes/blueprint/navigation/blueprint-edge-partial-refresh.md */}
+      {/* hierarchy edges use Top/Bottom, relation edges may exit Left/Right — see weave:blueprint-navigation-projection */}
       <Handle type="target" position={Position.Top} style={{ opacity: 0 }} />
       <Handle type="target" id="left" position={Position.Left} style={{ opacity: 0 }} />
       <Handle type="target" id="right" position={Position.Right} style={{ opacity: 0 }} />

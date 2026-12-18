@@ -1,4 +1,4 @@
-// Note: .agents/notes/plugins/plugin-contract-v1.md — host-reviewed drafts and version checks.
+// weave:plugins-sdk — host-reviewed drafts and version checks.
 import { createHash } from 'node:crypto'
 import { basename, dirname } from 'node:path'
 import type { FileSaveResult } from '../../shared/ipc/workspace'

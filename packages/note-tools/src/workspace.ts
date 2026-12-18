@@ -1,4 +1,4 @@
-// Note: workspace visibility and explicit initialization — see .agents/notes/blueprint/workspaces/requirements/blueprint-empty-init.md
+// workspace visibility and explicit initialization — see weave:blueprint-workspaces-workspace-init
 import { randomUUID } from 'node:crypto'
 import { lstat, readdir } from 'node:fs/promises'
 import { join, resolve } from 'node:path'

@@ -13,7 +13,7 @@ import { useI18n } from '@/i18n/useI18n'
 import { ThemedTooltip } from '../ui/ThemedTooltip'
 import styles from './RightDock.module.css'
 
-// Note: .agents/notes/workbench/global-tool-layout.md
+// weave:workbench-aux-panels
 // The visible inspector takes priority. Otherwise restore the open tool pane.
 export function RightPanelToggle() {
   const hasTools = useGlobalToolsStore(s => Boolean(s.paneTree))

@@ -1,4 +1,4 @@
-// Note: trusted contribution API; isolated packages use authorized shells — see .agents/notes/plugins/requirements/plugin-architecture-forms.md
+// trusted contribution API; isolated packages use authorized shells — see weave:plugins-extensions
 import type { ComponentType } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import type { PluginCommand, PluginMenu, PluginKeybinding } from '@janusx/plugin-sdk'

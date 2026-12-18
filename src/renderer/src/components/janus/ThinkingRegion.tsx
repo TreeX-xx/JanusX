@@ -17,7 +17,7 @@ import {
   type ReasoningSnapshot,
 } from './janusReasoning'
 
-// Note: agentX Activity/thinking parity (elapsed + collapsed live tail) — see .agents/notes/agent/janus-chat-feedback-parity.md
+// agentX Activity/thinking parity (elapsed + collapsed live tail) — see weave:agent-runtime
 export interface ThinkingRegionProps {
   snapshot: ReasoningSnapshot
   streaming: boolean

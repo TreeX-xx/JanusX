@@ -5,8 +5,8 @@ import type { LaunchConfigChange } from '../../../shared/launch-config-chat'
 import { chatStream, type ChatMessage } from './llm'
 import { emptyChatTimeline, mergeTimelineTrace, reduceChatTimeline, reduceTimelineRuntime, settleChatTimeline } from '../../../shared/chat-timeline'
 
-// Note: launch-assistant sourceTag keeps this dialog out of persona capture (recall/capture/timeline gates) — see .agents/notes/workspace/projects/run-config-assistant-edit-tools.md
-// Note: config exchange runs through the launch-config.* tool surface (get/edit/apply + config_change); the <janus-launch-action> text protocol is retired — see .agents/notes/workspace/projects/run-config-assistant-edit-tools.md
+// launch-assistant sourceTag keeps this dialog out of persona capture (recall/capture/timeline gates) — see weave:workspace-projects-launch
+// config exchange runs through the launch-config.* tool surface (get/edit/apply + config_change); the <janus-launch-action> text protocol is retired — see weave:workspace-projects-launch
 
 const MANIFEST_PATTERN = /(^|\/)(package\.json|pyproject\.toml|cargo\.toml|go\.mod|cmakelists\.txt|readme(?:\.md)?)$/i
 const MAX_CONTEXT_FILES = 5
@@ -15,7 +15,7 @@ const ROOT_CONTEXT_FILES = ['package.json', 'pyproject.toml', 'Cargo.toml', 'go.
 /**
  * 助手轮次固定工具面：只读理解 + 专属配置写入口。git 只读按需追加，
  * project.process-output 默认不放行 — see
- * .agents/notes/workspace/projects/run-config-assistant-edit-tools.md
+ * weave:workspace-projects-launch
  */
 export const LAUNCH_ASSISTANT_TOOL_ALLOWLIST = [
   'workspace.list', 'workspace.read', 'project.detect',

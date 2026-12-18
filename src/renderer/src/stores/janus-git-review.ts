@@ -1,4 +1,4 @@
-// Note: .agents/notes/workspace/git-workbench.md
+// weave:workspace-git
 import { create } from 'zustand'
 import { chat } from '@/services/llm'
 import i18n from '@/i18n'

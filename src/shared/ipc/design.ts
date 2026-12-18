@@ -1,4 +1,4 @@
-// Note: .agents/notes/plugins/design/requirements/design-plugin-live-preview.md
+// weave:plugins-design-design-preview
 import type { DesignPageService } from '../design/targets'
 import type { CanvasQuery, CanvasSnapshot } from '../design/panel'
 import type { FigmaCapabilityContext } from '../codex-figma'

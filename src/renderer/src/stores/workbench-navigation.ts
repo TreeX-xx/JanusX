@@ -52,7 +52,7 @@ interface WorkbenchNavigation {
   closeSettings: () => void
 }
 
-// Note: .agents/notes/workbench/right-dock.md
+// weave:workbench-sidebar
 function historyPage(state: WorkbenchNavigation, historyAll: boolean): Partial<WorkbenchNavigation> {
   const { sessionEntry, settings, runConfig, sessionReader } = state
   return {

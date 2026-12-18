@@ -1,4 +1,4 @@
-// .agents/notes/plugins/integrations/service-integrations.md
+// weave:plugins-integrations
 import { setTimeout as delay } from 'node:timers/promises'
 import type { CodexFigmaAction, CodexFigmaStatus } from '../../shared/codex-figma'
 import type { CodexRpc } from './codex-managed-transport'

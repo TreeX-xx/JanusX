@@ -1,4 +1,4 @@
-// Note: .agents/notes/workbench/requirements/auxiliary-panels-preview-controls.md
+// weave:workbench-aux-panels
 import type { WorkspacePaneNode } from './workspace-pane'
 import { getRightDockLayout, CENTER_WORKSPACE_MIN_WIDTH } from '@/components/right-tools/layout'
 

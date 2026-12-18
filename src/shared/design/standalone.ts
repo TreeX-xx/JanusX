@@ -1,4 +1,4 @@
-// Note: .agents/notes/plugins/design/requirements/design-plugin-live-preview.md
+// weave:plugins-design-design-preview
 export const standalonePrefix = 'janusx-design:'
 export const isStandalone = (source: string) => source.startsWith(standalonePrefix)
 export const standaloneEntry = 'App.tsx'

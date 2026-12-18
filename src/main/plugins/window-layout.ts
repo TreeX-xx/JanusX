@@ -1,4 +1,4 @@
-// Note: .agents/notes/plugins/plugin-contract-v1.md — bounded window geometry, never content or grants.
+// weave:plugins-sdk — bounded window geometry, never content or grants.
 import { readFile } from 'node:fs/promises'
 import { z } from 'zod'
 import { SerialQueue, writeFileAtomic } from '../lib/atomic-file'

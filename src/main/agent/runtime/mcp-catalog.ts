@@ -1,4 +1,4 @@
-// Note: .agents/notes/agent/ideas/on-demand-tool-loading.md
+// weave:agent-lazy-tools
 import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'

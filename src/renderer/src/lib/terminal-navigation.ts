@@ -1,6 +1,6 @@
 import type { Terminal } from '@xterm/xterm'
 
-// Note: .agents/notes/terminal/terminal-scrollback-navigation.md
+// weave:terminal-scroll
 export interface TerminalViewportState { canUp: boolean; canDown: boolean; hasScrollback: boolean }
 const EMPTY: TerminalViewportState = { canUp: false, canDown: false, hasScrollback: false }
 const terminals = new Map<string, Terminal>()

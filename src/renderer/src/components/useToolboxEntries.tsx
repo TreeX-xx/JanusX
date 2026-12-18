@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Globe, Puzzle } from 'lucide-react'
+import { Globe, MonitorPlay, Puzzle } from 'lucide-react'
 import { useSuperAgentEnabled } from '@/lib/superagent-plugin'
 import { openSuperAgent } from '@/lib/superagent-navigation'
 import { MarkdownIcon } from './ui/MarkdownIcon'
@@ -36,6 +36,7 @@ export interface ToolboxEntry {
 export function useToolboxEntries(): ToolboxEntry[] {
   const superAgentEnabled = useSuperAgentEnabled()
   const { t } = useI18n()
+  const terminalId = useWorkspaceStore(s => s.activeTerminalId)
   const openBrowserInWorkspace = useWorkspaceStore((s) => s.openBrowserInWorkspace)
   const openMarkdownInWorkspace = useWorkspaceStore((s) => s.openMarkdownInWorkspace)
   const paneTree = useGlobalToolsStore((s) => s.paneTree)
@@ -56,6 +57,11 @@ export function useToolboxEntries(): ToolboxEntry[] {
   })
   const openState = { ...resolveGlobalToolOpenState(paneTree), browser: browserSurfaceId !== null }
   return [
+    ...(window.electron.windowPreview ? [{
+      id: 'codex-live', icon: <MonitorPlay className={styles.menuIcon} size={16} />,
+      label: 'Codex Live', actionLabel: 'Codex Live', opened: false, disabled: !terminalId,
+      open: () => { if (terminalId) window.electron.windowPreview?.open('terminal:' + terminalId) },
+    }] : []),
     ...dockTools.map(tool => {
       const project = tool.id === 'files' || tool.id === 'git' || getRightToolView(tool.id)?.scope === 'project'
       const Icon = tool.iconComponent ?? Puzzle

@@ -657,7 +657,7 @@ test('Island Chat switches conversations while the current thread is streaming',
   await page.keyboard.press('Tab')
   await expect(sidebar.getByRole('button', { name: /Rename.*Streaming thread/i })).toBeFocused()
   await expect(sidebar.locator('[data-active="true"] .janus-chat-sidebar-actions')).toHaveCSS('opacity', '1')
-  await expect(chat.locator('.janus-chat-message.assistant .conversation-markdown').last()).toHaveCSS('font-size', '15px')
+  await expect(chat.locator('.janus-chat-message.assistant .conversation-markdown').last()).toHaveCSS('font-size', '14px')
   await expect(harness(page)).toHaveAttribute('data-provider-streaming', 'true')
   await expect(harness(page)).toHaveAttribute('data-provider-abort-count', '0')
 })

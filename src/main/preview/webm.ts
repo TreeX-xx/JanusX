@@ -1,4 +1,4 @@
-// Note: .agents/notes/workbench/files/file-editor-experience.md — seek within one read-only WebM source.
+// weave:workbench-files-windows — seek within one read-only WebM source.
 import { constants } from 'node:fs'
 import { open, realpath, type FileHandle } from 'node:fs/promises'
 import type { IncomingMessage, ServerResponse } from 'node:http'

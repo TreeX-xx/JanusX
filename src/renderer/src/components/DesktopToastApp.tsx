@@ -128,7 +128,7 @@ export function DesktopToastApp() {
     : toast.engine || 'Agent'
   const StatusIcon = toast.type === 'completed' ? Check : toast.type === 'failed' ? TriangleAlert : CircleHelp
 
-  // Note: standard desktop layout and restrained status colors — see .agents/notes/workbench/island/desktop-toast.md
+  // standard desktop layout and restrained status colors — see weave:workbench-island-notifications
   return (
     <div className={styles.viewport}>
       <section className={`${styles.toast} ${toast.type === 'failed' ? styles.failed : ''} ${closing ? styles.closing : ''}`}>

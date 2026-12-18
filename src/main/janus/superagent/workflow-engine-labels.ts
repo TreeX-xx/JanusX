@@ -1,4 +1,4 @@
-// Note: .agents/notes/agent/superagent/superagent-workflow-orchestration.md
+// weave:agent-superagent-dependencies
 import { z } from 'zod'
 import { workflowPlanSchema } from '@janus-agent/janus-agent/superagent/workflow-store'
 import type { WorkerBackend } from '../../../shared/superagent'

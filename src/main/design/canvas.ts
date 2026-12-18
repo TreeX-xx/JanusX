@@ -1,4 +1,4 @@
-// Note: .agents/notes/plugins/design/requirements/design-plugin-live-preview.md
+// weave:plugins-design-design-preview
 import { MessageChannelMain, type BrowserWindow, type WebContents, type WebFrameMain } from 'electron'
 import { z } from 'zod'
 import type { CanvasQuery, CanvasSnapshot } from '../../shared/design/panel'
