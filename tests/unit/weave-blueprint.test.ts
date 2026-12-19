@@ -8,7 +8,7 @@ import type { JsonValue } from '@janusx/plugin-sdk'
 import { openWorkflowChat } from '../../src/main/plugins/workflow-chat'
 import { projectWorkflowLaunch } from '../../src/main/plugins/session-mcp'
 import { WeaveWorkbench } from '../../src/main/plugins/weave-workbench'
-import { body, initialScope, linkedItem, project, type Snapshot, type Topic } from '../../plugins/blueprint/src/ui/weave/model'
+import { body, inLibrary, initialScope, linkedItem, project, type Snapshot, type Topic } from '../../plugins/blueprint/src/ui/weave/model'
 import type { Original, Plan } from '../../plugins/blueprint/src/ui/weave/api'
 import { dependencies, dependencyGrid } from '../../plugins/blueprint/src/ui/weave/dependencies'
 
@@ -117,6 +117,39 @@ it('keeps evidence tied to implementation bytes and exposes only declared inputs
   expect(next.links.get('reconnect')).toContainEqual(expect.objectContaining({ ref: asset, changed: true }))
   expect(next.items.get('handoff')?.status).toBe('pass')
   expect(next.items.get('network')?.status).toBe('confirmed')
+})
+
+it('previews a new original inside a confirmed module and reuses identical content across modules', async () => {
+  const { ui, root } = await fixture()
+  const path = '.weave/network/assets/访谈记录.md'
+  const original = { op: 'import', module: 'network', name: '访谈记录.md', text: '# 访谈记录\n字节保留。\r\n' }
+  expect(await ui({ ...original, name: '../test.md' })).toEqual({ state: 'invalid' })
+  expect(await ui({ ...original, name: 'credentials.json' })).toEqual({ state: 'invalid' })
+  expect(await ui({ ...original, module: 'reconnect' })).toEqual({ state: 'conflict' })
+  const draft = await ui<Plan>(original)
+  expect(draft).toMatchObject({ status: 'preview', path })
+  await expect(readFile(join(root, path))).rejects.toMatchObject({ code: 'ENOENT' })
+  expect(await ui({ op: 'apply', previewId: draft.previewId })).toMatchObject({ status: 'applied' })
+  expect(await readFile(join(root, path), 'utf8')).toBe(original.text)
+  expect(await ui({ ...original, name: 'copy.md', module: 'identity' })).toEqual({ status: 'reused', path })
+  expect(await ui({ ...original, text: 'changed' })).toEqual({ state: 'exists' })
+  const model = project(await ui<Snapshot>({ op: 'snapshot' }))
+  expect(model.materials.filter(i => inLibrary(model, i, { module: 'network', extension: 'md' })).map(i => i.path)).toEqual([path])
+  expect(model.links.get(path)?.filter(link => link.incoming)).toEqual([])
+})
+
+it('binds preview bytes to a current indexed image and rejects outside paths and changed versions', async () => {
+  const { root, ui, binding, bridge } = await fixture()
+  const ref = '.weave/network/assets/preview.png'
+  const bytes = Buffer.from([137, 80, 78, 71, 0, 1])
+  await writeFile(join(root, ref), bytes)
+  const hash = (await ui<Snapshot>({ op: 'snapshot' })).assets.find(item => item.path === ref)!.hash
+  const media = async (file: string) => { expect(file).toBe(ref); return bytes }
+  const request = { op: 'media', ref, hash }
+  expect(await bridge.call({ ...binding, media }, request)).toEqual({ bytes: bytes.length, data: bytes.toString('base64') })
+  expect(await bridge.call({ ...binding, media }, { ...request, ref: 'elsewhere.png' })).toEqual({ state: 'conflict' })
+  expect(await bridge.call({ ...binding, media: async () => Buffer.from('changed') }, request)).toEqual({ state: 'conflict' })
+  expect(await bridge.call({ ...binding, media }, { ...request, ref: '.env' })).toEqual({ state: 'unavailable' })
 })
 
 it('binds creation and pending edits to one page, one worktree and an active provider', async () => {

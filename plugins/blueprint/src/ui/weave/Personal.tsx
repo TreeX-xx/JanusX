@@ -69,23 +69,12 @@ function Definition({ edit, cancel, submit }: { edit: Editing; cancel(): void; s
   </dialog>
 }
 
-type Props = {
-  model: Project; active: Item; selection: Selection; stars: string[]
-  open(ref: string, check?: string): void
-  choose(next: Selection, replace?: boolean): void
-}
-
-export function Personal({ model, active, selection, stars, open, choose }: Props) {
-  const index = useMemo(() => new Map(model.topics.map(t => [t.id, t])), [model])
+// Watch once per worktree. The sidebar and editor must present the same revision.
+export function usePersonalViews() {
   const [storage, setStorage] = useState<{ revision: number; book: Library }>()
   const [error, setError] = useState('')
-  const [editing, setEditing] = useState<Editing>()
-  const [moving, setMoving] = useState<{ id: string; revision: number; positions: Position[] }>()
-  const [busy, setBusy] = useState(false)
-  const live = useRef<AbortController>()
   useEffect(() => {
     const life = new AbortController()
-    live.current = life
     const receive = (values: Record<string, PluginStoredValue>) => {
       const result = values[libraryKey]
       if (life.signal.aborted || !result) return
@@ -98,9 +87,38 @@ export function Personal({ model, active, selection, stars, open, choose }: Prop
       .then(r => receive(r.values)).catch(e => { if (!life.signal.aborted) setError(message(e)) })
     return () => life.abort()
   }, [])
+  return { storage, setStorage, error }
+}
+
+type Props = {
+  views: ReturnType<typeof usePersonalViews>
+  create: boolean; created(): void
+  model: Project; active: Item; selection: Selection; stars: string[]
+  open(ref: string, check?: string): void
+  choose(next: Selection, replace?: boolean): void
+}
+
+export function Personal({ model, active, selection, stars, open, choose, views, create, created }: Props) {
+  const index = useMemo(() => new Map(model.topics.map(t => [t.id, t])), [model])
+  const [editing, setEditing] = useState<Editing>()
+  const [moving, setMoving] = useState<{ id: string; revision: number; positions: Position[] }>()
+  const [busy, setBusy] = useState(false)
+  const { storage, setStorage, error: loadError } = views
+  const [error, setError] = useState('')
+  const live = useRef<AbortController>()
+  useEffect(() => {
+    const request = new AbortController()
+    live.current = request
+    return () => request.abort()
+  }, [])
   const book = storage?.book ?? { saved: [] }, revision = storage?.revision ?? 0
   const personal = selection.mode === 'personal'
   const pending = book.preview
+  useEffect(() => {
+    if (!create || !personal || !storage) return
+    if (!pending) setEditing({ spec: starter(active, model), revision })
+    created()
+  }, [create, personal, storage, pending, active, model, revision, created])
   const selected = selection.personal ?? (pending ? '*' : book.saved[0]?.spec.id)
   const preview = personal && pending && selected === '*'
   const current = personal ? (preview ? pending.view : book.saved.find(v => v.spec.id === selected) ?? book.saved[0]) : undefined
@@ -190,7 +208,7 @@ export function Personal({ model, active, selection, stars, open, choose }: Prop
         </>}
       </>)}
     </div>
-    {error && <p role="alert">{error}</p>}
+    {(error || loadError) && <p role="alert">{error || loadError}</p>}
     {positions && <small>{t('拖动节点或用方向键移动，保存后保留布局。')}</small>}
     {preview && book.saved.some(v => v.spec.id === current?.spec.id) && <p className="pv-warning">{t('保存将更新同一标识的个人视图。')}</p>}
     {personal && !current && !!storage && <div className="wv-empty"><Mark size={30}/><h2>{t('创建你的第一张视图')}</h2>

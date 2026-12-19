@@ -1,6 +1,6 @@
 // weave:blueprint-install
 import { Button } from '@janusx/ui'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { Viewport } from '@xyflow/react'
 import type { PluginApi, PluginContext } from '@janusx/plugin-sdk'
 import { mountBlueprint } from './bootstrap'
@@ -8,8 +8,10 @@ import { call, plugin } from './client'
 import { Draft } from './draft'
 import { t } from './i18n'
 import { Select } from './Select'
-import { ArrowLeft, ArrowRight, ChevronRight, RefreshCw, X, icon } from './WorkbenchIcons'
-import { Personal } from './weave/Personal'
+import { ArrowLeft, ArrowRight, ChevronRight, RefreshCw, X } from './WorkbenchIcons'
+import { Personal, usePersonalViews } from './weave/Personal'
+import { Sidebar } from './weave/Sidebar'
+import { Assets } from './weave/Assets'
 import { Board } from './weave/Board'
 import { Finder } from './weave/Finder'
 import { TraceView } from './weave/TraceView'
@@ -17,26 +19,33 @@ import { Canvas } from './weave/Canvas'
 import { Directory, overviewFor } from './weave/Overview'
 import { Editor, type Edit } from './weave/Editor'
 import { Reader } from './weave/Reader'
-import { Add, CheckBox, Focus, Mark, Overview, Panel, Trace } from './weave/icons'
-import { initialScope, isModule, onBoard, project, sameSelection, type BoardFilter, type Project, type Selection, type Snapshot } from './weave/model'
+import { Add, Focus, Glyph, Mark, Overview, Panel } from './weave/icons'
+import { initialScope, inLibrary, isModule, onBoard, project, sameSelection, type AssetFilter, type BoardFilter, type Project, type Selection, type Snapshot } from './weave/model'
 import { weave } from './weave/api'
 import './weave/plus.css'
 import './weave/views.css'
+import './weave/assets.css'
 import './weave/personal.css'
 
 const modes = {
-  overview: { icon: Overview, tab: '总览', title: '模块总览' },
-  work: { icon: CheckBox, tab: '需求', title: '需求看板' },
-  ideas: { icon: icon('M9 18c0-4-4-4-4-9a7 7 0 0 1 14 0c0 5-4 5-4 9zM10 21h4'), tab: '想法', title: '想法地图' },
-  dependencies: { icon: icon('M9 2h6v6H9zM2 16h6v6H2zM16 16h6v6h-6zM5 16v-4h14v4m-7-4V8'), tab: '依赖', title: '工程依赖' },
-  personal: { icon: Mark, tab: '专属', title: '专属视图' },
-  focus: { icon: Focus, tab: '聚焦', title: '关联聚焦' },
-  trace: { icon: Trace, tab: '追溯', title: '文档追溯' },
+  overview: '模块总览', work: '需求看板', ideas: '想法地图', assets: '项目资料',
+  dependencies: '工程依赖', personal: '专属视图', focus: '聚焦关联', trace: '追溯路径',
 }
 type Mode = keyof typeof modes
+const compactWidth = matchMedia('(max-width: 1100px)')
+function watchWidth(update: () => void) {
+  compactWidth.addEventListener('change', update)
+  return () => compactWidth.removeEventListener('change', update)
+}
 const narrow = () => matchMedia('(max-width: 820px)').matches
 function Workbench({ context }: { context: PluginContext }) {
   const name = context.project!.name
+  const views = usePersonalViews()
+  const [newView, setNewView] = useState(false)
+  const autoCompact = useSyncExternalStore(watchWidth, () => compactWidth.matches)
+  const [compactOverride, setCompact] = useState<boolean>()
+  const compact = compactOverride ?? autoCompact
+  function closeOverlay() { if (narrow()) setCompact(undefined) }
   const [frame, setFrame] = useState<Awaited<ReturnType<PluginApi['views']['getFrame']>>>()
   const [model, setModel] = useState<Project>()
   const [issue, setIssue] = useState('')
@@ -71,10 +80,11 @@ function Workbench({ context }: { context: PluginContext }) {
       setModel(next); setIssue('')
       setHistory(previous => {
         const last = previous.entries[previous.at]
-        if (last && (!target || last.ref === target) && next.items.has(last.ref) && (!last.scope || next.items.has(last.scope))
-          && (!last.anchor || next.items.has(last.anchor))) {
+        const selected = last && next.items.get(last.ref)
+        if (last && selected && (!target || last.ref === target) && (last.mode !== 'assets' || inLibrary(next, selected, last.assets))
+          && (!last.scope || next.items.has(last.scope)) && (!last.anchor || next.items.has(last.anchor))) {
           // Follow a selected card moved by another writer, leaving deliberately empty filters alone.
-          const lane = next.items.get(last.ref)?.stage
+          const lane = selected.stage
           if (last.mode === 'work' && last.filter?.lane && lane && lane !== last.filter.lane &&
               prior?.items.get(last.ref)?.stage === last.filter.lane) {
             const entries = previous.entries.slice()
@@ -85,15 +95,21 @@ function Workbench({ context }: { context: PluginContext }) {
         }
         const item = next.items.get(target ?? '') ?? next.first
         if (!item) return { entries: [], at: -1 }
-        // A personal view can outlive its selected source. Keep the view so it can
-        // identify the missing binding instead of silently falling back to overview.
+        if (!target && last?.mode === 'assets') {
+          const replacement = next.materials.find(i => inLibrary(next, i, last.assets))
+          const entries = previous.entries.slice()
+          entries[previous.at] = { ...last, ref: replacement?.ref ?? item.ref, related: false }
+          return { entries, at: previous.at }
+        }
+        // A personal view can outlive its selected source. Retain the missing binding.
         if (!target && last && (last.mode === 'personal' || last.mode === 'ideas' || last.mode === 'dependencies')) {
           const entries = previous.entries.slice()
           entries[previous.at] = { ...last, ref: item.ref, check: undefined, related: false }
           return { entries, at: previous.at }
         }
         const entries = target ? previous.entries.slice(0, previous.at + 1) : []
-        entries.push({ mode: 'overview', ref: item.ref, scope: initialScope(next, item) })
+        entries.push(item.kind === 'asset' ? { mode: 'assets', ref: item.ref } :
+          { mode: 'overview', ref: item.ref, scope: initialScope(next, item) })
         return { entries, at: entries.length - 1 }
       })
     } catch (e) {
@@ -123,9 +139,11 @@ function Workbench({ context }: { context: PluginContext }) {
   const view = history.entries[history.at]
   const active = model?.items.get(view?.ref)
   const origin = model?.items.get(view?.anchor ?? '') ?? active
+  const library = view?.mode === 'assets'
+  const inspectable = model && active && (!library || inLibrary(model, active, view.assets))
   const isMap = view?.mode === 'ideas' || view?.mode === 'dependencies' || view?.mode === 'personal'
   const surfaceKey = JSON.stringify([view?.mode, view?.mode === 'overview' ? view.scope :
-    view?.mode === 'work' ? view.filter : isMap ? view?.personal : origin?.ref])
+    view?.mode === 'work' ? view.filter : library ? view.assets : isMap ? view?.personal : origin?.ref])
   useLayoutEffect(() => {
     const el = surface.current
     if (!el) return
@@ -153,6 +171,12 @@ function Workbench({ context }: { context: PluginContext }) {
   function select(ref: string, search = false) {
     const item = model?.items.get(ref)
     if (!item || !model) return
+    if (item.kind === 'asset' && (search || library)) {
+      navigate({ mode: 'assets', ref, assets: !search && inLibrary(model, item, view.assets) ? view.assets : undefined })
+      showReader()
+      if (search) requestAnimationFrame(() => surface.current?.querySelector('[data-ref][aria-pressed=true]')?.scrollIntoView({ block: 'center' }))
+      return
+    }
     if (isMap && !search) {
       navigate({ ...view, ref, related: false, check: undefined })
       showReader()
@@ -160,13 +184,13 @@ function Workbench({ context }: { context: PluginContext }) {
     }
     let mode = view.mode
     if (search) mode = item.status === 'retired' || item.kind === 'input' ? 'focus' : 'overview'
-    else if (view.mode === 'work' && item.kind !== 'requirement') mode = 'focus'
+    else if (library || view.mode === 'work' && item.kind !== 'requirement') mode = 'focus'
     const nearby = ref === view.scope || item.module === view.scope ||
       (!!item.module && model.items.get(item.module)?.module === view.scope)
     const scope = search ? (isModule(item) ? ref : item.module ?? initialScope(model, item)) :
       mode === 'overview' && !nearby ? initialScope(model, item) : view.scope
     const filter = mode === 'work' && !onBoard(model, item, view.filter) ? undefined : view.filter
-    navigate({ mode, ref, scope, anchor: mode === 'trace' ? view.anchor : undefined, filter,
+    navigate({ mode, ref, scope, anchor: mode === 'trace' ? view.anchor : undefined, branch: mode === 'trace' ? view.branch : undefined, filter,
       graph: mode === 'overview' && scope === view.scope && !search ? view.graph : undefined })
     showReader()
     if (search) requestAnimationFrame(() => surface.current?.querySelector('[data-ref][aria-pressed=true]')?.scrollIntoView({ block: 'center' }))
@@ -176,7 +200,9 @@ function Workbench({ context }: { context: PluginContext }) {
     if (narrow()) setReader(false)
   }
   function trace(ref: string, check?: string) {
-    navigate({ mode: 'trace', ref, anchor: ref, scope: view.scope, check, filter: view.filter })
+    const fromAsset = check && view.mode === 'trace' && origin?.kind === 'asset'
+    navigate({ mode: 'trace', ref, anchor: fromAsset ? origin.ref : ref, branch: fromAsset ? ref : undefined,
+      scope: view.scope, check, filter: view.filter })
     if (check) showReader()
     else if (narrow()) setReader(false)
   }
@@ -185,9 +211,27 @@ function Workbench({ context }: { context: PluginContext }) {
     const selected = onBoard(model, active, filter) ? active : model.requirements.find(i => onBoard(model, i, filter))
     navigate({ mode: 'work', ref: selected?.ref ?? active.ref, scope: view.scope, filter })
   }
+  function materials(assets?: AssetFilter) {
+    if (!active || !model) return
+    const selected = inLibrary(model, active, assets) ? active : model.materials.find(i => inLibrary(model, i, assets))
+    navigate({ mode: 'assets', ref: selected?.ref ?? active.ref, assets })
+    if (narrow()) setReader(false)
+  }
+  function personal(id?: string, create = false) {
+    if (!active) return
+    closeOverlay()
+    setNewView(create)
+    navigate({ mode: 'personal', ref: active.ref, personal: id })
+    if (narrow()) setReader(false)
+  }
   function mode(mode: Mode) {
     if (!model || !active) return
+    closeOverlay()
     if (mode === 'trace') return trace(active.ref)
+    if (exploring && page?.mode === mode && model.items.has(page.ref)) return restore(parentPage)
+    if (mode === 'assets') {
+      return materials(library ? view.assets : undefined)
+    }
     if (mode === 'dependencies' && mode !== view.mode) {
       const member = model.items.get(active.parent ?? '') ?? active
       const module = isModule(member) ? member : model.items.get(member.module ?? '')
@@ -227,14 +271,24 @@ function Workbench({ context }: { context: PluginContext }) {
     }
     return -1
   }
+  const exploring = view?.mode === 'focus' || view?.mode === 'trace'
+  let parentPage = history.at
+  while (parentPage >= 0 && ['focus', 'trace'].includes(history.entries[parentPage].mode)) parentPage--
+  const page = history.entries[parentPage]
+  function restore(at: number) {
+    setHistory({ ...history, at })
+    if (narrow()) setReader(false)
+  }
   useEffect(() => {
     function key(e: KeyboardEvent) {
-      if (e.defaultPrevented || editing || !active || document.querySelector('.wv-pop')) return
-      if (e.key === 'Escape' && reader && narrow()) { e.preventDefault(); hideReader() }
+      if (e.defaultPrevented || editing || !active || document.querySelector('.wv-pop,dialog[open]')) return
+      if (e.key === 'Escape' && narrow() && !compact) { e.preventDefault(); closeOverlay() }
+      else if (e.key === 'Escape' && reader && narrow()) { e.preventDefault(); hideReader() }
+      else if (e.key === 'Escape' && exploring && page && model?.items.has(page.ref)) { e.preventDefault(); restore(parentPage) }
       if (e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
         e.preventDefault()
         const at = by(e.key === 'ArrowLeft' ? -1 : 1)
-        if (at >= 0) setHistory({ ...history, at })
+        if (at >= 0) restore(at)
       }
     }
     window.addEventListener('keydown', key)
@@ -251,7 +305,7 @@ function Workbench({ context }: { context: PluginContext }) {
       {model && <Finder model={model} stars={stars ?? []} select={ref => select(ref, true)}/>}
       {model?.writable && !!model.first && <Button variant="plain" title={t('新建文档')} onClick={create}><Add size={18}/></Button>}
       <Button variant="plain" title={t('刷新')} disabled={refreshing} onClick={() => void refresh(true)}><RefreshCw size={15}/></Button>
-      {active && <Button variant="plain" title={t('阅读面板')} aria-pressed={reader} onClick={() => setReader(!reader)}><Panel/></Button>}
+      {inspectable && <Button variant="plain" title={t('阅读面板')} aria-pressed={reader} onClick={() => setReader(!reader)}><Panel/></Button>}
       {context.workbenchFrame && <Button variant="plain" title={t('关闭')} onClick={() => void plugin().views.requestFrame({ action: 'close' }).catch(failed)}><X/></Button>}
     </header>
     {error && <div role="alert">{error}<Button variant="plain" onClick={() => setError('')}><X size={14}/></Button></div>}
@@ -265,19 +319,26 @@ function Workbench({ context }: { context: PluginContext }) {
       {model?.writable && !model.issues.length && <><p>{t('在当前工作树创建 .weave/module.md，作为项目知识入口。')}</p>
         <Button variant="plain" className="wv-primary" onClick={() => setEdit({ type: 'init', name })}>{t('初始化脉络')}</Button></>}
     </div> : <div className="wv-main">
+      <Sidebar current={page ?? view} compact={compact} mode={mode} personal={personal} book={views.storage?.book}
+        toggle={() => setCompact(!compact)}/>
       <div className="wv-map">
         <header>
           <div className="wv-head">
             {[-1, 1].map((d, i) => <Button variant="plain" key={d} disabled={by(d) < 0} title={t(i ? '前进' : '后退')}
-              onClick={() => setHistory({ ...history, at: by(d) })}>{i ? <ArrowRight/> : <ArrowLeft/>}</Button>)}
-            <h1>{t(modes[view.mode].title)}</h1>
+              onClick={() => restore(by(d))}>{i ? <ArrowRight/> : <ArrowLeft/>}</Button>)}
+            {exploring && page && model.items.has(page.ref) && <Button variant="plain" className="wv-back" onClick={() => restore(parentPage)}>
+              <span>{t(modes[page.mode])}</span><ChevronRight size={14}/>
+            </Button>}
+            <h1>{t(modes[view.mode])}</h1>
+            {library && <small>{model.assets.length}</small>}
             <div className="wv-space"/>
-            {(Object.keys(modes) as Mode[]).map(key => {
-              const { icon: Icon, tab } = modes[key]
-              return <Button variant="plain" className="wv-tab" key={key} aria-pressed={view.mode === key} title={t(tab)} onClick={() => mode(key)}><Icon size={15}/><span>{t(tab)}</span></Button>
-            })}
+            {overview && <Button variant="plain" title={t('依赖')} onClick={() => mode('dependencies')}>
+              <Glyph kind="architecture"/>{t('工程依赖')}
+            </Button>}
+            {library && model.writable && !!model.modules.length && <Button variant="plain" className="wv-primary"
+              onClick={() => setEdit({ type: 'import', module: view.assets?.module ?? active.module })}><Add size={15}/>{t('导入资料')}</Button>}
           </div>
-          <div className="wv-pathbar">
+          {!library && <div className="wv-pathbar">
             <div className="wv-trail">
               {isMap ? t('当前文档') + ' · ' + active.title : view.mode === 'work' ? t('按工程进度分组') :
                 view.mode !== 'overview' ? origin?.title : !trail.length ? t('{0} 个模块 · {1} 篇文档 · {2} 份资料',
@@ -288,21 +349,23 @@ function Workbench({ context }: { context: PluginContext }) {
             {overview?.dense && overview.connected && <Button variant="plain" className="wv-switch"
               onClick={() => layout({ graph: !view.graph })}>
               {view.graph ? <Overview size={14}/> : <Focus size={14}/>}
-              {view.graph ? t('按模块浏览') : t('查看依赖图')}
+              {view.graph ? t('按模块浏览') : t('显示模块连线')}
             </Button>}
-          </div>
+          </div>}
         </header>
         <div className="wv-surface" key={surfaceKey} ref={surface} onScroll={e => positions.set(surfaceKey, e.currentTarget.scrollTop)}>
-          {isMap ? <Personal model={model} active={active} selection={view} stars={stars ?? []}
-            open={(ref, check) => { navigate({ ...view, ref, check, related: false }); showReader() }}
-            choose={(next, replace) => replace ? layout({ map: next.map }) : navigate(next)}/> :
+          {library ? <Assets {...props} change={materials}/> :
+            isMap ? <Personal views={views} create={newView} created={() => setNewView(false)}
+              model={model} active={active} selection={view} stars={stars ?? []}
+              open={(ref, check) => { navigate({ ...view, ref, check, related: false }); showReader() }}
+              choose={(next, replace) => replace ? layout({ map: next.map }) : navigate(next)}/> :
             view.mode === 'work' ? <Board {...props} filter={view.filter ?? {}} change={filterBoard}/> :
-            view.mode === 'trace' ? <TraceView {...props}/> :
+            view.mode === 'trace' ? <TraceView {...props} branch={branch => navigate({ ...view, ref: origin!.ref, branch, related: false, check: undefined })}/> :
             overview && (!overview.connected || overview.dense && !view.graph) ? <Directory groups={overview.groups} view={props}/> :
             <Canvas {...props} overview={overview} cameras={cameras} layout={layout}/>}
         </div>
       </div>
-      {reader && <Reader key={active.ref} {...props} starred={!!stars?.includes(active.ref)} star={star} mode={mode}
+      {inspectable && reader && <Reader key={active.ref} {...props} starred={!!stars?.includes(active.ref)} star={star} mode={mode}
         positions={positions} related={!!view.related} setRelated={related => navigate({ ...view, related, check: undefined })}
         edit={original => setEdit({ type: 'edit', original })} hide={hideReader}/>}
     </div>}

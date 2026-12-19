@@ -23,8 +23,10 @@ export type Item = {
 }
 export type Link = { ref: string; label: string; note?: string; incoming: boolean; changed?: boolean }
 export type BoardFilter = { lane?: Stage; module?: string }
+export type AssetFilter = { module?: string; extension?: string; list?: boolean }
 export type Selection = {
-  mode: 'overview' | 'focus' | 'trace' | 'work' | 'ideas' | 'dependencies' | 'personal'; ref: string; scope?: string
+  mode: 'overview' | 'focus' | 'trace' | 'work' | 'ideas' | 'dependencies' | 'personal' | 'assets'; ref: string; scope?: string
+  assets?: AssetFilter; branch?: string
   personal?: string; map?: { module?: string; query?: string }
   anchor?: string; check?: string; filter?: BoardFilter; related?: boolean; graph?: boolean; page?: number
 }
@@ -116,13 +118,21 @@ export function project(snapshot: Snapshot) {
     for (let next = scope && items.get(scope); next && !path.includes(next); next = next.module && items.get(next.module)) path.unshift(next)
     return path
   }
-  return { ...snapshot, items, links, all, modules, root, requirements, byPath, children, totals, first, trail }
+  const materials = all.filter(i => i.kind === 'asset')
+  return { ...snapshot, materials, items, links, all, modules, root, requirements, byPath, children, totals, first, trail }
 }
 export type Project = ReturnType<typeof project>
 export function sameSelection(a: Selection, b: Selection) {
   return a.ref === b.ref && a.mode === b.mode && a.scope === b.scope && a.anchor === b.anchor &&
-    a.personal === b.personal && a.map?.module === b.map?.module && a.map?.query === b.map?.query &&
+    a.branch === b.branch && a.assets?.module === b.assets?.module && a.assets?.extension === b.assets?.extension &&
+    !!a.assets?.list === !!b.assets?.list && a.personal === b.personal && a.map?.module === b.map?.module && a.map?.query === b.map?.query &&
     a.check === b.check && !!a.related === !!b.related && a.filter?.module === b.filter?.module && a.filter?.lane === b.filter?.lane
+}
+
+export const extension = (item: Item) => item.title.includes('.') ? item.title.split('.').at(-1)!.toLowerCase() : ''
+export function inLibrary(model: Project, item: Item, filter?: AssetFilter) {
+  return item.kind === 'asset' && (!filter?.module || model.trail(item.module).some(m => m.ref === filter.module)) &&
+    (filter?.extension === undefined || extension(item) === filter.extension)
 }
 
 export function onBoard(model: Project, item: Item, filter?: BoardFilter) {

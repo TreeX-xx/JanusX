@@ -8,7 +8,7 @@
 .wv-trail button { flex-shrink: 0; }
 .wv-directory {
   min-height: 100%; padding: 14px 20px 24px; display: grid; gap: 16px;
-  grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); align-content: start;
+  grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); align-content: start;
   background: radial-gradient(var(--wv-dot) .85px, transparent 1px) 0 0 / 19px 19px;
 }
 .wv-directory .wv-card { display: flex; flex-direction: column; min-width: 0; padding: 9px; }
@@ -131,7 +131,6 @@
 @media (max-width: 580px) {
   .wv-finder kbd, .wv-legend:has(i) { display: none; }
   .wv-directory, .wv-board { padding-inline: 10px; }
-  .wv-head button.wv-tab:not([data-jx-control=select]) { padding-inline: 7px; }
   .wv-filters { position: static; }
 }
 

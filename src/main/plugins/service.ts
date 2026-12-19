@@ -562,6 +562,7 @@ export class PluginService {
         || native !== this.officialNative(id, project.id)) return { state: 'disconnected' }
       return this.weave.call({ owner: instanceId, project: project.id, root: project.root, launch,
         version: async path => (await this.readText(project.root, path)).version,
+        media: (path, limit) => this.readBytes(project.root, path, limit),
         lifetime: AbortSignal.any([native!.signal, provider.signal]) }, input, signal)
     }
     try { return await native!.call(method, { input, project, ...(instanceId ? { instanceId } : {}) }, signal) }
@@ -956,13 +957,16 @@ export class PluginService {
       return { protocol: 1, requestId, type: 'response', ok: false, error: { code, message: code } }
     } finally { if (pending) instance.requests.delete(requestId) }
   }
-  private async readText(root: string, path: string, limit = 1024 * 1024): Promise<{ text: string; bytes: number; version: string }> {
+  private async readBytes(root: string, path: string, limit: number) {
     if (isSensitivePluginPath(path)) error('SENSITIVE_PATH_DENIED', 'Sensitive files are unavailable.')
     for (const directory of this.deps.protectedDirectories ?? []) {
       const part = relative(await realpath(directory).catch(() => resolve(directory)), resolve(root, path))
       if (!isAbsolute(part) && part !== '..' && !part.startsWith(`..${sep}`)) error('SENSITIVE_PATH_DENIED', 'Host data is unavailable.')
     }
-    const bytes = await readPluginFile(root, path, limit)
+    return readPluginFile(root, path, limit)
+  }
+  private async readText(root: string, path: string, limit = 1024 * 1024): Promise<{ text: string; bytes: number; version: string }> {
+    const bytes = await this.readBytes(root, path, limit)
     try {
       const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
       if (text.includes('\0')) error('NOT_TEXT', 'Binary files are unavailable.')
@@ -1053,9 +1057,14 @@ export class PluginService {
       if (previous !== undefined && Date.now() - previous < (method === 'workspace.openDocument' ? 1000 : 10_000)) error('RATE_LIMITED', 'Workspace handoff limit reached.')
       this.workspaceHandoffs.set(key, Date.now())
       if (method === 'workspace.openDocument') {
-        const path = params.path as string, source = await this.readText(root!, path)
+        const path = params.path as string
+        // Handoff only, without sending file contents to the plugin.
+        const asset = instance.plugin === 'official.blueprint' && path.startsWith('.weave/') && path.includes('/assets/')
+          && this.officialNative(instance.plugin, projectId!) && this.officialNative('official.weave', projectId!)
+        const version = asset ? createHash('sha256').update(await this.readBytes(root!, path, 32 * 1024 * 1024)).digest('hex')
+          : (await this.readText(root!, path)).version
         active()
-        if (source.version !== params.expectedVersion) error('RESOURCE_CHANGED', 'The source file changed.')
+        if (version !== params.expectedVersion) error('RESOURCE_CHANGED', 'The source file changed.')
         this.deps.workspaceHandoff!({ type: 'openDocument', pluginId: instance.plugin, projectId: projectId!, root: root!, path })
         return { requested: true }
       }

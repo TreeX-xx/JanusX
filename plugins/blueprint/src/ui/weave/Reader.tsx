@@ -1,5 +1,5 @@
 import { Button } from '@janusx/ui'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { plugin } from '../client'
 import { t } from '../i18n'
 import { Select } from '../Select'
@@ -9,6 +9,7 @@ import { body, inputRef, linkedItem, kindName, statusName, type Check, type Link
 import { stages } from './work'
 import type { View } from './Canvas'
 import { Focus, Glyph, LinkIcon, ModuleMark, Pencil, Star, Trace } from './icons'
+import { AssetPreview, isText, sizeLabel } from './AssetPreview'
 import { weave, type Original } from './api'
 
 type ReaderProps = View & {
@@ -49,9 +50,12 @@ export function Reader({ model, active, selection, select, star, starred, mode, 
   }
   const module = active.module && model.items.get(active.module)
   const { ref, kind, hash, status, path, parent } = active
+  const asset = kind === 'asset'
+  const media = asset && !isText(active)
+  const fileSize = useMemo(() => asset && source ? sizeLabel(new TextEncoder().encode(source.text).length) : '', [asset, source])
   useEffect(() => {
     setSource(undefined); setError('')
-    if (kind === 'input') return
+    if (kind === 'input' || media) return
     const request = new AbortController()
     void weave<Original>({ op: 'read', ref }, request.signal).then(result => {
       if (request.signal.aborted) return
@@ -59,26 +63,27 @@ export function Reader({ model, active, selection, select, star, starred, mode, 
       else setError(t('原文已变化，请刷新。'))
     }).catch(e => { if (!request.signal.aborted) setError(String(e)) })
     return () => request.abort()
-  }, [ref, hash, kind])
+  }, [ref, hash, kind, media])
   const key = JSON.stringify(['read', ref, related, selection.check])
   useLayoutEffect(() => {
     const pane = reading.current
     if (pane) setHeadings([...pane.querySelectorAll<HTMLElement>('.markdown :is(h2,h3), section > h3')])
-    if (!pane || (!related && !source && !error && kind !== 'input')) return
+    if (!pane || (!related && !source && !error && kind !== 'input' && !media)) return
     const check = selection.check && pane.querySelector<HTMLDetailsElement>('details[data-check="' + CSS.escape(selection.check) + '"]')
     if (check) {
       if (verification.current) verification.current.open = true
       check.open = true
       check.scrollIntoView({ block: 'center' })
     } else pane.scrollTop = positions.get(key) ?? 0
-  }, [key, positions, selection.check, source, related, kind, error])
+  }, [key, positions, selection.check, source, related, kind, error, media])
   const open = async () => {
     try {
       const expectedVersion = hash ?? (await weave<{ version: string }>({ op: 'input', path })).version
       await plugin().workspace.openDocument({ path, expectedVersion })
     } catch (e) { setError(String(e)) }
   }
-  const preview = links.filter(l => l.label !== '所属模块').slice(0, 5)
+  const references = links.filter(l => l.label !== '所属模块')
+  const preview = references.slice(0, 5)
   const linkRow = (link: Link) => {
     const other = model.items.get(link.ref)
     return <Button variant="plain" className="wv-link" key={link.ref + link.label + link.note} disabled={!other} onClick={() => select(link.ref)} title={other?.path ?? link.ref}>
@@ -88,7 +93,7 @@ export function Reader({ model, active, selection, select, star, starred, mode, 
   }
   return <aside className="wv-reader">
     <nav>
-      <Button variant="plain" aria-pressed={!related} onClick={() => setRelated(false)}><FileText size={15}/>{t('原文')}</Button>
+      <Button variant="plain" aria-pressed={!related} onClick={() => setRelated(false)}><FileText size={15}/>{t(asset ? '资料预览' : '原文')}</Button>
       <Button variant="plain" aria-pressed={related} onClick={() => setRelated(true)}><LinkIcon size={15}/>{t('关联')}<small>{links.length}</small></Button>
       <Button variant="plain" aria-label={t('收起阅读面板')} onClick={hide}><X size={15}/></Button>
     </nav>
@@ -102,11 +107,13 @@ export function Reader({ model, active, selection, select, star, starred, mode, 
       <div className="wv-context">
         {module && <><Button variant="plain" onClick={() => select(module.ref)}><ModuleMark id={module.ref} size={16}/>{module.title}</Button><span>/</span></>}
         <span>{t(kindName[kind])}</span>
+        {fileSize && <small>{fileSize}</small>}
         <div className="wv-space"/>
         <Button variant="plain" title={starred ? t('取消收藏') : t('收藏文档')} aria-pressed={starred} onClick={star}><Star fill={starred ? 'currentColor' : 'none'}/></Button>
         {source?.path && model.writable && <Button variant="plain" title={t('编辑原文')} onClick={() => edit(source)}><Pencil/></Button>}
         <Button variant="plain" title={t('在工作区打开')} onClick={() => void open()}><ArrowUpRight/></Button>
       </div>
+      {media && !related && <AssetPreview key={hash} item={active}/>}
       <h2 title={path}>{active.title}</h2>
       {status && <div className="wv-status">
         {active.stage ? <span data-stage={active.stage}><i/>{t(stages[active.stage])}</span> : <span data-status={status}>{t(statusName[status])}</span>}
@@ -128,15 +135,16 @@ export function Reader({ model, active, selection, select, star, starred, mode, 
             <small>{t(kindName[s.kind])}</small><span>{s.title}</span><ChevronRight size={13}/></Button>)}</div>}
         {parent && <Button variant="plain" className="wv-parent" onClick={() => select(parent)}><FileText size={14}/>{model.items.get(parent)?.title} · L{active.line}</Button>}
         {kind === 'input' ? <Button variant="plain" className="wv-parent" onClick={() => void open()}>{t('在工作区打开')}<ArrowUpRight size={14}/></Button> :
-          !source ? !error && <small>{t('正在读取原文…')}</small> :
-          kind === 'asset' && !path.endsWith('.md') ? <pre>{source.text}</pre> : <Markdown text={body(source.text, active)} navigate={select} resolve={href => linkedItem(model, active, href)?.ref}/>}
+          media ? null : !source ? !error && <small>{t('正在读取原文…')}</small> :
+          kind === 'asset' && !path.toLowerCase().endsWith('.md') ? <pre>{source.text}</pre> : <Markdown text={body(source.text, active)} navigate={select} resolve={href => linkedItem(model, active, href)?.ref}/>}
         {!!checks.length && <details className="wv-verification" ref={verification}>
           <summary><ChevronRight size={14}/><strong>{t('验收条件')}</strong><span/>
             <small>{active.topic?.state === 'draft' ? t('验收标准待确认') :
               t('当前通过 {0} / {1}', { 0: passed, 1: checks.length })}</small></summary>
           <div className="wv-checks">{checks.map(c => <Condition key={c.key} check={c} model={model} select={select}/>)}</div>
         </details>}
-        {!!preview.length && <section><h3>{t('关联文档')}<Button variant="plain" onClick={() => setRelated(true)}>{t('全部')} {links.length}<ChevronRight size={13}/></Button></h3>{preview.map(linkRow)}</section>}
+        {asset && !preview.length && <section><small>{t('暂无文档引用此资料')}</small></section>}
+        {!!preview.length && <section><h3>{t(asset ? '引用此资料' : '关联文档')}<Button variant="plain" onClick={() => setRelated(true)}>{t('全部')} {asset ? references.length : links.length}<ChevronRight size={13}/></Button></h3>{preview.map(linkRow)}</section>}
       </>}
       <code className="wv-path">{path}</code>
     </div>

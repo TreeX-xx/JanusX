@@ -4,7 +4,7 @@ role: requirement
 state: draft
 progress:
   stage: active
-  summary: "脉络原文、需求看板、想法地图、工程依赖和专属视图已接通。签名插件通过两类视图演练，仍需真实模型试点、跨会话验证和可选计划视图。"
+  summary: "已接通脉络原文、四项侧栏导航、项目资料浏览与文本导入、工程依赖和专属视图。仍需真实模型试点、跨会话验证和可选计划视图。"
 rules:
   - blueprint-shared-knowledge
 sources:
@@ -19,6 +19,14 @@ inputs:
   - plugins/blueprint/src/ui/weave/Board.tsx
   - plugins/blueprint/src/ui/weave/Reader.tsx
   - plugins/blueprint/src/ui/plus.tsx
+  - plugins/blueprint/src/ui/weave/Sidebar.tsx
+  - plugins/blueprint/src/ui/weave/Assets.tsx
+  - plugins/blueprint/src/ui/weave/AssetPreview.tsx
+  - plugins/blueprint/src/ui/weave/Pdf.tsx
+  - plugins/blueprint/src/ui/weave/Editor.tsx
+  - plugins/blueprint/src/ui/weave/Canvas.tsx
+  - plugins/blueprint/src/ui/weave/TraceView.tsx
+  - src/main/plugins/weave-workbench.ts
 checks:
   ac-1:
     expect: 首期演练中原件与知识按工程模块统一管理，跨模块引用或重复导入同一资料不会新增原件或重复需求。撤销引用后，所属模块仍可找到原件。提供冲突版本时能定位两版依据，未确认的建议不改变有效结论。

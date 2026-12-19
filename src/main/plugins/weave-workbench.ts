@@ -1,7 +1,8 @@
 // weave:blueprint-mcp
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport, getDefaultEnvironment } from '@modelcontextprotocol/sdk/client/stdio.js'
-import { nativeValueSchema, type JsonValue } from '@janusx/plugin-sdk'
+import { isSensitivePluginPath, nativeValueSchema, validatePluginPath, type JsonValue } from '@janusx/plugin-sdk'
+import { createHash } from 'node:crypto'
 import { posix } from 'node:path'
 import { z } from 'zod'
 import { projectWorkflowLaunch, type McpLaunch } from './session-mcp'
@@ -13,6 +14,8 @@ const ref = z.string().min(1).max(4096)
 const request = z.discriminatedUnion('op', [
   z.object({ op: z.literal('snapshot'), revision: hash.optional() }).strict(),
   z.object({ op: z.literal('read'), ref }).strict(),
+  z.object({ op: z.literal('media'), ref, hash }).strict(),
+  z.object({ op: z.literal('import'), module: id, name: z.string().min(1).max(240).regex(/^[^/\\]+\.(md|txt|json)$/), text }).strict(),
   z.object({ op: z.literal('input'), path: ref }).strict(),
   z.object({ op: z.literal('init'), name: z.string().trim().min(1).max(200) }).strict(),
   z.object({ op: z.literal('create'), module: id.optional(), id, folder: z.boolean(), text }).strict(),
@@ -29,7 +32,11 @@ type Session = {
   ready: Promise<boolean>
   plan?: { id: string; tool: 'write' | 'init'; path?: string }
 }
-type Binding = { owner: string; project: string; root: string; lifetime: AbortSignal; launch: McpLaunch; version?(path: string): Promise<string> }
+type Binding = {
+  owner: string; project: string; root: string; lifetime: AbortSignal; launch: McpLaunch
+  version?(path: string): Promise<string>
+  media?(path: string, limit: number): Promise<Buffer>
+}
 const problem = (reason: string, detail?: string) => ({ state: reason, ...(detail ? { detail } : {}) })
 
 /** One signed MCP connection per workbench owner. The page cannot select a command, project, file path or MCP method. */
@@ -92,7 +99,7 @@ export class WeaveWorkbench {
     try {
       if (!await session.ready) return problem('incompatible')
       active.throwIfAborted()
-      if (args.op === 'init' || args.op === 'create' || args.op === 'preview') session.plan = undefined
+      if (args.op === 'init' || args.op === 'create' || args.op === 'preview' || args.op === 'import') session.plan = undefined
       switch (args.op) {
         case 'snapshot': {
           const index = await read(indexUri)
@@ -105,6 +112,19 @@ export class WeaveWorkbench {
           const result = await read(sourceUri + encodeURIComponent(args.ref))
           return nativeValueSchema.safeParse(result).success ? result : problem('limit')
         }
+        case 'media': {
+          // The MCP indexes binaries but its source resource returns text only.
+          if (!binding.media || !/\.(png|jpe?g|webp|gif|pdf)$/i.test(args.ref)) return problem('unavailable')
+          const index = await read(indexUri)
+          const asset = index.assets.find((a: { path: string }) => a.path === args.ref)
+          if (!asset || asset.hash !== args.hash) return problem('conflict')
+          active.throwIfAborted()
+          // Stay inside the native 4 MiB JSON limit after base64 encoding.
+          const bytes = await binding.media(asset.path, 3 * 1024 * 1024 - 1024)
+          active.throwIfAborted()
+          if (createHash('sha256').update(bytes).digest('hex') !== asset.hash) return problem('conflict')
+          return { bytes: bytes.length, data: bytes.toString('base64') }
+        }
         case 'input': {
           type Inputs = { inputs?: string[] }
           const index = await read(indexUri)
@@ -116,6 +136,22 @@ export class WeaveWorkbench {
           return { version }
         }
         case 'init': return await submit('init', { name: args.name })
+        case 'import': {
+          const index = await read(indexUri)
+          if (!index.writable) return problem('denied')
+          const parent = index.topics.find((t: { id: string }) => t.id === args.module)
+          if (parent?.role !== 'module' || parent.state !== 'confirmed') return problem('conflict')
+          const path = posix.dirname(parent.path) + '/assets/' + args.name
+          try { validatePluginPath(path) } catch { return problem('invalid') }
+          if (isSensitivePluginPath(path) || args.name.startsWith('.')) return problem('invalid')
+          if (Buffer.byteLength(args.text) > 2 * 1024 * 1024) return problem('limit')
+          const digest = createHash('sha256').update(args.text).digest('hex')
+          const same = index.assets.find((a: { hash: string }) => a.hash === digest)
+          if (same) return { status: 'reused', path: same.path }
+          if (index.assets.some((a: { path: string }) => a.path === path)) return problem('exists')
+          active.throwIfAborted()
+          return await submit('write', { path, text: args.text })
+        }
         case 'create': {
           const parent = args.module && (await read(indexUri)).topics.find((t: { id: string }) => t.id === args.module)
           if (args.module && (parent?.role !== 'module' || parent.state !== 'confirmed')) return problem('conflict')
@@ -135,8 +171,9 @@ export class WeaveWorkbench {
           return await submit(plan.tool, { previewId: plan.id, ...(plan.tool === 'write' ? { path: plan.path } : {}) })
         }
       }
-    } catch {
+    } catch (cause) {
       signal?.throwIfAborted()
+      if (args.op === 'media' && !active.aborted) return problem((cause as { code?: string })?.code === 'FILE_TOO_LARGE' ? 'limit' : 'unavailable')
       if ((args.op === 'read' || args.op === 'input') && !active.aborted) return problem('unavailable')
       session.controller.abort()
       return problem(args.op === 'apply' ? 'uncertain' : 'disconnected')

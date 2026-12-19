@@ -6,6 +6,7 @@ import { ArrowLeft, ArrowRight, ArrowUpRight } from '../WorkbenchIcons'
 import { t } from '../i18n'
 import { Contents, type overviewFor } from './Overview'
 import { dependencyGrid } from './dependencies'
+import { AssetPreview } from './AssetPreview'
 import { Glyph } from './icons'
 import { kindName, type Item, type Link, type Project, type Selection } from './model'
 
@@ -108,6 +109,7 @@ function focus({ model, active, select, trace }: View, page: number) {
   const chip = (item: Item, label: string) => <Button variant="plain" className="wv-entity" onClick={() => item === active ? trace(item.ref) : select(item.ref)}
     title={item === active ? t('以此为起点追溯') : item.path}>
     <small>{label}{item === active && <ArrowUpRight size={14}/>}</small>
+    {item === active && item.kind === 'asset' && <AssetPreview key={item.hash} item={item} thumbnail/>}
     <strong><Glyph kind={item.kind}/><span>{item.title}</span></strong>
     {item.module && <small>{model.items.get(item.module)?.title}</small>}
   </Button>
@@ -121,12 +123,20 @@ function focus({ model, active, select, trace }: View, page: number) {
   for (const [index, list] of [visible.slice(0, split), visible.slice(split)].entries()) {
     list.forEach((link, i) => {
       const item = model.items.get(link.ref)!
-      add(layout, item.ref, (index ? 1 : -1) * (width + 92), (i - (list.length - 1) / 2) * 147, false, chip(item, link.label === '章节' ? t(kindName[item.kind]) : t(link.label)))
+      const showKind = link.label === '章节' || (active.kind === 'asset' && link.incoming)
+      add(layout, item.ref, (index ? 1 : -1) * (width + 92), (i - (list.length - 1) / 2) * 147, false,
+        chip(item, t(showKind ? kindName[item.kind] : link.label)))
       const forward = Boolean(index) !== link.incoming
+      // Give each incoming arrow its own port on the taller source card.
+      const port = active.kind === 'asset' ? (i - (list.length - 1) / 2) * 22 : 0
       connect(layout, link.incoming ? item.ref : active.ref, link.incoming ? active.ref : item.ref,
-        forward ? Position.Right : Position.Left, forward ? Position.Left : Position.Right, link.incoming ? 'in' : 'out')
+        forward ? Position.Right : Position.Left, forward ? Position.Left : Position.Right, link.incoming ? 'in' : 'out',
+        { start: link.incoming ? 0 : port, end: link.incoming ? port : 0 })
     })
   }
+  // A source thumbnail makes the center card taller. Align links by the
+  // measured centers, leaving the module grid's top-edge routing intact.
+  if (active.kind === 'asset') for (const node of layout.nodes) node.origin = [0, .5]
   return { layout, pages }
 }
 function Zoom() {

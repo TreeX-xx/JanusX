@@ -7,7 +7,7 @@ import { Select } from '../Select'
 import { kindName, type Project, type Kind } from './model'
 import { weave, problems, type Original, type Plan } from './api'
 
-export type Edit = { type: 'init'; name: string } | { type: 'edit'; original: Original } | { type: 'new'; module?: string }
+export type Edit = { type: 'init'; name: string } | { type: 'edit'; original: Original } | { type: 'new' | 'import'; module?: string }
 function Diff({ before, after }: { before: string; after: string }) {
   const changes = useMemo(() => diffLines(before, after, { maxEditLength: 2000 }), [before, after])
   return <pre className="wv-diff">{changes ? changes.map((part, i) =>
@@ -23,7 +23,10 @@ export function Editor({ edit, model, unavailable, close, saved }: {
   const [role, setRole] = useState<Kind>(model.modules.length ? 'idea' : 'module')
   const [title, setTitle] = useState(edit.type === 'init' ? edit.name : '')
   const [id, setId] = useState('')
-  const [parent, setParent] = useState(edit.type === 'new' ? edit.module ?? model.modules[0]?.ref ?? '' : '')
+  const importing = edit.type === 'import'
+  const file = useRef<HTMLInputElement>(null)
+  const [reused, setReused] = useState('')
+  const [parent, setParent] = useState(edit.type === 'new' || edit.type === 'import' ? edit.module ?? model.modules[0]?.ref ?? '' : '')
   const [plan, setPlan] = useState<Plan>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -32,23 +35,36 @@ export function Editor({ edit, model, unavailable, close, saved }: {
   const stale = original && original.hash !== model.items.get(original.ref)?.hash
   const header = ['---', 'id: ' + id, ...(role === 'knowledge' ? [] : ['role: ' + role]),
     'state: ' + (role === 'module' ? 'confirmed' : 'draft'), '---', '# ' + title.trim(), ''].join('\n')
-  const text = edit.type === 'edit' ? draft : header + '\n' + draft + '\n'
+  const text = edit.type === 'edit' || importing ? draft : header + '\n' + draft + '\n'
   const target = edit.type === 'init' ? 'project' : original?.ref ?? id
-  const valid = edit.type === 'edit' ? draft.trim() && original?.text !== draft :
+  const valid = importing ? parent && title && draft : edit.type === 'edit' ? draft.trim() && original?.text !== draft :
     title.trim() && (edit.type === 'init' || (/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(id) && (parent || role === 'module')))
+  async function load(selected: File) {
+    setBusy(true); setTitle(''); setDraft(''); setError('')
+    try {
+      if (!/^[^.].*\.(md|txt|json)$/.test(selected.name) || !selected.size || selected.size > 2 * 1024 * 1024) throw Error()
+      const content = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(await selected.arrayBuffer())
+      if (content.includes('\0')) throw Error()
+      setTitle(selected.name); setDraft(content)
+    } catch { setError(t('请选择不超过 2 MB 的 UTF-8 文本文件。')) }
+    finally { setBusy(false) }
+  }
   const submit = async () => {
     if (busy || unavailable || !model.writable) return
     setBusy(true); setError('')
     try {
+      if (reused) return saved(reused)
       if (plan) {
         const result = await weave<{ status: string }>({ op: 'apply', previewId: plan.previewId })
         if (result.status !== 'applied') throw new Error(t(problems.uncertain))
-        saved(target)
+        saved(importing ? plan.path : target)
       } else {
         const request = original ? { op: 'preview', ref: original.ref, hash: original.hash, text }
+          : importing ? { op: 'import', module: parent, name: title, text }
           : edit.type === 'init' ? { op: 'init', name: title.trim() }
           : { op: 'create', module: parent || undefined, folder: role === 'module', id, text }
-        const preview = await weave<Plan>(request)
+        const preview = await weave<Plan | { status: 'reused'; path: string }>(request)
+        if (preview.status === 'reused') { setReused(preview.path); return }
         if (preview.status !== 'preview') throw new Error(t('没有内容变化'))
         if (edit.type === 'init' && preview.truncated) throw new Error(t(problems.limit))
         setPlan(preview)
@@ -57,14 +73,28 @@ export function Editor({ edit, model, unavailable, close, saved }: {
     finally { setBusy(false) }
   }
   return <dialog className="wv-editor" ref={dialog} onCancel={e => { e.preventDefault(); if (!busy) close() }}>
-    <header><strong>{plan ? t('核对更改') : edit.type === 'init' ? t('初始化脉络') : original ? t('编辑原文') : t('新建文档')}</strong>
+    <header><strong>{plan ? t('核对更改') : importing ? t('导入资料') : edit.type === 'init' ? t('初始化脉络') : original ? t('编辑原文') : t('新建文档')}</strong>
       <Button variant="plain" aria-label={t('关闭')} disabled={busy} onClick={close}><X/></Button></header>
     {(plan || original) && <code>{plan?.path ?? original?.path}</code>}
     {stale && !latest && <div role="alert">{t(problems.conflict)} <Button variant="plain" disabled={busy} onClick={() => {
       setPlan(undefined)
       void weave<Original>({ op: 'read', ref: original.ref }).then(setLatest).catch(e => setError(String(e)))
     }}>{t('对比最新原文')}</Button></div>}
-    {latest ? <Diff before={latest.text} after={draft}/> : plan ?
+    {reused ? <><p>{t('相同资料已收录，可直接打开原件。')}</p><code>{reused}</code></> :
+      importing && !plan ? <>
+        <div className="wv-file">
+          <Select getPortalContainer={() => dialog.current} ariaLabel={t('所属模块')} value={parent}
+            options={model.modules.map(m => ({ value: m.ref, label: m.title }))} onChange={setParent}/>
+          <input type="file" ref={file} hidden accept=".md,.txt,.json" onChange={e => {
+            const selected = e.target.files?.[0]
+            if (selected) void load(selected)
+            e.target.value = ''
+          }}/>
+          <Button variant="plain" disabled={busy} onClick={() => file.current?.click()}>{t('选择文件')}</Button>
+        </div>
+        <small>{t('可导入 .md、.txt、.json 原件。图片和 PDF 可放入模块的 assets/ 目录后刷新。')}</small>
+        {title && <code>{title}</code>}
+      </> : latest ? <Diff before={latest.text} after={draft}/> : plan ?
       <Diff before={original?.text ?? ''} after={edit.type === 'init' ? plan.after : text}/> : <>
       {!original && <Input aria-label={t('标题')} autoFocus value={title} maxLength={200} placeholder={t('标题')} onChange={e => setTitle(e.target.value)}/>}
       {edit.type === 'new' && <div className="wv-fields">
@@ -80,10 +110,10 @@ export function Editor({ edit, model, unavailable, close, saved }: {
     </>}
     {(error || unavailable) && <div role="alert">{unavailable || error}</div>}
     <footer>
-      <Button variant="plain" disabled={busy} onClick={() => { if (latest) setLatest(undefined); else if (plan) setPlan(undefined); else close() }}>
-        {plan || latest ? t('返回编辑') : t('取消')}</Button>
+      <Button variant="plain" disabled={busy} onClick={() => { if (reused) setReused(''); else if (latest) setLatest(undefined); else if (plan) setPlan(undefined); else close() }}>
+        {plan || latest || reused ? t('返回编辑') : t('取消')}</Button>
       {latest ? <Button variant="plain" className="wv-primary" onClick={() => { setOriginal(latest); setLatest(undefined); setError('') }}>{t('以最新原文为基准继续编辑')}</Button> :
-        <Button variant="plain" className="wv-primary" disabled={!valid || busy || !!stale || !!unavailable || !model.writable} onClick={() => void submit()}>{plan ? t('确认写入') : t('预览更改')}</Button>}
+        <Button variant="plain" className="wv-primary" disabled={!valid || busy || !!stale || !!unavailable || !model.writable} onClick={() => void submit()}>{reused ? t('打开原件') : plan ? t('确认写入') : t('预览更改')}</Button>}
     </footer>
   </dialog>
 }

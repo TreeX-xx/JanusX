@@ -44,7 +44,7 @@ export function Finder({ model, stars, select }: { model: Project; stars: string
   function visit(ref: string) { select(ref); setOpen(false); field.current?.blur(); setSaved(false); setQuery(''); reset() }
   return <div className="wv-finder" ref={area}>
     <label><Search size={15}/><Input type="search" role="combobox" aria-expanded={open} aria-controls="weave-search"
-      aria-activedescendant={matches[cursor] && 'result-' + cursor} ref={field} value={query} placeholder={t('搜索模块或文档')}
+      aria-activedescendant={matches[cursor] && 'result-' + cursor} ref={field} value={query} placeholder={t('搜索项目')}
       onFocus={() => { if (!open) setSaved(false); setOpen(true) }} onClick={() => setOpen(true)}
       onChange={e => { setQuery(e.target.value); setOpen(true); reset() }}
       onKeyDown={e => {

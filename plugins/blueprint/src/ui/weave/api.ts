@@ -12,6 +12,7 @@ export const problems: Record<string, string> = {
   limit: '内容超出插件传输上限，请在工程中打开原文件。',
   unavailable: '无法读取该文件，请确认路径、格式和访问权限。',
   conflict: '原文或预览已变化。草稿已保留，请先核对最新内容。',
+  exists: '同名资料已存在，请为新版本换一个文件名。',
   invalid: '无法保存，请检查文档格式和标识。',
   uncertain: '写入结果未确认，请刷新查看原文后再操作。',
 }

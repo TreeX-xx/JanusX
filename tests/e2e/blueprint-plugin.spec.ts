@@ -1,4 +1,5 @@
 import { test, expect, electron, type ElectronApplication, type Page } from './fixtures/desktop-test'
+import { pdfFixture } from '../helpers/pdf-fixture'
 import { build } from 'esbuild'
 import { execFileSync } from 'node:child_process'
 import { generateKeyPairSync, randomUUID } from 'node:crypto'
@@ -576,6 +577,29 @@ for (const [sample, name] of Object.entries(plusSamples)) test(name, async () =>
       await page.getByTitle('查看验收条件').click()
       await page.locator('.wv-checks summary').first().click()
       await expect(page.locator('.wv-checks details[open]')).toContainText('画布浏览与关注定位共用导航历史')
+      await page.getByRole('button', { name: '项目资料', exact: true }).click()
+      await expect(page.locator('.wv-files')).toContainText('2 篇引用')
+      await page.getByRole('button', { name: '聚焦关联' }).click()
+      await expect(page.locator('.wv-wire-in')).toHaveCount(2)
+      await expect(page.locator('.wv-wire-out')).toHaveCount(1)
+      await expect(page.locator('.wv-entity .wv-excerpt')).toBeVisible()
+      await expect.poll(() => page.locator('.wv-wire-in .react-flow__edge-path').evaluateAll(paths =>
+        new Set(paths.map(path => {
+          const line = path as SVGPathElement
+          return Math.round(line.getPointAtLength(line.getTotalLength()).y)
+        })).size)).toBe(2)
+      await page.screenshot({ path: 'artifacts/plugins/blueprint-plus-shared-focus.png', animations: 'disabled' })
+      await page.getByRole('button', { name: '追溯路径' }).click()
+      const branch = page.getByLabel('选择引用文档')
+      await branch.click()
+      await page.getByRole('option', { name: /通过关注工具跨模块定位/ }).click()
+      await expect(page.locator('.wv-chain')).not.toContainText('module-browsing.ts')
+      await page.locator('.wv-step').filter({ hasText: '连续定位不同模块的文件' }).click()
+      await expect(page.locator('.wv-checks details[open]')).toContainText('连续定位不同模块的文件')
+      await expect(branch).toContainText('通过关注工具跨模块定位')
+      await expect(page.locator('.wv-chain')).toContainText('navigation-walkthrough.md')
+      await page.keyboard.press('Escape')
+      await expect(page.locator('.wv-files [aria-pressed=true]')).toContainText('navigation-walkthrough.md')
       expect(errors).toEqual([])
       return
     }
@@ -645,6 +669,7 @@ for (const [sample, name] of Object.entries(plusSamples)) test(name, async () =>
       await expect(page.getByText('保存为专属视图')).toBeVisible()
       await expect(page.locator('.pv-idea').first()).toBeVisible()
       await page.screenshot({ path: 'artifacts/plugins/blueprint-plus-ideas.png' })
+      await page.getByTitle('总览', { exact: true }).click()
       await page.getByTitle('依赖', { exact: true }).click()
       await expect(page.getByText('保存为专属视图')).toBeVisible()
       await page.getByLabel('中心模块').click()
@@ -742,7 +767,7 @@ for (const [sample, name] of Object.entries(plusSamples)) test(name, async () =>
         probe.remove()
         return { color, backgroundColor }
       })
-      for (const area of ['.wv-head', '.wv-rows', '.wv-reader nav']) {
+      for (const area of ['.wv-sidebar', '.wv-rows', '.wv-reader nav']) {
         const selected = page.locator(area + ' [aria-pressed=true]')
         await expect(selected).toHaveCSS('color', neutral.color)
         await expect(selected).toHaveCSS('background-color', neutral.backgroundColor)
@@ -828,6 +853,8 @@ for (const [sample, name] of Object.entries(plusSamples)) test(name, async () =>
     await page.getByLabel('视图名称').fill('恢复想法')
     await page.locator('.pv-definition').getByText('保存', { exact: true }).click()
     await expect(page.getByLabel('我的视图')).toContainText('恢复想法')
+    await page.getByTitle('总览', { exact: true }).click()
+    await expect(page.locator('.wv-sidebar').getByText('恢复想法')).toBeVisible()
     await page.getByTitle('依赖', { exact: true }).click()
     await expect(page.locator('.pv-graph')).toContainText('设备授权')
     await expect(page.locator('.pv-pivot')).toContainText('远程连接')
@@ -879,6 +906,66 @@ for (const [sample, name] of Object.entries(plusSamples)) test(name, async () =>
     await page.getByTitle('刷新', { exact: true }).click()
     await expect(page.locator('.pv-warning')).toContainText('缺失引用')
     await writeFile(path, before)
+    await app.evaluate(() => (globalThis as any).blueprintProbe.resize(1440, 920))
+    const dark = getThemeDefinition('dark')
+    await app.evaluate((_e, value) => (globalThis as any).blueprintProbe.theme(value), { id: dark.id,
+      tokens: Object.fromEntries(Object.entries(dark.tokens).map(([key, value]) => ['--' + key, value])) })
+    await expect(page.locator('html')).toHaveAttribute('data-theme', dark.id)
+    await page.getByTitle('收起导航').click()
+    await expect(page.locator('.wv-sidebar')).toHaveAttribute('data-compact', 'true')
+    await page.getByTitle('展开导航').click()
+    await page.locator('.wv-sidebar').getByText('恢复想法').click()
+    await expect(page.getByLabel('我的视图')).toContainText('恢复想法')
+    const assets = join(project, '.weave/network/assets')
+    await writeFile(join(assets, 'guide.pdf'), pdfFixture(2))
+    await cp('docs/assets/readme/blueprint-workbench.png', join(assets, '工作台.png'))
+    await page.getByTitle('刷新', { exact: true }).click()
+    await page.getByRole('button', { name: '项目资料', exact: true }).click()
+    const files = page.locator('.wv-files')
+    await expect(files.locator('button')).toHaveCount(4)
+    await files.getByText('guide.pdf').click()
+    await expect(page.locator('.wv-pages')).toContainText('1 / 2')
+    await page.getByTitle('下一页', { exact: true }).click()
+    await expect(page.locator('.wv-pages')).toContainText('2 / 2')
+    await expect.poll(() => page.locator('.wv-media canvas').evaluate(el => (el as HTMLCanvasElement).height)).toBe(1200)
+    await page.getByTitle('在工作区打开').click()
+    await expect.poll(() => app!.evaluate(() => (globalThis as any).blueprintProbe.notifications
+      .some((p: { type: string; path: string }) => p.type === 'openDocument' && p.path === '.weave/network/assets/guide.pdf'))).toBe(true)
+    await files.getByText('工作台.png').click()
+    await expect.poll(() => page.locator('.wv-media img').evaluate(el => (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
+    await page.getByRole('button', { name: '导入资料' }).click()
+    await editor.locator('input[type=file]').setInputFiles({ name: '讨论记录.md', mimeType: 'text/markdown', buffer: Buffer.from('# 讨论记录\n\n弱网重连测试。') })
+    await editor.getByText('预览更改').click()
+    await expect(editor.locator('code')).toHaveText('.weave/network/assets/讨论记录.md')
+    await editor.getByText('确认写入').click()
+    await expect(page.locator('.wv-reading > h2')).toHaveText('讨论记录.md')
+    await expect(page.locator('.wv-reading')).toContainText('暂无文档引用此资料')
+    await files.getByText('interview.txt').click()
+    await expect(page.locator('.wv-reading')).toContainText('弱网自动重连')
+    await expect(page.locator('.wv-reading pre')).toContainText('出地铁站')
+    const card = files.locator('button[aria-pressed=true]')
+    await expect.poll(() => card.evaluate(el => el.querySelector('.wv-thumb')!.clientWidth / el.clientWidth)).toBeGreaterThan(.9)
+    await page.screenshot({ path: 'artifacts/plugins/blueprint-plus-assets.png', animations: 'disabled' })
+    await page.getByTitle('列表', { exact: true }).click()
+    await page.getByLabel('筛选资料类型').click()
+    await page.getByRole('option', { name: 'TXT' }).click()
+    await expect(files.locator('button')).toHaveCount(1)
+    await page.getByRole('button', { name: '聚焦关联' }).click()
+    await expect(page.locator('.wv-entity').filter({ hasText: '弱网自动重连' })).toBeVisible()
+    await expect(page.locator('.wv-wire-in .react-flow__edge-path').first()).not.toHaveCSS('stroke-dasharray', 'none')
+    await expect.poll(() => page.locator('.react-flow__node').evaluateAll(nodes => {
+      const centers = nodes.map(node => { const rect = node.getBoundingClientRect(); return rect.top + rect.height / 2 })
+      return Math.max(...centers) - Math.min(...centers)
+    })).toBeLessThan(2)
+    await page.screenshot({ path: 'artifacts/plugins/blueprint-plus-assets-focus.png' })
+    await page.getByRole('button', { name: '追溯路径' }).click()
+    await expect(page.locator('.wv-trace')).toContainText('reconnect.js')
+    await expect(page.locator('.wv-trace')).toContainText('要求重新配对')
+    await page.screenshot({ path: 'artifacts/plugins/blueprint-plus-assets-trace.png' })
+    await page.locator('.wv-back').click()
+    await expect(files).toHaveAttribute('data-list', 'true')
+    await expect(files.locator('button')).toHaveCount(1)
+    await expect(files.locator('[aria-pressed=true]')).toContainText('interview.txt')
     // Only the temporary worktree changes. Missing progress falls back to confirmation, independently of prerequisites.
     for (const [id, title, needs] of [['base', '配对准备', ''], ['next', '准备后续接', 'base'], ['lost', '前置待核实', 'absent']]) {
       const dependency = (needs ? 'needs: [' + needs + ']\n' : '') +
