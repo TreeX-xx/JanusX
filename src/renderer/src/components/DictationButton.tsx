@@ -4,6 +4,7 @@ import { createPortal, flushSync } from 'react-dom'
 import { ArrowUp, CircleAlert, LoaderCircle, Mic, Square, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { ConversationInputHandle } from './ConversationInput'
+import { WindowsDictationSetup } from './WindowsDictation'
 import styles from './DictationButton.module.css'
 
 type Editor = ConversationInputHandle | HTMLTextAreaElement | HTMLInputElement
@@ -24,6 +25,7 @@ export function DictationButton({ editor, scope, enabled, sendButton, sendDisabl
   const button = useRef<HTMLButtonElement>(null)
   const session = useRef<{ cancel(): void; stop(action?: 'draft' | 'send'): void }>()
   const [status, setStatus] = useState<Status>()
+  const [setup, setSetup] = useState<'missing' | 'corrupt'>()
   const [message, setMessage] = useState('')
   const [seconds, setSeconds] = useState(0)
   const [draft, setDraft] = useState<{ host: HTMLElement; before: string; after: string }>()
@@ -35,7 +37,7 @@ export function DictationButton({ editor, scope, enabled, sendButton, sendDisabl
     if (status === 'starting') { session.current?.cancel(); return }
     if (session.current) { session.current.stop(); return }
     const input = editor.current
-    if (!api || !input || !enabled) return
+    if (!api || !input || !enabled || setup) return
     const target = element(input)
     const host = target?.closest<HTMLElement>('[data-dictation-composer]')
     if (!host || !target) return
@@ -85,6 +87,10 @@ export function DictationButton({ editor, scope, enabled, sendButton, sendDisabl
       } else if (update.state === 'preview') setMessage(update.text)
       else {
         close()
+        if (update.state === 'error' && api.component && (update.text === 'missing' || update.text === 'corrupt')) {
+          setSetup(update.text)
+          return
+        }
         if (update.state === 'error') return fail(update.text)
         if (!update.text.trim()) return fail('empty')
         const current = editor.current
@@ -110,19 +116,21 @@ export function DictationButton({ editor, scope, enabled, sendButton, sendDisabl
 
   useLayoutEffect(() => {
     setStatus(undefined)
+    setSetup(undefined)
     return () => session.current?.cancel()
   }, [scope, enabled, editor])
 
   useLayoutEffect(() => {
     if (!api || !enabled) return
     const keys = (event: KeyboardEvent) => {
-      if (event.isComposing) return
+      if (event.isComposing || event.keyCode === 229) return
+      const shortcut = api.component ? event.ctrlKey && !event.metaKey : event.metaKey && !event.ctrlKey
       if (status && event.key === 'Escape') {
         event.preventDefault()
         event.stopImmediatePropagation()
         session.current?.cancel()
         setStatus(undefined)
-      } else if (event.metaKey && event.shiftKey && !event.altKey && !event.ctrlKey && event.code === 'KeyD' &&
+      } else if (shortcut && event.shiftKey && !event.altKey && event.code === 'KeyD' &&
         editor.current && event.target === element(editor.current)) {
         event.preventDefault()
         event.stopImmediatePropagation()
@@ -156,13 +164,15 @@ export function DictationButton({ editor, scope, enabled, sendButton, sendDisabl
   const listening = status === 'recording'
   const waiting = status === 'starting' || status === 'finishing'
   const title = t(listening ? 'dictation.stop' : status === 'starting' ? 'dictation.cancel'
-    : status === 'finishing' ? 'dictation.finishing' : 'dictation.start')
+    : status === 'finishing' ? 'dictation.finishing' : api.component ? 'dictation.windowsStart' : 'dictation.start')
   const trigger = <Button variant="plain" size="icon" ref={button} className={styles.mic} type="button" title={title} aria-label={title}
       aria-pressed={listening} aria-busy={waiting} disabled={!enabled || status === 'finishing'}
       onMouseDown={event => event.preventDefault()} onClick={toggle}>
       {waiting ? <LoaderCircle className={styles.spinner} size={16} /> : listening
         ? <Square size={12} fill="currentColor" /> : <Mic size={16} />}
     </Button>
+  if (setup && api.component) return <>{trigger}<WindowsDictationSetup component={api.component} initial={setup}
+    onClose={() => flushSync(() => setSetup(undefined))} onReady={() => button.current?.click()} /></>
   if (!status || !draft) return trigger
 
   const listeningHint = !message && !draft.before && !draft.after

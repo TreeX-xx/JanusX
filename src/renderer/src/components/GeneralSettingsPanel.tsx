@@ -13,6 +13,7 @@ import { useConversationPreferences } from '@/stores/conversation-preferences'
 import { useExperimentalStore } from '@/stores/experimental'
 import { updateExperimentalFeatures } from '@/services/experimental-features'
 import { MobileRemoteControl } from './MobileRemoteControl'
+import { WindowsDictationSettings } from './WindowsDictation'
 
 // weave:workspace-storage
 export function GeneralSettingsPanel({ view = 'general' }: { view?: 'general' | 'appearance' }) {
@@ -97,6 +98,7 @@ export function GeneralSettingsPanel({ view = 'general' }: { view?: 'general' | 
               className={styles.generalSelect} ariaLabel={t('settings:general.session.label')} />
           </div>
         </SettingsRow>
+        {window.electron?.dictation?.component && <WindowsDictationSettings component={window.electron.dictation.component} />}
       </SettingsSection>
 
       <SettingsSection heading={t('settings:general.remote.label')}>

@@ -1,65 +1,63 @@
 ---
 id: workbench-conversation-windows-dictation
-role: idea
-state: draft
+role: decision
+state: confirmed
+inputs:
+  - scripts/windows-dictation.ts
+  - electron.vite.config.ts
+  - src/main/dictation/Dictation.cs
+  - src/main/dictation/windows-release.json
+  - src/main/dictation/windows.ts
+  - src/main/ipc/dictation.ts
+  - src/shared/ipc/dictation.ts
+  - src/preload/index.ts
+  - src/renderer/src/components/DictationButton.tsx
+  - src/renderer/src/components/WindowsDictation.tsx
+  - src/renderer/src/components/GeneralSettingsPanel.tsx
+  - tests/unit/windows-dictation.test.ts
+  - tests/e2e/dictation.spec.ts
 ---
-# Windows 离线听写开发方案
+# Windows 离线听写
 
-**下一步是在 Windows x64 开发机上做断网识别实验。** 先验证系统能否听懂中文和夹杂英文的开发用语，再决定使用哪个引擎。当前只记录方案，尚未实现或验证 Windows 听写。Mac 继续沿用[现有听写设计](dictation.md)。
+Windows x64 按需安装识别引擎和中英双语模型。第一次点麦克风或在输入框按 Ctrl+Shift+D，会显示下载来源和大小。用户点“下载并启用”后才联网。可以取消下载，完成后点“开始听写”才打开麦克风。听写时无需切换语言，按 Enter 插入草稿，Esc 取消。发送、撤销和选区预览沿用[输入框的听写交互](dictation.md)。中文输入法组词期间不拦截快捷键。
 
-**离线是底线。** 准备好语言组件或模型后，断网冷启动、录音、预览和最终转写都要能完成。音频只在本机处理，默认不保存录音，不把音频或转写内容写入诊断日志。缺少组件时给出明确提示，不能自动切换到在线服务。若需下载模型，应在录音前说明大小和来源，由用户主动安装。转写只进入草稿，发送由用户决定。
+在“设置 → 通用”中也能安装或删除组件。删除释放约 193 MB，不影响草稿。使用同一用户配置目录升级 JanusX 时，校验通过的组件可以复用。安装版、便携版和开发版的配置目录相互独立。
 
-## 在 Windows 开发机上从这里开始
+## 安装与更新
 
-1. 拉取包含 Mac 听写实现的版本，确认有 `src/shared/ipc/dictation.ts`、`src/main/ipc/dictation.ts` 和 `src/renderer/src/components/DictationButton.tsx`。若缺失，先核对分支与提交。记录 Windows 版本、系统语言、CPU、麦克风和已安装的语音包。
-2. 在 **64 位 Windows PowerShell 5.1** 中运行以下命令，列出当前进程可见的桌面识别引擎。记录 `zh-CN` 和 `en-US` 是否存在。显示语言、输入法或系统语音键入可用，都不能证明本机有对应的听写引擎。
+- Windows x64 构建机通过 .NET Framework 的 csc.exe 编译约 10 KB 的 `janus-dictation.exe`。编译引用的两个托管程序集从 NuGet 下载，校验后保留在构建缓存。Vite 只输出辅助程序，识别运行库和模型不进入应用包。
+- [下载清单](../../../src/main/dictation/windows-release.json)固定 NuGet 的 NAudio 1.10.0、sherpa-onnx 2.0.4 及 Windows x64 运行库，以及 GitHub 上的 [X-ASR 480 ms 双语流式模型](https://k2-fsa.github.io/sherpa/onnx/x-asr/index.html)（INT8，带标点）。四个官方压缩包合计约 145 MB。更新版本时同步核对来源、许可、体积和校验值。
+- 主进程限定主窗口和已知操作，下载到 `userData/janusx/components/windows-dictation/pending`。逐包核对长度和 SHA-256，用系统 tar.exe 只提取指定文件，复核每个文件，再将完整目录改名为 `current`。下载失败或取消时清理临时文件，重试会重新下载。录音时不能删除或重新安装。
+- 每次启动识别前校验本机文件，按需同步应用包内的辅助程序。组件损坏时提示重新安装，不会静默下载或切换到在线识别。
 
-```powershell
-Add-Type -AssemblyName System.Speech
-[System.Speech.Recognition.SpeechRecognitionEngine]::InstalledRecognizers() |
-    Select-Object Id, Culture, Description
-```
+## 录音与转写
 
-3. 先写独立 C# 小程序，用指定语言的本地识别器加载 `DictationGrammar`。关闭系统在线语音识别并断网，冷启动程序，先用同一批 WAV 文件测试，再用真人麦克风连续说话。检查是否有中间结果、停顿后是否继续、主动停止时是否漏掉最后几个字。能枚举引擎只代表已安装。
-4. 恢复联网后复测，检查辅助进程与识别服务的网络活动，核对引擎的数据处理说明。断网成功只能证明不依赖网络。确认联网时也不会上传音频，才考虑接入 JanusX。
+主进程限制同时只能有一个听写会话。辅助程序打开默认麦克风，按 16 kHz 单声道、40 ms 一帧送入本机 CPU 识别。标准输出只向父进程发送 UTF-8 JSON。麦克风打开后报告 `recording`，`preview` 合并已确认片段和当前片段。停顿只确认片段，停止时关闭标准输入，排空采音缓冲并补静音，最后返回 `final` 或 `error`。取消时主进程终止辅助程序并忽略迟到的结果。单次最长三分钟。
 
-## 如何选择引擎
+听写程序不保存录音，不向诊断日志写入转写内容。预览只在本机显示。用户明确发送后，文字随完整草稿进入当前对话。
 
-| 候选 | 取舍与下一步 |
-| --- | --- |
-| [System.Speech / SAPI](https://learn.microsoft.com/en-us/dotnet/api/system.speech.recognition.speechrecognitionengine) | 首先验证。优点是可能无需分发模型。若常用系统缺少可用的本地引擎、无法确认隐私行为或中英混说质量差，就用同一批样本评估下一个方案。 |
-| [sherpa-onnx 中英双语流式模型](https://k2-fsa.github.io/sherpa/onnx/pretrained_models/online-transducer/zipformer-transducer-models.html) | 本地备选。比较普通 CPU 上的速度、准确度、标点、内存和模型体积。分发前核对具体模型和运行库许可，固定版本并校验文件哈希。 |
-| [Windows AI Speech Recognition](https://learn.microsoft.com/zh-cn/windows/ai/apis/speech-recognition) | 支持本机流式识别。调研时仍属实验性 API，要求 Windows 11 24H2 或更高版本。正式可用后再核对中文、硬件、应用包身份和现有安装方式。 |
+## 选型依据
 
-排除模拟 [Win + H](https://support.microsoft.com/zh-cn/accessibility/windows/use-voice-typing-to-talk-instead-of-type-on-your-pc)，它依赖在线服务并直接写入焦点输入框。[Windows.Media.SpeechRecognition 的自由听写](https://learn.microsoft.com/en-us/windows/apps/develop/input/specify-the-speech-recognizer-language)也由在线服务处理，本地命令词识别无法覆盖任意草稿。
+系统桌面识别器不需要下载额外模型，但本机只有中文引擎，中英混说的技术词错误较多。单线程对比中，480 ms 版比 160 ms 版预览更新慢，但收尾更快，处理同一组样本的 CPU 时间更少。保留一个双语模型即可覆盖日常输入。项目名和命令建议在发送前核对。
 
-## 接入现有听写流程
+## Windows 本机试验（2026-12-19）
 
-沿用 Electron 主进程管理单次听写、独立进程处理音频、输入框负责预览与插入的设计。先接入实测合适的一种引擎，保留现有 Mac 路径。
-
-| 工程入口 | 拟做的改动 |
-| --- | --- |
-| `resources/windows/Dictation/`（拟新增） | 编译为 `janus-dictation.exe`。语言沿用界面对应的 `zh-CN` 或 `en-US`。麦克风启动成功后才报告录音。 |
-| `src/main/ipc/dictation.ts`、`src/shared/ipc/dictation.ts` | 复用会话 ID、主窗口来源与焦点检查、单会话限制和超时清理。分开处理两端的权限与程序路径。Windows 需区分无设备、麦克风访问被禁和缺少本地引擎。 |
-| `src/preload/index.ts`、`src/renderer/src/components/DictationButton.tsx` | 接通 Windows 入口，补齐中英文提示。拟用输入框内的 `Ctrl+Shift+D`，先检查快捷键冲突，中文输入法组词期间不拦截按键。 |
-| `scripts/build-dictation.mjs`、`electron-builder.yml` | 编译并打包 Windows x64 辅助程序及运行依赖，分别验证 NSIS 安装版与便携版。确认未安装开发工具的机器也能运行。 |
-
-**进程通信。** 渲染层沿用 `start / stop / cancel`。主进程启动辅助程序时传入语言，通过标准输出逐行读取 UTF-8 JSON，并按当前会话 ID 转发。辅助程序按顺序发出 `recording`、零到多次 `preview`，最后只发一次 `final` 或 `error`。
-
-**防止丢字和重复。** 将已确认的多段文字和当前临时片段拼成完整预览。停顿只确认片段。主进程收到停止请求后关闭标准输入，辅助程序停止采音，等待尾句识别结束再输出全文。取消时立即废弃该会话、释放麦克风并忽略迟到结果。父进程退出后不得继续录音。
-
-## 真机试验与回归清单
-
-每种引擎使用同一批音频，至少包含中文、英文、中英混说和带长停顿的多句语音。例如“帮我检查 JanusX 的 Electron 主进程，再跑一下 npm run test”。保留原句作对照，重点看技术词、标点、重复和漏字。
+Windows 11 专业版 x64（10.0.26300），系统语言 zh-CN，i5-14400，32 GB 内存。用 Windows PowerShell 5.1 x64 枚举引擎，独立 C# 程序分别调用 DictationGrammar 与 sherpa-onnx 2.0.4。用慧慧和 Zira 合成同一组 16 kHz 单声道 WAV，另测停顿、句尾截断和静音。结果只代表这组样本。
 
 | 记录项 | 实测结果 |
 | --- | --- |
-| Windows 版本、硬件、引擎与模型版本、语言包 | 待测 |
-| 断网冷启动、联网数据流向、缺少模型时的行为 | 待测 |
-| 首字出现耗时、停止到出全文耗时、三分钟连续识别表现 | 待测 |
-| 中文、英文和混合语句的识别错误，CPU 与内存占用 | 待测 |
-| 引擎选择、选择依据、仍受限的环境 | 待定 |
+| 系统引擎 | 只有 MS-2052-80-DESK（zh-CN），无 en-US。能预览和续写，两条英文都转成中文，Electron 被听成“这个厂”。 |
+| 双语模型 | 两条中文和两条英文忽略标点及大小写后均正确。长停顿后仍有后句，紧贴末字停止保留了“星期五”，5 秒静音为空。混说时能识别 Electron 和 npm run test，但 JanusX 有时变成 Genis X，Git status 有时变成 get status，标点不稳定。 |
+| 实时回放 | CPU 单线程，40 ms 一帧。六段有声短样本从开始送音到首次预览为 0.69–1.18 秒，补静音并取最终结果用时 63–104 ms。160 ms 版同组分别为 0.83–1.15 秒和 136–171 ms。 |
+| 无网络权限的进程 | 未断开整机网络。零能力 AppContainer 内，480 ms 版新进程加载模型约 1.74 秒，按原速连续处理 180 秒拼接音频，预览更新 157 次，收尾 62 ms，末句完整。进程 CPU 时间 12.6 秒，峰值工作集约 280 MiB。相同隔离下 SAPI 枚举不到中文引擎。 |
+| 网络与异常 | 普通进程约 40 秒回放中，436 次采样未发现该识别进程的 TCP 或 UDP 端点，仍需核验服务及短连接。缺模型时返回明确错误，未切到在线识别。 |
+| 输入与交互 | 只有 ToDesk 虚拟麦克风，能打开、停止、重开和取消，采样接近静音。独立试用窗口验证了示例转写和取消恢复。 |
 
-- **输入体验**　覆盖主会话、侧聊、Janus 对话、快捷提问和圆桌。点击开始，原选区实时预览，草稿保持不变。再次点击或按 Enter 只插入一次，支持 Ctrl+Z 撤销，绝不自动发送。
-- **中断恢复**　准备期间再次点击、Esc、切换会话或工作区均取消。草稿已变时保留新内容。三分钟到时正常收尾。检查无语音、权限拒绝、设备拔出、辅助程序崩溃及退出后能否重新录音。
-- **验证分工**　扩展 `tests/e2e/dictation.spec.ts` 覆盖 Windows 快捷键、取消和迟到结果。Windows CI 可验证构建、打包与可用的文件输入测试。真人麦克风、蓝牙耳机切换、语言包和联网行为由 Windows 真机验证。选型后在本页补充测试环境、结果和决定依据。
+测试使用 [2026-06-05 模型包](https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-x-asr-480ms-streaming-zipformer-transducer-zh-en-punct-int8-2026-06-05.tar.bz2)，下载约 134 MB。已对照发布页校验 SHA-256 `fa5f63d618e5a01526e275a358bb7772e403f84808a4769fba52cffd8160bf74`。
+
+## 接入验证与复测
+
+- 本机 Electron 测试使用独立配置目录，实际下载、校验、安装，验证虚拟麦克风启动、录音中拒绝删除、停止、取消及删除后恢复未安装状态。辅助程序在无网络权限的 AppContainer 中用 WAV 复测了停顿、句尾和静音。
+- `tests/unit/windows-dictation.test.ts` 检查损坏、并发、取消、清理和升级复用。`tests/e2e/dictation.spec.ts` 用模拟转写检查首次确认、取消下载、Windows 快捷键、输入法保护、删除和原有输入体验。
+- 构建后检查 Windows 解包目录和 `app.asar`。应有 `out/main/janus-dictation.exe`，不应有下载清单中的 DLL 和 ONNX 模型。安装组件后可在 `current` 目录运行 `janus-dictation.exe --wav <绝对路径>` 复测 16 kHz 16 位单声道 PCM 测试音频。此命令向控制台打印转写文本，仅用公开或合成样本。
+- 实体麦克风、蓝牙切换、权限拒绝、拔出设备、整机断网冷启动及正式安装版与便携版仍需真机复测。

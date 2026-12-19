@@ -849,6 +849,7 @@ const pluginAPI: PluginHostAPI = {
 }
 
 const platform = process.platform
+const windowsDictation = platform === 'win32' && process.arch === 'x64'
 contextBridge.exposeInMainWorld('electron', {
   windowPreview: platform === 'darwin' && Number(process.getSystemVersion?.().split('.')[0]) >= 14 ? {
     open: owner => ipcRenderer.send(WINDOW_PREVIEW.open, owner),
@@ -860,7 +861,11 @@ contextBridge.exposeInMainWorld('electron', {
     frame: (session, id, pid) => ipcRenderer.invoke(WINDOW_PREVIEW.frame, session, id, pid),
     stop: session => ipcRenderer.send(WINDOW_PREVIEW.stop, session),
   } satisfies WindowPreviewAPI : undefined,
-  dictation: platform === 'darwin' ? {
+  dictation: platform === 'darwin' || windowsDictation ? {
+    component: windowsDictation ? {
+      manage: action => ipcRenderer.invoke(DICTATION.component, action),
+      onProgress: listener => subscribeIpcEvent(DICTATION.progress, listener),
+    } : undefined,
     command: command => ipcRenderer.send(DICTATION.command, command),
     onUpdate: listener => subscribeIpcEvent(DICTATION.update, listener),
   } satisfies DictationAPI : undefined,
