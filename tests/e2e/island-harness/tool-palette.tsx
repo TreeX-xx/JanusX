@@ -159,4 +159,4 @@ function ToolPalette() {
   </>
   )
 }
-createRoot(document.getElementById('root')!).render(<ToolPalette />)
+if (!location.pathname.endsWith('/git-workbench.html')) createRoot(document.getElementById('root')!).render(<ToolPalette />)

@@ -323,14 +323,9 @@ body:has(> [data-tab-drag-overlay]) .pane iframe { pointer-events: none; }
 .danger:enabled:hover { color: var(--shell-diff-del); background: color-mix(in srgb, var(--shell-diff-del) 10%, transparent); }
 .action[aria-expanded='true'] { color: var(--shell-accent); background: var(--shell-accent-soft); }
 
-.sessionActions {
-  composes: action;
+.sessionClose {
+  composes: action danger;
   margin-inline-start: 4px;
-  color: var(--shell-muted);
-}
-.sessionActions[aria-expanded='true'] {
-  color: var(--shell-text);
-  background: color-mix(in srgb, var(--shell-text) 7%, transparent);
 }
 .menuDivider {
   height: 1px;
@@ -428,4 +423,13 @@ body:has(> [data-tab-drag-overlay]) .pane iframe { pointer-events: none; }
 
 @media (prefers-reduced-motion: reduce) {
   .tab, .tabIndicator, .action, .resize::after, .drawerPanel, .drawerPanel[data-open='true'], .drawerToggle, .drawerChevron { transition: none; animation: none; }
+}
+
+.gitCount {
+  padding-inline: 4px;
+  border-radius: 4px;
+  background: var(--shell-card);
+  color: var(--shell-muted);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
 }

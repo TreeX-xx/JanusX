@@ -18,6 +18,7 @@ function hostRightExtension(
   extensionId = `janusx.${tool.id}`,
 ): BuiltinRightExtension {
   // Defer tool imports: stores consult contribution metadata during hydration.
+  const projectTool = tool.id === 'files' || tool.id === 'git'
   const Tool = lazy(load)
   function View({ active }: ExtensionViewProps) {
     return <Suspense fallback={null}><Tool active={active} /></Suspense>
@@ -28,15 +29,16 @@ function hostRightExtension(
     } },
     definition: {
       id: extensionId,
+      // Preserve the built-in toolbox IDs, translations and user pin order.
+      commands: [],
       views: [{
-        id: 'panel', title: tool.title, location: 'right', scope: 'application',
+        id: 'panel', title: tool.title, location: projectTool ? 'workspace' : 'right', scope: projectTool ? 'project' : 'application',
         icon: tool.iconComponent, order: tool.order, component: View,
       }],
     },
   }
 }
 
-// Application-scoped shells preserve existing local UI state across project switches.
 // The tools retain their existing project/worktree subscriptions and host services.
 export const BUILTIN_RIGHT_EXTENSIONS: readonly BuiltinRightExtension[] = [
   hostRightExtension({

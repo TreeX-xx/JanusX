@@ -181,3 +181,21 @@ test('paged replies render charts while incomplete final fences remain readable'
   await expect(reply.locator('pre')).toContainText('Interrupted')
   await expect(reply.locator('iframe')).toHaveCount(0)
 })
+
+test('HTML snippets run in the reply on request without granting network or host access', async ({ page }) => {
+  const requests: string[] = []
+  await page.route('https://blocked.test/**', route => { requests.push(route.request().url()); return route.abort() })
+  await start(page)
+  await append(page, '\x60\x60\x60html\n<button onclick="this.textContent = typeof window.electron">Try</button><img src="https://blocked.test/pixel"><a href="https://blocked.test/escape">Leave</a>\n\x60\x60\x60', true)
+  const block = page.locator('[data-inline-preview=html]')
+  await block.getByRole('button', { name: 'Run in chat' }).click()
+  const app = block.frameLocator('iframe').frameLocator('iframe')
+  await app.getByText('Try').click()
+  await expect(app.getByText('undefined')).toBeVisible()
+  await block.getByText('Source').click()
+  await expect(block.locator('pre')).toContainText('window.electron')
+  await block.getByRole('button', { name: 'Preview', exact: true }).click()
+  await expect(app.getByText('undefined')).toBeVisible()
+  await app.getByText('Leave').click()
+  expect(requests).toEqual([])
+})

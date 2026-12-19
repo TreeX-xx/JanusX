@@ -3,10 +3,9 @@ import { useLayoutEffect, useRef } from 'react'
 import { usePluginSnapshot } from '@/extensions/plugin-runtime'
 // weave:workbench-sidebar
 import { Puzzle } from 'lucide-react'
-import { getRightToolDefinitions, isRightToolEnabled, rightToolLabel } from '@/right-tools/registry'
+import { getRightToolDefinitions, getRightToolView, isRightToolEnabled, rightToolLabel } from '@/right-tools/registry'
 import type { RightToolDefinition, RightToolId } from '@/right-tools/types'
 import { useExtensionViews } from '@/extensions/react'
-import { extensionRegistry } from '@/extensions/registry'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { useExperimentalStore } from '@/stores/experimental'
 import { useI18n } from '@/i18n/useI18n'
@@ -35,7 +34,7 @@ export function RightToolRail({
   const knowledgeEnabled = useExperimentalStore((s) => s.knowledge)
   const pending = usePluginSnapshot().pendingMemories ?? 0
   const visibleTools = getRightToolDefinitions().filter((tool) => isRightToolEnabled(tool.id, { persona: personaEnabled, knowledge: knowledgeEnabled })
-    && (extensionRegistry.getView(tool.id)?.scope !== 'project' || workspaceId))
+    && getRightToolView(tool.id)?.location === 'right' && (getRightToolView(tool.id)?.scope !== 'project' || workspaceId))
   const toolsRef = useRef<HTMLDivElement>(null)
   const toolsLayoutKey = visibleTools.map((tool) => tool.id).join(',')
   const { pendingToolId, visualToolId, requestActivate } = usePendingToolActivation({
@@ -74,7 +73,6 @@ export function RightToolRail({
                 data-rail-tool={tool.id}
                 data-visual-active={visible && visualToolId === tool.id}
                 data-pending={pendingToolId === tool.id}
-                data-onboarding={tool.id === 'files' ? 'files' : undefined}
                 aria-label={t('common:rightTool.railButtonAria', { label: rightToolLabel(tool, t, 'ariaLabel'), state: stateLabel })}
                 aria-pressed={visible && state === 'active'}
                 aria-controls={`right-tool-panel-${tool.id}`}

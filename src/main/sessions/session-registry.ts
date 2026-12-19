@@ -82,6 +82,34 @@ function isStaleFirstPrompt(value: string | undefined): boolean {
   return !value?.trim() || isEnvironmentInjectionText(value)
 }
 
+// Only collapse verified native resumes. A handoff also has continuedFrom,
+// and a later /new or /fork can change the native identity of a terminal.
+function recentResumes(
+  records: ReadonlyMap<string, AgentSessionRecord>,
+  active: ReadonlySet<string>,
+  eligible: (record: AgentSessionRecord | undefined) => record is AgentSessionRecord,
+) {
+  const groups = new Map<string, { current: AgentSessionRecord; title?: string; transcriptPath?: string }>()
+  // The ledger preserves insertion order, so a source precedes its restores.
+  for (const row of records.values()) {
+    if (!row.continuedFrom || !row.providerSessionId || row.identityConflict || !eligible(row)) continue
+    const source = records.get(row.continuedFrom)
+    if (!eligible(source) || source.identityConflict || source.engine !== row.engine
+      || source.providerSessionId !== row.providerSessionId || !sameRuntimePath(source.cwd, row.cwd)
+      || (source.workspaceId && source.workspaceId !== row.workspaceId)) continue
+    const group = groups.get(source.id) ?? { current: source, title: source.title, transcriptPath: source.transcriptPath }
+    // A source without a path can acquire one during recovery. Don't let it
+    // connect two different transcript files through separate restores.
+    if (group.transcriptPath && row.transcriptPath && !sameRuntimePath(group.transcriptPath, row.transcriptPath)) continue
+    group.transcriptPath ??= row.transcriptPath
+    if (active.has(row.id) || !active.has(group.current.id)) group.current = row
+    if (row.title) group.title = row.title
+    groups.set(source.id, group)
+    groups.set(row.id, group)
+  }
+  return groups
+}
+
 export class AgentSessionRegistry {
   private readonly sessions = new Map<string, AgentSessionRecord>()
   private readonly terminalToSession = new Map<string, string>()
@@ -1085,7 +1113,6 @@ export class AgentSessionRegistry {
 
   recentSessions(query: RecentSessionQuery): RecentSessionResult {
     const workspaceIds = new Set(query.workspaceIds)
-    const hidden = new Set(query.hiddenSessionIds)
     const chosen = new Map<string, AgentSessionRecord>()
     const eligible = (record: AgentSessionRecord | undefined | null): record is AgentSessionRecord =>
       Boolean(record && !record.archived && (workspaceIds.has(record.workspaceId) || record.external && !record.workspaceId))
@@ -1096,6 +1123,13 @@ export class AgentSessionRegistry {
       return [[terminalId, record.id] as const]
     }))
     const active = new Set(bindings.values())
+    const resumes = recentResumes(this.sessions, active, eligible)
+    const currentId = (id: string) => resumes.get(id)?.current.id ?? id
+    const hidden = new Set(query.hiddenSessionIds.map(currentId))
+    const sessionAliases = new Map<string, string>()
+    for (const [id, { current }] of resumes) {
+      if (id !== current.id) sessionAliases.set(id, current.id)
+    }
     const historicalIds = new Set(query.historicalTerminalIds)
     const historical = new Map<string, AgentSessionRecord | null>()
     if (historicalIds.size > 0) {
@@ -1107,11 +1141,12 @@ export class AgentSessionRegistry {
     }
     for (const [terminalId, record] of historical) {
       if (!eligible(record) || bindings.has(terminalId)) continue
-      bindings.set(terminalId, record.id)
-      chosen.set(record.id, record)
+      const current = resumes.get(record.id)?.current ?? record
+      bindings.set(terminalId, current.id)
+      chosen.set(current.id, current)
     }
     for (const id of query.sessionIds) {
-      const record = this.getSession(id)
+      const record = this.getSession(currentId(id))
       if (eligible(record)) chosen.set(record.id, record)
     }
     // Seed a new sidebar from saved conversations in the configured projects.
@@ -1119,12 +1154,15 @@ export class AgentSessionRegistry {
     // have the prose used by the history cards.
     const latest = Array.from(this.sessions.values())
       .filter(record => eligible(record) && workspaceIds.has(record.workspaceId) && !chosen.has(record.id)
-        && !hidden.has(record.id) && Boolean(record.firstPrompt || record.turns.length || record.transcriptPreview?.length))
+        && !sessionAliases.has(record.id) && !hidden.has(record.id)
+        && Boolean(record.firstPrompt || record.turns.length || record.transcriptPreview?.length))
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
       .slice(0, RECENT_SESSION_COUNT)
     for (const record of latest) chosen.set(record.id, record)
     const sessions = Array.from(chosen.values(), record => {
       const summary = toSummary(record)
+      const title = resumes.get(record.id)?.title
+      if (!summary.title && title) summary.title = title
       if (active.has(record.id)) {
         const live = this.livePrompts.get(record)
         const pending = this.pendingTurnPrompt.get(record.id)
@@ -1140,7 +1178,7 @@ export class AgentSessionRegistry {
       summary.firstPrompt = isStaleFirstPrompt(summary.firstPrompt) ? '' : summary.firstPrompt.slice(0, 160)
       return summary
     })
-    return { sessions, bindings: Object.fromEntries(bindings) }
+    return { sessions, bindings: Object.fromEntries(bindings), sessionAliases: Object.fromEntries(sessionAliases) }
   }
 
   listSessions(filter?: SessionFilter): AgentSessionSummary[] {

@@ -8,7 +8,9 @@ import { useTranslation } from 'react-i18next'
 import { Clock, LoaderCircle, CircleAlert, Undo2, Trash2, ArrowDown, ChevronRight, ChevronUp, Check, ShieldCheck, TerminalSquare, MessageSquare, SlidersHorizontal } from 'lucide-react'
 import type { DesktopConversationCommand as ConversationCommand, ConversationItem, ConversationSnapshot } from '../../../shared/conversation-display'
 import { findTerminalInState, useWorkspaceStore } from '@/stores/workspace'
-import { useRightToolStore } from '@/stores/right-tools'
+import { registerProjectSession, reviewInGit, turnPaths } from '@/stores/project-review'
+import { useWorktreeStore } from '@/stores/worktree'
+import { normalizeGitCwd } from '@/stores/git'
 import { useConversationOutbox, bindConversationOutbox, conversationOutbox, enqueueConversationMessage, needsOutboxUpdates, observeConversationOutbox, removeOutgoingMessage } from '@/stores/conversation-outbox'
 import { WorkDisclosure } from './chat/WorkDisclosure'
 import { ConversationToolCall } from './chat/ConversationToolCall'
@@ -117,9 +119,10 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
   const welcomeWorkspace = useWorkspaceStore(state => state.workspaces.find(workspace => workspace.id === terminal?.workspaceId))
   const identityPreset = snapshot?.engine ?? terminal?.preset ?? 'shell'
   const historyScope = inputHistoryScope(terminal?.workspaceId ?? '', terminal?.cwd ?? '', snapshot?.engine ?? '')
-  const projectPath = useWorkspaceStore(state => state.workspaces.find(workspace => workspace.id === state.activeWorkspaceId && workspace.id === terminal?.workspaceId)?.path)
-  // GitPanel owns the active project root; never route a worktree diff to another checkout.
-  const canReviewProject = !!projectPath && projectPath.replace(/\\/g, '/').replace(/\/$/, '') === terminal?.cwd.replace(/\\/g, '/').replace(/\/$/, '')
+  const selected = useWorkspaceStore(state => state.activeTerminalId === terminalId && state.activeWorkspaceId === terminal?.workspaceId)
+  const worktree = useWorktreeStore(state => terminal?.workspaceId ? state.activePaths[terminal.workspaceId] : undefined)
+  const projectPath = worktree ?? welcomeWorkspace?.path
+  const canReviewProject = selected && !!projectPath && !!terminal && normalizeGitCwd(projectPath) === normalizeGitCwd(terminal.cwd)
   const setDraft = (text: string) => useWorkspaceStore.getState().updateTerminal(terminalId, { conversationDraft: text })
   const conversation = (snapshot?.mode ?? terminal?.conversationInitialView) === 'conversation'
   const pickerTarget = workspaceVisible && terminal && conversation && !editing && !switching && !snapshot?.needsTerminal
@@ -147,6 +150,16 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const projectTurns = useMemo(() => createConversationTurns(snapshot?.engine), [terminalId, snapshot?.threadId, snapshot?.engine])
   const turns = useMemo(() => projectTurns(snapshot?.items ?? [], snapshot?.turnId ?? null, activePlanTurn), [projectTurns, snapshot?.items, snapshot?.turnId, activePlanTurn])
+  const lastTurn = turns.at(-1)
+  const completed = lastTurn?.active ? undefined : lastTurn
+  const canAttach = !!pickerTarget
+  useLayoutEffect(() => {
+    if (!visible || !canReviewProject || !projectPath || !conversation) return
+    return registerProjectSession({
+      id: terminalId, cwd: projectPath, canAttach, turn: completed?.key,
+      paths: turnPaths(projectPath, completed?.changes?.files ?? []),
+    })
+  }, [visible, canReviewProject, projectPath, conversation, terminalId, canAttach, completed])
   // Keep a reader's open rows across a dormant transcript's unmount.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const disclosures = useMemo<HistoryDisclosureStates>(() => new Map(), [terminalId, terminal?.pid, snapshot?.threadId])
@@ -647,7 +660,7 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
         {!historyView && selectedFilesTurn?.changes && <ConversationFileChangesPanel key={selectedFilesTurn.key}
           panel={filePanel} turnId={selectedFilesTurn.key} files={selectedFilesTurn.changes.files}
           incomplete={selectedFilesTurn.changes.incomplete || !!snapshot?.truncated} openFile={openFile}
-          onReview={canReviewProject ? () => useRightToolStore.getState().openTool('git') : undefined}
+          onReview={canReviewProject && projectPath ? () => reviewInGit({ cwd: projectPath, terminalId, turn: selectedFilesTurn.key }) : undefined}
           onFeedback={snapshot?.capabilities.submit ? (path, quote) => addFeedback(path, quote, selectedFilesTurn.key) : undefined} />}
         {historyView && historyView.threadId === snapshot?.threadId && historyView.pid === terminal?.pid && visible && conversation && <ConversationHistoryBrowser key={`${terminalId}:${terminal?.pid}:${snapshot.threadId}:${snapshot.controlEpoch}`} terminalId={terminalId} threadId={snapshot.threadId} engine={snapshot.engine} workspacePath={terminal?.cwd} bookmark={historyView} openFile={openFile} close={closeHistory} />}
         </div>

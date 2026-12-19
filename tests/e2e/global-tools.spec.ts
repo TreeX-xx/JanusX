@@ -601,7 +601,7 @@ test('the toolbox restores a document at its reading position only in the owning
   await expect.poll(() => viewport.evaluate(el => el.scrollTop)).toBe(410)
 })
 
-test('the titlebar switches between the inspector and document controls without losing files', async ({ page }) => {
+test('Files shares the tool pane with documents and survives collapse', async ({ page }) => {
   await page.goto('/global-tools.html?dock&lang=en')
   await page.evaluate(() => (window as any).toolsFixture.openEditor('preview.md'))
   const trigger = page.locator('[data-id="tool-menu"]')
@@ -610,9 +610,13 @@ test('the titlebar switches between the inspector and document controls without 
   await expect(paneToggle).toHaveAttribute('aria-expanded', 'true')
   await trigger.click()
   await page.locator('[role="menuitem"][data-id="files"]').click()
-  await expect(inspector).toHaveAttribute('aria-expanded', 'true')
-  await expect(paneToggle).toHaveCount(0)
-  await inspector.click()
+  const files = page.locator('[data-pane-region="tools"]').getByTestId('file-explorer-content')
+  await expect(inspector).toHaveCount(0)
+  await expect(files).toBeVisible()
+  await paneToggle.click()
+  await expect(paneToggle).toHaveAttribute('aria-expanded', 'false')
+  await paneToggle.click()
+  await expect(files).toBeVisible()
   await paneToggle.click()
   await expect(paneToggle).toHaveAttribute('aria-expanded', 'false')
   await trigger.click()

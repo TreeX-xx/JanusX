@@ -62,7 +62,13 @@ git push origin v0.9.3
 
 `npm run package:win:portable` 用于便携版迭代检查，可追加 `-- --release-dir artifacts/portable-check`。它使用较低压缩级别但保留包边界、依赖排除、体积预算和运行时检查。`npm run package:win` 生成完整 Windows 产物；macOS/Linux 的命令要求相应构建环境，公开支持范围以 Releases 附件为准。
 
-macOS 的 OfficeCLI 按架构准备。Apple Silicon 使用 `npm run officecli:prepare -- --platform darwin --arch arm64`，Intel 使用 `x64`。本机测试运行 `npm run package:mac:local -- --arm64`，使用 ad hoc 签名。使用开发者证书打包运行 `npm run package:mac -- --arm64`。两条命令都在生成 ZIP 和 DMG 前校验应用及嵌套代码的签名，并核对应用标识。OfficeCLI 保留原始签名和固定摘要。[OfficeCLI 准备说明](../resources/officecli/README.md)
+macOS 的 OfficeCLI 按架构准备。Apple Silicon 使用 `npm run officecli:prepare -- --platform darwin --arch arm64`，Intel 使用 `x64`。OfficeCLI 保留原始签名和固定摘要。[OfficeCLI 准备说明](../resources/officecli/README.md)
+
+本机连续更新使用 `npm run package:mac:local -- --arm64`。首次配置时，在登录钥匙串中准备专用代码签名身份，使用非 CA、用途包含代码签名的证书。将公钥证书以 PEM 格式存到 `~/Library/Application Support/JanusX Local Signing/identity.pem`，私钥留在钥匙串中。无需修改系统信任。证书丢失、过期或缺少对应密钥时打包会停止。构建日志中的 `identityName=-` 是 electron-builder 调用自定义签名脚本的占位值，脚本使用该证书的指纹签名并核验成品。
+
+在本机运行 `JANUSX_TEST_LOCAL_SIGNING=1 node --test tests/packaging/macos-local-signing.test.mjs` 验证两个测试版本的签名兼容性。首次切换签名身份后需重新授权，安装后还需验证 Codex Live 能显示指定窗口。后续更新请保留同一把密钥和同一张证书。
+
+一次性临时测试用 `npm run package:mac:adhoc -- --arm64`，请勿用它覆盖长期使用的本机包。使用开发者证书发布时运行 `npm run package:mac -- --arm64`。各入口在生成 ZIP 和 DMG 前核对应用标识、应用及嵌套代码的签名。
 
 安装后，在已登录的 Mac 桌面运行 `node tests/packaging/macos-notification-smoke.mjs /Applications/JanusX.app` 验证系统通知。首次出现 macOS 授权提示时选择「允许」。测试以通知中心返回本次通知的唯一 ID 为成功条件，结束后移除该条测试通知。
 

@@ -1,5 +1,7 @@
 import { useCallback, useState, type DragEvent, type MouseEvent } from 'react'
-import { LoaderCircle } from 'lucide-react'
+import { Button } from '@janusx/ui'
+import { attachProjectFile, reviewInGit } from '@/stores/project-review'
+import { LoaderCircle, Plus } from 'lucide-react'
 import type { FileNode, GitFileChange } from '@/types'
 import {
   clearWorkspaceFileDragData,
@@ -26,11 +28,6 @@ const FILE_CHANGE_VISUALS: Record<GitFileChange['status'], { label: string; colo
   UU: { label: '!', color: 'var(--status-danger)', titleKey: 'editor:fileTree.gitStatus.conflict' },
 }
 
-interface DirectoryChangeSummary {
-  additions: boolean
-  deletions: boolean
-}
-
 function canMoveFileToDirectory(
   payload: WorkspaceFileDragPayload | null,
   targetDirectoryPath: string,
@@ -45,6 +42,7 @@ export interface FileTreeItemProps {
   node: FileNode
   workspacePath: string
   depth: number
+  canAttach?: boolean
   activeFilePath: string | null
   expanded: boolean
   expandedPaths: Set<string>
@@ -52,7 +50,7 @@ export interface FileTreeItemProps {
   loadingDirectoryPaths: ReadonlySet<string>
   fileChange: GitFileChange | null
   fileChangeMap: Map<string, GitFileChange>
-  changedDirs: Map<string, DirectoryChangeSummary>
+  changedDirs: Map<string, number>
   onSelect: (path: string) => void
   onToggleDirectory: (node: FileNode) => void
   onOpenFile: (path: string) => void
@@ -64,6 +62,7 @@ export function FileTreeItem({
   node,
   workspacePath,
   depth,
+  canAttach,
   activeFilePath,
   expanded,
   expandedPaths,
@@ -87,24 +86,13 @@ export function FileTreeItem({
   const presentation = resolveFilePresentation(classifyFile(node.path, node.type))
   const [dropActive, setDropActive] = useState(false)
 
-  const html = !isFolder && /\.html?$/i.test(node.path)
-  const handleClick = useCallback((event: MouseEvent) => {
-    if (isFolder) {
-      void onToggleDirectory(node)
-    } else {
-      onSelect(node.path)
-      if (html) {
-        if (event.detail <= 1) onOpenFile(node.path)
-      } else void warmupEditorRuntime()
-    }
-  }, [html, isFolder, node, onOpenFile, onSelect, onToggleDirectory])
-
-  const handleDoubleClick = useCallback(() => {
-    if (!isFolder && !html) {
-      void warmupEditorRuntime()
+  const activate = useCallback(() => {
+    if (isFolder) onToggleDirectory(node)
+    else {
+      if (!/\.html?$/i.test(node.path)) void warmupEditorRuntime()
       onOpenFile(node.path)
     }
-  }, [html, isFolder, node.path, onOpenFile])
+  }, [isFolder, node, onOpenFile, onToggleDirectory])
 
   const handleDragStart = useCallback(
     (event: DragEvent<HTMLDivElement>) => {
@@ -161,8 +149,14 @@ export function FileTreeItem({
         data-drop-target={dropActive ? 'true' : undefined}
         data-directory-loading={loading ? 'true' : undefined}
         aria-busy={loading || undefined}
-        onClick={handleClick}
-        onDoubleClick={handleDoubleClick}
+        onClick={event => { if (event.detail <= 1) activate() }}
+        onKeyDown={event => {
+          if (event.currentTarget !== event.target || !['Enter', ' '].includes(event.key)) return
+          event.preventDefault()
+          activate()
+        }}
+        tabIndex={0}
+        aria-label={node.path}
         onContextMenu={handleContextMenu}
         draggable
         onDragStart={handleDragStart}
@@ -183,23 +177,22 @@ export function FileTreeItem({
         {isFolder && loading && (
           <LoaderCircle className={styles.directorySpinner} size={12} strokeWidth={1.6} aria-hidden="true" />
         )}
+        {!isFolder && canAttach && <Button variant="ghost" size="icon" className={styles.attach}
+          title={t('fileTree.attachToChat')} aria-label={t('fileTree.attachToChat') + ' · ' + node.name}
+          onClick={event => { event.stopPropagation(); attachProjectFile(workspacePath, node.path) }}>
+          <Plus size={14} />
+        </Button>}
         {changeVisual && fileChange && (
-          <FileChangeIndicator change={fileChange} visual={changeVisual} />
+          <Button variant="ghost" size="icon" className={styles.statusButton} data-git-status={fileChange.status}
+            style={{ color: changeVisual.color }} title={t(changeVisual.titleKey) + ' · ' + t('fileTree.showChange')}
+            aria-label={t('fileTree.showChange') + ' · ' + node.name}
+            onClick={event => { event.stopPropagation(); reviewInGit({ cwd: workspacePath, file: fileChange.path, staged: fileChange.staged }) }}>
+            {changeVisual.label}
+          </Button>
         )}
-{directoryChange && (
-          <span
-            data-git-dirty
-            data-has-additions={directoryChange.additions || undefined}
-            data-has-deletions={directoryChange.deletions || undefined}
-            className={styles.gitAggregate}
-            title={t('editor:fileTree.directoryChange.contains', {
-              additions: directoryChange.additions ? t('editor:fileTree.directoryChange.additions') : '',
-              connector: directoryChange.additions && directoryChange.deletions ? t('editor:fileTree.directoryChange.connector') : '',
-              deletions: directoryChange.deletions ? t('editor:fileTree.directoryChange.deletions') : '',
-            })}
-          >
-            {directoryChange.additions && <span className={styles.gitAggregateAddition} />}
-            {directoryChange.deletions && <span className={styles.gitAggregateDeletion} />}
+        {!expanded && directoryChange && (
+          <span data-git-dirty className={styles.gitAggregate} title={t('editor:fileTree.directoryChange.count', { count: directoryChange })}>
+            {directoryChange}
           </span>
         )}
       </div>
@@ -211,6 +204,7 @@ export function FileTreeItem({
               node={child}
               workspacePath={workspacePath}
               depth={depth + 1}
+              canAttach={canAttach}
               activeFilePath={activeFilePath}
               expanded={expandedPaths.has(child.path)}
               expandedPaths={expandedPaths}
@@ -230,55 +224,4 @@ export function FileTreeItem({
       )}
     </div>
   )
-}
-
-function FileChangeIndicator({
-  change,
-  visual,
-}: {
-  change: GitFileChange
-  visual: { label: string; color: string; titleKey: string }
-}) {
-  const { t } = useI18n('editor')
-  const hasAdditions = (change.additions ?? 0) > 0
-  const hasDeletions = (change.deletions ?? 0) > 0
-  const isBinary = change.additions === null && change.deletions === null
-  const showStatus = change.status === 'UU'
-    || change.status === 'R'
-    || isBinary
-    || (!hasAdditions && !hasDeletions)
-  const statusLabel = isBinary && change.status !== 'UU' && change.status !== 'R' ? t('editor:fileTree.gitStatus.binary') : visual.label
-  const countTitle = [
-    hasAdditions ? `+${change.additions}` : '',
-    hasDeletions ? `−${change.deletions}` : '',
-  ].filter(Boolean).join(' ')
-
-  return (
-    <span
-      data-git-status={change.status}
-      className={styles.gitChange}
-      title={`${t(visual.titleKey)}${countTitle ? ` · ${countTitle}` : ''}`}
-    >
-      {showStatus && (
-        <span
-          className={styles.gitStatus}
-          style={{ color: visual.color, borderColor: `color-mix(in srgb, ${visual.color} 32%, transparent)` }}
-        >
-          {statusLabel}
-        </span>
-      )}
-      {hasAdditions && (
-        <span data-git-additions className={styles.gitAddition}>+{formatChangeCount(change.additions!)}</span>
-      )}
-      {hasDeletions && (
-        <span data-git-deletions className={styles.gitDeletion}>−{formatChangeCount(change.deletions!)}</span>
-      )}
-    </span>
-  )
-}
-
-function formatChangeCount(value: number): string {
-  if (value < 1000) return String(value)
-  const compact = value < 10000 ? (value / 1000).toFixed(1) : Math.round(value / 1000).toString()
-  return `${compact.replace(/\.0$/, '')}k`
 }

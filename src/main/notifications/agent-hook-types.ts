@@ -42,6 +42,7 @@ export type AgentHookCompletionKind = 'done' | 'failed' | 'interrupted'
 
 export interface AgentHookTurnStart {
   terminalId: string
+  explicitTerminal: boolean
   engine: AgentEngine
   source: AgentHookSource
   sessionId?: string

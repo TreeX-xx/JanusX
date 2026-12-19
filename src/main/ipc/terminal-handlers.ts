@@ -1,4 +1,5 @@
 import { bindPreviewTerminal, forgetPreviewTerminal } from '../computer/preview'
+import { codexLive } from '../computer/codex-preview'
 import { observePetHook, observePetRequests, clearPetRequests } from '../terminal/pet-requests'
 import { ipcMain, BrowserWindow, app, dialog } from 'electron'
 import { exportConversationImage } from '../terminal/conversation-image-export'
@@ -350,6 +351,7 @@ const terminalStorageReleases = new Map<string, () => void>()
 function forgetTerminalState(id: string): void {
   clearPetRequests(id)
   forgetPreviewTerminal(id)
+  codexLive?.end(id)
   terminalStates.delete(id)
   terminalStorageReleases.get(id)?.()
   terminalStorageReleases.delete(id)
@@ -448,7 +450,12 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
       turnChangeTracker.start(turn.terminalId)
       agentSessionRegistry.noteProviderSession(turn.terminalId, turn.sessionId, turn.transcriptPath)
       if (!AGENT_ENGINE_CAPABILITIES[turn.source].sentinel) return
+      // Managed Codex already receives live app-server events, including in TUI mode.
+      // A legacy cwd-only hook cannot identify the owner of a screen preview.
+      const live = turn.explicitTerminal && turn.engine === 'codex' && !conversations.has(turn.terminalId) ? codexLive : undefined
+      live?.end(turn.terminalId)
       turnSentinel.beginTurn({
+        onCodexItem: live && ((turnId, item) => live.observe(turn.terminalId, turnId, item)),
         terminalId: turn.terminalId,
         engine: turn.engine,
         transcriptPath: turn.transcriptPath,
@@ -457,6 +464,7 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
       })
     },
     onTurnEnded: (terminalId) => {
+      if (!conversations.has(terminalId)) codexLive?.end(terminalId, true)
       endDesignTurn(terminalId)
       turnSentinel.endTurn(terminalId)
       terminalStates.get(terminalId)?.codexSignals?.endTurn()

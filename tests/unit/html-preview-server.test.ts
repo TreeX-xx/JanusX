@@ -26,6 +26,33 @@ describe('workspace HTML preview server', () => {
     await rm(root, { recursive: true, force: true })
   })
 
+  it('isolates a conversation file and its adjacent styles without exposing the project root', async () => {
+    const dir = join(workspace, '.cache', 'visualize')
+    await mkdir(dir, { recursive: true })
+    const path = join(dir, '试用 page.html')
+    await writeFile(path, '<button>Try</button>')
+    await writeFile(join(dir, 'theme.css'), 'button{color:green}')
+    await writeFile(join(dir, 'other.html'), 'other')
+    const request = { conversation: true as const, workspacePath: workspace, documentPath: path }
+    const { id, url } = await server.open(7, request)
+    const result = await fetch(url)
+    expect(await result.text()).toContain('Try')
+    const policy = result.headers.get('content-security-policy')
+    expect(policy).toContain('sandbox allow-scripts')
+    expect(policy).not.toContain('allow-same-origin')
+    expect(policy).toContain("default-src 'none'")
+    expect(policy).toContain(new URL('.', url).href)
+    expect(await (await fetch(new URL('theme.css', url))).text()).toContain('green')
+    expect((await fetch(new URL('other.html', url))).status).toBe(403)
+    expect((await fetch(new URL('../root.js', url))).ok).toBe(false)
+    expect(() => server.update(7, id, 'editor draft')).toThrow()
+    server.release(7, id)
+    expect((await fetch(url)).status).toBe(404)
+    await writeFile(path, 'x'.repeat(5 * 1024 * 1024 + 1))
+    await expect(server.open(7, request)).rejects.toThrow('5 MiB')
+    await expect(server.open(7, { ...request, workspacePath: join(workspace, 'docs') })).rejects.toThrow('outside')
+  })
+
   it('serves concurrent WebM seeks with one file per lease and releases it with its owner', async () => {
     const clip = join(workspace, 'docs', '录屏 #1.WEBM')
     await writeFile(clip, '0123456789')

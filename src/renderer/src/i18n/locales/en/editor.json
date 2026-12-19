@@ -33,7 +33,7 @@
     "tooLarge": "This STL exceeds the {{limit}} MiB preview limit."
   },
   "fileTree": {
-    "searchPlaceholder": "Search files...",
+    "searchPlaceholder": "Search files or paths",
     "ariaContent": "File explorer content",
     "loading": "Loading file tree…",
     "loadError": "Unable to read file tree",
@@ -41,6 +41,9 @@
     "noMatch": "No matching files",
     "reloadFailed": "Directory reload failed",
     "operationFailed": "File operation failed",
+    "collapseTree": "Collapse all folders",
+    "attachToChat": "Add to conversation",
+    "showChange": "View file changes",
     "openInVSCode": "Open workspace in VS Code",
     "openVSCodeFailed": "Unable to open VS Code",
     "nameInvalid": "Name cannot be empty, and cannot contain / or \\",
@@ -85,10 +88,7 @@
       "binary": "BIN"
     },
     "directoryChange": {
-      "additions": "additions",
-      "deletions": "deletions",
-      "connector": " and ",
-      "contains": "Contains {{additions}}{{connector}}{{deletions}}"
+      "count": "Changed files: {{count}}"
     }
   },
   "project": {

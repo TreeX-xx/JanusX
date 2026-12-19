@@ -16,11 +16,11 @@ export default function WindowPreview() {
     return unsubscribe
   }, [api])
   if (!state) return null
-  const { source, paused, near } = state
+  const { source, paused, near, waiting } = state
   const toggle = paused ? t('preview.resume') : t('preview.pause')
   return <section className={styles.panel} aria-label={t('preview.heading')} data-live={!!source} data-near={near}>
     <div className={styles.bar}>
-      <strong title={source?.title}>{source?.app ?? t('preview.select')}</strong>
+      <strong title={source?.title}>{source?.app ?? (waiting ? 'Codex Live' : t('preview.select'))}</strong>
       {source && <>
         <Button variant="ghost" size="icon" title={toggle} aria-label={toggle} onClick={() => api.act('toggle')}>
           {paused ? <Play size={14} /> : <Pause size={14} />}
@@ -32,6 +32,12 @@ export default function WindowPreview() {
         onClick={() => api.act('close')}><X size={15} /></Button>
     </div>
     {source ? <Feed key={source.pid + '-' + source.id} source={source} paused={paused} />
+      : waiting ? <div className={styles.stage}>
+          <div className={styles.message}>
+            {waiting === 'target' ? t('preview.waiting') : t('preview.' + waiting)}
+            <Button size="small" onClick={() => api.act('switch')}>{t('preview.select')}</Button>
+          </div>
+        </div>
       : <Picker select={select => api.act({ select })} />}
   </section>
 }

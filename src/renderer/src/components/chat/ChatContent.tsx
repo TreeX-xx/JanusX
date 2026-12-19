@@ -1,5 +1,8 @@
+import { ExternalLink, FileCode2, FileText, PanelRightOpen } from 'lucide-react'
+import { focusWorkspaceFront } from '@/lib/global-tool-entry'
 import { openFileForReading } from '@/lib/file-utils'
 import './conversation-output.css'
+import { InteractiveHtml } from './InteractiveHtml'
 import { InlinePreview } from './InlinePreview'
 import { previewFence } from './inline-preview'
 import { Fragment, memo, useContext, useMemo, useRef, useState, type MutableRefObject, type UIEvent } from 'react'
@@ -42,7 +45,7 @@ function remarkConversationPreviews(references: Map<number, ConversationReferenc
       if (link) {
         const kind = references.get(node.position?.start.offset ?? -1)
         if (kind === 'preview' || (!kind && standalone && !containsImage(node))) {
-          node.data = { ...node.data, hProperties: { ...node.data?.hProperties, dataConversationArtifact: true } }
+          node.data = { ...node.data, hProperties: { ...node.data?.hProperties, dataConversationArtifact: true, dataInteractiveReply: !!reply } }
         }
       }
       if (inLink && (node.type === 'image' || node.type === 'imageReference')) {
@@ -93,6 +96,10 @@ const CHAT_COMPONENTS: typeof MARKDOWN_COMPONENTS = {
     const { t } = useTranslation('common')
     const [error, setError] = useState('')
     const artifact = href && node?.properties.dataConversationArtifact ? previewFile(href, workspacePath) : undefined
+    const filename = artifact?.split(/[\\/]/).pop()
+    const html = !!filename && /\.html?$/i.test(filename)
+    const caption = typeof children === 'string' && children.startsWith(t('action.openPreview') + ' · ')
+      ? children.slice(t('action.openPreview').length + 3) : filename
     const open = async () => {
       try {
         const target = conversationLink(href ?? '', workspacePath)
@@ -106,14 +113,31 @@ const CHAT_COMPONENTS: typeof MARKDOWN_COMPONENTS = {
             ? await window.electron.file.reveal(filePath)
             : await openFileForReading(filePath, workspacePath)
           if (result?.error) throw new Error(result.error)
+          if (artifact && result?.success) focusWorkspaceFront()
         }
         setError('')
       } catch (error) { setError(String(error)) }
     }
-    return <><a href={href} title={title ?? artifact} className={artifact ? 'conversation-artifact-link' : href?.startsWith('file:') ? 'conversation-file-link' : undefined} style={{ overflowWrap: 'break-word' }}
+    if (html && artifact && filename && node?.properties.dataInteractiveReply) {
+      const label = filename + ' ' + t('action.openPreview')
+      return <><InteractiveHtml path={artifact} workspacePath={workspacePath} title={caption || filename}
+        actions={<a href={href} title={artifact} aria-label={label}
+          onClick={event => { event.preventDefault(); void open() }}>
+          <ExternalLink size={14} aria-hidden="true" />
+        </a>} />
+        {error && <span role="alert">{error}</span>}</>
+    }
+    return <><a href={href} title={title ?? artifact} data-preview-card={artifact ? (html ? 'html' : 'document') : undefined}
+      aria-label={filename ? filename + ' ' + t('action.openPreview') : undefined} className={artifact ? 'conversation-artifact-link' : href?.startsWith('file:') ? 'conversation-file-link' : undefined} style={{ overflowWrap: 'break-word' }}
       onClick={event => { event.preventDefault(); void open() }}
       onAuxClick={event => { event.preventDefault(); if (event.button === 1) void open() }}>
-      {artifact ? <><span>{artifact.split(/[\\/]/).pop()}</span><span>{t('action.openPreview')}</span></> : children}
+      {artifact ? <>
+        <span className="artifact-icon" aria-hidden="true">{html ? <FileCode2 size={21} /> : <FileText size={21} />}</span>
+        <span className="artifact-caption"><strong>{caption}</strong>
+          <span>{caption !== filename ? filename : html ? t('action.interactivePreview') : filename?.split('.').pop()?.toUpperCase()}</span>
+        </span>
+        <span className="artifact-open">{t('action.openPreview')}<PanelRightOpen size={15} aria-hidden="true" /></span>
+      </> : children}
     </a>
       {error && <span role="alert">{error}</span>}</>
   },

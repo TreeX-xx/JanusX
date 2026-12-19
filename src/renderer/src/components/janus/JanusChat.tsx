@@ -551,6 +551,7 @@ export function JanusChat({
   const messagesContainerRef = useRef<HTMLDivElement>(null)
   const transcriptContentRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
+  const submitButton = useRef<HTMLButtonElement>(null)
   const revealCaretAfterResize = useRef(false)
   const richInputRef = useRef<ConversationInputHandle>(null)
   const [sendingShortcut, setSendingShortcut] = useState(false)
@@ -1315,15 +1316,17 @@ export function JanusChat({
   const activeModelLabel = activeModel?.modelId ?? t('janus:chat.model.noneConfigured')
   const compactComposerActions = conversationStyle && Boolean(contextComposer)
   const hasComposerDraft = Boolean(editorValue.trim())
+  const sendDisabled = composerForm ? !composerForm.draft?.enabled : contextImporting || sendingShortcut
   const sendControls = <>
-    <DictationButton editor={composerInput} scope={JSON.stringify([conversations?.conversationId, contextComposer?.id, composerForm?.id])} enabled={visible && !transcriptOnly && !sendingShortcut && (!composerForm || formReady)} />
+    <DictationButton editor={composerInput} scope={JSON.stringify([conversations?.conversationId, contextComposer?.id, composerForm?.id])} enabled={visible && !transcriptOnly && !sendingShortcut && (!composerForm || formReady)}
+      sendButton={submitButton} sendDisabled={sendDisabled} />
     {isStreaming && <button
       className="janus-chat-stop" onClick={handleStop} disabled={!!composerForm}
       data-secondary={compactComposerActions && hasComposerDraft || undefined}
       style={{ '--accent-color': modeColor } as React.CSSProperties}
       title={t('janus:chat.stop.title')} aria-label={t('janus:chat.stop.aria')} type="button"
     ><StopIcon /></button>}
-    {(!compactComposerActions || !isStreaming || hasComposerDraft) && <button className="janus-chat-send" onClick={composerForm ? undefined : () => handleSend()} disabled={!hasComposerDraft || (composerForm ? !composerForm.draft?.enabled : contextImporting || sendingShortcut)}
+    {(!compactComposerActions || !isStreaming || hasComposerDraft) && <button ref={submitButton} className="janus-chat-send" onClick={composerForm ? undefined : () => handleSend()} disabled={!hasComposerDraft || sendDisabled}
       title={composerForm?.submitLabel ?? t(isStreaming ? 'janus:chat.queue.sendTitle' : 'janus:chat.send.title')}
       aria-label={composerForm?.submitLabel ?? t(isStreaming ? 'janus:chat.queue.sendAria' : 'janus:chat.send.aria')}
       form={composerForm?.id} type={composerForm ? 'submit' : 'button'}>

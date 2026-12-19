@@ -15,7 +15,7 @@ interface RecentPreferences {
   visit: (key: RecentKey, reveal?: boolean) => void
   togglePin: (key: RecentKey) => void
   hide: (key: RecentKey) => void
-  reconcile: (bindings: Record<string, string>) => void
+  reconcile: (bindings: Record<string, string>, sessionAliases?: Record<string, string>) => void
 }
 
 function bounded(keys: unknown, limit = MAX_ENTRIES): RecentKey[] {
@@ -23,9 +23,12 @@ function bounded(keys: unknown, limit = MAX_ENTRIES): RecentKey[] {
     typeof key === 'string' && key.length <= 264 && /^(session|terminal):.+/.test(key)))].slice(0, limit) : []
 }
 
-export function boundRecentKey(key: RecentKey, bindings: Record<string, string>): RecentKey {
-  const id = key.slice('terminal:'.length)
-  return key.startsWith('terminal:') && Object.hasOwn(bindings, id) ? sessionRecentKey(bindings[id]) : key
+export function boundRecentKey(key: RecentKey, bindings: Record<string, string>, sessionAliases?: Record<string, string>): RecentKey {
+  const terminal = key.startsWith('terminal:')
+  const id = key.slice(terminal ? 'terminal:'.length : 'session:'.length)
+  if (terminal && !Object.hasOwn(bindings, id)) return key
+  const session = terminal ? bindings[id] : id
+  return sessionRecentKey(sessionAliases && Object.hasOwn(sessionAliases, session) ? sessionAliases[session] : session)
 }
 
 export const useRecentSessions = create<RecentPreferences>()(persist((set, get) => ({
@@ -47,12 +50,13 @@ export const useRecentSessions = create<RecentPreferences>()(persist((set, get) 
     set({ visited: visited.filter(item => item !== key), pinned: pinned.filter(item => item !== key),
       hidden: bounded([key, ...hidden]) })
   },
-  reconcile: bindings => {
+  reconcile: (bindings, sessionAliases) => {
     const { visited, pinned, hidden, bindings: previous } = get()
-    const next = (keys: RecentKey[]) => bounded(keys.map(key => boundRecentKey(key, bindings)))
+    const next = (keys: RecentKey[]) => bounded(keys.map(key => boundRecentKey(key, bindings, sessionAliases)))
     const updatedVisited = next(visited)
     const updatedPinned = next(pinned)
-    const updatedHidden = next(hidden)
+    // An explicit visit to a restored record reveals a previously hidden conversation.
+    const updatedHidden = next(hidden).filter(key => !updatedVisited.includes(key) && !updatedPinned.includes(key))
     const equal = (before: RecentKey[], after: RecentKey[]) => before.length === after.length && before.every((key, index) => key === after[index])
     const ids = Object.keys(bindings)
     const sameBindings = ids.length === Object.keys(previous).length && ids.every(id => bindings[id] === previous[id])

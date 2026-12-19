@@ -36,7 +36,7 @@ export function isRightToolId(value: unknown): value is RightToolId {
 
 export function getRightToolDefinitions(): readonly RightToolDefinition[] {
   return extensionRegistry.getSnapshot()
-    .filter((view) => view.location === 'right')
+    .filter(view => view.location === 'right' || BUILTIN_RIGHT_EXTENSIONS.some(item => builtinRightViewId(item) === view.id))
     .map((view): RightToolDefinition => {
       const builtin = toolLayouts.find((extension) => builtinRightViewId(extension) === view.id)
       return builtin ? { ...builtin.tool, iconComponent: view.icon ?? builtin.tool.iconComponent } : {

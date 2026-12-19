@@ -199,7 +199,7 @@ export class AgentHookCoordinator {
       if (!active && semantic.resume) return
       if (active && !active.waiting) return // busy/status repeats never create a second turn.
       if (active) { active.waiting = false; semantic.resume = true }
-      else this.startTurn(normalizedPayload, terminal)
+      else this.startTurn(normalizedPayload, terminal, !!payload.terminalId)
     } else if (semantic.type === 'waiting-user') {
       if (active) active.waiting = true
       this.notifyAttention(normalizedPayload, terminal)
@@ -270,7 +270,7 @@ export class AgentHookCoordinator {
     }
   }
 
-  private startTurn(payload: AgentHookPayload, terminal: RegisteredHookTerminal): ActiveHookTurn {
+  private startTurn(payload: AgentHookPayload, terminal: RegisteredHookTerminal, explicitTerminal: boolean): ActiveHookTurn {
     const now = this.now()
     this.syntheticTurnEnds.delete(terminal.terminalId)
     const turn: ActiveHookTurn = {
@@ -287,6 +287,7 @@ export class AgentHookCoordinator {
     this.activeTurns.set(terminal.terminalId, turn)
     this.onTurnStarted?.({
       terminalId: terminal.terminalId,
+      explicitTerminal,
       engine: terminal.engine,
       source: payload.source,
       sessionId: turn.sessionId,

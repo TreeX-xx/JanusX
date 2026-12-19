@@ -114,7 +114,7 @@
   "src/renderer/src/components/chat/WorkDisclosure.tsx": {"button":1},
   "src/renderer/src/components/common/PromptDialog.tsx": {"input":1,"button":2},
   "src/renderer/src/components/file-tree/FileTreeContextMenu.tsx": {"button":8},
-  "src/renderer/src/components/git/GitChangeReader.tsx": {"button":5},
+  "src/renderer/src/components/git/GitChangeReader.tsx": {"button":4},
   "src/renderer/src/components/git/GitChanges.tsx": {"input":2,"button":12,"textarea":1},
   "src/renderer/src/components/git/GitHistory.tsx": {"input":1,"button":9},
   "src/renderer/src/components/git/GitReviewAnswer.tsx": {"button":4},

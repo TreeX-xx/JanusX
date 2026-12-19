@@ -209,6 +209,19 @@ describe('AgentTurnSentinel', () => {
     expect(signals[0].kind).toBe('api-error')
   })
 
+  it('forwards only newly appended Computer Use items on the bound root thread and turn', async () => {
+    const onCodexItem = vi.fn()
+    const item = { type: 'McpToolCall', server: 'cua_repl', tool: 'js', status: 'completed', id: 'live' }
+    const row = (extra = {}) => jsonl({ type: 'event_msg',
+      payload: { type: 'item_completed', thread_id: 'main', turn_id: 'work', item, ...extra } })
+    await writeFile(transcriptPath, row({ item: { ...item, id: 'historical' } }))
+    sentinel.beginTurn({ terminalId: 'term-1', engine: 'codex', transcriptPath, sessionId: 'main', providerTurnId: 'work', onCodexItem })
+    await appendFile(transcriptPath, row({ thread_id: 'other' }) + row({ turn_id: 'old' })
+      + row({ root_turn_id: 'parent' }) + row({ type: 'item_started' }) + row())
+    await vi.waitFor(() => expect(onCodexItem.mock.calls).toEqual([['work', item]]))
+    expect(signals).toEqual([])
+  })
+
   it('binds Codex aborts and service failures to the open root turn across restarts', async () => {
     const row = (type: string, id: string, extra = {}) => jsonl({
       type: 'event_msg', payload: { type, root_turn_id: id, turn_id: id, ...extra },

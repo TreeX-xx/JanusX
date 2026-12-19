@@ -265,6 +265,11 @@
     }
   },
   "action": {
+    "expandHtml": "在右侧展开",
+    "returnToChat": "回到对话中操作",
+    "runHtml": "运行交互",
+    "inlineUnavailable": "无法在对话中预览，可打开原文件或重试。",
+    "interactivePreview": "HTML 交互预览",
     "openPreview": "打开预览",
     "confirm": "确认",
     "cancel": "取消",
@@ -397,8 +402,8 @@
     "toolLoadFailed": "工具内容加载失败",
     "tool": {
       "files": {
-        "title": "文件",
-        "shortTitle": "文件",
+        "title": "文件树",
+        "shortTitle": "文件树",
         "ariaLabel": "打开文件工具"
       },
       "git": {

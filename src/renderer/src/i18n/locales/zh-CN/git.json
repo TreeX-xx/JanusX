@@ -34,12 +34,17 @@
     "deleted": "{{count}} 删除"
   },
   "staged": {
-    "title": "暂存区",
+    "title": "已暂存",
     "unstageAll": "全部取消暂存",
     "empty": "暂无已暂存的文件"
   },
   "changes": {
-    "title": "工作区变更",
+    "title": "未暂存",
+    "turn": "本轮",
+    "turnHint": "仅筛选本轮涉及的文件。差异和暂存操作包含文件中的其他改动。",
+    "showStaged": "查看全部暂存 ({{count}})",
+    "noTurn": "本轮没有待提交的文件",
+    "all": "全部变更",
     "stageAll": "全部暂存",
     "open": "打开文件",
     "stage": "暂存更改",

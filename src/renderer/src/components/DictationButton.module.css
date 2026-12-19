@@ -1,4 +1,4 @@
-button.mic {
+button.mic, button.send {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -20,6 +20,12 @@ button.mic[aria-pressed="true"] {
 }
 button.mic[aria-busy="true"] { background: var(--shell-hover); color: var(--shell-text); }
 button.mic:disabled { opacity: .55; cursor: default; }
+.bar button.send:enabled {
+  background: var(--shell-text);
+  color: var(--shell-canvas);
+}
+.bar button.send:hover:enabled { opacity: .85; }
+.bar button.send:disabled { background: var(--shell-hover); color: var(--shell-dim); cursor: default; }
 /* The recording view takes the composer's normal layout slot. Keep the original
    editor mounted and focusable for its selection, keyboard shortcuts and undo stack. */
 [data-dictation-composer]:has(> .panel) {
@@ -93,8 +99,8 @@ button.mic:disabled { opacity: .55; cursor: default; }
 .wave i:nth-child(2), .wave i:nth-child(4) { height: 13px; }
 .wave i:nth-child(3) { height: 18px; }
 @media (prefers-reduced-motion: no-preference) {
-  button.mic { transition: transform 120ms ease-out, background 160ms, color 160ms, box-shadow 160ms; }
-  button.mic:active:enabled { transform: scale(.89); }
+  button.mic, button.send { transition: transform 120ms ease-out, background 160ms, color 160ms, box-shadow 160ms; }
+  button.mic:active:enabled, button.send:active:enabled { transform: scale(.89); }
   .spinner { animation: spin 850ms linear infinite; }
   [data-dictation-composer]:has(> .panel) {
     transition: border-radius 220ms ease-out, border-color 180ms, box-shadow 180ms !important;

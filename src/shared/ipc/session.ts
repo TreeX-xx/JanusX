@@ -127,6 +127,8 @@ export interface RecentSessionQuery {
 export interface RecentSessionResult {
   sessions: AgentSessionSummary[]
   bindings: Record<string, string>
+  /** Previous local record IDs mapped to the current row for the same native conversation. */
+  sessionAliases?: Record<string, string>
 }
 
 /**

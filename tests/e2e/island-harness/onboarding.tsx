@@ -12,6 +12,7 @@ import { createShellProfileSeed } from '../../../src/shared/shellProfiles'
 import { useWorkspaceStore } from '../../../src/renderer/src/stores/workspace'
 import { useRightToolStore } from '../../../src/renderer/src/stores/right-tools'
 import { useWorktreeStore } from '../../../src/renderer/src/stores/worktree'
+import { initBrowserEventSubscriptions } from '@/stores/browser'
 import { useBrowserOcclusionStore } from '../../../src/renderer/src/stores/browser-occlusion'
 import { useOnboardingStore } from '../../../src/renderer/src/stores/onboarding'
 import { useAppStore } from '../../../src/renderer/src/stores/app'
@@ -46,6 +47,25 @@ Object.assign(window.electron.workspace, {
 })
 Object.assign(window.electron.dialog, { openDirectory: async () => ({ canceled: state.cancel, filePaths: state.cancel ? [] : [workspace.path] }) })
 Object.assign(window.electron.shellProfiles, { list: async () => ({ entries: [createShellProfileSeed('win32')], hiddenCliPresets: [] }) })
+if (params.has('projectReview')) {
+  let show: (surfaceId: string) => void
+  window.electron.browser.onShowRequested = cb => { show = cb; return () => {} }
+  window.electron.browser.getState = async surfaceId => ({
+    surfaceId, carrier: 'pane', activeTabId: 'page', agentControlled: false,
+    tabs: [{ tabId: 'page', url: 'http://127.0.0.1/demo.html', title: 'demo.html', isLoading: false, canGoBack: false, canGoForward: false }],
+  })
+  window.electron.browser.setBounds = async () => {}
+  initBrowserEventSubscriptions()
+  Object.assign(window, { showBrowserPreview: () => show('preview') })
+  window.electron.git.status = async () => ({ isRepo: true, clean: false,
+    branch: { name: 'main', ahead: 0, behind: 0 },
+    changes: [
+      { path: 'README.md', status: 'M', staged: false, additions: 1, deletions: 1 },
+      { path: 'src/Preview.tsx', status: 'A', staged: false, additions: 12, deletions: 0 },
+    ],
+  })
+  window.electron.git.diff = async () => ({ content: '@@ -1 +1 @@\n-before\n+updated', truncated: false })
+}
 if (params.has('launcher')) {
   Object.assign(window, { activeLauncherTerminal: () => {
     const { terminals, activeTerminalId } = useWorkspaceStore.getState()
@@ -87,6 +107,8 @@ if (params.has('recentSessions')) {
   const noResume: AgentSessionSummary = { ...base, id: 'recent-readonly', title: '整理安装问题', engine: 'codex', providerSessionId: undefined }
   const live: AgentSessionSummary = { ...base, id: 'recent-live', title: undefined, engine: 'codex', status: 'active', providerSessionId: 'verified-codex' }
   const rows = [base, noResume, live]
+  let restored: AgentSessionSummary | undefined
+  const sessionAliases: Record<string, string> = {}
   let providerTitle: string | undefined = '优化后台安装提示'
   const sessionEvents = new Set<(event: { type: string; sessionId?: string }) => void>()
   const state = {
@@ -108,6 +130,7 @@ if (params.has('recentSessions')) {
     },
     backgroundUpdate: () => useWorkspaceStore.getState().updateTerminal('live-agent', { status: 'needs-approval', updatedAt: Date.now() }),
     closeLive: () => useWorkspaceStore.getState().removeTerminal('live-agent'),
+    closeRestored: () => useWorkspaceStore.getState().removeTerminal('recent-restored-' + state.resumed.length),
   }
   Object.assign(window, { recentSessionFixture: state })
   Object.assign(window.electron.externalCli, {
@@ -131,10 +154,13 @@ if (params.has('recentSessions')) {
       const bindings = Object.fromEntries(query.terminalIds.flatMap(id => {
         const item = terminals.find(terminal => terminal.id === id)
         if (item?.preset === 'codex') return [[id, live.id]]
-        if (item?.preset === 'claude') return [[id, base.id]]
+        if (item?.preset === 'claude') return [[id, restored?.id ?? base.id]]
         return []
       }))
-      return { sessions: structuredClone(rows), bindings }
+      return {
+        sessions: structuredClone(restored ? [restored, noResume, live] : rows),
+        bindings, sessionAliases: { ...sessionAliases },
+      }
     },
     get: async (id: string) => {
       state.opened.push(id)
@@ -146,19 +172,31 @@ if (params.has('recentSessions')) {
     },
     continue: async (input: SessionContinueInput) => {
       state.resumed.push(input)
-      const terminalId = 'recent-restored'
+      const terminalId = 'recent-restored-' + state.resumed.length
+      restored = { ...base, id: 'restored-session-' + state.resumed.length, continuedFrom: input.sessionId, status: 'active' }
+      for (const row of rows) {
+        if (row.providerSessionId === restored.providerSessionId) sessionAliases[row.id] = restored.id
+      }
+      rows.push(restored)
       useWorkspaceStore.getState().addTerminalForWorkspace({
         id: terminalId, workspaceId: workspace.id, name: 'Claude Code', cwd: workspace.path, preset: 'claude',
         shell: 'powershell.exe', pid: 201, status: 'wait',
       })
-      return { terminalId, sessionId: input.sessionId }
+      return { terminalId, sessionId: restored.id }
     },
   })
 }
 Object.assign(window.electron.terminal, {
   create: async () => { state.creates++; if (state.failTerminal) throw new Error('Fixture terminal failure'); return { pid: 100 + state.creates } },
 })
-Object.assign(window.electron.fileTree, { load: async () => [{ name: 'README.md', path: 'README.md', type: 'file' }], children: async () => [] })
+Object.assign(window.electron.fileTree, { load: async () => params.has('projectReview') ? [
+  { name: 'src', path: 'src', type: 'directory', loaded: true, children: [
+    { name: 'App.tsx', path: 'src/App.tsx', type: 'file' },
+    { name: 'Preview.tsx', path: 'src/Preview.tsx', type: 'file' },
+    { name: 'styles.css', path: 'src/styles.css', type: 'file' },
+  ] },
+  ...['demo.html', 'package.json', 'README.md'].map(name => ({ name, path: name, type: 'file' })),
+] : [{ name: 'README.md', path: 'README.md', type: 'file' }], children: async () => [] })
 Object.assign(window.electron.file, { read: async () => state.failRead ? { error: 'Fixture read failure' } : { content: '# Intro project\n\nA file to read during onboarding.' } })
 Object.assign(window.electron.window, {
   onEditorViewed: (callback: typeof viewed extends Set<infer T> ? T : never) => { viewed.add(callback); return () => viewed.delete(callback) },

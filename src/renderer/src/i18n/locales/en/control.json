@@ -10,6 +10,7 @@
   "reset": "Reset changes",
   "preview": {
     "heading": "Codex window preview",
+    "waiting": "Waiting for Codex to identify a window",
     "select": "Choose a window",
     "hint": "Select the window Codex is using. The preview stays on this Mac. Pausing or ending it leaves Codex running.",
     "search": "Search apps or windows",

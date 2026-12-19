@@ -41,6 +41,7 @@ export function ConversationSideChat({ owner, snapshot, workspacePath, visible, 
   const [candidate, setCandidate] = useState<ReturnType<typeof selectedSideChatSource>>()
   const [returnError, setReturnError] = useState(false)
   const editor = useRef<ConversationInputHandle>(null)
+  const submitButton = useRef<HTMLButtonElement>(null)
   const historyCursor = useRef(new InputHistoryCursor())
   const contextId = sideChatContextId(owner.terminalId)
   const references = useConversationContext(state => state.entries[contextId]) ?? []
@@ -179,9 +180,10 @@ export function ConversationSideChat({ owner, snapshot, workspacePath, visible, 
                 {addControl}
                 <SideChatControls snapshot={snapshot} selection={selection} panel={panel} setPanel={setPanel} disabled={!canAsk || busy}
                   onSelect={settings => { editSideChat(owner, { settings }); editor.current?.focus() }} />
-                <DictationButton editor={editor} scope={JSON.stringify([contextId, owner.threadId])} enabled={open} />
+                <DictationButton editor={editor} scope={JSON.stringify([contextId, owner.threadId])} enabled={open}
+                  sendButton={submitButton} sendDisabled={!canAsk || busy || importing || !!panel} />
                 {busy ? <button type="button" className={styles.send} aria-label={t('sideChat.stop')} title={t('sideChat.stop')} onClick={() => stopSideChat(owner)}><Square size={12} fill="currentColor" /></button>
-                  : <button type="submit" className={styles.send} aria-label={t('sideChat.send')} title={t('sideChat.send')} disabled={!canAsk || importing || !chat.draft.trim()}><ArrowUp size={16} /></button>}</div>
+                  : <button ref={submitButton} type="submit" className={styles.send} aria-label={t('sideChat.send')} title={t('sideChat.send')} disabled={!canAsk || importing || !chat.draft.trim()}><ArrowUp size={16} /></button>}</div>
             </>}
           </ConversationContext>
         </form>

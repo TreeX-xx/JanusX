@@ -2,8 +2,9 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Button } from '@janusx/ui'
 import { useTranslation } from 'react-i18next'
-import { CodeXml, Eye } from 'lucide-react'
+import { CodeXml, Eye, Play } from 'lucide-react'
 import { useThemeDefinition } from '@/stores/theme'
+import { InteractiveHtml } from './InteractiveHtml'
 import { InlineChart, parseChart } from './InlineChart'
 import { useConversationImagePreview } from '../ConversationImagePreview'
 import { DiagramView } from './DiagramView'
@@ -21,6 +22,7 @@ export function InlinePreview({ kind, source, children }: {
   const { t } = useTranslation('terminal')
   const theme = useThemeDefinition()
   const [code, setCode] = useState(false)
+  const [running, setRunning] = useState(false)
   const { open, preview } = useConversationImagePreview()
   const [result, setResult] = useState<string | null>()
   const tooLarge = source.length > (kind === 'mermaid' ? 50_000 : 100_000)
@@ -39,6 +41,10 @@ export function InlinePreview({ kind, source, children }: {
   const toggle = <Button variant="plain" size="small" onClick={() => setCode(!code)}>
     {code ? <Eye size={14} /> : <CodeXml size={14} />}{code ? t('inline.preview') : t('inline.code')}
   </Button>
+  if (kind === 'html' && running) return <div data-inline-preview="html">
+    <div hidden={code}><InteractiveHtml source={source} title={label} actions={toggle} /></div>
+    {code && <div className={styles.preview}><div className={styles.bar}><span>{label}</span>{toggle}</div>{children}</div>}
+  </div>
   if (kind === 'mermaid' && result && !failed) return <section className={styles.preview} data-inline-preview={kind} aria-label={label}>
     <div hidden={code}>
       <DiagramView src={result} onOpen={trigger => open(result, label, trigger, 'diagram')} onError={() => setResult(null)}>
@@ -51,6 +57,9 @@ export function InlinePreview({ kind, source, children }: {
   return <section className={styles.preview} data-inline-preview={kind} aria-label={label}>
     <div className={styles.bar}>
       <span>{label}</span>
+      {kind === 'html' && !failed && !code && <Button variant="plain" size="small" onClick={() => setRunning(true)}>
+        <Play size={14} />{t('common:action.runHtml')}
+      </Button>}
       {!failed && toggle}
     </div>
     {failed && <div role="status" className={styles.notice}>{t(tooLarge ? 'inline.large' : 'inline.invalid')}</div>}

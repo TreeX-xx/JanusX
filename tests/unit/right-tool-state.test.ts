@@ -328,23 +328,23 @@ describe('right tool persistence contract', () => {
     const { useAppStore } = appModule
     const { useRightToolStore } = storeModule
 
-    useRightToolStore.setState(preferences(['files'], 'files'))
-    useAppStore.getState().setPanelCollapsed(true)
-    useRightToolStore.getState().openTool('git')
-    expect(useAppStore.getState().panelCollapsed).toBe(false)
-
-    useAppStore.getState().setPanelCollapsed(true)
-    useRightToolStore.getState().activateTool('files')
-    expect(useAppStore.getState().panelCollapsed).toBe(false)
-
-    useRightToolStore.getState().toggleFromRail('files')
-    expect(useAppStore.getState().panelCollapsed).toBe(true)
-    expect(useRightToolStore.getState().openToolIds).toEqual(['files', 'git'])
-
-    useRightToolStore.setState(preferences(['files'], 'files'))
-    useAppStore.getState().setPanelCollapsed(false)
-    useRightToolStore.getState().closeTool('files')
-    expect(useAppStore.getState().panelCollapsed).toBe(true)
+    const { extensionRegistry } = await import('../../src/renderer/src/extensions/registry')
+    const { repositoryExtension } = await import('../../src/renderer/src/extensions/builtins')
+    const unregister = extensionRegistry.register(repositoryExtension.definition)
+    try {
+      useAppStore.getState().setPanelCollapsed(true)
+      useRightToolStore.getState().openTool('repository')
+      expect(useAppStore.getState().panelCollapsed).toBe(false)
+      useAppStore.getState().setPanelCollapsed(true)
+      useRightToolStore.getState().activateTool('repository')
+      expect(useAppStore.getState().panelCollapsed).toBe(false)
+      useRightToolStore.getState().toggleFromRail('repository')
+      expect(useAppStore.getState().panelCollapsed).toBe(true)
+      expect(useRightToolStore.getState().openToolIds).toEqual(['repository'])
+      useAppStore.getState().setPanelCollapsed(false)
+      useRightToolStore.getState().closeTool('repository')
+      expect(useAppStore.getState().panelCollapsed).toBe(true)
+    } finally { unregister() }
     expect(useRightToolStore.getState()).not.toHaveProperty('panelCollapsed')
   })
 })

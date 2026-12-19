@@ -24,6 +24,8 @@ test('a streamed visualization opens its HTML preview from the completed and rem
   await page.evaluate(() => (window as any).codexFixture.delta('\uE201'))
   const preview = answer.getByRole('link', { name: 'speed [design] #1.html Open preview', exact: true })
   await expect(preview).toHaveAttribute('title', path)
+  await expect(answer.locator('[data-preview-card="html"]')).toBeVisible()
+  await expect(preview).toBeVisible()
   await page.evaluate(() => (window as any).codexFixture.finish())
   await page.getByRole('button', { name: 'Remount', exact: true }).click()
   await preview.focus()

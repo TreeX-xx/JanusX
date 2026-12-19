@@ -1,5 +1,6 @@
 import { electron, expect, test, visibleDesktopStep, type ElectronApplication } from './fixtures/desktop-test'
 import { mkdtemp, mkdir, rename, writeFile, rm } from 'node:fs/promises'
+import { execFileSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { createServer } from 'node:http'
@@ -352,7 +353,8 @@ test('a single HTML file click opens the native browser and edit preview keeps t
   let app: ElectronApplication | undefined
   try {
     await mkdir(workspacePath)
-    await writeFile(filePath, '<title>Reading fixture</title><link rel="stylesheet" href="theme.css"><main>Saved</main>')
+    execFileSync('git', ['init', '-b', 'main'], { cwd: workspacePath })
+    await writeFile(filePath, '<title>Reading fixture</title><link rel="stylesheet" href="theme.css"><main>Saved</main><button onclick="document.querySelector(\'main\').textContent = 42">Try</button>')
     await writeFile(join(workspacePath, 'theme.css'), 'main { color: rgb(18, 52, 86) }')
     app = await electron.launch({ args: [resolve('out/main/index.js'), '--user-data-dir=' + join(root, 'data')], env: createDesktopTestEnv(root) })
     const page = await app.firstWindow()
@@ -364,11 +366,20 @@ test('a single HTML file click opens the native browser and edit preview keeps t
     }, workspacePath)
     await page.reload()
     const row = page.locator('[data-file-path="page.html"]')
-    const dock = page.locator('button[aria-controls="right-tool-panel"]')
-    await expect(dock).toBeVisible()
-    if (await dock.getAttribute('aria-expanded') !== 'true') await dock.click()
-    const files = page.locator('[data-rail-tool="files"]')
-    if (await files.getAttribute('aria-pressed') !== 'true') await files.click()
+    await page.locator('button[data-id="tool-menu"]').click()
+    await page.locator('[role="menuitem"][data-id="files"]').click()
+    await expect(page.locator('[data-pane-region="tools"] [data-file-path="page.html"]')).toBeVisible()
+    await row.locator('[data-git-status]').click()
+    const git = page.locator('[data-pane-region="tools"] [data-git-list]')
+    await expect(git.getByTestId('git-diff-detail')).toContainText('Reading fixture')
+    await git.getByRole('button', { name: 'page.html', exact: true }).click()
+    await expect(git.getByTestId('git-diff-detail')).toHaveCount(0)
+    await page.locator('button[data-id="tool-menu"]').click()
+    await page.locator('[role="menuitem"][data-id="files"]').click()
+    await expect(row).toBeVisible()
+    await page.locator('[data-tools-toggle]').click()
+    await expect(page.locator('[data-tools-toggle]')).toHaveAttribute('aria-expanded', 'false')
+    await page.locator('[data-tools-toggle]').click()
     await row.click()
     const edit = page.getByRole('button', { name: 'Edit preview', exact: true })
     await expect(edit).toBeVisible()
@@ -385,6 +396,10 @@ test('a single HTML file click opens the native browser and edit preview keeps t
       const guest = webContents.getAllWebContents().find(contents => contents.getURL() === url)
       return guest?.executeJavaScript("document.querySelector('main') && getComputedStyle(document.querySelector('main')).color")
     }, tab.url)).toBe('rgb(18, 52, 86)')
+    expect(await app.evaluate(async ({ webContents }, url) => {
+      const guest = webContents.getAllWebContents().find(contents => contents.getURL() === url)
+      return guest?.executeJavaScript("document.querySelector('button').click(); document.querySelector('main').textContent")
+    }, tab.url)).toBe('42')
     await edit.click()
     const editor = page.locator('[data-editor-host="embedded"]')
     await expect(editor.getByRole('radio', { name: 'Split', exact: true })).toBeChecked()

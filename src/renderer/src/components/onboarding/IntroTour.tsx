@@ -9,8 +9,7 @@ import { useBrowserOcclusion } from '@/hooks/useBrowserOcclusion'
 import { useI18n } from '@/i18n/useI18n'
 import { focusWorkspaceFront } from '@/lib/global-tool-entry'
 import { openSessionLauncher } from '@/lib/session-launcher'
-import { findTerminalPane, getLeafPanes } from '@/lib/workspace-pane'
-import { useAppStore } from '@/stores/app'
+import { FILES_VIEW, hasSelectedExtension, findTerminalPane, getLeafPanes } from '@/lib/workspace-pane'
 import { useAuxiliaryPanelsStore } from '@/stores/auxiliary-panels'
 import { useEditorStore } from '@/stores/editor'
 import { useGlobalToolsStore } from '@/stores/global-tools'
@@ -25,7 +24,7 @@ import styles from './Onboarding.module.css'
 const targets = {
   workspace: ['[data-session-launcher] [data-onboarding="add-workspace"]', '[data-onboarding="add-workspace"]'],
   launcher: ['[data-onboarding="launcher"]', '[data-new-session-entry]'],
-  files: ['[data-onboarding="files"]', '.workbench-dock-trigger'],
+  files: ['[data-onboarding="files"]', '[data-tools-toggle]'],
   tree: ['[data-onboarding="file-tree"]', '[data-onboarding="files"]'],
   history: ['nav [data-session-history-entry]', '.workbench-sidebar-trigger'],
 } as const
@@ -76,8 +75,7 @@ export function IntroTour() {
   const activeId = useWorkspaceStore(s => s.activeTerminalId)
   const launcher = useSessionLauncherRequest(facts.workspaceId)
   const detailOpen = useWorkbenchNavigation(s => !!(s.settings || s.runConfig || s.sessionReader))
-  const filePanel = useRightToolStore(s => s.activeToolId === 'files')
-  const collapsed = useAppStore(s => s.panelCollapsed)
+  const filesOpen = useGlobalToolsStore(s => !s.collapsed && hasSelectedExtension(s.paneTree, FILES_VIEW))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(false)
   const [folded, setFolded] = useState(false)
@@ -85,7 +83,6 @@ export function IntroTour() {
   const draggingTab = useWorkspaceStore(s => s.tabDragInFlight)
   const headingRef = useRef<HTMLHeadingElement>(null)
   const live = liveIntroTerminals(facts)
-  const filesOpen = filePanel && !collapsed
   const needsWorkspace = !facts.workspaceId && step !== 'workspace' && step !== 'history'
   const away = facts.historyVisible && step !== 'history'
   const satisfied = !away && isIntroStepSatisfied(step, facts)
@@ -129,12 +126,6 @@ export function IntroTour() {
       window.removeEventListener('drop', end, true)
     }
   }, [])
-
-  // Let the newly opened preview show through an unpinned file tree.
-  useEffect(() => {
-    const tools = useRightToolStore.getState()
-    if (step === 'files' && satisfied && facts.editorVisible && tools.activeToolId === 'files' && !tools.pinned) tools.hidePanel()
-  }, [step, satisfied, facts.editorVisible])
 
   if (hidden) return null
 

@@ -170,7 +170,10 @@ export interface FileTreeAPI {
   onChanged(callback: (payload: { workspacePath: string; changedFilePath?: string | null }) => void): () => void
 }
 
-export interface HtmlPreviewRequest { workspacePath: string; documentPath: string; content: string }
+export type HtmlPreviewRequest = { workspacePath: string; documentPath: string } & (
+  | { content: string; conversation?: false }
+  | { conversation: true; content?: never }
+)
 export interface FilePreviewLease { id: string; url: string }
 export type HtmlPreviewLease = FilePreviewLease
 

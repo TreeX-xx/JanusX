@@ -1,5 +1,5 @@
 import { useReducedMotion } from '@/lib/motion-preference'
-import { Button, ScrollArea } from '@janusx/ui'
+import { ScrollArea } from '@janusx/ui'
 import { memo, useState, useCallback, useEffect, useLayoutEffect, useMemo, useRef, type Dispatch, type SetStateAction, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useShallow } from 'zustand/react/shallow'
@@ -448,21 +448,17 @@ interface SplitPaneMenu extends PaneContentPickerProps {
 }
 
 function PaneActionsMenu({
-  onPreview,
   pane,
   open,
   onToggle,
   onSelect,
   onClose,
-  onEndSession,
   items,
 }: {
   open: boolean
   onToggle: (event: React.MouseEvent<HTMLButtonElement>) => void
   onSelect: (preset: TerminalPresetOption) => void
   onClose: () => void
-  onPreview?: () => void
-  onEndSession?: () => void
   pane?: SplitPaneMenu
   items: TerminalPresetOption[]
 }) {
@@ -479,7 +475,7 @@ function PaneActionsMenu({
   // Shell 区默认折叠：头部即默认 shell，展开后才铺开全部
   const defaultShell = shellItems.find((item) => item.isDefaultShell) ?? shellItems[0]
   const [shellOpen, setShellOpen] = useState(false)
-  const showPresets = !pane && !onEndSession
+  const showPresets = !pane
   const current = pane && activePaneTab(pane.leaf)
   const currentTerminal = current?.type === 'terminal' ? pane?.terminals.get(current.terminalId) : undefined
   const [anchorRect, setAnchorRect] = useState<PopoverAnchorRect | null>(null)
@@ -495,7 +491,7 @@ function PaneActionsMenu({
   // 覆盖整个 renderPanel 生命周期（含收回动画），原生视图让位后菜单可点。
   useBrowserOcclusion(renderPanel)
   const { t } = useI18n('terminal')
-  const triggerLabel = pane ? t('terminal:tab.paneActions') : onEndSession ? t('terminal:tab.sessionActions') : open ? 'Close terminal menu' : 'New Terminal'
+  const triggerLabel = pane ? t('terminal:tab.paneActions') : open ? 'Close terminal menu' : 'New Terminal'
   const paneHint = currentTerminal ? currentTerminal.cwd + ' · ' + t('terminal:tab.paneHint') : t('terminal:tab.paneHint')
 
 
@@ -586,7 +582,7 @@ function PaneActionsMenu({
       ? getContextPopoverPosition(anchorRect, panelSize, {
           width: window.innerWidth,
           height: window.innerHeight,
-        }, pane || onEndSession ? 'start' : 'center')
+        }, pane ? 'start' : 'center')
       : null
 
   const menuVisible = open && position !== null
@@ -622,7 +618,7 @@ function PaneActionsMenu({
           }
         } : undefined}
         onPointerDown={pane && !pane.tools && current ? event => pane.onDrag(current.id, event) : undefined}
-        className={pane?.tools ? styles.action : pane ? styles.headingButton : onEndSession ? styles.sessionActions : styles.action}
+        className={pane && !pane.tools ? styles.headingButton : styles.action}
         style={pane ? undefined : {
           width: TERMINAL_MENU_COLLAPSED_SIZE,
           height: TERMINAL_MENU_COLLAPSED_SIZE,
@@ -635,7 +631,7 @@ function PaneActionsMenu({
           {pane.leaf.tabs.length > 1 && <span aria-hidden="true" className={styles.headingCount}>+{pane.leaf.tabs.length - 1}</span>}
           <Ellipsis size={13} aria-hidden="true" className={styles.headingMore} />
           <span className="sr-only">{triggerLabel}</span>
-        </> : onEndSession ? <Ellipsis size={15} strokeWidth={1.7} aria-hidden="true" /> : <span
+        </> : <span
           aria-hidden="true"
           className="relative block h-[9px] w-[9px] transition-transform duration-200 ease-out"
           style={{ transform: open ? 'rotate(45deg)' : 'rotate(0deg)' }}
@@ -655,7 +651,7 @@ function PaneActionsMenu({
             ref={panelRef}
             data-terminal-menu-root="true"
             role="menu"
-            aria-label={pane || onEndSession ? triggerLabel : 'New terminal'}
+            aria-label={pane ? triggerLabel : 'New terminal'}
             aria-hidden={!open}
             {...(!open ? { inert: '' } : {})}
             onKeyDown={event => {
@@ -689,7 +685,7 @@ function PaneActionsMenu({
               borderColor: 'var(--control-border)',
               background: 'var(--popover-background)',
               boxShadow: 'var(--popover-shadow)',
-              transformOrigin: `${position.placement === 'above' ? 'bottom' : 'top'} ${pane || onEndSession ? 'left' : 'right'}`,
+              transformOrigin: `${position.placement === 'above' ? 'bottom' : 'top'} ${pane ? 'left' : 'right'}`,
               animation: exiting
                 ? `terminal-menu-out ${TERMINAL_MENU_EXIT_MS}ms ease-in forwards`
                 : 'terminal-menu-in 140ms ease-out',
@@ -872,15 +868,7 @@ function PaneActionsMenu({
                 </button>
               )
             })}
-            {onPreview && <Button role="menuitem" variant="ghost" size="small" onClick={onPreview}>Codex Live</Button>}
             {pane?.commands}
-            {onEndSession && (
-              <HoldToConfirm role="menuitem" label={t('terminal:tab.killCurrentTerminal')}
-                className={styles.endSession} onConfirm={onEndSession} disabled={!open}>
-                <X size={14} strokeWidth={1.6} aria-hidden="true" />
-                {t('common:holdToConfirm.aria', { label: t('terminal:tab.killCurrentTerminal') })}
-              </HoldToConfirm>
-            )}
           </div>,
           document.body,
         )}
@@ -1174,10 +1162,6 @@ function LeafPane({
       onCloseBrowserTab={onCloseBrowserTab} onCloseMarkdownTab={onCloseMarkdownTab} />}
   </>
   const terminalMenu = <PaneActionsMenu
-    onPreview={!toolsRegion && activeTerminal && window.electron.windowPreview ? () => {
-      onClosePaneMenu()
-      window.electron.windowPreview?.open('terminal:' + activeTerminal.id)
-    } : undefined}
     pane={paneHeading || toolsRegion ? { leaf, overflowIds: toolsRegion ? overflowIds : undefined, terminals: terminalsById, focused: isFocused, tools: toolsRegion, commands: paneCommands,
       onSelectContent: id => {
         onTabSelect(leaf.id, id)
@@ -1189,10 +1173,6 @@ function LeafPane({
     onSelect={item => onCreateTerminal(item, leaf.id)}
     onClose={onClosePaneMenu}
     items={terminalMenuItems}
-    onEndSession={actionsHost && activeTerminal ? () => {
-      onClosePaneMenu()
-      onKillTerminal(activeTerminal.id)
-    } : undefined}
   />
 
   return (
@@ -1230,7 +1210,12 @@ function LeafPane({
       )}
       {filesOnly ? null : paneHeading ? <div className={styles.paneHeading} data-pane-heading="">
         {terminalMenu}
-      </div> : actionsHost ? createPortal(terminalMenu, actionsHost) : <div className={styles.header}>
+      </div> : actionsHost && activeTerminal ? createPortal(
+        <HoldToConfirm key={activeTerminal.id} label={t('terminal:tab.endCurrentSession')}
+          className={styles.sessionClose} onConfirm={() => onKillTerminal(activeTerminal.id)}>
+          <X size={14} strokeWidth={1.6} aria-hidden="true" />
+        </HoldToConfirm>, actionsHost,
+      ) : <div className={styles.header}>
         {/*-- 仅标签滚动，动作区保持为不可收缩的兄弟节点，窄 pane 与多 tab 不会把按钮滚出视口。 --*/}
         <ScrollArea axis="x" scrollbar="hidden"
           data-tab-strip={leaf.id}

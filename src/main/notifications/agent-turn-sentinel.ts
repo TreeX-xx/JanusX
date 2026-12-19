@@ -36,6 +36,7 @@ export interface TurnSentinelDiagnostic {
 }
 
 export interface TurnSentinelBeginInput {
+  onCodexItem?: (turnId: string, item: unknown) => void
   providerTurnId?: string
   terminalId: string
   engine: AgentEngine
@@ -56,7 +57,12 @@ interface SentinelTurnState {
   sessionId?: string
   // Older hook senders lack the native turn ID. Bind it from the open root
   // turn at the initial EOF, then accept only an end bearing that same ID.
-  codex?: { turnId?: string; initialSize: number; explicit: boolean }
+  codex?: {
+    turnId?: string
+    initialSize: number
+    explicit: boolean
+    onItem?: TurnSentinelBeginInput['onCodexItem']
+  }
   watcher: FSWatcher | null
   offset: number
   remainder: Buffer
@@ -140,14 +146,20 @@ export function classifyTranscriptLine(line: string, sessionId?: string): Transc
 }
 
 // weave:terminal-cli-hooks
-function codexTurnSignal(line: string, turn: NonNullable<SentinelTurnState['codex']>, historical: boolean): TranscriptTurnSignal | null {
-  if (!/task_started|turn_context|task_complete|turn_aborted/.test(line)) return null
+function codexTurnSignal(line: string, turn: NonNullable<SentinelTurnState['codex']>, historical: boolean, sessionId?: string): TranscriptTurnSignal | null {
+  const liveItem = !historical && turn.onItem && sessionId && line.includes('"item_completed"') && line.includes('"cua_repl"')
+  if (!liveItem && !/task_started|turn_context|task_complete|turn_aborted/.test(line)) return null
   let record
   try { record = JSON.parse(line) } catch { return null }
   const payload = record?.payload
   const id = payload?.turn_id
   if (typeof id !== 'string' || (payload.root_turn_id && payload.root_turn_id !== id)) return null
   const event = record.type === 'event_msg' ? payload.type : undefined
+  // The initial tail can contain historical calls from a resumed thread.
+  if (liveItem && event === 'item_completed' && payload.thread_id === sessionId && id === turn.turnId) {
+    turn.onItem?.(id, payload.item)
+    return null
+  }
   if (event === 'task_started' || record.type === 'turn_context') {
     if (!turn.explicit && (historical || !turn.turnId)) turn.turnId = id
     return null
@@ -189,7 +201,9 @@ export class AgentTurnSentinel {
       transcriptPath,
       fileName: basename(transcriptPath).toLowerCase(),
       sessionId: input.sessionId,
-      codex: input.engine === 'codex' ? { turnId: input.providerTurnId, explicit: !!input.providerTurnId, initialSize: 0 } : undefined,
+      codex: input.engine === 'codex' ? {
+        turnId: input.providerTurnId, explicit: !!input.providerTurnId, initialSize: 0, onItem: input.onCodexItem,
+      } : undefined,
       watcher: null,
       offset: 0,
       remainder: EMPTY,
@@ -321,7 +335,7 @@ export class AgentTurnSentinel {
 
       const lineEnd = state.offset - data.length
       const signal = state.codex
-        ? codexTurnSignal(line, state.codex, lineEnd <= state.codex.initialSize)
+        ? codexTurnSignal(line, state.codex, lineEnd <= state.codex.initialSize, state.sessionId)
         : classifyTranscriptLine(line, state.sessionId)
       if (!signal) continue
 

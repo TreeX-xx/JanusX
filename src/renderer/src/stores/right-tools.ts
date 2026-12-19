@@ -7,6 +7,8 @@ import { useExperimentalStore } from './experimental'
 import { canonicalRightToolId, getRightToolDefinitions, getRightToolView, isRightToolEnabled } from '../right-tools/registry'
 import { extensionRegistry } from '@/extensions/registry'
 import { useWorkspaceStore } from './workspace'
+import { removeToolExtensions } from './global-tools'
+import { focusWorkspaceFront } from '@/lib/global-tool-entry'
 import {
   activateRightTool,
   clampRightToolPanelWidth,
@@ -120,6 +122,13 @@ export const useRightToolStore = create<RightToolStore>()(
           return
         }
         const id = canonicalRightToolId(toolId) as RightToolId
+        const view = getRightToolView(id)
+        if (view?.location === 'workspace') {
+          focusWorkspaceFront()
+          if (get().activeToolId && !useAppStore.getState().panelCollapsed) get().hidePanel()
+          useWorkspaceStore.getState().openExtensionView(view.id)
+          return
+        }
         const result = transition(get(), id)
         applyTransition(result)
       }
@@ -149,7 +158,11 @@ export const useRightToolStore = create<RightToolStore>()(
         dismissOverlay: () => set(state => ({ overlayDismissSequence: state.overlayDismissSequence + 1 })),
         openTool: toolId => route(toolId, openRightTool),
         activateTool: (toolId) => route(toolId, activateRightTool),
-        closeTool: (toolId) => applyTransition(closeRightTool(get(), toolId)),
+        closeTool: (toolId) => {
+          const view = getRightToolView(toolId)
+          if (view?.location === 'workspace') removeToolExtensions(tab => tab.viewId === view.id)
+          else applyTransition(closeRightTool(get(), toolId))
+        },
         toggleFromRail: (toolId) => route(toolId, toggleRightToolFromRail),
         setPanelWidth: (panelWidth, toolId) => {
           const id = canonicalRightToolId(toolId) as RightToolId | null | undefined

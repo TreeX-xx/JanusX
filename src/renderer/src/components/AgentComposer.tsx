@@ -431,7 +431,8 @@ export function AgentComposer({ terminalId, historyScope, workspacePath, referen
       <span className={styles.inputHint}>{t(snapshot?.settingsUpdating && !speedPending ? 'conversation.settingsUpdating' : 'conversation.inputHint')}</span>
       {projectId && workspacePath && <div className={styles.composerBranch}><WorktreeSelect workspaceId={projectId} cwd={workspacePath} fromSession disabled={switching} /></div>}
       <div className={styles.composerSubmit} data-composer-submit>
-        <DictationButton editor={inputRef} scope={JSON.stringify([terminalId, snapshot?.threadId])} enabled={visible && !switching} />
+        <DictationButton editor={inputRef} scope={JSON.stringify([terminalId, snapshot?.threadId])} enabled={visible && !switching}
+          sendButton={submitButton} sendDisabled={!canSend || importing} />
         {showStop && <button className={styles.submit} data-secondary={hasDraft || undefined} type="button" disabled={!available} aria-label={t('conversation.stop')} title={t('conversation.stop')} onClick={() => void action({ type: 'interrupt', controlEpoch: snapshot!.controlEpoch })}><Square size={12} fill="currentColor" aria-hidden="true" /></button>}
         {(!showStop || hasDraft) && <button ref={submitButton} className={styles.submit} type="submit" disabled={slash ? unsupportedArguments || !activeChoice || activeChoice.disabled : !canSend || importing || !hasDraft} aria-label={t(slash ? 'conversation.runCommand' : 'conversation.send')} title={t(slash ? 'conversation.runCommand' : 'conversation.send')}><ArrowUp size={18} aria-hidden="true" /></button>}
       </div>

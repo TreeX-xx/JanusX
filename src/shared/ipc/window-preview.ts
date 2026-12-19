@@ -14,7 +14,7 @@ export interface PreviewSource {
 }
 export type PreviewError = 'permission' | 'unavailable' | 'gone' | 'busy'
 export type PreviewAnchor = { owner: string; x: number; y: number; width: number; height: number }
-export type PreviewState = { source?: PreviewSource; paused: boolean; near: boolean }
+export type PreviewState = { source?: PreviewSource; waiting?: 'target' | PreviewError; paused: boolean; near: boolean }
 export type PreviewAction = 'ready' | 'toggle' | 'switch' | 'close' | { select: PreviewSource }
 export interface WindowPreviewAPI {
   open(owner: string): void

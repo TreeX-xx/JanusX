@@ -39,7 +39,12 @@
     "empty": "No staged files"
   },
   "changes": {
-    "title": "Working changes",
+    "title": "Unstaged",
+    "turn": "This turn",
+    "turnHint": "Filters by files touched this turn. Diffs and staging include other edits in each file.",
+    "showStaged": "Review all staged ({{count}})",
+    "noTurn": "No pending files from this turn",
+    "all": "All changes",
     "stageAll": "Stage all",
     "open": "Open file",
     "stage": "Stage change",

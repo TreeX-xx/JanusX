@@ -44,7 +44,7 @@ function useRecentSummaries(queryKey: string, visible: boolean): RecentSessionRe
         const received = await window.electron.session.recent(query)
         if (disposed) return
         setResult(received)
-        useRecentSessions.getState().reconcile(received.bindings)
+        useRecentSessions.getState().reconcile(received.bindings, received.sessionAliases)
       } catch {
         // Live terminals remain usable if the registry is temporarily unavailable.
       } finally {
@@ -131,7 +131,7 @@ export function SidebarRecentSessions({
     sessionIds: sortedIds([...visited, ...pinned].filter(key => key.startsWith('session:')).map(sessionId)),
     hiddenSessionIds: sortedIds(hidden.filter(key => key.startsWith('session:')).map(sessionId)),
   }
-  const { sessions, bindings } = useRecentSummaries(JSON.stringify(query), visible)
+  const { sessions, bindings, sessionAliases } = useRecentSummaries(JSON.stringify(query), visible)
   const [watching] = useState(() => new Set<string>())
   const live = useMemo(() => {
     const byId = new Map(sessions.map(session => [session.id, session]))
@@ -144,29 +144,32 @@ export function SidebarRecentSessions({
   }, [sessions, bindings])
   const rows = useMemo(() => {
     const byKey = new Map<RecentKey, RecentRow>()
-    const canonical = (key: RecentKey) => boundRecentKey(key, bindings)
+    const canonical = (key: RecentKey) => boundRecentKey(key, bindings, sessionAliases)
     for (const session of sessions) {
       if (session.workspaceId && !workspaceNames.has(session.workspaceId)) continue
       const key = sessionRecentKey(session.id)
+      if (canonical(key) !== key) continue
       byKey.set(key, { key, session })
     }
     const liveOrder: RecentKey[] = []
     for (const terminal of [...terminals].reverse()) {
       const key = canonical(terminalRecentKey(terminal.id))
       const prior = byKey.get(key)
-      if (!prior?.terminal || terminal.id === visibleTerminalId) byKey.set(key, { ...prior, key, terminal })
+      if (!prior?.terminal || terminal.id === visibleTerminalId) {
+        byKey.set(key, { key, terminal, session: live.get(terminal.id) ?? prior?.session })
+      }
       liveOrder.push(key)
     }
     const suppressed = new Set(hidden.map(canonical))
     const order = new Set([
       ...pinned.map(canonical), ...visited.map(canonical),
-      ...sessions.map(session => sessionRecentKey(session.id)), ...liveOrder,
+      ...sessions.map(session => canonical(sessionRecentKey(session.id))), ...liveOrder,
     ])
     return [...order].flatMap(key => {
       const row = byKey.get(key)
       return row && !suppressed.has(key) ? [row] : []
     }).slice(0, RECENT_SESSION_COUNT)
-  }, [bindings, sessions, terminals, workspaceNames, pinned, visited, hidden, visibleTerminalId])
+  }, [bindings, sessionAliases, live, sessions, terminals, workspaceNames, pinned, visited, hidden, visibleTerminalId])
 
   const titleTerminalIds = JSON.stringify(sortedIds(rows.flatMap(({ terminal }) =>
     terminal && hasLiveSessionTitle(terminal.preset) && !terminal.cwd.startsWith('janusx-workspace://') ? [terminal.id] : [])))

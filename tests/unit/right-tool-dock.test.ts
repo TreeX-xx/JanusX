@@ -8,6 +8,8 @@ import {
   CENTER_WORKSPACE_MIN_WIDTH,
   getRightDockLayout,
 } from '../../src/renderer/src/components/right-tools/layout'
+import { repositoryExtension } from '../../src/renderer/src/extensions/builtins'
+import { extensionRegistry } from '../../src/renderer/src/extensions/registry'
 import { RightToolRail } from '../../src/renderer/src/components/right-tools/RightToolRail'
 import {
   retryToolErrorBoundary,
@@ -60,41 +62,23 @@ describe('right dock lifecycle shell', () => {
 })
 
 describe('right tool rail', () => {
-  it('exposes all tools with non-color-only closed, open and active states', () => {
-    const markup = renderToStaticMarkup(
-      createElement(RightToolRail, {
-        openToolIds: ['files', 'git'],
-        activeToolId: 'git',
-        onToggleTool: vi.fn(),
-      }),
-    )
-
-    expect(markup).toContain('role="toolbar"')
-    const closed = renderToStaticMarkup(
-      createElement(RightToolRail, { openToolIds: [], activeToolId: null, onToggleTool: vi.fn() }),
-    )
-    expect(closed).toContain('data-state="closed"')
-    expect(markup).toContain('data-state="open"')
-    expect(markup).toContain('data-state="active"')
-    expect(markup).not.toContain('折叠右侧工具面板')
-    expect(markup).not.toContain('展开右侧工具面板')
-    expect(markup).toContain('common:rightTool.railButtonAria')
-    expect(markup).not.toContain('office')
-  })
-
-  it('associates each header button with its own panel', () => {
-    const markup = renderToStaticMarkup(
-      createElement(RightToolRail, {
-        openToolIds: ['files'],
-        activeToolId: 'files',
-        onToggleTool: vi.fn(),
-        visible: false,
-      }),
-    )
-
-    expect(markup).toContain('aria-controls="right-tool-panel-files"')
-    expect(markup).toContain('aria-expanded="false"')
-    expect(markup).not.toContain('common:rightDock.expandAria')
+  it('keeps project tabs off the rail and exposes plugin states and controls', () => {
+    const unregister = extensionRegistry.register(repositoryExtension.definition)
+    try {
+      const render = (openToolIds: string[], activeToolId: string | null, visible = true) => renderToStaticMarkup(
+        createElement(RightToolRail, { openToolIds, activeToolId, onToggleTool: vi.fn(), visible }),
+      )
+      const rail = render(['repository', 'files', 'git'], 'repository')
+      expect(rail).toContain('role="toolbar"')
+      expect(rail).toContain('data-state="active"')
+      expect(rail).toContain('common:rightTool.railButtonAria')
+      expect(rail).toContain('aria-controls="right-tool-panel-repository"')
+      expect(rail).not.toContain('data-rail-tool="files"')
+      expect(rail).not.toContain('data-rail-tool="git"')
+      expect(render(['repository'], null)).toContain('data-state="open"')
+      expect(render([], null)).toContain('data-state="closed"')
+      expect(render(['repository'], 'repository', false)).toContain('aria-expanded="false"')
+    } finally { unregister() }
   })
 
   it('hides the panel toggle when no tool is open', () => {

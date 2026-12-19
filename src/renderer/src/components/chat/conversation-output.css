@@ -1,8 +1,21 @@
 .conversation-file-link { display: inline-block; box-sizing: border-box; max-width: min(280px, 100%); padding: 0 6px; border: 1px solid var(--shell-border); border-radius: 5px; background: var(--shell-hover); vertical-align: text-bottom; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.6; }
-.markdown-preview.chat-markdown .conversation-artifact-link { display: inline-flex; align-items: baseline; gap: 10px; max-width: 100%; vertical-align: middle; padding: 2px 8px; border: 1px solid var(--shell-border); border-radius: 6px; font-size: 12px; text-decoration: none; white-space: nowrap; }
-.conversation-artifact-link > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.conversation-artifact-link > :last-child { color: var(--shell-muted); }
-.conversation-artifact-link:hover { background: var(--shell-hover); }
+.markdown-preview.chat-markdown .conversation-artifact-link {
+  display: inline-flex; align-items: center; gap: 12px; box-sizing: border-box;
+  width: min(100%, 440px); min-width: 0; margin-block: 5px; padding: 12px;
+  border: 1px solid var(--shell-border); border-radius: 12px; color: var(--shell-text);
+  background: var(--shell-canvas); vertical-align: middle; text-decoration: none;
+  font: 13px/1.45 system-ui, sans-serif; container-type: inline-size;
+}
+.markdown-preview.chat-markdown .conversation-artifact-link:hover { background: var(--shell-hover); text-decoration: none; }
+.conversation-artifact-link .artifact-icon { display: grid; flex: none; place-items: center; width: 38px; height: 40px; background: var(--shell-active); border-radius: 8px; }
+.conversation-artifact-link .artifact-caption { flex: 1; display: grid; min-width: 0; gap: 2px; }
+.conversation-artifact-link .artifact-caption > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.conversation-artifact-link .artifact-caption span, .conversation-artifact-link .artifact-open { font-size: 11px; color: var(--shell-muted); }
+.conversation-artifact-link .artifact-open { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+@container (max-width: 255px) {
+  .conversation-artifact-link .artifact-open { font-size: 0; gap: 0; }
+  .conversation-artifact-link .artifact-icon { width: 28px; height: 32px; }
+}
 .conversation-inline-image { display: block; max-width: 100%; padding: 0; border: 0; border-radius: 8px; background: transparent; cursor: zoom-in; }
 .conversation-inline-image > img { max-height: 340px; object-fit: contain; }
 .conversation-inline-image:disabled { cursor: default; }

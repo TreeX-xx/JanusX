@@ -1,7 +1,9 @@
 import './tool-palette'
 import { useGitStore } from '@/stores/git'
 import { useWorkspaceStore } from '@/stores/workspace'
-import { useRightToolStore } from '@/stores/right-tools'
+import { createRoot } from 'react-dom/client'
+import { GitPanel } from '@/components/GitPanel'
+import { registerProjectSession } from '@/stores/project-review'
 import type { GitFileChange, GitHistoryCommit } from '../../../src/shared/ipc/git'
 
 const hash = (i: number) => i.toString(16).padStart(40, 'a')
@@ -122,4 +124,16 @@ Object.assign(window, { gitWorkbenchFixture: {
   selectWorkspace: (id: string) => (window as any).builtinExtensionFixture.selectProject(id),
 } })
 await useGitStore.getState().fetchStatus('C:/palette')
-useRightToolStore.getState().activateTool('git')
+const root = createRoot(document.getElementById('root')!)
+const width = Number(new URLSearchParams(location.search).get('panel')) || 360
+function renderGit(open: boolean) {
+  root.render(open ? <aside style={{ height: '100vh', width, marginLeft: 'auto', background: 'var(--shell-canvas)' }}><GitPanel /></aside> : null)
+}
+Object.assign((window as any).gitWorkbenchFixture, {
+  renderGit,
+  selectTurn: (paths: string[]) => {
+    useWorkspaceStore.setState({ activeTerminalId: 'review', terminals: [{ id: 'review', cwd: 'C:/palette' } as any] })
+    registerProjectSession({ id: 'review', cwd: 'C:/palette', turn: 't1', paths, canAttach: true })
+  },
+})
+renderGit(true)

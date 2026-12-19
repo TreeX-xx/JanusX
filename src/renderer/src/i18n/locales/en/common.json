@@ -265,6 +265,11 @@
     }
   },
   "action": {
+    "expandHtml": "Expand on right",
+    "returnToChat": "Return to chat",
+    "runHtml": "Run in chat",
+    "inlineUnavailable": "Inline preview unavailable. Open the file or retry.",
+    "interactivePreview": "Interactive HTML",
     "openPreview": "Open preview",
     "confirm": "Confirm",
     "cancel": "Cancel",

@@ -57,19 +57,22 @@ export function useToolboxEntries(): ToolboxEntry[] {
   })
   const openState = { ...resolveGlobalToolOpenState(paneTree), browser: browserSurfaceId !== null }
   return [
-    ...(window.electron.windowPreview ? [{
+    ...(typeof window !== 'undefined' && window.electron?.windowPreview ? [{
       id: 'codex-live', icon: <MonitorPlay className={styles.menuIcon} size={16} />,
       label: 'Codex Live', actionLabel: 'Codex Live', opened: false, disabled: !terminalId,
       open: () => { if (terminalId) window.electron.windowPreview?.open('terminal:' + terminalId) },
     }] : []),
     ...dockTools.map(tool => {
-      const project = tool.id === 'files' || tool.id === 'git' || getRightToolView(tool.id)?.scope === 'project'
+      const view = getRightToolView(tool.id)
+      const project = view?.scope === 'project'
       const Icon = tool.iconComponent ?? Puzzle
       const label = rightToolLabel(tool, t)
       return {
         id: tool.id, icon: <Icon className={styles.menuIcon} size={16} aria-hidden="true" />,
         label, actionLabel: label, project, disabled: project && !workspaceId,
-        opened: openRightTools.includes(tool.id),
+        opened: view?.location === 'workspace'
+          ? getLeafPanes(paneTree).some(leaf => leaf.tabs.some(tab => tab.type === 'extension' && tab.viewId === view.id))
+          : openRightTools.includes(tool.id),
         open: () => useRightToolStore.getState().openTool(tool.id),
       }
     }),

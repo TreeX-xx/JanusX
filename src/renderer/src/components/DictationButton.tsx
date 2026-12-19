@@ -1,22 +1,28 @@
 import { Button } from '@janusx/ui'
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
-import { createPortal } from 'react-dom'
-import { CircleAlert, LoaderCircle, Mic, Square, X } from 'lucide-react'
+import { createPortal, flushSync } from 'react-dom'
+import { ArrowUp, CircleAlert, LoaderCircle, Mic, Square, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { ConversationInputHandle } from './ConversationInput'
 import styles from './DictationButton.module.css'
 
 type Editor = ConversationInputHandle | HTMLTextAreaElement | HTMLInputElement
 type Status = 'starting' | 'recording' | 'finishing' | 'error'
-type Props = { editor: RefObject<Editor>; scope: string; enabled: boolean }
+type Props = {
+  editor: RefObject<Editor>
+  scope: string
+  enabled: boolean
+  sendButton: RefObject<HTMLButtonElement>
+  sendDisabled?: boolean
+}
 const element = (editor: Editor) => 'element' in editor ? editor.element : editor
 
 // weave:workbench-conversation-dictation
-export function DictationButton({ editor, scope, enabled }: Props) {
+export function DictationButton({ editor, scope, enabled, sendButton, sendDisabled }: Props) {
   const { t, i18n } = useTranslation('terminal')
   const api = window.electron?.dictation
   const button = useRef<HTMLButtonElement>(null)
-  const session = useRef<{ cancel(): void; stop(): void }>()
+  const session = useRef<{ cancel(): void; stop(action?: 'draft' | 'send'): void }>()
   const [status, setStatus] = useState<Status>()
   const [message, setMessage] = useState('')
   const [seconds, setSeconds] = useState(0)
@@ -43,6 +49,7 @@ export function DictationButton({ editor, scope, enabled }: Props) {
     const display = (text: string) => text.replace(/\[\[[^\]]+\]\]/g, token => labels.get(token) || token)
     setDraft({ host, before: display(value.slice(0, start)), after: display(value.slice(end)) })
     let recording = false
+    let sendOnFinal = false
     let ticker: ReturnType<typeof setInterval> | undefined
     setSeconds(0)
     setMessage('')
@@ -60,9 +67,10 @@ export function DictationButton({ editor, scope, enabled }: Props) {
     }
     const active = {
       cancel() { close(); api.command({ action: 'cancel', id }) },
-      stop() {
+      stop(action: 'draft' | 'send' = 'draft') {
         if (!recording) return
         recording = false
+        sendOnFinal = action === 'send'
         clearInterval(ticker)
         setStatus('finishing')
         api.command({ action: 'stop', id })
@@ -78,13 +86,20 @@ export function DictationButton({ editor, scope, enabled }: Props) {
       else {
         close()
         if (update.state === 'error') return fail(update.text)
+        if (!update.text.trim()) return fail('empty')
         const current = editor.current
         if (!current || !target?.isConnected || element(current) !== target) return
         if (current.value !== value || value.length - (end - start) + update.text.length > 32000) return fail('changed')
         current.focus()
         current.setSelectionRange(start, end)
         // A single native edit preserves undo and existing reference chips.
-        if (document.activeElement !== target || !document.execCommand('insertText', false, update.text)) fail('changed')
+        const insert = () => document.activeElement === target && document.execCommand('insertText', false, update.text)
+        // Commit the controlled draft before using the composer's normal send/queue action.
+        const inserted = sendOnFinal ? flushSync(insert) : insert()
+        if (!inserted) return fail('changed')
+        if (sendOnFinal && current.value === value.slice(0, start) + update.text + value.slice(end)) {
+          sendButton.current?.click()
+        }
       }
     })
     const cancelOnEdit = () => active.cancel()
@@ -163,9 +178,12 @@ export function DictationButton({ editor, scope, enabled }: Props) {
           : status === 'error' ? <CircleAlert size={16} /> : <Mic size={16} />}
         {listening && <time>{String(Math.floor(seconds / 60)).padStart(2, '0')}:{String(seconds % 60).padStart(2, '0')}</time>}
         <span role="status">{t(!listening && listeningHint ? 'dictation.local' : 'dictation.' + status)}</span>
-        {trigger}
         <Button variant="plain" size="icon" type="button" className={styles.mic} title={t('dictation.cancel')} aria-label={t('dictation.cancel')}
           onClick={() => { session.current?.cancel(); setStatus(undefined) }}><X size={15} /></Button>
+        {trigger}
+        {status !== 'error' && <Button variant="plain" size="icon" type="button" className={styles.send}
+          title={t('dictation.send')} aria-label={t('dictation.send')} disabled={!listening || sendDisabled}
+          onClick={() => session.current?.stop('send')}><ArrowUp size={18} /></Button>}
       </div>
     </div>, draft.host)
 }

@@ -9,6 +9,7 @@ export function RoundtableComposer({ draftKey, seed, label, action, enabled, all
 }) {
   const [value, setValue] = useState(() => saved(draftKey) ?? seed ?? '')
   const field = useRef<HTMLTextAreaElement>(null)
+  const submitButton = useRef<HTMLButtonElement>(null)
   const composing = useRef(false)
   const handled = useRef(receipt?.id)
   const focusOnMount = useRef(focusInput)
@@ -38,8 +39,9 @@ export function RoundtableComposer({ draftKey, seed, label, action, enabled, all
         }} />
     </div>
     <div className="rt-composer-bar"><span>{label}</span>{choice}
-      <DictationButton editor={field} scope={draftKey} enabled={enabled} />
-      <button className="rt-send" type="submit" disabled={!canSend} aria-label={action} title={action}>
+      <DictationButton editor={field} scope={draftKey} enabled={enabled}
+        sendButton={submitButton} />
+      <button ref={submitButton} className="rt-send" type="submit" disabled={!canSend} aria-label={action} title={action}>
       <span>{action}</span><i><ArrowUp size={15} /></i>
     </button></div>
   </form>

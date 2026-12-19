@@ -16,7 +16,15 @@ export function registerWindowPreview(getWindow: () => BrowserWindow | null) {
   const executable = app.isPackaged ? join(process.resourcesPath, 'janus-window-preview')
     : join(app.getAppPath(), '.cache', 'native', architecture, 'janus-window-preview')
   let reader: ReturnType<typeof start> | undefined
-  const find = registerPreviewPanels(getWindow, id => reader?.release(id))
+  const find = registerPreviewPanels(getWindow, id => reader?.release(id), async () => {
+    const host = getWindow()
+    if (!host || host.isDestroyed()) return 'unavailable'
+    const key = 'codex-' + randomUUID()
+    const connection = getReader(host.webContents)
+    const result = await connection.next(key, 'list')
+    connection.stop(key)
+    return typeof result === 'string' || Array.isArray(result) ? result : 'unavailable'
+  })
   function trusted(event: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent) {
     return event.senderFrame === event.sender.mainFrame && find(event.sender)
   }

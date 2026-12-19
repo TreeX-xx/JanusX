@@ -10,6 +10,7 @@ async function installDictation(page: Page) {
       command({ id, action }) {
         commands.push(action)
         const send = (state: DictationUpdate['state'], text: string) => listeners.forEach(cb => cb({ id, state, text }))
+        if (action === 'stop') Object.assign(window, { finishDictation: send })
         if ((window as any).delayDictation) return
         if (action === 'start') { send('recording', ''); send('preview', '正在听写') }
         if (action === 'stop') send('final', '语音输入')
@@ -65,7 +66,7 @@ test('one click keeps listening until the same button is clicked again', async (
   await mic.click()
   const stop = page.getByRole('button', { name: /Finish and insert into draft/ })
   await expect(stop).toHaveAttribute('aria-pressed', 'true')
-  await expect(page.getByText('Listening · Click again to finish')).toBeVisible()
+  await expect(page.getByText('Listening · Enter to keep draft')).toBeVisible()
   await expect(stop).toBeVisible()
   await expect(page.getByText('00:01', { exact: true })).toBeVisible()
   const composer = page.locator('[data-dictation-composer]').filter({ has: input })
@@ -93,12 +94,57 @@ test('one click keeps listening until the same button is clicked again', async (
   expect(await page.evaluate(() => (window as any).codexFixture.calls.sends)).toEqual([])
 })
 
+test('one click sends the final transcript with the draft exactly once', async ({ page }) => {
+  await openCodex(page)
+  const input = page.getByRole('combobox', { name: 'Message Codex', exact: true })
+  await input.fill('检查功能')
+  await input.press('Home')
+  await input.press('ArrowRight')
+  await input.press('ArrowRight')
+  await page.getByRole('button', { name: /Dictate on this Mac/ }).click()
+  await page.evaluate(() => { (window as any).delayDictation = true })
+  const send = page.getByRole('button', { name: 'Finish dictation and send message' })
+  expect(await send.evaluate(button => getComputedStyle(button.querySelector('svg')!).stroke !== getComputedStyle(button).backgroundColor)).toBe(true)
+  await send.click()
+  await expect(send).toBeDisabled()
+  await input.press('Enter')
+  expect(await page.evaluate(() => (window as any).codexFixture.calls.sends)).toEqual([])
+  await page.evaluate(() => {
+    const finish = (window as any).finishDictation
+    finish('final', '语音输入')
+    finish('final', '重复结果')
+  })
+  await expect.poll(() => page.evaluate(() => (window as any).codexFixture.calls.sends)).toEqual(['检查语音输入功能'])
+  await expect(input).toHaveText('')
+  expect(await page.evaluate(() => (window as any).dictationCommands)).toEqual(['start', 'stop'])
+})
+
+test('closing while finishing or receiving an empty result never sends the existing draft', async ({ page }) => {
+  await openCodex(page)
+  const input = page.getByRole('combobox', { name: 'Message Codex', exact: true })
+  await input.fill('保留草稿')
+  for (const cancel of [true, false]) {
+    await page.getByRole('button', { name: /Dictate on this Mac/ }).click()
+    await page.evaluate(() => { (window as any).delayDictation = true })
+    await page.getByRole('button', { name: 'Finish dictation and send message' }).click()
+    if (cancel) await page.getByRole('button', { name: /Close or cancel dictation/ }).click()
+    await page.evaluate(text => {
+      (window as any).delayDictation = false
+      ;(window as any).finishDictation('final', text)
+    }, cancel ? '迟到的结果' : ' ')
+    if (!cancel) await expect(page.getByText('No speech detected. Please try again.')).toBeVisible()
+    await expect(input).toHaveText('保留草稿')
+    expect(await page.evaluate(() => (window as any).codexFixture.calls.sends)).toEqual([])
+  }
+})
+
 test('clicking again during startup cancels the pending capture', async ({ page }) => {
   await openCodex(page)
   await page.evaluate(() => { (window as any).delayDictation = true })
   const mic = page.getByRole('button', { name: /Dictate on this Mac/ })
   await mic.click()
   await expect(page.getByText('Preparing on-device dictation…')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Finish dictation and send message' })).toBeDisabled()
   await page.locator('button[aria-busy="true"][aria-pressed="false"]').click()
   await expect(mic).toBeEnabled()
   expect(await page.evaluate(() => (window as any).dictationCommands)).toEqual(['start', 'cancel'])
@@ -127,4 +173,9 @@ test('Janus morphs its textarea in place and restores a selection on cancel', as
   await host.getByRole('button', { name: /Finish and insert/ }).click()
   await expect(input).toHaveValue('前语音输入后')
   await expect(host.locator('.janus-chat-send')).toBeVisible()
+  await input.fill('')
+  await mic.click()
+  await host.getByRole('button', { name: 'Finish dictation and send message' }).click()
+  await expect(page.locator('[data-last-sent-prompt]')).toHaveAttribute('data-last-sent-prompt', '语音输入')
+  await expect(input).toHaveValue('')
 })

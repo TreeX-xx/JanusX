@@ -1,4 +1,5 @@
 import { describe, it, expect, onTestFinished, vi } from 'vitest'
+import { registerCodexLive } from '../../src/main/computer/codex-preview'
 import { CodexConversation, DesktopCodexConversation, codexLoopbackEnv } from '../../src/main/terminal/codex-conversation'
 import { parseConversationSlashCommand } from '../../src/shared/conversation-display'
 import { EventEmitter, once } from 'node:events'
@@ -23,6 +24,22 @@ describe('desktop Codex reading window', () => {
   }
   const prompt = { id: 'input', type: 'userMessage', content: [{ type: 'text', text: 'Same question' }] }
   const answer = { id: 'reply', type: 'agentMessage', phase: 'final_answer', text: 'Final answer' }
+
+  it('routes live Computer Use to its own terminal only during the active turn', () => {
+    const { complete, emit } = desktop()
+    const host = { list: vi.fn(), show: vi.fn(), close: vi.fn() }
+    registerCodexLive(host)
+    const item = { id: 'cua', type: 'mcpToolCall', server: 'cua_repl', tool: 'js', status: 'completed', result: { content: [] } }
+    complete('history', item)
+    emit('turn/started', { turn: { id: 'work' } })
+    emit('item/completed', { threadId: 'elsewhere', turnId: 'work', item })
+    complete('history', item)
+    expect(host.show).not.toHaveBeenCalled()
+    complete('work', item)
+    expect(host.show.mock.calls).toEqual([['terminal:desktop', 'codex:work']])
+    emit('turn/completed', { turn: { id: 'work', status: 'interrupted' } })
+    expect(host.close).toHaveBeenCalledWith('terminal:desktop', 'codex:work')
+  })
 
   it('keeps prompts, steers and answers after both native limits, with failures and active output intact', () => {
     const { controller, complete, emit } = desktop()

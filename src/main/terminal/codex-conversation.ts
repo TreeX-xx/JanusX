@@ -1,5 +1,6 @@
 // Engine-owned implementation. See weave:agent-superagent-recovery
 import { CodexFigmaConnection } from './codex-figma'
+import { codexLive } from '../computer/codex-preview'
 import { randomUUID } from 'node:crypto'
 import { CodexConversation as NativeCodexConversation } from '@janus-agent/janus-agent/superagent/native/codex-conversation'
 import { recordUnsuccessfulTurn, type CodexUpdatePrompt, type CodexUpdateCommand, type ConversationCommand, type ConversationPlan, type ConversationSnapshot } from '../../shared/conversation-display'
@@ -134,6 +135,16 @@ export class DesktopCodexConversation extends NativeCodexConversation {
       }, 500)
     }
     const turn = message.params?.turn
+    const params = message.params
+    if (codexLive && this.state.threadId && params?.threadId === this.state.threadId) {
+      if (message.method === 'item/completed' && this.state.turnId && params.turnId === this.state.turnId) {
+        codexLive.observe(this.id, this.state.turnId, params.item)
+      } else if (message.method === 'turn/completed' && turn?.id === this.state.turnId) {
+        codexLive.end(this.id, turn.status === 'completed')
+      } else if (message.method === 'turn/started' && turn?.id !== this.state.turnId) {
+        codexLive.end(this.id)
+      }
+    }
     if (message.method === 'turn/completed' && message.params?.threadId === this.state.threadId && (turn?.status === 'interrupted' || turn?.status === 'failed')) {
       recordUnsuccessfulTurn(this.state, turn.id)
     }
@@ -148,6 +159,7 @@ export class DesktopCodexConversation extends NativeCodexConversation {
   }
 
   override dispose(): Promise<void> {
+    codexLive?.end(this.id)
     this.figma.dispose()
     clearTimeout(this.reportTimer)
     this.quotaCwd = this.quotaThread = undefined
@@ -204,6 +216,7 @@ export class DesktopCodexConversation extends NativeCodexConversation {
         })
       }
       if (scope !== threadId) {
+        codexLive?.end(id)
         scope = threadId; source = undefined; restored.clear(); observed.clear(); observedRevision = -1
         this.restoring = Promise.resolve()
       }

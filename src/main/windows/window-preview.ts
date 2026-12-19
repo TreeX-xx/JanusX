@@ -1,7 +1,8 @@
 // weave:workbench-browser
 import { BrowserWindow, ipcMain, screen, type WebContents } from 'electron'
 import { join } from 'node:path'
-import { WINDOW_PREVIEW, type PreviewAction, type PreviewAnchor, type PreviewState } from '../../shared/ipc/window-preview'
+import { WINDOW_PREVIEW, type PreviewAction, type PreviewAnchor, type PreviewError, type PreviewSource, type PreviewState } from '../../shared/ipc/window-preview'
+import { codexLive, registerCodexLive } from '../computer/codex-preview'
 import { onComputerPreview } from '../computer/preview'
 import { loadRendererWindow } from './renderer-loader'
 import { previewBounds, toViewBounds } from './view-bounds'
@@ -14,7 +15,7 @@ type Panel = {
   state: PreviewState
 }
 
-export function registerPreviewPanels(getHost: () => BrowserWindow | null, release: (id: number) => void) {
+export function registerPreviewPanels(getHost: () => BrowserWindow | null, release: (id: number) => void, list: () => Promise<PreviewSource[] | PreviewError>) {
   const panels = new Map<string, Panel>()
   let timer: ReturnType<typeof setInterval> | undefined
   const find = (sender: WebContents) => [...panels.values()].find(p => p.win?.webContents === sender)
@@ -39,6 +40,7 @@ export function registerPreviewPanels(getHost: () => BrowserWindow | null, relea
     announce()
   }
   function reset() {
+    codexLive?.reset()
     for (const panel of panels.values()) dismiss(panel)
     panels.clear()
   }
@@ -60,7 +62,7 @@ export function registerPreviewPanels(getHost: () => BrowserWindow | null, relea
     if (!host || !panel.anchor || !host.isVisible() || host.isMinimized()) return dismiss(panel)
     const parent = host.getContentBounds()
     const pane = toViewBounds(panel.anchor, host.webContents.getZoomFactor())
-    const picker = !panel.state.source
+    const picker = !panel.state.source && !panel.state.waiting
     const bounds = previewBounds(parent, pane, picker)
     if (!bounds) return dismiss(panel)
     if (panel.win) {
@@ -87,7 +89,7 @@ export function registerPreviewPanels(getHost: () => BrowserWindow | null, relea
   }
 
   let hostContents: WebContents | undefined
-  function open(owner: string, run?: string, source?: PreviewState['source']) {
+  function open(owner: string, run?: string, source?: PreviewSource, error?: PreviewError) {
     const host = getHost()
     if (!host || host.isDestroyed()) return
     if (hostContents !== host.webContents) {
@@ -101,17 +103,32 @@ export function registerPreviewPanels(getHost: () => BrowserWindow | null, relea
       host.on('restore', announce)
     }
     const panel = panels.get(owner)
+    const waiting = !source && run?.startsWith('codex:') ? error ?? 'target' : undefined
     if (panel) {
-      if (!run || (panel.run === run && panel.state.source?.id === source?.id && panel.state.source?.pid === source?.pid)) return
+      if (!run || (panel.run === run && panel.state.waiting === waiting
+        && panel.state.source?.id === source?.id && panel.state.source?.pid === source?.pid)) return
+      const paused = panel.run === run && panel.state.paused
       panel.run = run
-      panel.state = { source, paused: false, near: false }
+      panel.state = { source, waiting, paused, near: false }
       place(panel)
       update(panel)
     } else {
-      panels.set(owner, { owner, run, state: { source, paused: false, near: false } })
+      panels.set(owner, { owner, run, state: { source, waiting, paused: false, near: false } })
       announce()
     }
   }
+  registerCodexLive({
+    list,
+    show(owner, run, source, error) {
+      const panel = panels.get(owner)
+      // Manual previews and the Janus computer controller own their selection.
+      if (!panel || panel.run === run) open(owner, run, source, error)
+    },
+    close(owner, run) {
+      const panel = panels.get(owner)
+      if (panel?.run === run) close(panel)
+    },
+  })
   onComputerPreview((owner, run, source) => {
     if (source) return open(owner, run, source)
     const panel = panels.get(owner)
@@ -131,9 +148,13 @@ export function registerPreviewPanels(getHost: () => BrowserWindow | null, relea
   ipcMain.on(WINDOW_PREVIEW.action, (event, action: PreviewAction) => {
     const panel = find(event.sender)
     if (!panel || event.senderFrame !== event.sender.mainFrame) return
-    if (action === 'close') return close(panel)
+    if (action === 'close') {
+      codexLive?.dismiss(panel.owner)
+      return close(panel)
+    }
     if (action === 'toggle') panel.state.paused = !panel.state.paused
     if (action === 'switch' || (typeof action === 'object' && action?.select)) {
+      if (panel.run?.startsWith('codex:')) codexLive?.dismiss(panel.owner)
       panel.state = { source: action === 'switch' ? undefined : action.select, paused: false, near: false }
       place(panel)
     }

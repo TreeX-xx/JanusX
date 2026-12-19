@@ -10,6 +10,7 @@
   "reset": "还原更改",
   "preview": {
     "heading": "Codex 窗口预览",
+    "waiting": "正在等待 Codex 确定操作窗口",
     "select": "选择要观看的窗口",
     "hint": "选择 Codex 正在操作的窗口。预览只在本机显示，暂停或结束预览不影响 Codex。",
     "search": "搜索应用或窗口",

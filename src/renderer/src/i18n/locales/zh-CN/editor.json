@@ -33,7 +33,7 @@
     "tooLarge": "此 STL 超出 {{limit}} MiB 的预览上限。"
   },
   "fileTree": {
-    "searchPlaceholder": "搜索文件...",
+    "searchPlaceholder": "搜索文件或路径",
     "ariaContent": "文件浏览器内容",
     "loading": "正在加载文件树…",
     "loadError": "无法读取文件树",
@@ -41,6 +41,9 @@
     "noMatch": "无匹配文件",
     "reloadFailed": "目录刷新失败",
     "operationFailed": "文件操作失败",
+    "collapseTree": "折叠所有目录",
+    "attachToChat": "加入当前对话",
+    "showChange": "查看文件差异",
     "openInVSCode": "在 VS Code 中打开工作区",
     "openVSCodeFailed": "无法打开 VS Code",
     "nameInvalid": "名称不能为空，且不能包含 / 或 \\",
@@ -85,10 +88,7 @@
       "binary": "BIN"
     },
     "directoryChange": {
-      "additions": "新增",
-      "deletions": "删除",
-      "connector": "和",
-      "contains": "包含{{additions}}{{connector}}{{deletions}}"
+      "count": "{{count}} 个文件有变更"
     }
   },
   "project": {

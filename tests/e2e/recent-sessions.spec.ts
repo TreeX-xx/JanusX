@@ -156,8 +156,30 @@ test('recent sessions keep closed conversations readable and resume only on expl
   expect(await page.evaluate(() => (window as any).recentSessionFixture.resumed)).toEqual([
     { sessionId: 'recent-closed', mode: 'resume', workspaceId: 'intro-project', initialView: 'conversation' },
   ])
+  await expect(closed).toHaveCount(1)
   await expect(closed).toHaveAccessibleDescription(/空闲/)
+  await expect(closed).toHaveAccessibleDescription(/已固定/)
+  await expect(recent.locator('[data-recent-session]').first()).toHaveAttribute('data-recent-session', 'session:restored-session-1')
+  await expect(recent.locator('[data-recent-session="session:recent-closed"]')).toHaveCount(0)
   await expect(closed).toHaveAttribute('aria-current', 'true')
+})
+
+test('closing and resuming from recent twice keeps one entry pointing at the latest terminal', async ({ page }) => {
+  await page.goto('/onboarding.html?existing&recentSessions')
+  const recent = page.getByRole('region', { name: '最近会话', exact: true })
+  const row = recent.getByRole('button', { name: '补齐工作台使用说明', exact: true })
+  for (const attempt of [1, 2]) {
+    await expect(row).toHaveAccessibleDescription(/已关闭/)
+    await row.click()
+    await page.getByRole('region', { name: '会话阅读' }).getByRole('button', { name: '继续会话' }).click()
+    await expect(recent.locator('[data-recent-session]').first()).toHaveAttribute('data-recent-session', 'session:restored-session-' + attempt)
+    await expect(row).toHaveCount(1)
+    await expect(row).toHaveAttribute('aria-current', 'true')
+    await page.evaluate(() => (window as any).recentSessionFixture.closeRestored())
+  }
+  await expect(row).toHaveAccessibleDescription(/已关闭/)
+  await row.click()
+  await expect.poll(() => page.evaluate(() => (window as any).recentSessionFixture.opened.at(-1))).toBe('restored-session-2')
 })
 
 test('recent rows focus existing terminals and keep visit order during background updates', async ({ page }) => {
