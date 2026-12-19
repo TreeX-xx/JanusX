@@ -2,7 +2,6 @@ import { DictationButton } from './DictationButton'
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { findTerminalInState, useWorkspaceStore } from '../stores/workspace'
 import { useTranslation } from 'react-i18next'
-import { useBrowserOcclusion } from '@/hooks/useBrowserOcclusion'
 import { useOutsidePress } from '@/hooks/useOutsidePress'
 import { ArrowUp, Check, ChevronDown, Square, Sparkles, Terminal, FileText, Command, Plus, SlidersHorizontal, RefreshCw } from 'lucide-react'
 import { CLAUDE_CLEAR_COMMANDS, parseConversationSlashCommand, type ConversationCommand, type ConversationSnapshot, type ConversationSpeedTier } from '../../../shared/conversation-display'
@@ -162,10 +161,10 @@ export function AgentComposer({ terminalId, historyScope, workspacePath, referen
   const canConfigure = available && snapshot?.capabilities.settings && !snapshot.modelsLoading && !snapshot.modelsError
     && !(['claude', 'opencode'].includes(snapshot.engine) && (snapshot.turnId || snapshot.approvals.length || snapshot.needsTerminal))
   const panelTrigger = panel === 'model' ? modelButton : panel === 'effort' ? effortButton : panel === 'speed' ? speedButton : null
-  const close = (restore = false) => {
+  const close = useCallback((restore = false) => {
     if (restore) (panelTrigger?.current ?? inputRef.current)?.focus()
     setPanel(null); setDismissed(draft)
-  }
+  }, [panelTrigger, inputRef, draft])
   const changeContextOpen = useCallback((value: boolean) => {
     setContextOpen(value)
     if (value) { setPanel(null); setDismissed(draft) }
@@ -173,7 +172,14 @@ export function AgentComposer({ terminalId, historyScope, workspacePath, referen
   const open = (next: Panel) => { setContextOpen(false); setPanel(next); setSearch(''); setActive(next === 'effort' ? Math.max(0, efforts.findIndex(option => option.effort === snapshot?.effort)) : 0) }
   useEffect(() => { if (panel === 'effort' || panel === 'speed') optionList.current?.focus(); else if (panel) searchRef.current?.focus() }, [panel])
   const pickerVisible = visible && currentPanel !== null
-  useBrowserOcclusion(pickerVisible)
+  // The picker stays inside this pane. A neighboring native view takes focus
+  // without delivering its pointer events to the host document.
+  useEffect(() => {
+    if (!pickerVisible) return
+    const dismiss = () => close()
+    window.addEventListener('blur', dismiss)
+    return () => window.removeEventListener('blur', dismiss)
+  }, [pickerVisible, close])
   useOutsidePress(pickerVisible, target => Boolean(
     picker.current?.contains(target) || panelTrigger?.current?.contains(target)
     // Apply command needs the highlighted option until the form submits.

@@ -1,6 +1,6 @@
 import { createLegacyBlueprintFixture } from '../../scripts/plugins/legacy-blueprint-fixture.mjs'
 import { developerPackageButton } from '../../scripts/plugins/desktop-development.mjs'
-import { test, expect, electron, type ElectronApplication } from './fixtures/desktop-test'
+import { test, expect, electron, visibleDesktopStep, type ElectronApplication } from './fixtures/desktop-test'
 import { execFileSync } from 'node:child_process'
 import { once } from 'node:events'
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
@@ -9,6 +9,8 @@ import { prepareBlueprintDevelopment, prepareBlueprintPair } from '../../scripts
 import { createDesktopTestEnv, seedIntroducedLearning } from './desktop-test-env'
 import { SUPPORTED_HARNESS_PROFILE } from '@janus-agent/harness-node'
 import { randomUUID } from 'node:crypto'
+import { CODEX_CONVERSATION_CAPABILITIES, type ConversationSnapshot } from '../../src/shared/conversation-display'
+import { TERMINAL_EVENT_CHANNELS, type TerminalCreatedEvent } from '../../src/shared/ipc/terminal'
 
 async function closeTestDesktop(app: ElectronApplication) {
   if (process.platform !== 'darwin') return app.close()
@@ -598,6 +600,45 @@ test('opens Blueprint Plus through the toolbox and initializes only the selected
     await expect.poll(nativeWidth).toBeGreaterThan(initialWidth + 40)
     await page.mouse.up()
     expect(await nativeWidth()).toBeGreaterThan(initialWidth + 40)
+
+    // Exercise the real composer and native Plus view without launching a CLI.
+    const id = randomUUID()
+    const host = await app.browserWindow(page)
+    const terminal: TerminalCreatedEvent = {
+      id, workspaceId: workspace.id, cwd: project, preset: 'codex', shell: '', pid: 42, conversationEnabled: true, initialView: 'conversation',
+    }
+    await host.evaluate((win, { channel, terminal }) => win.webContents.send(channel, terminal), { channel: TERMINAL_EVENT_CHANNELS.created, terminal })
+    await page.locator(`[data-sidebar-terminal="${id}"]`).click()
+    const session = page.locator(`[data-agent-session="${id}"]`)
+    await expect(session).toBeVisible()
+    const snapshot: ConversationSnapshot = {
+      id, engine: 'codex', capabilities: CODEX_CONVERSATION_CAPABILITIES, revision: 1, mode: 'conversation', controlEpoch: 0,
+      connection: 'ready', threadId: id, turnId: null, submitting: false, items: [], approvals: [], needsTerminal: false, truncated: false,
+      model: 'fixture', effort: 'medium', modelsLoading: false, settingsUpdating: false, models: [{
+        model: 'fixture', displayName: 'Fixture', description: '', defaultEffort: 'medium', efforts: [{ effort: 'medium', description: '' }],
+      }],
+    }
+    await host.evaluate((win, { channel, snapshot }) => win.webContents.send(channel, snapshot), { channel: TERMINAL_EVENT_CHANNELS.conversation, snapshot })
+    const effort = session.getByRole('button', { name: '选择推理强度' })
+    await expect(effort).toBeEnabled()
+    const input = session.getByRole('combobox', { name: /Codex/ })
+    await input.fill('保留这条草稿')
+    await expect.poll(nativeWidth).toBeGreaterThan(0)
+    await effort.click()
+    await expect(session.locator('[data-panel="effort"]')).toBeVisible()
+    expect(await nativeWidth()).toBeGreaterThan(0)
+    await visibleDesktopStep('Focusing Plus dismisses the picker without clearing the draft', async () => {
+      // Playwright emulates focus in both pages. Let Electron move it between native views.
+      await host.evaluate(win => { win.focus(); win.webContents.focus() })
+      const cdp = await page.context().newCDPSession(page)
+      await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: false })
+      await expect(effort).toHaveAttribute('aria-expanded', 'true')
+      await app!.evaluate(({ webContents }, url) => webContents.getAllWebContents().find(view => view.getURL() === url)!.focus(), plus.url())
+      await expect(effort).toHaveAttribute('aria-expanded', 'false')
+      await expect(input).toHaveText('保留这条草稿')
+    })
+    await plus.getByRole('button', { name: '切换工作树' }).click()
+    await expect(plus.getByRole('option', { name: /blueprint-empty/ })).toBeVisible()
   } catch (error) {
     for (const page of app?.context().pages() ?? []) if (page.url().startsWith('janusx-plugin:')) {
       console.log(await page.locator('body').innerText().catch(() => 'closed'))
