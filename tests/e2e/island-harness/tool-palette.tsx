@@ -1,4 +1,4 @@
-import { repositoryExtension } from '@/extensions/builtins'
+import { BUILTIN_RIGHT_EXTENSIONS, repositoryExtension } from '@/extensions/builtins'
 import { TitlebarToolGroup } from '@/components/TitlebarToolGroup'
 import { selectSessionHistory } from '../../../src/shared/session-history'
 import type { SessionHistoryRequest } from '../../../src/shared/ipc/session'
@@ -95,7 +95,26 @@ useWorkspaceStore.setState({
   fileTreeLoadState: 'idle',
 })
 await useGitStore.getState().fetchStatus('C:/palette')
-useRightToolStore.setState({ openToolIds: ['files', 'git', 'repository'], activeToolId: 'files', ...(previewWidth ? { pinned: true, inspectorWidth: previewWidth } : {}) })
+// Files and Git normally live in workspace panes. For dock-specific tests,
+// contribute their real views as right-side extensions under distinct IDs.
+const rail = params.has('rail')
+const extraTools = params.has('many') ? Array.from({ length: 16 }, (_, i) => ({
+  id: 'tool-' + i, title: 'Inspector ' + i, location: 'right' as const, scope: 'application' as const,
+  component: () => <input aria-label={'Inspector ' + i} data-rail-field={i} />,
+})) : []
+if (rail) extensionRegistry.register({
+  id: 'fixture.rail',
+  views: [...BUILTIN_RIGHT_EXTENSIONS.map(({ tool, definition }) => ({
+    ...definition.views[0], id: tool.id, location: 'right' as const,
+  })), ...extraTools],
+})
+useRightToolStore.setState({
+  openToolIds: rail
+    ? ['extension:fixture.rail/files', 'extension:fixture.rail/git', 'repository', ...extraTools.map(tool => `extension:fixture.rail/${tool.id}` as const)]
+    : ['files', 'git', 'repository'],
+  activeToolId: rail ? 'extension:fixture.rail/files' : 'files',
+  ...(previewWidth ? { pinned: true, inspectorWidth: previewWidth } : {}),
+})
 useAppStore.setState({ panelCollapsed: false })
 const toolActivations: Array<string | null> = []
 useRightToolStore.subscribe((state, previous) => {

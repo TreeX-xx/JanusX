@@ -255,6 +255,48 @@
     "cancel": "Cancel",
     "retryWorker": "Retry startup"
   },
+  "board": {
+    "title": "Workspace",
+    "independent": "Parallel work",
+    "tabs": "Conversation and workspace",
+    "chat": "Conversation",
+    "read": "Expand SuperAgent conversation",
+    "handoff": "Dependencies",
+    "lastCommand": "Last command",
+    "attention": "Work needs attention",
+    "choose": "Choose a work group",
+    "orchestrate": "Flow",
+    "links": "Show task dependencies",
+    "connection": "{{from}} → {{to}}",
+    "layout": "Show {{count}} work cards",
+    "expand": "Enlarge work card",
+    "restore": "Back to workspace",
+    "inspect": "View work details and controls",
+    "detail": "Details",
+    "add": "Follow up",
+    "followUp": "Follow up with “{{title}}”",
+    "invalid": "This result needs to be checked again.",
+    "verifying": "Checking the delivery and execution status.",
+    "state": {
+      "waiting": "Waiting",
+      "queued": "Queued",
+      "paused": "Paused",
+      "starting": "Starting",
+      "running": "Running",
+      "decision": "Needs you",
+      "checking": "Checking",
+      "done": "Done",
+      "blocked": "Blocked",
+      "stopped": "Stopped"
+    },
+    "wait": {
+      "capacity": "Starts when capacity is available.",
+      "previous-execution": "Waiting for the previous execution to end.",
+      "paused": "Dispatch paused.",
+      "environment": "Waiting for checkout approval.",
+      "checkpoint": "Checking the handoff version."
+    }
+  },
   "superagent": {
     "hostUnavailable": "Your draft is saved. Check that SuperAgent is installed and enabled in Settings → Plugins.",
     "open": "Super Agent",

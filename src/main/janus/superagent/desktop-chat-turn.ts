@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto'
+import { estimateContextTokens } from '@janus-agent/chat-core'
 import { ContextReadEvidence } from '@janus-agent/janus-agent/superagent/context-reader'
 import type { JsonValue } from '@janusx/plugin-sdk'
 import { createSuperAgentChatTurn as createEngineTurn } from './chat-tools'
 import type { WorkerBackend } from '../../../shared/superagent'
 import { projectWorkflowOrigin, projectWorkflowSelection, type ProjectWorkflowSelection } from '../../../shared/project-workflow'
-import { DesktopSuperAgentService } from './desktop-service'
+import { COORDINATOR_PAGE_TOKENS, DesktopSuperAgentService } from './desktop-service'
 import { projectWorkflowInstructions, projectWorkflowTools, type AdmittedWorkflowInput, type CoordinatorTool } from './project-workflow-tools'
 import { bindEngineLabels, inlineWorkflowPlan, inputEngineLabels } from './workflow-engine-labels'
 
@@ -103,6 +104,18 @@ export async function createSuperAgentChatTurn(options: Parameters<typeof create
       const plan = tools.find(tool => tool.name === 'work_plan')
       if (!plan) throw new Error('SuperAgent workflow scheduler is unavailable')
       ports.localTools = tools.map(tool => {
+        if (tool.name === 'work_read_resource') return { ...tool, execute: async (call, signal) => {
+          const result = await tool.execute(call, signal)
+          if (result.isError || estimateContextTokens(result.content) <= COORDINATOR_PAGE_TOKENS) return result
+          // Keep the engine's authorization, version check and repeat-read guard.
+          // Only overflow requires a smaller, version-pinned page and new receipt.
+          const original = JSON.parse(result.content)
+          if (original.status !== 'available') return result
+          signal.throwIfAborted()
+          const { resourceId, version, offset } = original
+          const page = await service.context.read(scope.workspaceId, { resourceId, version, offset }, COORDINATOR_PAGE_TOKENS - 64)
+          return { ...result, content: JSON.stringify(evidence.offer(page)) }
+        } }
         if (tool.coordinatorAccess !== 'coordinate') return tool
         const execute = ['work_plan', 'work_route'].includes(tool.name) ? routed(tool) : tool.execute
         return { ...tool, parameters: tool.name === 'work_plan' ? inlineWorkflowPlan : tool.parameters, execute: async (call, signal) => {
@@ -133,6 +146,7 @@ export async function createSuperAgentChatTurn(options: Parameters<typeof create
       })
       ports.localTools.push(...projectWorkflowTools(service, options.workspaceId, admitted, unreadInput, lifetime, routed(plan)))
       return context + '\nWorker policy: ' + JSON.stringify(await service.workerPolicy?.policy()) + '. Use only enabled backends. Report explicit disabled requests.'
+        + '\nPrefer the fewest independent deliverables. Continue related live work. Group compatible read-only checks, build and release notes in the same verification step. Split on actual dependencies, write boundaries or explicit roles, engines and requested parallel checks. Honor selected workflows. In chat summarize progress and outstanding decisions briefly. Leave commands and full evidence on the cards.'
         + '\n' + await invoke('turn.instructions') + '\nFor work_plan, set engineLabel on the corresponding node for each inline engine label, using its 1-based position in this input. The host resolves its backend. Leave unlabeled nodes without engineLabel.' + '\n' + projectWorkflowInstructions
         + (options.workerBackend ? '\nHost-selected Worker backend for current input: ' + options.workerBackend + '. Preserve it when arranging work.' : '')
         + selectionInstruction(options.projectWorkflow)

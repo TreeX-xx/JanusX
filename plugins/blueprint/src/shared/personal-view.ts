@@ -6,7 +6,7 @@ const label = z.string().trim().min(1).max(100)
 const coordinate = z.number().finite().min(0).max(100)
 const position = z.object({ id, x: coordinate, y: coordinate }).strict()
 export type Position = z.infer<typeof position>
-const source = z.object({ topic: id, check: id.optional(), section: id.optional() }).strict()
+export const source = z.object({ topic: id, check: id.optional(), section: id.optional() }).strict()
   .refine(r => !r.check || !r.section, 'Choose check or section')
 export type SourceRef = z.infer<typeof source>
 const tone = z.enum(['neutral', 'green', 'rose', 'violet']).optional()
@@ -63,8 +63,8 @@ export function library(value: unknown): Library {
 // Use the same index on both sides. Labels and proof status are read live. Only
 // interpretations need a fingerprint, never the source text in personal storage.
 export type ViewTopic = {
-  id: string; hash: string; title: string; state: string; role?: string; rules?: string[]
-  checks: { key: string; expect: string; status: string; rules?: string[] }[]
+  id: string; hash: string; title: string; state: string; role?: string; rules?: string[]; inputs?: string[]
+  checks: { key: string; expect: string; status: string; rules?: string[]; inputs?: string[]; proof?: { basis: string } }[]
   sections: { key: string; title: string }[]
 }
 export type ViewIndex = Map<string, ViewTopic>
@@ -78,7 +78,7 @@ export function resolveSource(index: ViewIndex, ref: SourceRef) {
     ref: section ? topic.id + '#section/' + section.key : topic.id }
 }
 
-async function fingerprint(index: ViewIndex, s: Scene['steps'][number]) {
+export async function fingerprint(index: ViewIndex, s: Scene['steps'][number], trackEvidence = false) {
   const match = resolveSource(index, s.source)
   if (!match) return ''
   const { topic, check } = match
@@ -86,8 +86,14 @@ async function fingerprint(index: ViewIndex, s: Scene['steps'][number]) {
   const rules = new Set([...(topic.rules ?? []), ...checks.flatMap(c => c.rules ?? [])])
   const evidence = [...rules].sort().map(key => index.get(key))
   if (evidence.some(t => !t || t.state !== 'confirmed')) return ''
-  const payload = [s.source, topic.state, check ? checks.map(c => [c.key, c.expect]).sort() : topic.hash,
+  const payload: unknown[] = [s.source, topic.state, check ? checks.map(c => [c.key, c.expect]).sort() : topic.hash,
     evidence.map(t => [t!.id, t!.hash])]
+  // A scenario may rely on a particular verification. Ordinary views show
+  // proof live and keep their existing fingerprints when only the status changes.
+  if (trackEvidence) {
+    if (check && s.wholeTopic) payload.push(topic.hash)
+    payload.push(topic.inputs, checks.map(c => [c.key, c.status, c.proof?.basis, c.inputs]).sort())
+  }
   const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(payload)))
   return Array.from(new Uint8Array(bytes), n => n.toString(16).padStart(2, '0')).join('')
 }

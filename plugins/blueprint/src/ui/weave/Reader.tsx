@@ -1,16 +1,16 @@
 import { Button } from '@janusx/ui'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { plugin } from '../client'
 import { t } from '../i18n'
 import { Select } from '../Select'
 import { Markdown } from '../Markdown'
 import { ArrowUpRight, ChevronRight, FileText, X } from '../WorkbenchIcons'
-import { body, inputRef, linkedItem, kindName, statusName, type Check, type Link, type Project, type Selection } from './model'
+import { assetReferences, body, extension, inputRef, linkedItem, kindName, statusName, type Check, type Link, type Project, type Selection } from './model'
+import { assetSummary } from './asset-summary'
 import { stages } from './work'
 import type { View } from './Canvas'
 import { Focus, Glyph, LinkIcon, ModuleMark, Pencil, Star, Trace } from './icons'
 import { AssetPreview, isText, sizeLabel } from './AssetPreview'
-import { weave, type Original } from './api'
+import { openSource, weave, type Original } from './api'
 
 type ReaderProps = View & {
   positions: Map<string, number>; related: boolean; setRelated(related: boolean): void
@@ -52,6 +52,8 @@ export function Reader({ model, active, selection, select, star, starred, mode, 
   const { ref, kind, hash, status, path, parent } = active
   const asset = kind === 'asset'
   const media = asset && !isText(active)
+  const heading = useMemo(() => asset && source && extension(active) === 'md'
+    ? assetSummary(source.text, 'md').title : undefined, [asset, active, source])
   const fileSize = useMemo(() => asset && source ? sizeLabel(new TextEncoder().encode(source.text).length) : '', [asset, source])
   useEffect(() => {
     setSource(undefined); setError('')
@@ -76,25 +78,21 @@ export function Reader({ model, active, selection, select, star, starred, mode, 
       check.scrollIntoView({ block: 'center' })
     } else pane.scrollTop = positions.get(key) ?? 0
   }, [key, positions, selection.check, source, related, kind, error, media])
-  const open = async () => {
-    try {
-      const expectedVersion = hash ?? (await weave<{ version: string }>({ op: 'input', path })).version
-      await plugin().workspace.openDocument({ path, expectedVersion })
-    } catch (e) { setError(String(e)) }
-  }
-  const references = links.filter(l => l.label !== '所属模块')
+  const open = () => openSource(active).catch(e => setError(String(e)))
+  const references = asset ? assetReferences(links) : links.filter(l => l.label !== '所属模块')
+  const relatedLinks = asset ? references : links
   const preview = references.slice(0, 5)
   const linkRow = (link: Link) => {
     const other = model.items.get(link.ref)
     return <Button variant="plain" className="wv-link" key={link.ref + link.label + link.note} disabled={!other} onClick={() => select(link.ref)} title={other?.path ?? link.ref}>
       <Glyph kind={other?.kind ?? 'knowledge'}/><span>{other?.title ?? link.ref}{link.note && ' · ' + link.note}</span>
-      <small>{link.changed ? t('来源已变化') : t(link.label)}</small><ChevronRight size={13}/>
+      {(!asset || link.changed || link.label !== '引用文档') && <small>{link.changed ? t('来源已变化') : t(link.label)}</small>}<ChevronRight size={13}/>
     </Button>
   }
   return <aside className="wv-reader">
     <nav>
       <Button variant="plain" aria-pressed={!related} onClick={() => setRelated(false)}><FileText size={15}/>{t(asset ? '资料预览' : '原文')}</Button>
-      <Button variant="plain" aria-pressed={related} onClick={() => setRelated(true)}><LinkIcon size={15}/>{t('关联')}<small>{links.length}</small></Button>
+      <Button variant="plain" aria-pressed={related} onClick={() => setRelated(true)}><LinkIcon size={15}/>{t(asset ? '引用文档' : '关联')}<small>{relatedLinks.length}</small></Button>
       <Button variant="plain" aria-label={t('收起阅读面板')} onClick={hide}><X size={15}/></Button>
     </nav>
     {!related && headings.length >= 4 && <div className="wv-contents">
@@ -114,7 +112,8 @@ export function Reader({ model, active, selection, select, star, starred, mode, 
         <Button variant="plain" title={t('在工作区打开')} onClick={() => void open()}><ArrowUpRight/></Button>
       </div>
       {media && !related && <AssetPreview key={hash} item={active}/>}
-      <h2 title={path}>{active.title}</h2>
+      <h2 title={path} className={heading && !related ? 'wv-reading-filename' : undefined}>{related && heading ? heading : active.title}</h2>
+      {related && heading && <small>{active.title}</small>}
       {status && <div className="wv-status">
         {active.stage ? <span data-stage={active.stage}><i/>{t(stages[active.stage])}</span> : <span data-status={status}>{t(statusName[status])}</span>}
         {!!checks.length && !related && <Button variant="plain" title={t('查看验收条件')} onClick={showChecks}>
@@ -129,7 +128,7 @@ export function Reader({ model, active, selection, select, star, starred, mode, 
         })}
       </div>}
       {error && <p role="alert">{error}</p>}
-      {related ? <section>{links.length ? links.map(linkRow) : <small>{t('暂无关联')}</small>}</section> : <>
+      {related ? <section>{relatedLinks.length ? relatedLinks.map(linkRow) : <small>{t(asset ? '暂无文档引用此资料' : '暂无关联')}</small>}</section> : <>
         {!!active.topic?.sections.length && <div className="wv-sections">{active.topic.sections.map(s =>
           <Button variant="plain" key={s.key} onClick={() => select(ref + '#section/' + s.key)}><Glyph kind={s.kind}/>
             <small>{t(kindName[s.kind])}</small><span>{s.title}</span><ChevronRight size={13}/></Button>)}</div>}
@@ -144,7 +143,7 @@ export function Reader({ model, active, selection, select, star, starred, mode, 
           <div className="wv-checks">{checks.map(c => <Condition key={c.key} check={c} model={model} select={select}/>)}</div>
         </details>}
         {asset && !preview.length && <section><small>{t('暂无文档引用此资料')}</small></section>}
-        {!!preview.length && <section><h3>{t(asset ? '引用此资料' : '关联文档')}<Button variant="plain" onClick={() => setRelated(true)}>{t('全部')} {asset ? references.length : links.length}<ChevronRight size={13}/></Button></h3>{preview.map(linkRow)}</section>}
+        {!!preview.length && <section><h3>{t(asset ? '引用此资料' : '关联文档')}<Button variant="plain" onClick={() => setRelated(true)}>{t('全部')} {relatedLinks.length}<ChevronRight size={13}/></Button></h3>{preview.map(linkRow)}</section>}
       </>}
       <code className="wv-path">{path}</code>
     </div>

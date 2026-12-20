@@ -28,7 +28,7 @@
   visibility: hidden;
   transition: --superagent-worker-reveal var(--worker-motion), visibility 0s 240ms;
 }
-.workerSlot[data-expanded=true] { --superagent-worker-reveal: 1; visibility: visible; transition-delay: 0s; }
+.workerSlot[data-expanded=true] { --superagent-worker-reveal: 1; visibility: inherit; transition-delay: 0s; }
 .workerDock { flex: none; width: var(--worker-panel-width); min-height: 0; background: var(--shell-canvas); }
 .workerLayout[data-compact=true] > .workerSlot {
   position: absolute;

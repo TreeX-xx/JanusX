@@ -25,7 +25,7 @@ export type Link = { ref: string; label: string; note?: string; incoming: boolea
 export type BoardFilter = { lane?: Stage; module?: string }
 export type AssetFilter = { module?: string; extension?: string; list?: boolean }
 export type Selection = {
-  mode: 'overview' | 'focus' | 'trace' | 'work' | 'ideas' | 'dependencies' | 'personal' | 'assets'; ref: string; scope?: string
+  mode: 'overview' | 'focus' | 'trace' | 'work' | 'ideas' | 'dependencies' | 'personal' | 'scenarios' | 'assets'; ref: string; scope?: string
   assets?: AssetFilter; branch?: string
   personal?: string; map?: { module?: string; query?: string }
   anchor?: string; check?: string; filter?: BoardFilter; related?: boolean; graph?: boolean; page?: number
@@ -122,6 +122,20 @@ export function project(snapshot: Snapshot) {
   return { ...snapshot, materials, items, links, all, modules, root, requirements, byPath, children, totals, first, trail }
 }
 export type Project = ReturnType<typeof project>
+// Several citations (including verification reports) can point to one document.
+export function assetReferences(links: Link[]) {
+  const documents = new Map<string, Link>()
+  for (const link of links) {
+    if (!link.incoming) continue
+    const prior = documents.get(link.ref)
+    if (!prior) documents.set(link.ref, { ...link })
+    else {
+      prior.changed ||= link.changed
+      if (link.note && link.note !== prior.note) prior.note = [prior.note, link.note].filter(Boolean).join(' · ')
+    }
+  }
+  return [...documents.values()]
+}
 export function sameSelection(a: Selection, b: Selection) {
   return a.ref === b.ref && a.mode === b.mode && a.scope === b.scope && a.anchor === b.anchor &&
     a.branch === b.branch && a.assets?.module === b.assets?.module && a.assets?.extension === b.assets?.extension &&

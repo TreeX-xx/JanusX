@@ -21,7 +21,7 @@ import { CodexQuotaNotice } from './CodexQuotaIndicator'
 import { Button } from '@janusx/ui'
 import { useWorkerShortcuts, type PluginShortcut } from './janus/useWorkerShortcuts'
 import { openAutomationShortcut } from '@/stores/automations'
-import { automationShortcut, designViewRequest, plainCapabilityText, selectedConversationCapabilities } from '../../../shared/conversation-capabilities'
+import { automationShortcut, scenarioShortcut, designViewRequest, plainCapabilityText, selectedConversationCapabilities } from '../../../shared/conversation-capabilities'
 import type { FigmaCapabilityContext } from '../../../shared/codex-figma'
 import { openTerminalDesign } from '@/design/open-preview'
 import { openExtensionView } from '@/extensions/workbench'
@@ -70,7 +70,8 @@ export function AgentComposer({ terminalId, historyScope, workspacePath, referen
   const [contextOpen, setContextOpen] = useState(false)
   const [automationError, setAutomationError] = useState(false)
   const [designError, setDesignError] = useState(false)
-  useEffect(() => { setDesignError(false); setAutomationError(false) }, [draft, terminalId])
+  const [scenarioError, setScenarioError] = useState(false)
+  useEffect(() => { setScenarioError(false); setDesignError(false); setAutomationError(false) }, [draft, terminalId])
   const [panel, setPanel] = useState<Panel | null>(null)
   const [search, setSearch] = useState('')
   const [modelProvider, setModelProvider] = useState('')
@@ -146,7 +147,9 @@ export function AgentComposer({ terminalId, historyScope, workspacePath, referen
       const view = toolViews.find(item => item.id === viewId)
       return view ? [{ kind: 'plugin' as const, id, label: view.title, open: () => openExtensionView(viewId) }] : []
     }) : []
-  const shortcuts = useWorkerShortcuts(undefined, draft, setDraft, inputRef, visible && !switching && !currentPanel && !contextOpen, false, pluginShortcuts)
+  const scenarios = Boolean(projectId && (snapshot?.engine === 'codex' || snapshot?.engine === 'claude') &&
+    toolViews.some(view => view.id === 'extension:official.blueprint/blueprint-plus'))
+  const shortcuts = useWorkerShortcuts(undefined, draft, setDraft, inputRef, visible && !switching && !currentPanel && !contextOpen, false, pluginShortcuts, scenarios)
   const query = panel ? search : slashPanel === 'commands' ? slash?.name ?? '' : slash?.query ?? ''
   const modelProviders = composerModelProviders(snapshot)
   const groupedModels = modelProviders.length > 0
@@ -315,6 +318,11 @@ export function AgentComposer({ terminalId, historyScope, workspacePath, referen
       if (activeChoice && !activeChoice.disabled) activeChoice.run()
     } else if (!importing) {
       setAcceptedCommand(null)
+      const scenario = scenarioShortcut(draft)
+      if (scenario !== undefined && (!scenarios || !scenario || selectedConversationCapabilities(draft).some(id => id !== 'scenario'))) {
+        setScenarioError(true)
+        return
+      }
       const automation = automationShortcut(draft)
       if (automation !== undefined) {
         if (activeReferences.length) { setAutomationError(true); return }
@@ -351,6 +359,8 @@ export function AgentComposer({ terminalId, historyScope, workspacePath, referen
       event.preventDefault(); setActive(nextIndex)
     } else if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault()
+      // Focus may have just returned from a question submitted with this key.
+      if (event.repeat) return
       if (panel) { if (activeChoice && !activeChoice.disabled) activeChoice.run() }
       else submit()
     } else if (event.key === 'Tab' && currentPanel && activeChoice && !activeChoice.disabled) {
@@ -364,6 +374,7 @@ export function AgentComposer({ terminalId, historyScope, workspacePath, referen
   return <form className={styles.composer} data-dictation-composer onSubmit={event => { event.preventDefault(); submit() }}>
     {shortcuts.control}
     {figma.notice}
+    {scenarioError && <p role="alert" className={styles.pickerMessage}>{t(scenarios ? 'conversation.capabilities.scenarioQuestion' : 'conversation.capabilities.scenarioUnavailable')}</p>}
     {automationError && <p role="alert" className={styles.pickerMessage}>{t('common:automations.attachmentConflict')}</p>}
     {designError && <p role="alert" className={styles.pickerMessage}>{t('conversation.capabilities.designUnavailable')}</p>}
     {visible && showSpeed && speedPhase && <SpeedTrace key={speedIcon} tier={speedIcon} phase={speedPhase} onFinish={clearSpeedFeedback} />}

@@ -30,7 +30,7 @@ export function SuperAgentWorkerLayout({ active, workspaceRef, toolbarHost, chil
   active: boolean
   workspaceRef: RefObject<HTMLElement>
   toolbarHost: HTMLDivElement | null
-  children(chatVisible: boolean): ReactNode
+  children(chatVisible: boolean, monitorOpen: boolean): ReactNode
 }) {
   const { t } = useTranslation('janus')
   const chat = useJanusChatController()
@@ -66,11 +66,11 @@ export function SuperAgentWorkerLayout({ active, workspaceRef, toolbarHost, chil
   return <div className={layout.workerLayout} data-worker-layout="" data-compact={compact}>
     <div className={layout.chat} data-superagent-design="multi-input" aria-hidden={chatHidden || undefined}
       {...(chatHidden ? { inert: '' } : {})}>
-      {children(active && !chatHidden)}
+      {children(active && !chatHidden, expanded)}
     </div>
     <div ref={workerSlot} className={layout.workerSlot} data-worker-slot="" data-expanded={expanded}
       style={{ '--worker-panel-width': `${panelWidth}px` } as CSSProperties}
-      aria-hidden={!expanded || undefined} {...(!expanded ? { inert: '' } : {})}>
+      aria-hidden={!showingWorkers || undefined} {...(!showingWorkers ? { inert: '' } : {})}>
       {!compact && <div className={layout.workerDivider} role="separator" tabIndex={0}
         aria-label={t('superagent.resizeWorkers')} aria-orientation="vertical" aria-controls="superagent-workers"
         aria-valuemin={MIN_WORKERS_WIDTH} aria-valuemax={maximum} aria-valuenow={panelWidth}

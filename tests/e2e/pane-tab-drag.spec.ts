@@ -298,6 +298,69 @@ test('keeps native sidebar terminal insertion available', async ({ page }) => {
   expect((await state(page)).creates).toBe(0)
 })
 
+test('edge changes give way without resizing live PTYs or losing output on Escape', async ({ page }) => {
+  await page.goto('/pane-tabs.html?navigation&single')
+  await expect.poll(() => page.evaluate(() => (window as any).paneFixture?.buffersReady())).toBe(true)
+  const pane = page.locator('[data-pane-id="left"]')
+  const original = (await pane.boundingBox())!
+  const tree = (await state(page)).tree
+  const before = await page.evaluate(() => (window as any).paneFixture.terminalState('a'))
+  await page.evaluate(() => (window as any).paneFixture.resetMetrics())
+  await start(page, 'terminal:b')
+  const hint = page.locator('[data-tab-drag-hint]')
+  await move(page, await point(page, '[data-pane-id="left"]', .96, .5))
+  await expect(hint).toContainText('Split right')
+  await expect(hint).toHaveCSS('transition-duration', '0.11s')
+  await expect(pane).toHaveCSS('transition-duration', '0.135s')
+  await expect.poll(() => pane.evaluate(el => parseFloat(getComputedStyle(el).paddingRight))).toBeGreaterThan(original.width / 2)
+  await page.evaluate(() => {
+    const fixture = (window as any).paneFixture
+    for (let i = 0; i < 40; i++) fixture.output('a', '\r\nstreaming ' + i)
+  })
+  await move(page, await point(page, '[data-pane-id="left"]', .5, .96))
+  await expect(hint).toContainText('Split below')
+  await expect.poll(() => pane.evaluate(el => parseFloat(getComputedStyle(el).paddingBottom))).toBeGreaterThan(original.height / 2)
+  await expect.poll(() => page.evaluate(() => (window as any).paneFixture.terminalState('a').lastLine)).toContain('streaming 39')
+  expect(await pane.boundingBox()).toEqual(original)
+  expect((await state(page)).tree).toEqual(tree)
+  await page.keyboard.press('Escape')
+  await page.mouse.up()
+  await clean(page)
+  await expect(hint).toHaveCount(0)
+  await expect(pane).toHaveCSS('padding-bottom', '0px')
+  expect(await page.evaluate(() => (window as any).paneFixture.terminalState('a'))).toMatchObject({
+    cols: before.cols, rows: before.rows, connected: true,
+  })
+  expect(await page.evaluate(() => (window as any).paneFixture.metrics())).toMatchObject({ resizes: 0, replays: 0 })
+  expect((await state(page)).tree).toEqual(tree)
+})
+
+test('a sole tab cannot create a split against itself', async ({ page }) => {
+  await page.goto('/pane-tabs.html?browser-only')
+  const before = (await state(page)).tree
+  await start(page, 'browser:d')
+  await move(page, await point(page, '[data-pane-id="left"]', .94, .5))
+  await expect(page.locator('[data-tab-drag-hint]')).toHaveCount(0)
+  await page.mouse.up()
+  await clean(page)
+  expect((await state(page)).tree).toEqual(before)
+})
+
+test('reduced motion keeps the landing area and disables the split animations', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await start(page, 'terminal:b')
+  const pane = page.locator('[data-pane-id="right"]')
+  await move(page, await point(page, '[data-pane-id="right"]', .96, .5))
+  await expect(pane).toHaveAttribute('data-preview-motion', 'false')
+  const hint = pane.locator('[data-tab-drag-hint]')
+  await expect(hint).toContainText('Split right')
+  await expect(hint).toHaveCSS('animation-name', 'none')
+  await page.mouse.up()
+  await clean(page)
+  expect((await state(page)).panes).toHaveLength(3)
+  expect(await page.evaluate(() => document.getAnimations().some(a => a.id === 'pane-drop-arrival'))).toBe(false)
+})
+
 test('moving the final tab prunes its source pane without losing content', async ({ page }) => {
   for (const id of ['browser:e', 'browser:d']) {
     const destination = await point(page, '[data-tab-id="terminal:a"]', .1)

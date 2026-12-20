@@ -1,4 +1,3 @@
-import { useProjectReview } from '@/stores/project-review'
 import { openFileForReading } from '@/lib/file-utils'
 import { Button, ScrollArea } from '@janusx/ui'
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
@@ -29,7 +28,7 @@ import { closeEditorFilesUnderPath, remapEditorPaths } from '@/stores/editor'
 import type { FileNode, GitFileChange } from '@/types'
 import { warmupEditorRuntime } from '@/lib/editor-warmup'
 import { PromptDialog } from '@/components/common/PromptDialog'
-import { FileTreeItem } from '@/components/file-tree/FileTreeItem'
+import { MemoizedFileTreeItem, type DirectoryChangeSummary } from '@/components/file-tree/FileTreeItem'
 import { WorkspaceTransition } from '@/components/shared/WorkspaceTransition'
 import { useI18n } from '@/i18n/useI18n'
 import styles from '@/components/file-tree/file-tree.module.css'
@@ -95,7 +94,6 @@ export function FileExplorerTool({ active = true }: { active?: boolean }) {
   // file tree follows the active worktree scope, not the workspace root — see weave:workspace-worktrees-scope
   const activeScopePath = worktreeActivePath ?? activeWorkspacePath
   const gitStatus = useGitStore(s => activeScopePath && s.statusCwd === normalizeGitCwd(activeScopePath) ? s.status : null)
-  const canAttach = useProjectReview(s => !!s.session?.canAttach && !!activeScopePath && normalizeGitCwd(s.session.cwd) === normalizeGitCwd(activeScopePath))
   const fileTreeViewportRef = useRef<HTMLDivElement>(null)
   const fileChangeMap = useMemo(() => {
     const map = new Map<string, GitFileChange>()
@@ -110,10 +108,16 @@ export function FileExplorerTool({ active = true }: { active?: boolean }) {
   }, [gitStatus])
 
   const changedDirs = useMemo(() => {
-    const dirs = new Map<string, number>()
-    for (const path of fileChangeMap.keys()) {
+    const dirs = new Map<string, DirectoryChangeSummary>()
+    for (const [path, change] of fileChangeMap) {
+      const added = (change.additions ?? 0) > 0 || change.status === 'A' || change.status === '??'
+      const deleted = (change.deletions ?? 0) > 0 || change.status === 'D'
       for (let dir = getParentPath(path.replace(/\/+$/, '')); dir; dir = getParentPath(dir)) {
-        dirs.set(dir, (dirs.get(dir) ?? 0) + 1)
+        const summary = dirs.get(dir) ?? { count: 0, additions: false, deletions: false }
+        summary.count++
+        summary.additions ||= added
+        summary.deletions ||= deleted
+        dirs.set(dir, summary)
       }
     }
     return dirs
@@ -125,6 +129,12 @@ export function FileExplorerTool({ active = true }: { active?: boolean }) {
     [fileTree, trimmedQuery],
   )
   const visibleTree = filtered ? filtered.nodes : fileTree
+  // All roots share the search expansion. Copying this set once per root
+  // retains a quadratic number of entries for broad directory matches.
+  const visibleExpandedPaths = useMemo(
+    () => filtered ? new Set([...expandedPaths, ...filtered.expandedDirs]) : expandedPaths,
+    [expandedPaths, filtered],
+  )
 
   const loadingDirectoryPaths = useMemo(() => {
     const paths = new Set<string>()
@@ -592,21 +602,18 @@ export function FileExplorerTool({ active = true }: { active?: boolean }) {
               <div className={styles.treeContent}>
                 {visibleTree.map((node) => (
                   <div key={node.path}>
-                    <FileTreeItem
+                    <MemoizedFileTreeItem
                       node={node}
                       workspacePath={activeScopePath ?? ''}
                       depth={0}
-                      activeFilePath={activeFilePath}
-                      expanded={expandedPaths.has(node.path) || filtered?.expandedDirs.has(node.path) === true}
-                      expandedPaths={
-                        filtered ? new Set([...expandedPaths, ...filtered.expandedDirs]) : expandedPaths
-                      }
+                      activeFilePath={activeFilePath && isPathInScope(activeFilePath, node.path) ? activeFilePath : null}
+                      expanded={visibleExpandedPaths.has(node.path)}
+                      expandedPaths={visibleExpandedPaths}
                       loading={loadingDirectoryPaths.has(node.path)}
                       loadingDirectoryPaths={loadingDirectoryPaths}
                       fileChange={fileChangeMap.get(node.path) ?? null}
                       fileChangeMap={fileChangeMap}
                       changedDirs={changedDirs}
-                      canAttach={canAttach}
                       onSelect={setActiveFilePath}
                       onToggleDirectory={handleToggleDirectory}
                       onOpenFile={openFilePreview}

@@ -1,5 +1,17 @@
-import { test, expect } from '@playwright/test'
+import { test, expect, type Locator } from '@playwright/test'
 import { mkdir, writeFile } from 'node:fs/promises'
+
+async function closeWithFocus(target: Locator) {
+  await target.focus()
+  await expect(target).toBeFocused()
+  const released = await target.evaluate(el => {
+    let releasedWhileAttached = false
+    el.addEventListener('focusout', () => { releasedWhileAttached = el.isConnected }, { once: true })
+    ;(window as any).workbenchLoad.close()
+    return releasedWhileAttached
+  })
+  expect(released).toBe(true)
+}
 
 test('sidebar conversations share a bounded history and keep their own draft and reading position', async ({ page }) => {
   await page.goto('/onboarding.html?existing&en&launcher')
@@ -50,6 +62,121 @@ test('sidebar conversations share a bounded history and keep their own draft and
   await expect.poll(() => history.evaluate(el => el.scrollTop)).toBe(120)
 })
 
+test('multiple tools keep state without rendering on every draft and telemetry update', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/onboarding.html?existing&en&launcher&projectReview&workbenchLoad')
+  await expect(page.locator('[data-session-launcher]').first()).toBeAttached()
+  await page.evaluate(() => (window as any).workbenchLoad.seed(12, 8, 100))
+  await expect(page.locator('[data-sidebar-terminal]')).toHaveCount(12)
+  await expect(page.locator('[data-load-tool]')).toHaveCount(6)
+  const tool = page.locator('[data-tab-id$=":instance:7"]')
+  const field = page.locator('[data-load-tool="7"]')
+  await tool.click()
+  await field.fill('Unsaved in tool 7')
+  await page.locator('[data-tab-id*="janusx.files/panel"]').click()
+  const file = page.locator('[data-file-path="sample-99.html"]')
+  await file.click()
+  await expect(file).toHaveAttribute('data-selected', 'true')
+
+  const renders = () => page.evaluate(() => (window as any).workbenchLoad.renders())
+  const before = await renders()
+  const input = page.locator('[data-session-terminal="load-0"] [data-conversation-input]')
+  await input.fill('Keep this draft')
+  await page.evaluate(() => (window as any).workbenchLoad.telemetry(0, 12500))
+  await page.locator('[data-sidebar-terminal="load-1"]').click()
+  await expect(page.locator('[data-session-terminal="load-1"] [data-live-tail]')).toBeVisible()
+  await page.locator('[data-sidebar-terminal="load-0"]').click()
+  await expect(input).toHaveText('Keep this draft')
+  expect(await renders()).toBe(before)
+  await tool.click()
+  await expect(field).toHaveValue('Unsaved in tool 7')
+
+  const toggle = page.getByRole('button', { name: 'Toggle usage panel', exact: true })
+  const cards = page.locator('[data-runtime-card]')
+  const current = page.locator('[data-runtime-card][data-current="true"]')
+  await expect(cards).toHaveCount(0)
+  await toggle.click()
+  await expect(cards).toHaveCount(12)
+  await expect(current).toContainText('12,500')
+  await current.locator('summary').click()
+  await expect(current.locator('details')).toHaveAttribute('open')
+  await toggle.click()
+  await expect(cards).toHaveCount(0)
+  await page.evaluate(() => (window as any).workbenchLoad.telemetry(0, 13600))
+  await toggle.click()
+  await expect(current.locator('details')).toHaveAttribute('open')
+  await expect(current).toContainText('13,600')
+  await toggle.click()
+  await closeWithFocus(input)
+  await expect(page.locator('[data-load-tool], [data-sidebar-terminal], [data-runtime-card], .xterm-screen')).toHaveCount(0)
+})
+
+test('running indicators keep their period and respect reduced motion across session changes', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.goto('/onboarding.html?existing&launcher&workbenchLoad')
+  await expect(page.locator('[data-session-launcher]').first()).toBeAttached()
+  await page.evaluate(() => {
+    const load = (window as any).workbenchLoad
+    load.seed(12, 0, 0)
+    load.statusForAll('running')
+  })
+  const lights = page.locator('[data-sidebar-terminal] .term-status-orbit')
+  const compact = page.locator('[data-runtime-card] .term-status-ring--compact .term-status-orbit')
+  const moving = (group: Locator) => group.evaluateAll(nodes => nodes.filter(node =>
+    node.getAnimations({ subtree: true }).some(animation => {
+      const timing = animation.effect?.getTiming()
+      return animation.playState === 'running' && timing?.duration === 2400 &&
+        timing.iterations === Infinity && timing.easing === 'linear'
+    })).length)
+  await expect(lights).toHaveCount(12)
+  await expect.poll(() => moving(lights)).toBe(12)
+  await page.locator('[data-sidebar-terminal="load-3"]').click()
+  await expect(page.locator('[data-session-terminal="load-3"]')).toBeVisible()
+  await page.getByRole('button', { name: '切换用量面板', exact: true }).click()
+  await expect(page.getByRole('region', { name: '用量', exact: true })).toBeVisible()
+  await expect(compact).toHaveCount(12)
+  await expect.poll(() => moving(compact)).toBe(12)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect.poll(() => moving(lights)).toBe(0)
+  await expect.poll(() => moving(compact)).toBe(0)
+  await expect(lights).toHaveCount(12)
+  await expect(lights.first()).toHaveCSS('opacity', '0.5')
+  await expect(compact.first()).toHaveCSS('opacity', '0.5')
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await expect.poll(() => moving(lights)).toBe(12)
+  await expect.poll(() => moving(compact)).toBe(12)
+  await page.evaluate(() => (window as any).workbenchLoad.statusForAll('wait'))
+  await expect(lights).toHaveCount(0)
+  await expect(compact).toHaveCount(0)
+})
+
+test('searching sibling folders preserves the selected file and manual expansion', async ({ page }) => {
+  await page.goto('/onboarding.html?existing&en&launcher&projectReview&workbenchLoad')
+  await expect(page.locator('[data-session-launcher]').first()).toBeAttached()
+  await page.evaluate(() => {
+    const load = (window as any).workbenchLoad
+    load.seed(1, 2, 0)
+    load.directories(20)
+  })
+  const first = page.locator('[data-file-path="folder-1/needle.html"]')
+  const other = page.locator('[data-file-path="folder-10/needle.html"]')
+  await page.locator('[data-file-path="folder-1"]').click()
+  await first.click()
+  await expect(first).toHaveAttribute('data-selected', 'true')
+  const filter = page.getByRole('textbox', { name: 'Search files or paths' })
+  await filter.fill('needle')
+  await expect(page.locator('[data-file-path$="/needle.html"]')).toHaveCount(20)
+  await other.click()
+  await expect(first).toHaveAttribute('data-selected', 'false')
+  await expect(other).toHaveAttribute('data-selected', 'true')
+  await filter.press('Escape')
+  await expect(first).toBeVisible()
+  await expect(other).toHaveCount(0)
+  await page.locator('[data-file-path="folder-10"]').click()
+  await expect(other).toHaveAttribute('data-selected', 'true')
+  await closeWithFocus(filter)
+})
+
 // Opt-in measurements: no hardware-dependent threshold in the ordinary suite.
 test('measure tools menu presentation and region resize render work', async ({ page }) => {
   test.skip(!process.env.JANUSX_PERF_LABEL, 'Run explicitly for baseline/candidate comparison')
@@ -93,7 +220,7 @@ test('measure tools menu presentation and region resize render work', async ({ p
     reactActualMs: summary.reactActualMs, commits: summary.renderWork.length, longTasks: summary.longTasks }))
 })
 
-test('a project conversation can attach a file, review its status and open a preview card', async ({ page }) => {
+test('a project conversation can drag in a file, review its status and open a preview card', async ({ page }) => {
   await page.route('**/lease/demo.html', route => route.fulfill({ contentType: 'text/html; charset=utf-8', body: `<!doctype html>
     <style>body{font:14px system-ui;background:#17181a;color:#ddd;padding:18px;margin:0}button,input{font:inherit;color:inherit;background:#292b2e;border:1px solid #444;border-radius:6px;padding:8px 12px;margin:6px 0}button{cursor:pointer}main{padding:12px 0;border-top:1px solid #333;margin-top:14px}p{font:13px monospace;color:#abb4bb}</style>
     <strong>JanusX</strong><p>工作区 / main</p><button onclick="count++;this.textContent='Git · '+count">Git</button>
@@ -134,6 +261,8 @@ test('a project conversation can attach a file, review its status and open a pre
   await toggle.click()
   const folder = page.locator('[data-file-path="src"]')
   await expect(folder.locator('[data-git-dirty]')).toHaveText('1')
+  await expect(folder.locator('[data-git-dirty]')).toHaveAttribute('data-has-additions', 'true')
+  await expect(folder.locator('[data-has-deletions]')).toHaveCount(0)
   const filter = page.getByRole('textbox', { name: '搜索文件或路径' })
   await filter.fill('src/Preview')
   const nested = page.locator('[data-file-path="src/Preview.tsx"]')
@@ -147,9 +276,25 @@ test('a project conversation can attach a file, review its status and open a pre
   await folder.click()
   const row = page.locator('[data-file-path="README.md"]')
   await row.hover()
+  await expect(row.getByRole('button', { name: /加入当前对话/ })).toHaveCount(0)
+  const plainFile = page.locator('[data-file-path="src/App.tsx"]')
+  await expect(row.locator('[data-git-additions]')).toHaveText('+1')
+  await expect(row.locator('[data-git-deletions]')).toHaveText('−1')
+  await expect(nested.locator('[data-git-additions]')).toHaveText('+12')
+  for (const item of [folder, plainFile, nested, row]) await expect(item).toHaveCSS('height', '28px')
   await page.screenshot({ path: test.info().outputPath('project-files.png') })
-  await row.getByRole('button', { name: /加入当前对话/ }).click()
-  await expect(page.locator('[data-conversation-input]')).toContainText('README.md')
+  const input = page.locator('[data-conversation-input]')
+  await row.click()
+  await expect(row).toHaveAttribute('data-selected', 'true')
+  await expect(input).not.toContainText('README.md')
+  expect(await page.evaluate(() => (window as any).previewRequest)).toBeUndefined()
+  await row.dragTo(input)
+  await expect(input.locator('[data-reference-id]')).toHaveText('README.md')
+  expect(await page.evaluate(() => (window as any).previewRequest)).toBeUndefined()
+  await plainFile.dblclick()
+  expect(await page.evaluate(() => (window as any).previewRequest)).toMatchObject({ filePath: 'C:/intro-project/src/App.tsx' })
+  await nested.press('Enter')
+  expect(await page.evaluate(() => (window as any).previewRequest)).toMatchObject({ filePath: 'C:/intro-project/src/Preview.tsx' })
   await row.locator('[data-git-status]').click()
   const reader = page.getByTestId('git-diff-detail')
   await expect(reader).toContainText('+updated')
@@ -184,11 +329,15 @@ test('a project conversation can attach a file, review its status and open a pre
   await expect(full.getByRole('textbox')).toHaveValue('调整会话工具栏')
   await detail.getByRole('button', { name: '回到对话中操作' }).click()
   await expect(inline.getByRole('textbox')).toHaveValue('调整会话工具栏')
-  await card.getByRole('link').click()
+  const openOriginal = async () => {
+    await card.getByRole('button', { name: '更多 HTML 操作' }).click()
+    await page.getByRole('button', { name: '在内置浏览器打开' }).click()
+  }
+  await openOriginal()
   await expect(toggle).toHaveAttribute('aria-expanded', 'true')
   await expect(page.locator('[data-pane-region="tools"] [data-browser-surface="preview"]')).toBeVisible()
   expect(await page.evaluate(() => (window as any).previewRequest)).toMatchObject({ filePath: 'C:/intro-project/demo.html', intent: 'read' })
-  await card.getByRole('link').click()
+  await openOriginal()
   await expect(page.locator('[data-tab-id="browser:preview"]')).toHaveCount(1)
   await expect(page.locator('[data-conversation-input]')).toContainText('README.md')
 })

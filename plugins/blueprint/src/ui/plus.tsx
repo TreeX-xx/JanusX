@@ -10,6 +10,8 @@ import { t } from './i18n'
 import { Select } from './Select'
 import { ArrowLeft, ArrowRight, ChevronRight, RefreshCw, X } from './WorkbenchIcons'
 import { Personal, usePersonalViews } from './weave/Personal'
+import { Scenarios } from './weave/Scenarios'
+import { useScenarios } from './weave/scenario-store'
 import { Sidebar } from './weave/Sidebar'
 import { Assets } from './weave/Assets'
 import { Board } from './weave/Board'
@@ -21,15 +23,16 @@ import { Editor, type Edit } from './weave/Editor'
 import { Reader } from './weave/Reader'
 import { Add, Focus, Glyph, Mark, Overview, Panel } from './weave/icons'
 import { initialScope, inLibrary, isModule, onBoard, project, sameSelection, type AssetFilter, type BoardFilter, type Project, type Selection, type Snapshot } from './weave/model'
-import { weave } from './weave/api'
+import { openSource, weave } from './weave/api'
 import './weave/plus.css'
 import './weave/views.css'
 import './weave/assets.css'
 import './weave/personal.css'
+import './weave/scenarios.css'
 
 const modes = {
   overview: '模块总览', work: '需求看板', ideas: '想法地图', assets: '项目资料',
-  dependencies: '工程依赖', personal: '专属视图', focus: '聚焦关联', trace: '追溯路径',
+  scenarios: '推演', dependencies: '工程依赖', personal: '专属视图', focus: '聚焦关联', trace: '追溯路径',
 }
 type Mode = keyof typeof modes
 const compactWidth = matchMedia('(max-width: 1100px)')
@@ -41,6 +44,7 @@ const narrow = () => matchMedia('(max-width: 820px)').matches
 function Workbench({ context }: { context: PluginContext }) {
   const name = context.project!.name
   const views = usePersonalViews()
+  const scenarios = useScenarios()
   const [newView, setNewView] = useState(false)
   const autoCompact = useSyncExternalStore(watchWidth, () => compactWidth.matches)
   const [compactOverride, setCompact] = useState<boolean>()
@@ -140,8 +144,9 @@ function Workbench({ context }: { context: PluginContext }) {
   const active = model?.items.get(view?.ref)
   const origin = model?.items.get(view?.anchor ?? '') ?? active
   const library = view?.mode === 'assets'
+  const files = library && model ? model.materials.filter(item => inLibrary(model, item, view.assets)) : []
   const inspectable = model && active && (!library || inLibrary(model, active, view.assets))
-  const isMap = view?.mode === 'ideas' || view?.mode === 'dependencies' || view?.mode === 'personal'
+  const isMap = view?.mode === 'scenarios' || view?.mode === 'ideas' || view?.mode === 'dependencies' || view?.mode === 'personal'
   const surfaceKey = JSON.stringify([view?.mode, view?.mode === 'overview' ? view.scope :
     view?.mode === 'work' ? view.filter : library ? view.assets : isMap ? view?.personal : origin?.ref])
   useLayoutEffect(() => {
@@ -167,6 +172,12 @@ function Workbench({ context }: { context: PluginContext }) {
   function hideReader() {
     setReader(false)
     if (returnTo.current?.isConnected) returnTo.current.focus({ preventScroll: true })
+    returnTo.current = undefined
+  }
+  function inspectFile(ref: string, related: boolean) {
+    if (document.activeElement instanceof HTMLElement) returnTo.current = document.activeElement
+    navigate({ mode: 'assets', ref, assets: view.assets, related })
+    showReader()
   }
   function select(ref: string, search = false) {
     const item = model?.items.get(ref)
@@ -214,8 +225,15 @@ function Workbench({ context }: { context: PluginContext }) {
   function materials(assets?: AssetFilter) {
     if (!active || !model) return
     const selected = inLibrary(model, active, assets) ? active : model.materials.find(i => inLibrary(model, i, assets))
-    navigate({ mode: 'assets', ref: selected?.ref ?? active.ref, assets })
+    navigate({ mode: 'assets', ref: selected?.ref ?? active.ref, assets,
+      related: library && selected === active && view.related })
     if (narrow()) setReader(false)
+  }
+  function scenario(file?: number) {
+    if (!active) return
+    closeOverlay()
+    setReader(false)
+    navigate({ mode: 'scenarios', ref: active.ref, check: view.check, personal: file ? String(file) : undefined })
   }
   function personal(id?: string, create = false) {
     if (!active) return
@@ -283,7 +301,7 @@ function Workbench({ context }: { context: PluginContext }) {
     function key(e: KeyboardEvent) {
       if (e.defaultPrevented || editing || !active || document.querySelector('.wv-pop,dialog[open]')) return
       if (e.key === 'Escape' && narrow() && !compact) { e.preventDefault(); closeOverlay() }
-      else if (e.key === 'Escape' && reader && narrow()) { e.preventDefault(); hideReader() }
+      else if (e.key === 'Escape' && reader && (narrow() || library)) { e.preventDefault(); hideReader() }
       else if (e.key === 'Escape' && exploring && page && model?.items.has(page.ref)) { e.preventDefault(); restore(parentPage) }
       if (e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
         e.preventDefault()
@@ -305,10 +323,11 @@ function Workbench({ context }: { context: PluginContext }) {
       {model && <Finder model={model} stars={stars ?? []} select={ref => select(ref, true)}/>}
       {model?.writable && !!model.first && <Button variant="plain" title={t('新建文档')} onClick={create}><Add size={18}/></Button>}
       <Button variant="plain" title={t('刷新')} disabled={refreshing} onClick={() => void refresh(true)}><RefreshCw size={15}/></Button>
-      {inspectable && <Button variant="plain" title={t('阅读面板')} aria-pressed={reader} onClick={() => setReader(!reader)}><Panel/></Button>}
+      {inspectable && <Button variant="plain" title={t('阅读面板')} aria-pressed={reader} onClick={reader ? hideReader : showReader}><Panel/></Button>}
       {context.workbenchFrame && <Button variant="plain" title={t('关闭')} onClick={() => void plugin().views.requestFrame({ action: 'close' }).catch(failed)}><X/></Button>}
     </header>
     {error && <div role="alert">{error}<Button variant="plain" onClick={() => setError('')}><X size={14}/></Button></div>}
+    {scenarios.error && <div role="alert">{scenarios.error}<Button variant="plain" onClick={scenarios.clear}><X size={14}/></Button></div>}
     {!!model?.issues.length && <div className="wv-issues">
       <Button variant="plain" onClick={() => setDiagnostics(!diagnostics)}>{t('{0} 个索引问题', { 0: model.issues.length })}<ChevronRight size={13}/></Button>
       {diagnostics && model.issues.map((issue, i) => <p key={i}>{issue.path} · {issue.error}</p>)}
@@ -319,9 +338,9 @@ function Workbench({ context }: { context: PluginContext }) {
       {model?.writable && !model.issues.length && <><p>{t('在当前工作树创建 .weave/module.md，作为项目知识入口。')}</p>
         <Button variant="plain" className="wv-primary" onClick={() => setEdit({ type: 'init', name })}>{t('初始化脉络')}</Button></>}
     </div> : <div className="wv-main">
-      <Sidebar current={page ?? view} compact={compact} mode={mode} personal={personal} book={views.storage?.book}
+      <Sidebar current={page ?? view} scenario={scenario} scenarios={scenarios.entries} compact={compact} mode={mode} personal={personal} book={views.storage?.book}
         toggle={() => setCompact(!compact)}/>
-      <div className="wv-map">
+      <div className="wv-map" data-mode={view.mode}>
         <header>
           <div className="wv-head">
             {[-1, 1].map((d, i) => <Button variant="plain" key={d} disabled={by(d) < 0} title={t(i ? '前进' : '后退')}
@@ -330,7 +349,8 @@ function Workbench({ context }: { context: PluginContext }) {
               <span>{t(modes[page.mode])}</span><ChevronRight size={14}/>
             </Button>}
             <h1>{t(modes[view.mode])}</h1>
-            {library && <small>{model.assets.length}</small>}
+            {library && <small aria-live="polite">{t('{0} 份资料', { 0: files.length === model.materials.length
+              ? files.length : files.length + ' / ' + model.materials.length })}</small>}
             <div className="wv-space"/>
             {overview && <Button variant="plain" title={t('依赖')} onClick={() => mode('dependencies')}>
               <Glyph kind="architecture"/>{t('工程依赖')}
@@ -338,7 +358,7 @@ function Workbench({ context }: { context: PluginContext }) {
             {library && model.writable && !!model.modules.length && <Button variant="plain" className="wv-primary"
               onClick={() => setEdit({ type: 'import', module: view.assets?.module ?? active.module })}><Add size={15}/>{t('导入资料')}</Button>}
           </div>
-          {!library && <div className="wv-pathbar">
+          {!library && view.mode !== 'scenarios' && <div className="wv-pathbar">
             <div className="wv-trail">
               {isMap ? t('当前文档') + ' · ' + active.title : view.mode === 'work' ? t('按工程进度分组') :
                 view.mode !== 'overview' ? origin?.title : !trail.length ? t('{0} 个模块 · {1} 篇文档 · {2} 份资料',
@@ -354,7 +374,11 @@ function Workbench({ context }: { context: PluginContext }) {
           </div>}
         </header>
         <div className="wv-surface" key={surfaceKey} ref={surface} onScroll={e => positions.set(surfaceKey, e.currentTarget.scrollTop)}>
-          {library ? <Assets {...props} change={materials}/> :
+          {library ? <Assets {...props} rows={files} reading={reader} inspect={inspectFile}
+            open={item => void openSource(item).catch(failed)} change={materials}/> :
+            view.mode === 'scenarios' ? <Scenarios store={scenarios} model={model} slot={Number(view.personal)} select={scenario}
+              anchor={active.topic || active.parent ? active.ref + (view.check && active.topic ? '#' + view.check : '') : active.module}
+              edit={setEdit} open={(ref, check) => { navigate({ ...view, ref, check, related: false }); showReader() }}/> :
             isMap ? <Personal views={views} create={newView} created={() => setNewView(false)}
               model={model} active={active} selection={view} stars={stars ?? []}
               open={(ref, check) => { navigate({ ...view, ref, check, related: false }); showReader() }}

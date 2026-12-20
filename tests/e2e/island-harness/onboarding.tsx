@@ -227,6 +227,7 @@ if (params.get('inspector') === 'files') {
     useRightToolStore.getState().openTool('files')
   })
 }
+if (params.has('workbenchLoad')) (await import('./workbench-load')).installWorkbenchLoad()
 if (params.has('remote')) await import('./remote-control')
 await initI18n()
 await changeLanguage(params.has('en') ? 'en' : 'zh-CN')

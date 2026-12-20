@@ -1,7 +1,11 @@
-import { call } from '../client'
+import { call, plugin } from '../client'
 import { t } from '../i18n'
 
 export type Original = { ref: string; hash: string; path?: string; text: string }
+export async function openSource({ path, hash }: { path: string; hash?: string }) {
+  const expectedVersion = hash ?? (await weave<{ version: string }>({ op: 'input', path })).version
+  await plugin().workspace.openDocument({ path, expectedVersion })
+}
 export type Plan = { status: 'preview'; previewId: string; path: string; after: string; truncated: boolean }
 export const problems: Record<string, string> = {
   missing: '请安装脉络 Weave 插件。',

@@ -1,5 +1,5 @@
 import { createContext, memo, useCallback, useContext, useImperativeHandle, useLayoutEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type ReactNode, type RefObject, type MutableRefObject, type Ref } from 'react'
-import { defaultRangeExtractor, useVirtualizer, type Range } from '@tanstack/react-virtual'
+import { defaultRangeExtractor, measureElement, useVirtualizer, type Range } from '@tanstack/react-virtual'
 import { useThemeStore } from '@/stores/theme'
 
 // Shared viewport/disclosure lifetime: weave:workbench-long-session
@@ -69,6 +69,10 @@ export function VirtualHistory<T>({ items, itemKey, renderItem, scrollRef, follo
     // Measure normal-flow rows too. The first virtual range must use their real
     // heights or it can discard the preview the reader is still looking at.
     count: virtualize ? count : 0, getScrollElement: () => scrollRef.current,
+    // Normal flow accumulates fractional line heights. Keep those exact offsets
+    // for the first virtual range, then use the usual virtual row measurements.
+    measureElement: virtual ? measureElement : (node, entry, instance) =>
+      entry?.borderBoxSize?.[0]?.blockSize ?? measureElement(node, entry, instance),
     estimateSize: () => 360, getItemKey: getKey, overscan: smallWindow ? 1 : 2, scrollMargin: margin,
     // The transcript owns bottom-following, including the normal-flow tail.
     // Use key-based anchoring for prepended history while reading older rows.

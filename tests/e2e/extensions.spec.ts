@@ -4,12 +4,15 @@ const state = (page: Page) => page.evaluate(() => (window as any).extensionFixtu
 const example = (page: Page, location: 'workspace' | 'right', scope = 'application') => page.locator(`[data-extension-example="${location}"]${location === 'workspace' ? `[data-view-id="extension:example.tools/${scope === 'project' ? 'project' : 'overview'}"]` : ''}:visible`)
 
 async function openPinnedTool(page: Page, name: string) {
-  const toggle = page.locator('.workbench-dock-trigger')
-  if (await toggle.getAttribute('aria-expanded') === 'false') await toggle.click()
   const entry = page.getByRole('button', { name, exact: false })
-  if (await entry.getAttribute('aria-pressed') !== 'true') await entry.click()
-  const pin = page.getByRole('button', { name: 'Pin to the right' })
-  if (await pin.isVisible()) await pin.click()
+  if (!await entry.isVisible()) {
+    await page.locator('button[data-id="tool-menu"]').click()
+    await page.getByRole('menuitem', { name, exact: true }).click()
+    await page.getByRole('button', { name: 'Pin to the right' }).click()
+  } else if (await entry.getAttribute('aria-pressed') !== 'true') {
+    await entry.click()
+  }
+  await expect(entry).toHaveAttribute('aria-pressed', 'true')
 }
 
 for (const theme of ['planche', 'dark']) {
@@ -82,6 +85,12 @@ test('disable and unregister remove entries, views, inactive snapshots and owned
   await page.getByRole('button', { name: 'Disable example' }).click()
   await expect(page.locator('[data-extension-example]')).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Example inspector', exact: false })).toHaveCount(0)
+  const toolbox = page.locator('button[data-id="tool-menu"]')
+  const inspector = page.getByRole('menuitem', { name: 'Example inspector', exact: true })
+  await toolbox.click()
+  await expect(page.getByRole('menuitem', { name: 'Files', exact: true })).toBeVisible()
+  await expect(inspector).toHaveCount(0)
+  await page.keyboard.press('Escape')
   await expect.poll(async () => { const result = await state(page); return result.mounts - result.unmounts }).toBe(0)
   const disabled = await state(page)
   expect(disabled.tabs).toEqual([])
@@ -89,9 +98,9 @@ test('disable and unregister remove entries, views, inactive snapshots and owned
   expect(disabled.snapshots.one.paneTree).toBeNull()
   expect(disabled.disposals).toBe(1)
   await page.getByRole('button', { name: 'Enable example' }).click()
-  const toggle = page.locator('.workbench-dock-trigger')
-  if (await toggle.getAttribute('aria-expanded') === 'false') await toggle.click()
-  await expect(page.getByRole('button', { name: 'Example inspector', exact: false })).toBeVisible()
+  await toolbox.click()
+  await expect(inspector).toBeVisible()
+  await page.keyboard.press('Escape')
   await expect(page.locator('[data-extension-example]')).toHaveCount(0)
   await page.getByRole('button', { name: 'Open overview' }).click()
   await expect(example(page, 'workspace')).toContainText('Application · 0')

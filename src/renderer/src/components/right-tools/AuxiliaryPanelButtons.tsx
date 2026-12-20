@@ -37,8 +37,14 @@ export function ToolAreaToggle() {
   return <ThemedTooltip placement="bottom" label={hasTools ? label : t(project ? 'common:rightTool.tool.files.title' : 'common:toolGroup.noOpenTools')}>
     <button type="button" className="workbench-title-action workbench-panel-toggle" data-tools-toggle="" disabled={!hasTools && !project}
       aria-label={label} aria-controls="global-tools-region" aria-expanded={expanded}
-      onClick={() => expanded ? useGlobalToolsStore.getState().setCollapsed(true)
-        : openGlobalTool(() => hasTools ? useGlobalToolsStore.getState().setCollapsed(false) : useRightToolStore.getState().openTool('files'))}>
+      onClick={() => {
+        // Navigating to the current workspace again would discard the inline launcher.
+        const entry = useWorkbenchNavigation.getState().sessionEntry
+        if (expanded) useGlobalToolsStore.getState().setCollapsed(true)
+        else if (hasTools && workspacePage && !workbench && entry?.page === 'compose' && !entry.compact) {
+          useGlobalToolsStore.getState().setCollapsed(false)
+        } else openGlobalTool(() => hasTools ? useGlobalToolsStore.getState().setCollapsed(false) : useRightToolStore.getState().openTool('files'))
+      }}>
       <PanelRight size={16} strokeWidth={1.6} aria-hidden="true">
         <path className="workbench-panel-toggle-fill" d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4Z" />
       </PanelRight>

@@ -134,6 +134,26 @@ describe('chat turn guard (S6-a)', () => {
       ] })
       expect(views).toHaveBeenCalledOnce()
       expect(views.mock.calls[0][0]).toEqual({ op: 'read' })
+      immediateStream('Draft prepared.')
+      streamText.mockImplementationOnce(async options => {
+        expect(Object.keys(options.tools)).toEqual(expect.arrayContaining(['blueprint_brief', 'blueprint_view_read', 'blueprint_view_preview']))
+        for (const name of ['workspace_edit', 'blueprint_view_save', 'weave_write', 'command_run', 'work_route']) {
+          expect(options.tools).not.toHaveProperty(name)
+        }
+        expect(JSON.stringify(options.messages)).toContain('只做推演')
+        return step('blueprint_brief', { question: '撤销后还能重连吗' })
+      }).mockImplementationOnce(async () => step('blueprint_view_read', {}))
+        .mockImplementationOnce(async () => step('blueprint_view_preview', {
+          revision: 1, file: 2, snapshot: 'a'.repeat(64), spec: JSON.stringify({ title: '重连' }),
+        }))
+      await handleChatStream({ reply } as never, { ...base, requestId: 'scenario', messages: [
+        { role: 'user', content: '#推演 撤销后还能重连吗' },
+      ] })
+      expect(views.mock.calls[1][0]).toEqual({ op: 'brief', question: '撤销后还能重连吗' })
+      expect(views.mock.calls[2][0]).toEqual({ op: 'scenario-read' })
+      expect(views.mock.calls[3].slice(0, 2)).toEqual([{
+        op: 'scenario-preview', file: 2, snapshot: 'a'.repeat(64), spec: JSON.stringify({ title: '重连' }),
+      }, 1])
       immediateStream('Read-only analysis.')
       streamText.mockImplementationOnce(async options => {
         expect(options.tools).toHaveProperty('weave_read')
@@ -152,7 +172,7 @@ describe('chat turn guard (S6-a)', () => {
       immediateStream('只讨论方案。')
       await handleChatStream({ reply } as never, { ...base, requestId: 'discussion', messages: [{ role: 'user', content: '手机断线后直接恢复合适吗？先讨论，别改文件。' }] })
       const discussion = streamText.mock.calls.at(-1)![0]
-      expect(Object.keys(discussion.tools).sort()).toEqual(['weave_context', 'weave_get', 'weave_list', 'weave_read', 'workspace_read'])
+      expect(Object.keys(discussion.tools).sort()).toEqual(['blueprint_brief', 'weave_context', 'weave_get', 'weave_list', 'weave_read', 'workspace_read'])
       immediateStream('Restricted analysis.')
       await handleChatStream({ reply } as never, { ...base, requestId: 'restricted-analysis', toolAllowlist: ['workspace.read'],
         messages: [{ role: 'user', content: '只讨论，别改文件。' }] })

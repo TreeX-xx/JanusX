@@ -51,7 +51,7 @@ export type PluginManageRequest =
   | { type: 'disable' | 'reload' | 'uninstall' | 'deleteData' | 'rollback'; id: string }
   | { type: 'context'; projectId: string | null; scopePath: string | null; locale: string; theme: { id: string; tokens: Record<string, string> } }
   | { type: 'mount'; id: string; view: string; projectId: string | null; scopePath: string | null; document?: PluginDocument; instanceKey?: string }
-  | { type: 'close' | 'devtools'; instanceId: string; binding: string }
+  | { type: 'close' | 'devtools' | 'freeze'; instanceId: string; binding: string }
   | { type: 'active'; instanceId: string; binding: string; active: boolean }
   | { type: 'bounds'; instanceId: string; binding: string; bounds: PluginBounds }
   | { type: 'call'; instanceId: string; binding: string; packet: unknown }

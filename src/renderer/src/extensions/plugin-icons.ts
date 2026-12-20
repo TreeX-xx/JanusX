@@ -6,7 +6,8 @@ import mermaidIcon from '@/assets/plugins/mermaid.svg'
 import notionIcon from '@/assets/plugins/notion.svg'
 import figmaIcon from '@/assets/plugins/figma.svg'
 import dockerIcon from '@/assets/plugins/docker.svg'
-import blueprintIcon from '@/assets/plugins/blueprint.svg'
+import legacyBlueprintIcon from '@/assets/plugins/blueprint.svg'
+import blueprintPlusIcon from '@/assets/plugins/blueprint-plus.svg'
 import profileIcon from '@/assets/plugins/personal-profile.svg'
 import roundtableIcon from '@/assets/plugins/roundtable.svg'
 import superagentIcon from '@/assets/plugins/superagent.svg'
@@ -23,7 +24,7 @@ const artwork = {
   'official.mermaid': mermaidIcon,
   'official.notion': notionIcon,
   'official.figma': figmaIcon,
-  'official.blueprint': blueprintIcon,
+  'official.blueprint': blueprintPlusIcon,
   'official.personal-profile': profileIcon,
   'official.roundtable': roundtableIcon,
   'official.superagent': superagentIcon,
@@ -32,8 +33,19 @@ const artwork = {
 
 export const pluginIcons = new Map(Object.entries(artwork))
 
-export const pluginViewIcons = new Map<string, LucideIcon>(
-  Object.entries(artwork).map(([id, href]) => [id, createLucideIcon(id.slice('official.'.length), [
+function createArtworkIcon(id: string, href: string): LucideIcon {
+  return createLucideIcon(id.slice('official.'.length), [
     ['image', { href, width: '24', height: '24', 'data-plugin-icon': id, key: 'artwork' }],
-  ])]),
+  ])
+}
+
+export const pluginViewIcons = new Map(
+  Object.entries(artwork).map(([id, href]) => [id, createArtworkIcon(id, href)] as const),
 )
+
+const legacyBlueprintViewIcon = createArtworkIcon('official.blueprint', legacyBlueprintIcon)
+
+export function getPluginViewIcon(pluginId: string, viewId: string) {
+  if (pluginId === 'official.blueprint' && viewId === 'blueprint') return legacyBlueprintViewIcon
+  return pluginViewIcons.get(pluginId)
+}

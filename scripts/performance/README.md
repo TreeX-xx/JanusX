@@ -29,6 +29,39 @@ npx playwright test tests/e2e/workbench-performance.spec.ts --project=island --w
 
 功能回归另外执行 `tests/e2e/global-tools.spec.ts`，覆盖窗口变窄、快速反转、项目切换、嵌套分屏、浏览器身份和 Markdown 内容归属。
 
+### 多会话与多工具同时打开
+
+在工程根目录分别构建两版。比较较早版本时，两边保留相同的 `tests/e2e/island-harness/onboarding.tsx` 和 `workbench-load.tsx` 测试入口。每次构建和采样都指定新目录，父目录需已存在。
+
+```sh
+node scripts/performance/workbench-load.mjs build artifacts/workbench-before
+node scripts/performance/workbench-load.mjs build artifacts/workbench-after
+node scripts/performance/workbench-load.mjs sample artifacts/workbench-before artifacts/workbench-before-1
+node scripts/performance/workbench-load.mjs sample artifacts/workbench-after artifacts/workbench-after-1
+```
+
+在同一台机器交替采样至少三轮，按场景取中位数。可在 `sample` 末尾加场景名，单独复测一组。
+
+下表为 2026 年 12 月 19 日的同机实测，按改动前 → 改动后列出三轮中位数。基线包含当时工作树已有的改动，优化版只叠加本次性能改动。环境为 Apple M6、24 GiB、macOS 27.0、Electron 45.3.3。这些数值用于同机对照，不作为跨设备的通过门槛。
+
+| 场景 | 会话 | 工具 | 文件 | 载入 ms | 渲染工作集 MiB | 输入主线程 ms / 次 | 交互长任务数 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| small | 1 | 0 | 0 | 83.3 → 63.4 | 235.0 → 232.8 | 6.78 → 5.91 | 0 → 0 |
+| sessions | 24 | 0 | 0 | 1,192.2 → 311.4 | 329.8 → 302.7 | 15.86 → 7.82 | 3 → 0 |
+| tools | 1 | 12 | 500 | 223.9 → 115.4 | 258.8 → 252.9 | 15.91 → 6.61 | 0 → 0 |
+| mixed | 24 | 12 | 500 | 2,211.9 → 436.1 | 362.5 → 329.0 | 28.83 → 8.78 | 8 → 0 |
+| heavy | 40 | 16 | 1,000 | 6,083.0 → 866.5 | 450.5 → 370.1 | 74.89 → 10.00 | 46 → 1 |
+
+长任务数统计本组所有交互中浏览器报告的至少 50 ms 的任务。仅在同一行内比较，两版都核对了实际加载的会话、终端、工具与文件数量。最重场景的会话切换主线程时间从每次 112.8 ms 降至 31.5 ms，工具切换从 50.1 ms 降至 25.6 ms。单会话场景输入的两帧 P95 基本不变。
+
+每组使用独立的隐藏 Electron 窗口，内容区为 1440 × 900。实际渲染工作台、对话、终端、文件树、Git 和用量面板。每个会话提供 40 条合成消息。文件树和 Git 以外的工具是带输入框的测试扩展。IPC、模型和文件内容由测试数据提供。另在 `tools` 组搜索 1,000 个已加载的目录，核对所有匹配项与收起行为。
+
+`mixed` 组另外将全部会话切换到等待、运行中和需要输入三种状态。每次等待 450 ms 后连续观察 3.5 秒。`activity` 记录主线程任务时间和系统可提供的各进程 CPU 毫秒数。GPU 进程的 CPU 时间不代表显卡利用率。对照时保持系统动画偏好和屏幕刷新率一致。
+
+每组输出原始 JSON 和工作台、用量面板截图。`loadMs` 从批量添加会话和工具开始，到当前对话末条和末个文件出现为止。启动应用和外部 CLI 不计入该时段。`averageMs.TaskDuration` 是同一组操作期间渲染主线程的总任务时间除以操作数。`p50`、`p95` 用两次动画帧估计显示机会，包含等待帧的时间。用量面板每轮只打开一次，比较多轮结果。
+
+内存采样前请求垃圾回收，分别记录渲染进程工作集、JS 堆、Blink 堆和节点数。各口径存在重叠，不能相加。`idle` 在关闭用量面板并空闲 5.5 秒后采集，`closed` 在关闭测试工具和会话 1 秒后采集。工作集可能保留已分配的页，单次采样不能证明泄漏。普通回归运行 `tests/e2e/workbench-performance.spec.ts`，直接检查草稿、工具状态、后台渲染次数和用量明细。
+
 ## 3. 隔离 Electron 启动
 
 优化前后分别构建，不覆盖正在使用的 `.cache` 或 `out`：

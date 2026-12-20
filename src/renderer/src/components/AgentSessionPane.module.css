@@ -124,6 +124,22 @@
 .browserCompletion svg { align-self: center; flex: none; }
 .userMessage { position: relative; margin: 8px 0 28px; display: flex; flex-direction: column; align-items: flex-end; }
 .userMessage .user { margin: 0; }
+.questionReply { display: flex; align-items: baseline; gap: 9px; min-width: 0; }
+.questionReply > span, .questionReply details { min-width: 0; }
+.questionReply summary { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.questionReply summary span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.questionReply details:not([open]) summary span:nth-child(2), .questionReply details[open] summary span:first-child { display: none; }
+.questionReply summary svg, .replyStatus { flex: none; color: var(--shell-muted); }
+.questionReply details[open] summary svg { transform: rotate(180deg); }
+.questionReply summary:focus-visible { outline: 1px solid var(--conversation-focus-ring); outline-offset: 3px; }
+.questionReply dl { margin: 8px 0 0; border-top: 1px solid var(--shell-border-soft); }
+.questionReply dt { margin-top: 8px; font-size: .88em; color: var(--shell-muted); }
+.questionReply dd { margin: 0; }
+.replyStatus svg { vertical-align: text-bottom; }
+@media (prefers-reduced-motion: no-preference) {
+  .questionReply[data-question-reply=submitting] .replyStatus svg { animation: replySpin 1s linear infinite; }
+}
+@keyframes replySpin { to { transform: rotate(360deg); } }
 .messageEditor { width: 100%; margin: 0; padding: 15px 16px 12px; border: 1px solid var(--shell-border); border-radius: 16px; background: var(--shell-chrome-raised); }
 .messageEditor:focus-within { border-color: var(--conversation-focus-border); }
 .editLabel { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; color: var(--shell-muted); font-size: 11px; }

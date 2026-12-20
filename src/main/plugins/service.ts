@@ -490,11 +490,12 @@ export class PluginService {
     if (!record?.manifest.capabilities.required.includes('design.preview.v1') || !this.officialNative(DESIGN_PLUGIN, projectId)) return
     return this.packages.get(DESIGN_PLUGIN)
   }
-  blueprintViews(projectId: string, path: string) {
-    const plugin = 'official.blueprint', key = 'weave-views-v1'
+  blueprintViews(projectId: string, path: string, extended = false) {
+    const plugin = 'official.blueprint'
     const blueprint = this.officialNative(plugin, projectId, 'plugin.storage')
     const weave = this.officialNative('official.weave', projectId)
-    if (!blueprint || !weave || !this.records.get(plugin)?.manifest.native?.methods.includes('views.plan')) return
+    const methods = this.records.get(plugin)?.manifest.native?.methods
+    if (!blueprint || !weave || !methods?.includes('views.plan') || (extended && !methods.includes('views.brief'))) return
     return async (command: JsonValue, expected: number | undefined, signal: AbortSignal, current: () => boolean) => {
       const valid = () => {
         signal.throwIfAborted()
@@ -503,16 +504,57 @@ export class PluginService {
       }
       valid()
       const project = await this.deps.resolveProject(projectId, path)
-      const scope = projectId + ':' + createHash('sha256').update(project.root).digest('hex')
-      const stored = await this.storage.get(plugin, scope, key)
       const { op, id } = command as { op: string; id?: string }
-      if (op !== 'read' && stored.revision !== expected) throw Error('View changed. Read the latest revision.')
-      let topics: JsonValue = []
-      if (op !== 'read' || id) {
+      if (op === 'brief') {
         const owner = randomUUID()
         try {
-          const snapshot = await this.nativeCall(plugin, 'weave.workbench', { op: 'snapshot' }, projectId, project.root, signal, owner)
+          valid()
+          const result = await this.nativeCall(plugin, 'weave.workbench', command, projectId, project.root, signal, owner)
+          valid()
+          if (!result || typeof result !== 'object' || !('revision' in result)) throw Error('Blueprint brief unavailable. Check the Weave index and retry.')
+          const brief = await this.nativeCall(plugin, 'views.brief', result, projectId, project.root, signal)
+          valid()
+          if (!brief || typeof brief !== 'object' || !('revision' in brief)) throw Error('Invalid brief response')
+          return { revision: 0, result: brief }
+        } finally { this.weave.release(owner) }
+      }
+      const scope = projectId + ':' + createHash('sha256').update(project.root).digest('hex')
+      const scenario = op === 'scenario-read' || op === 'scenario-preview'
+      const reading = op === 'read' || op === 'scenario-read'
+      let key = 'weave-views-v1'
+      let catalog: JsonValue | undefined
+      let stored: PluginStoredValue
+      if (scenario) {
+        const keys = Array.from({ length: 12 }, (_, i) => 'weave-scenario-v1-' + (i + 1))
+        const { file } = command as { file?: number }
+        if (file === undefined && reading) {
+          const slots = await this.storage.getMany(plugin, scope, keys)
+          const next = slots.findIndex(s => !s.found)
+          catalog = slots.flatMap(({ value }, i) => {
+            if (!value || typeof value !== 'object' || !('title' in value) || typeof value.title !== 'string') return []
+            return [{ file: i + 1, title: value.title.slice(0, 100), archived: 'archived' in value && !!value.archived }]
+          })
+          valid()
+          if (next < 0) return { revision: 0, result: { catalog, full: true } as JsonValue }
+          command = { op, file: next + 1 }
+          key = keys[next]
+          stored = slots[next]
+        } else {
+          if (!file || !Number.isInteger(file) || !keys[file - 1]) throw Error('Invalid scenario file')
+          key = keys[file - 1]
+          stored = await this.storage.get(plugin, scope, key)
+        }
+      } else stored = await this.storage.get(plugin, scope, key)
+      if (!reading && stored.revision !== expected) throw Error('View changed. Read the latest revision.')
+      let topics: JsonValue = []
+      if (!reading || id || (scenario && stored.found)) {
+        const owner = randomUUID()
+        try {
+          const snapshot = await this.nativeCall(plugin, 'weave.workbench', { op: 'snapshot', readOnly: true }, projectId, project.root, signal, owner)
           if (!snapshot || typeof snapshot !== 'object' || !('topics' in snapshot) || !Array.isArray(snapshot.topics)) throw Error('Weave index unavailable')
+          if (op === 'scenario-preview' && (!('revision' in snapshot) || snapshot.revision !== (command as { snapshot: string }).snapshot)) {
+            throw Error('Evidence changed. Refresh blueprint_brief before preview.')
+          }
           topics = snapshot.topics
         } finally { this.weave.release(owner) }
       }
@@ -521,7 +563,7 @@ export class PluginService {
         projectId, project.root, signal) as { result: JsonValue; error?: string; next?: JsonValue }
       valid()
       if (plan.error) throw Error(plan.error)
-      if (op === 'read') return { revision: stored.revision, result: plan.result }
+      if (reading) return { revision: stored.revision, result: catalog ? { ...plan.result as Record<string, JsonValue>, catalog } : plan.result }
       if (!plan.next) throw Error('Invalid view plan')
       validatePluginCall(this.record(plugin).manifest, 'storage.set', { key, value: plan.next, expectedRevision: expected })
       const saved = await this.storage.mutate(plugin, scope, key, plan.next, expected, valid)
@@ -1227,7 +1269,8 @@ export class PluginService {
       if (instance.subscriptions.size >= 64) error('RATE_LIMITED', 'Too many subscriptions.')
       const keys = params.keys as string[]
       const values: Record<string, PluginStoredValue> = Object.create(null)
-      for (const key of keys) values[key] = await this.storage.get(instance.plugin, instance.scope, key)
+      const stored = await this.storage.getMany(instance.plugin, instance.scope, keys)
+      keys.forEach((key, i) => { values[key] = stored[i] })
       valid()
       const subscriptionId = randomUUID()
       instance.subscriptions.set(subscriptionId, { kind: 'storage', keys })

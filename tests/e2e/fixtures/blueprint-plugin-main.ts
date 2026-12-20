@@ -126,8 +126,9 @@ void app.whenReady().then(async () => {
     async viewTool(op: string, args: Record<string, unknown>) {
       configureBlueprintViews((id, path) => service.blueprintViews(id, path))
       const signal = new AbortController().signal
-      const tools = blueprintViewTools('project', root, {} as never, () => 'auto-run', signal)
-      const name = 'blueprint_view_' + op
+      const scenario = op.startsWith('scenario-')
+      const tools = blueprintViewTools('project', root, {} as never, () => 'auto-run', signal, scenario ? 'scenario' : 'personal')
+      const name = op === 'brief' ? 'blueprint_brief' : 'blueprint_view_' + op.replace('scenario-', '')
       const result = await tools.find(tool => tool.name === name)!.execute({ id: op, name, arguments: args }, signal)
       if (result.isError) throw Error(result.content)
       return JSON.parse(result.content)

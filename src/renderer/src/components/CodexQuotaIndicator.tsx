@@ -23,6 +23,7 @@ function requestQuota(id: string, reason: QuotaReadReason) {
   void request.catch(() => {}).finally(() => {
     if (pending.get(id) === request) pending.delete(id)
   })
+  return request
 }
 
 // Stay subscribed across tab changes so hidden terminals receive updates and sign-outs.
@@ -89,7 +90,14 @@ export function CodexQuotaIndicator({ id }: { id: string }) {
   const { open, close } = popover
   const [front, setFront] = useState(foreground)
   const [now, setNow] = useState(Date.now)
+  const [refresh, setRefresh] = useState<'pending' | 'failed' | CodexQuota | null>(null)
   const read = useCallback((reason: QuotaReadReason) => requestQuota(id, reason), [id])
+  useEffect(() => {
+    if (refresh === null || refresh === 'pending') return
+    if (!open) { setRefresh(null); return }
+    const timer = window.setTimeout(() => setRefresh(null), 3000)
+    return () => clearTimeout(timer)
+  }, [open, refresh])
   useLayoutEffect(() => {
     useFooterQuota.setState({ id, quota: snapshots.get(id) ?? null })
     let mounted = true
@@ -172,6 +180,21 @@ export function CodexQuotaIndicator({ id }: { id: string }) {
     return t('quota.lessThanMinute')
   }
   const title = t(quota.source === 'session' ? 'quota.sessionTitle' : 'quota.title')
+  const refreshQuota = () => {
+    if (refresh === 'pending') return
+    const request = read('manual')
+    if (!request) return
+    setRefresh('pending')
+    void request.then(() => setRefresh(quota.source === 'session' ? quota : null), () => setRefresh('failed'))
+  }
+  let status: string | undefined
+  if (refresh === 'pending') status = t('quota.loading')
+  else if (refresh === 'failed' || quota.unavailable) status = t('quota.unavailable')
+  else if (!windows.length) status = t(quota.updatedAt === null ? 'quota.loading' : 'quota.unavailable')
+  // The IPC reply and the new snapshot may arrive in either order.
+  else if (quota.source === 'session' && refresh && refresh !== quota && refresh.updatedAt === quota.updatedAt) {
+    status = t('quota.noNewReport')
+  }
   const tightest = windows.reduce((a, b) => a.used >= b.used ? a : b, windows[0])
   const stamp = (ms: number) => formatTime(ms, i18n.language)
   return <FooterUsagePopover state={popover} kind="quota" label={title}
@@ -191,7 +214,7 @@ export function CodexQuotaIndicator({ id }: { id: string }) {
     </>}>
     {open && <>
       <header><strong>{title}</strong><button type="button" className={styles.refresh} aria-label={t('quota.refresh')} title={t('quota.refresh')}
-        onClick={() => read('manual')}><RefreshCw size={13} aria-hidden="true" /></button></header>
+        aria-busy={refresh === 'pending'} onClick={refreshQuota}><RefreshCw size={13} aria-hidden="true" /></button></header>
       {windows.map((w, i) => {
         const reset = w.resetsAt === null ? null : new Date(w.resetsAt)
         const { remaining, level, value } = quotaReading(w)
@@ -207,7 +230,7 @@ export function CodexQuotaIndicator({ id }: { id: string }) {
           </dl>
         </div>
       })}
-      {quota.unavailable || !windows.length ? <p role="status">{t(quota.unavailable || quota.updatedAt !== null ? 'quota.unavailable' : 'quota.loading')}</p> : null}
+      {status && <p role="status">{status}</p>}
       {quota.updatedAt !== null && <small className={styles.updated}>{t('quota.updated', { time: stamp(quota.updatedAt) })}</small>}
     </>}
   </FooterUsagePopover>

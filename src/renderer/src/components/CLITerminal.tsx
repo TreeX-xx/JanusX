@@ -131,7 +131,7 @@ export const CLITerminal = memo(function CLITerminal({
     void pollHistoryTelemetry()
     const unsubscribeTelemetry = window.electron.terminal.onTelemetry(({ id, telemetry }) => {
       if (id === terminalId) applyTelemetryPatch(telemetry)
-    })
+    }, terminalId)
 
     return () => {
       cancelled = true

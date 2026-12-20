@@ -1,6 +1,7 @@
 import { hasPluginProjectAccess } from '../../../shared/plugin-project-access'
 // weave:plugins-sdk — trusted shells only; plugin code stays in isolated native pages.
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { ToolsMotionContext, type ToolsMotion } from '@/lib/tools-motion'
 import { SettingsLoading } from '@janusx/ui'
 import type { PluginHostEvent, PluginHostSnapshot, PluginManageRequest, PluginMount } from '../../../shared/ipc/plugins'
 import type { ExtensionViewProps } from './types'
@@ -222,6 +223,48 @@ function handleFrameAction(packet: Record<string, unknown>, close: () => void) {
   }
 }
 
+function hideNativeView({ instanceId, binding }: PluginMount) {
+  return pluginRequest({ type: 'bounds', instanceId, binding, bounds: { x: 0, y: 0, width: 0, height: 0 } }).catch(() => {})
+}
+
+// Paint the guest's last frame underneath it before yielding to a DOM overlay.
+// A late capture must never detach a view that has already become visible again.
+function freezeNativeView(slot: HTMLElement, mount: PluginMount, exit?: ToolsMotion) {
+  const image = new Image()
+  image.alt = ''
+  image.draggable = false
+  image.dataset.pluginFrozen = mount.instanceId
+  image.className = 'pointer-events-none absolute inset-0 h-full w-full select-none'
+  let release: ((ready: boolean) => void) | undefined
+  exit?.handoffs.push(new Promise<boolean>(resolve => { release = resolve }))
+  let cancelled = false
+  let paint = 0
+  let hidden = false
+  function hide() {
+    if (cancelled || hidden) return
+    hidden = true
+    clearTimeout(timeout)
+    void hideNativeView(mount)
+    release?.(image.isConnected)
+  }
+  // A collapse waits for this frame. Give it a shorter deadline than a dialog.
+  const timeout = window.setTimeout(hide, exit ? 80 : 180)
+  void pluginRequest<string | null>({ type: 'freeze', instanceId: mount.instanceId, binding: mount.binding }).then(async frame => {
+    if (cancelled || (exit && hidden) || !frame) return hide()
+    image.src = frame
+    await image.decode()
+    if (cancelled || (exit && hidden)) return
+    slot.replaceChildren(image)
+    paint = requestAnimationFrame(() => { paint = requestAnimationFrame(hide) })
+  }).catch(hide)
+  return () => {
+    cancelled = true
+    clearTimeout(timeout)
+    cancelAnimationFrame(paint)
+    release?.(false)
+  }
+}
+
 export function PluginViewShell({ pluginId, localViewId, viewId, workspaceId, workspacePath, active, location, instanceKey, onClose, document: boundDocument, onFailure, onInactiveInvalidation, onDocumentEdit, onDocumentDraft }: ExtensionViewProps & {
   pluginId: string; localViewId: string; document?: PluginDocument; onFailure?: (code: string) => void; onInactiveInvalidation?: () => void
   onDocumentEdit?: (baseText: string, text: string, version: string) => boolean
@@ -232,6 +275,9 @@ export function PluginViewShell({ pluginId, localViewId, viewId, workspaceId, wo
   const record = pluginSnapshot.plugins.find(record => record.manifest.id === pluginId)
   const projectGranted = Boolean(workspaceId && hasPluginProjectAccess(record, workspaceId))
   const body = useRef<HTMLDivElement>(null)
+  const toolsMotion = useContext(ToolsMotionContext)
+  const collapsedFrame = useRef<HTMLImageElement | null>(null)
+  const lastVisible = useRef<PluginMount | null>(null)
   // The settings dialog owns one cover lease; additional dialogs still cover its native page.
   const covered = useBrowserOcclusionStore(state => state.count > (location === 'settings' ? 1 : 0)
     || (location === 'workspace' && state.workspaceCount > 0))
@@ -252,9 +298,10 @@ export function PluginViewShell({ pluginId, localViewId, viewId, workspaceId, wo
   const needsProjectGrant = Boolean(workspaceId && !projectGranted && (failure === 'PATH_NOT_GRANTED' || failure === 'CONTEXT_UNAVAILABLE'))
   const documentViewer = boundDocument?.viewer
   const documentPath = boundDocument?.path
-  const visible = active && !covered && !dragging && !failure
+  const visible = active && !toolsMotion?.toolsVisible && !covered && !dragging && !failure
     && (location === 'settings' ? true : location === 'workbench' ? workbench === `extension:${pluginId}/${localViewId}` && islandStage === 'collapsed'
       : location === 'island' ? (!workbench || workbench.startsWith('extension:')) && islandStage === 'expanded' : !workbench && islandStage === 'collapsed')
+  const freeze = active && !visible && !dragging && !failure && !workbench && (location === 'workspace' || location === 'right')
   useEffect(() => {
     const { workspaceId, selectedProject, activeScope } = selectedScope.current
     let cancelled = false
@@ -320,14 +367,53 @@ export function PluginViewShell({ pluginId, localViewId, viewId, workspaceId, wo
     })
   }, [mount, location, viewId, active, visible, onClose, onInactiveInvalidation, documentPath, onDocumentEdit, onDocumentDraft])
   useLayoutEffect(() => {
-    if (!mount || !body.current) return
+    if (!mount) return
+    const slot = body.current
+    return () => {
+      collapsedFrame.current = null
+      slot?.replaceChildren()
+      void hideNativeView(mount)
+    }
+  }, [mount, workspaceId, activeScope, documentPath])
+  useLayoutEffect(() => {
+    const wasVisible = lastVisible.current === mount
+    lastVisible.current = visible ? mount : null
+    if (!mount) {
+      if (toolsMotion?.toolsVisible && active) toolsMotion.handoffs.push(Promise.resolve(false))
+      return
+    }
+    if (!body.current) { void hideNativeView(mount); return }
     const element = body.current
     let animation = 0
-    const hide = () => pluginRequest({ type: 'bounds', instanceId: mount.instanceId, binding: mount.binding, bounds: { x: 0, y: 0, width: 0, height: 0 } }).catch(() => {})
-    if (!visible) { void hide(); return }
+    if (toolsMotion?.toolsVisible && active && !wasVisible) {
+      // Reuse the decoded frame immediately. The native child stays detached
+      // until the grid reaches its final bounds, even during a reversal.
+      const frame = collapsedFrame.current
+      if (frame) element.replaceChildren(frame)
+      toolsMotion.handoffs.push(Promise.resolve(!!frame))
+      return
+    }
+    if (freeze) return wasVisible ? freezeNativeView(element, mount) : undefined
+    if (toolsMotion && !toolsMotion.toolsVisible && !visible) {
+      // Reversing an expansion can use the same frame without another capture.
+      if (collapsedFrame.current?.isConnected) return
+      if (wasVisible) {
+        const cancel = freezeNativeView(element, mount, toolsMotion)
+        return () => {
+          cancel()
+          collapsedFrame.current = element.querySelector('img[data-plugin-frozen]')
+        }
+      }
+    }
+    if (!visible) { element.replaceChildren(); void hideNativeView(mount); return }
+    collapsedFrame.current = null
     const workspace = element.closest<HTMLElement>('.workbench-grid > main')
     const position = () => {
-      void pluginRequest({ type: 'bounds', instanceId: mount.instanceId, binding: mount.binding, bounds: pluginBounds(element, workspace) }).catch(() => {})
+      // Keep this frame until the native view is attached. A later overlay
+      // can replace it in the meantime and owns its own frame.
+      const frame = element.firstElementChild
+      void pluginRequest({ type: 'bounds', instanceId: mount.instanceId, binding: mount.binding, bounds: pluginBounds(element, workspace) })
+        .then(() => frame?.remove()).catch(() => {})
     }
     const update = () => {
       cancelAnimationFrame(animation)
@@ -346,9 +432,8 @@ export function PluginViewShell({ pluginId, localViewId, viewId, workspaceId, wo
     return () => {
       positionObserver?.disconnect(); observer.disconnect(); cancelAnimationFrame(animation)
       window.removeEventListener('resize', update); window.removeEventListener('scroll', update, true); document.removeEventListener('transitionend', update); document.removeEventListener('animationend', update)
-      void hide()
     }
-  }, [mount, visible])
+  }, [mount, visible, freeze, workspaceId, activeScope, toolsMotion, active])
   return <div className="h-full min-h-0 w-full flex flex-col" data-plugin-view={`${pluginId}/${localViewId}`}>
     {pluginSnapshot.plugins.some(record => record.manifest.id === pluginId && record.manifest.contributes.settings?.length) && <button type="button" className="self-end text-xs px-2 py-1"
       onClick={() => openPluginConfiguration({ pluginId, scope: mount?.context.project ? 'project' : 'application' })}>{t('plugins:configuration')}</button>}
@@ -361,7 +446,7 @@ export function PluginViewShell({ pluginId, localViewId, viewId, workspaceId, wo
       <button type="button" className="px-2 py-1" aria-label={t('plugins:retry')} onClick={() => setRetry(value => value + 1)}>↻</button>
       {location === 'workbench' && <button type="button" className="px-2 py-1" onClick={() => useAppStore.getState().closePluginWorkbench()}>{t('plugins:returnToWorkspace')}</button>}
     </div>
-      : mount ? <div ref={body} className="flex-1 min-h-0" data-plugin-native={mount.instanceId} />
+      : mount ? <div ref={body} className="relative flex-1 min-h-0" data-plugin-native={mount.instanceId} />
         : location === 'settings' ? <SettingsLoading label={t('common:status.loading')} /> : <span role="status">…</span>}
   </div>
 }

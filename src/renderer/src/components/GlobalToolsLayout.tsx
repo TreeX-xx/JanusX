@@ -9,6 +9,7 @@ import { useReducedMotion } from './shared/CardFrame'
 import styles from './GlobalToolsLayout.module.css'
 import { projectMinimumWidth, PANEL_RESTORE_MARGIN } from '@/lib/auxiliary-layout'
 import { useAuxiliaryPanelsStore } from '@/stores/auxiliary-panels'
+import { ToolsMotionContext } from '@/lib/tools-motion'
 
 const TOOLS_MOTION_MS = 240
 
@@ -27,11 +28,10 @@ export function GlobalToolsLayout({ hasProject, projectTree, project, tools, ext
   const setCollapsed = useGlobalToolsStore((s) => s.setCollapsed)
   const setRatio = useGlobalToolsStore((s) => s.setProjectRatio)
   const root = useRef<HTMLDivElement>(null)
+  const toolsBody = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(0)
   const [resizing, setResizing] = useState(false)
-  const [moving, setMoving] = useState(false)
   const reducedMotion = useReducedMotion()
-  useBrowserOcclusion(moving, 'workspace')
   const minimum = projectMinimumWidth(projectTree)
   const available = Math.max(1, width - 9)
   const [compact, setCompact] = useState(false)
@@ -69,24 +69,58 @@ export function GlobalToolsLayout({ hasProject, projectTree, project, tools, ext
   const railVisible = !!paneTree && !toolsVisible && !externalControls
   // Native views track size changes via ResizeObserver. Only cover them when
   // a region enters or exits, otherwise dragging detaches them until release.
-  const presentation = `${toolsVisible}:${projectVisible}`
-  const previousPresentation = useRef(presentation)
+  // A reversal is a new transition even if it returns to the last settled layout.
+  const presentation = useMemo(() => ({
+    toolsVisible, projectVisible, handoffs: [] as Promise<boolean>[],
+  }), [toolsVisible, projectVisible])
+  const [settled, setSettled] = useState(presentation)
+  const moving = settled !== presentation && !reducedMotion && !resizing
+  useBrowserOcclusion(moving, 'workspace')
+  // Slide a full-width tool pane through the clipping region. Keep that width
+  // across reversals, so tabs and editors never measure a near-zero viewport.
+  const openWidth = divided ? available * (1 - effectiveRatio) : width
   useLayoutEffect(() => {
-    if (reducedMotion || resizing) {
-      previousPresentation.current = presentation
-      setMoving(false)
+    const body = toolsBody.current
+    if (!body) return
+    if (!moving) body.style.removeProperty('width')
+    else if (toolsVisible) body.style.width = `${openWidth}px`
+    else if (collapsed && !body.style.width) body.style.width = `${body.getBoundingClientRect().width}px`
+  }, [moving, toolsVisible, openWidth, collapsed])
+  useLayoutEffect(() => {
+    if (settled === presentation) return
+    if (!moving) {
+      setSettled(presentation)
       return
     }
-    if (previousPresentation.current === presentation) return
-    previousPresentation.current = presentation
-    setMoving(true)
-    const timer = setTimeout(() => setMoving(false), TOOLS_MOTION_MS)
-    return () => clearTimeout(timer)
-  }, [presentation, reducedMotion, resizing])
+    const { handoffs } = presentation
+    const slide = root.current?.getAnimations().find(animation =>
+      animation instanceof CSSTransition && animation.transitionProperty === 'grid-template-columns')
+    if (!slide) {
+      setSettled(presentation)
+      return
+    }
+    let cancelled = false
+    if (handoffs.length) {
+      // An opening pane already has its frame and can move on the first paint.
+      if (!presentation.toolsVisible) slide.pause()
+      void Promise.all(handoffs).then(ready => {
+        if (cancelled || slide.playState === 'idle') return
+        if (!ready.every(Boolean)) slide.finish()
+        else if (!presentation.toolsVisible) slide.play()
+      })
+    }
+    // Reversed CSS transitions can finish far sooner than the nominal duration.
+    const finish = () => { if (!cancelled) setSettled(presentation) }
+    void slide.finished.then(finish, finish)
+    return () => {
+      cancelled = true
+      if (slide.playState === 'paused') slide.play()
+    }
+  }, [presentation, moving, settled])
   const resize = (next: number) => setRatio(Math.max(minRatio, Math.min(maxRatio, next)))
   return (
     <div ref={root} className={styles.layout} data-global-tools-layout="" data-compact={compact}
-      data-resizing={resizing} data-moving={moving}
+      data-resizing={resizing} data-moving={moving} data-reduced-motion={reducedMotion}
       style={{ '--tools-motion': `${TOOLS_MOTION_MS}ms`,
         gridTemplateColumns: `minmax(0, ${projectVisible ? divided ? effectiveRatio : 1 : 0}fr) ${divided ? 9 : 0}px minmax(0, ${toolsVisible ? divided ? 1 - effectiveRatio : 1 : 0}fr) ${railVisible ? 29 : 0}px`,
       } as CSSProperties}>
@@ -128,7 +162,9 @@ export function GlobalToolsLayout({ hasProject, projectTree, project, tools, ext
         onPointerDownCapture={() => {
           useGlobalToolsStore.getState().setFocused(true)
         }}>
-        <div className={styles.regionContent}>{toolsContent}</div>
+        <ToolsMotionContext.Provider value={moving && (toolsVisible || collapsed) ? presentation : null}>
+          <div ref={toolsBody} className={styles.regionContent}>{toolsContent}</div>
+        </ToolsMotionContext.Provider>
       </div>
       {!externalControls && <div className={styles.rail} data-visible={railVisible} aria-hidden={!railVisible} {...(!railVisible ? { inert: '' } : {})}><button type="button" className={styles.toggle} data-tools-toggle=""
         aria-label={t('common:toolGroup.expandTools')} title={t(compact ? 'common:toolGroup.toolsNeedSpace' : 'common:toolGroup.expandTools')} disabled={compact}

@@ -255,6 +255,48 @@
     "cancel": "取消",
     "retryWorker": "重试启动"
   },
+  "board": {
+    "title": "工作区",
+    "independent": "并行工作",
+    "tabs": "对话与工作区",
+    "chat": "主对话",
+    "read": "展开 SuperAgent 对话",
+    "handoff": "前置工作",
+    "lastCommand": "最近执行的命令",
+    "attention": "有工作需要处理",
+    "choose": "切换工作组",
+    "orchestrate": "编排",
+    "links": "显示任务关系",
+    "connection": "{{from}} → {{to}}",
+    "layout": "显示 {{count}} 张工作卡",
+    "expand": "放大工作卡",
+    "restore": "返回工作区",
+    "inspect": "查看工作详情和控制",
+    "detail": "详情",
+    "add": "补充",
+    "followUp": "补充给「{{title}}」",
+    "invalid": "本轮结果未生效，需重新核对。",
+    "verifying": "正在核对交付和执行状态。",
+    "state": {
+      "waiting": "等待前置",
+      "queued": "排队中",
+      "paused": "已暂停",
+      "starting": "准备中",
+      "running": "运行中",
+      "decision": "等你处理",
+      "checking": "核对中",
+      "done": "已完成",
+      "blocked": "需复核",
+      "stopped": "已停止"
+    },
+    "wait": {
+      "capacity": "有可用名额时自动启动。",
+      "previous-execution": "等待上一次执行结束。",
+      "paused": "已暂停分派。",
+      "environment": "等待确认工作目录。",
+      "checkpoint": "正在核对交接版本。"
+    }
+  },
   "superagent": {
     "historyInput": "原始指令",
     "historyReport": "Worker 报告",

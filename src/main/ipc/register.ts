@@ -127,7 +127,7 @@ export function registerApplicationIpc(options: RegisterApplicationIpcOptions): 
   registerBrowserHandlers(getCurrentMainWindow, options.browserSurfaces)
   registerElementPickerHandlers(getCurrentMainWindow, options.getAllowedWindows, options.browserSurfaces)
   pluginService = registerPluginHandlers(getCurrentMainWindow, options.resolveWorkspaceRoot, (method, value) => superAgent.pluginCall(method, value), choose => superAgent.prepareRemoval(choose))
-  configureBlueprintViews((id, root) => pluginService?.blueprintViews(id, root))
+  configureBlueprintViews((id, root, extended) => pluginService?.blueprintViews(id, root, extended))
   configureWorkflowMcp(async workspaceId => {
     const command = await pluginService?.projectMcpCommand('official.weave', workspaceId)
     return command && await options.resolveWorkspaceRoot(workspaceId) ? stablePluginMcp('official.weave', command) : undefined

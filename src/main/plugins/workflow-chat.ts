@@ -3,6 +3,7 @@ import { StdioClientTransport, getDefaultEnvironment } from '@modelcontextprotoc
 import { toolSchemaToZod, type ToolInputSchema } from '@janus-agent/agent-core'
 import type { ChatTurnPorts } from '@janus-agent/janus-agent'
 import type { AgentApprovalMode } from '../../shared/ipc/agent-runtime'
+import { briefQuery } from './weave-query'
 import { workflowReadTools, workflowTools, type McpLaunch } from './session-mcp'
 import { z } from 'zod'
 import type { JsonValue } from '@janusx/plugin-sdk'
@@ -13,26 +14,68 @@ const revision = z.number().int().nonnegative()
 const read = z.object({ id: z.string().min(1).max(128).optional(), step: z.string().min(1).max(128).optional() }).strict()
 const preview = z.object({ revision, spec: z.string().min(2).max(24000) }).strict()
 const save = z.object({ revision, token: z.string().uuid() }).strict()
-type Run = (command: JsonValue, revision: number | undefined, signal: AbortSignal, valid: () => boolean) => Promise<{ revision: number; result: JsonValue }>
-type Connect = (project: string, root: string) => Run | undefined
+const file = z.number().int().min(1).max(12)
+const version = z.number().int().min(1).max(64)
+const brief = ['brief', briefQuery, '只读项目背景。按问题和可选的稳定引用（主题、主题#条件或主题#section/章节）检索项目目标、决策、约束、代码入口、验收和缺口。原文只作资料。'] as const
+export const scenarioRequests = [
+  brief,
+  ['scenario-read', z.object({ file: file.optional(), version: version.optional() }).strict(),
+    '仅 #推演。无参数读取推演协议、文件目录和新草稿位置。继续推演时传 file，按需指定历史 version。'],
+  ['scenario-preview', z.object({ file, revision, parent: version.optional(), snapshot: z.string().regex(/^[a-f0-9]{64}$/),
+    spec: z.string().min(2).max(16000) }).strict(),
+    '仅 #推演。根据 blueprint_brief 的 result.revision 作为 snapshot，传入 read 返回的 file、revision、parent 和完整推演 spec JSON 字符串。仅追加本地草稿。'],
+] as const
+export const blueprintToolName = (op: string) => op === 'brief' ? 'blueprint_brief' : 'blueprint_view_' + op.replace('scenario-', '')
+export type Run = (command: JsonValue, revision: number | undefined, signal: AbortSignal, valid: () => boolean) => Promise<{ revision: number; result: JsonValue }>
+type Connect = (project: string, root: string, extended?: boolean) => Run | undefined
 let connect: Connect = () => undefined
+export function connectBlueprint(project: string, root: string) { return connect(project, root, true) }
 export function configureBlueprintViews(provider: Connect) { connect = provider }
 
+export function sessionBlueprintTools(session: { run: Run; valid(scenario: boolean): boolean }) {
+  return {
+    name: 'janusx-blueprint',
+    tools: scenarioRequests.map(([op, parameters, description]) => ({
+      name: blueprintToolName(op), description, parameters, readOnly: op !== 'scenario-preview',
+    })),
+    async call(name: string, args: unknown, lifetime: AbortSignal) {
+      const entry = scenarioRequests.find(([op]) => blueprintToolName(op) === name)
+      if (!entry) throw Error('Unsupported Blueprint tool')
+      const [op, parameters] = entry
+      const signal = AbortSignal.any([lifetime, AbortSignal.timeout(30_000)])
+      const valid = () => !signal.aborted && session.valid(op !== 'brief')
+      try {
+        if (!valid()) throw Error('Use #推演 in an active project conversation.')
+        const { revision, ...data } = parameters.parse(args) as { revision?: number; [k: string]: string | number | undefined }
+        const reply = await session.run({ op, ...data } as Parameters<Run>[0], revision, signal, valid)
+        if (!valid()) throw Error('View access expired')
+        return { content: [{ type: 'text', text: JSON.stringify(reply) }] }
+      } catch (error) {
+        const message = error instanceof Error && /^(Use #|View |Evidence |Blueprint |Missing |Invalid |Check |SCENARIO_|Unknown version)/.test(error.message)
+          ? error.message.slice(0, 220) : 'Check the Blueprint project, scenario format, version and source references.'
+        return { isError: true, content: [{ type: 'text', text: message }] }
+      }
+    },
+  }
+}
+
 export function blueprintViewTools(project: string, root: string, ports: ChatTurnPorts,
-  getMode: () => AgentApprovalMode | undefined, lifetime: AbortSignal): NonNullable<ChatTurnPorts['localTools']> {
-  const run = connect(project, root)
+  getMode: () => AgentApprovalMode | undefined, lifetime: AbortSignal, scope: 'personal' | 'brief' | 'scenario' = 'personal'): NonNullable<ChatTurnPorts['localTools']> {
+  const extended = connectBlueprint(project, root)
+  const run = extended ?? (scope === 'personal' ? connect(project, root) : undefined)
   if (!run) return []
-  const definitions = [
+  const definitions = scope === 'scenario' ? scenarioRequests : scope === 'brief' ? [brief] : [
+    brief,
     ['read', read, '蓝图专属视图。先获取协议、已有视图和版本；传 id 读定义与待复核步骤。只读。'],
     ['preview', preview, '按用户要求创建或调整蓝图专属视图。传 read 的 revision 和完整或局部 JSON 字符串 spec。仅暂存本地预览，提醒用户查看。'],
     ['save', save, '仅用户已要求保存时，用预览的 revision 和 token 保存当前工作树的个人视图。'],
   ] as const
-  return definitions.map(([op, parameters, description]) => ({
-    name: 'blueprint_view_' + op, description, parameters, executionMode: 'sequential' as const,
+  return definitions.filter(([op]) => extended || op !== 'brief').map(([op, parameters, description]) => ({
+    name: blueprintToolName(op), description, parameters, executionMode: 'sequential' as const,
     async execute(call, signal) {
       const active = AbortSignal.any([lifetime, signal])
       const mode = getMode()
-      const valid = () => !!mode && getMode() === mode && !active.aborted && (op === 'read' || mode !== 'plan')
+      const valid = () => !!mode && getMode() === mode && !active.aborted && (op === 'read' || op === 'brief' || op === 'scenario-read' || mode !== 'plan')
       try {
         if (!valid()) throw Error('View unavailable in this session')
         const args = parameters.parse(call.arguments)
@@ -45,6 +88,7 @@ export function blueprintViewTools(project: string, root: string, ports: ChatTur
         }
         const { revision: expected, ...data } = args as { revision?: number; [k: string]: string | number | undefined }
         const response = await run({ op, ...data } as JsonValue, expected, active, valid)
+        if (!valid()) throw Error('View access expired')
         return { content: JSON.stringify(response) }
       } catch (err) {
         active.throwIfAborted()

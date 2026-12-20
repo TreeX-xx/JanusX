@@ -142,6 +142,7 @@ export function SidebarRecentSessions({
     }
     return active
   }, [sessions, bindings])
+  const sessionContext = useMemo(() => ({ live, watching, visible }), [live, watching, visible])
   const rows = useMemo(() => {
     const byKey = new Map<RecentKey, RecentRow>()
     const canonical = (key: RecentKey) => boundRecentKey(key, bindings, sessionAliases)
@@ -192,7 +193,7 @@ export function SidebarRecentSessions({
   }
 
   return <>
-    <SidebarSessions.Provider value={{ live, watching, visible }}>{children}</SidebarSessions.Provider>
+    <SidebarSessions.Provider value={sessionContext}>{children}</SidebarSessions.Provider>
     {!history && rows.length > 0 && <section className={styles.recent} aria-label={t('common:navigation.recent')}>
       <header className={styles.heading}>
         <h3>{t('common:navigation.recent')}</h3>

@@ -104,6 +104,8 @@ interface JanusChatProps {
   composerAction?: (draft: string) => React.ReactNode
   composerForm?: { id: string; label: string; submitLabel: string; draft: ComposerFormDraft | null }
   contextComposer?: JanusComposerContext
+  /** Cancel pending speech when the recipient changes, retaining the typed draft. */
+  dictationTarget?: string
   transcriptOnly?: boolean
   transcriptContent?: React.ReactNode
   /** 是否显示 */
@@ -438,7 +440,7 @@ const nativeDrafts = new Map<string, string>()
 export function JanusChat({
   superAgentTranscript = false,
   latestReplyId,
-  contextComposer, composerAction, composerForm,
+  contextComposer, composerAction, composerForm, dictationTarget,
   visible,
   docked = false,
   compactNavigation = false,
@@ -1318,7 +1320,9 @@ export function JanusChat({
   const hasComposerDraft = Boolean(editorValue.trim())
   const sendDisabled = composerForm ? !composerForm.draft?.enabled : contextImporting || sendingShortcut
   const sendControls = <>
-    <DictationButton editor={composerInput} scope={JSON.stringify([conversations?.conversationId, contextComposer?.id, composerForm?.id])} enabled={visible && !transcriptOnly && !sendingShortcut && (!composerForm || formReady)}
+    <DictationButton editor={composerInput} scope={JSON.stringify([
+      conversations?.conversationId, contextComposer?.id, composerForm?.id, dictationTarget, shortcuts.selected,
+    ])} enabled={visible && !transcriptOnly && !sendingShortcut && (!composerForm || formReady)}
       sendButton={submitButton} sendDisabled={sendDisabled} />
     {isStreaming && <button
       className="janus-chat-stop" onClick={handleStop} disabled={!!composerForm}

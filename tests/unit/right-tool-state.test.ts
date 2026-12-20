@@ -1,6 +1,6 @@
 import { extensionRegistry } from '../../src/renderer/src/extensions/registry'
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
-import { isRightToolEnabled, RIGHT_TOOL_IDS, RIGHT_TOOL_REGISTRY } from '../../src/renderer/src/right-tools/registry'
+import { getRightToolDefinitions, getRightToolView, isRightToolEnabled, isRightToolId, RIGHT_TOOL_IDS, RIGHT_TOOL_REGISTRY } from '../../src/renderer/src/right-tools/registry'
 import {
   activateRightTool,
   clampRightToolPanelWidth,
@@ -33,6 +33,34 @@ function preferences(
 }
 
 describe('right tool registry', () => {
+  it('reuses a catalog until a view changes and updates both lookups before notifying subscribers', () => {
+    const id = 'extension:test.dock/inspector'
+    const observations: Array<string | undefined> = []
+    const unsubscribe = extensionRegistry.subscribe(() => observations.push(getRightToolView(id)?.title))
+    const unregister = extensionRegistry.register({ id: 'test.dock', views: [{
+      id: 'inspector', title: 'Inspector', location: 'right', scope: 'application', component: () => null,
+    }] })
+    try {
+      const first = getRightToolDefinitions()
+      expect(getRightToolDefinitions()).toBe(first)
+      const activation = getRightToolView(id)?.activationId
+      extensionRegistry.setViewTitle('test.dock', 'inspector', 'inspect', 'Details')
+      expect(getRightToolDefinitions().find(tool => tool.id === id)?.title).toBe('Details')
+      expect(first.find(tool => tool.id === id)?.title).toBe('Inspector')
+      expect(getRightToolView(id)?.activationId).toBe(activation)
+      extensionRegistry.disable('test.dock')
+      expect(isRightToolId(id)).toBe(false)
+      extensionRegistry.enable('test.dock')
+      expect(isRightToolId(id)).toBe(true)
+      expect(getRightToolView(id)?.activationId).not.toBe(activation)
+    } finally {
+      unregister()
+      unsubscribe()
+    }
+    expect(isRightToolId(id)).toBe(false)
+    expect(observations).toEqual(['Inspector', 'Details', undefined, 'Details', undefined])
+  })
+
   it('defines the single-instance while-open tools in stable order', () => {
     expect(RIGHT_TOOL_IDS).toEqual(['files', 'git', 'repository'])
     expect(RIGHT_TOOL_REGISTRY.every(({ instancePolicy }) => instancePolicy === 'single')).toBe(true)

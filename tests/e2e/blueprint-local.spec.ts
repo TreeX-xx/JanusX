@@ -11,6 +11,7 @@ import { SUPPORTED_HARNESS_PROFILE } from '@janus-agent/harness-node'
 import { randomUUID } from 'node:crypto'
 import { CODEX_CONVERSATION_CAPABILITIES, type ConversationSnapshot } from '../../src/shared/conversation-display'
 import { TERMINAL_EVENT_CHANNELS, type TerminalCreatedEvent } from '../../src/shared/ipc/terminal'
+import { AUTOMATIONS_CHANNELS } from '../../src/shared/ipc/automations'
 
 async function closeTestDesktop(app: ElectronApplication) {
   if (process.platform !== 'darwin') return app.close()
@@ -559,6 +560,12 @@ test('opens Blueprint Plus through the toolbox and initializes only the selected
     const plus = plusPage()!; plus.setDefaultTimeout(15_000)
     await expect(plus.getByRole('heading', { name: '模块总览' })).toBeVisible()
     await expect(plus.locator('.wv-rows').getByText('弱网自动重连')).toBeVisible()
+    const moduleCard = plus.locator('.react-flow__node .wv-card').first()
+    await moduleCard.locator('header strong').hover()
+    await expect(moduleCard).toHaveAttribute('data-related', 'origin')
+    expect(await moduleCard.evaluate(el => [...new Set([el, ...el.querySelectorAll('button, strong, span, svg')].map(
+      node => getComputedStyle(node).cursor,
+    ))])).toEqual(['default'])
     const sidebar = page.locator('[aria-controls="workspace-sidebar-content"]')
     const corner = () => plus.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--jx-workspace-corner'))
     await expect.poll(corner).toBe('16px')
@@ -592,6 +599,62 @@ test('opens Blueprint Plus through the toolbox and initializes only the selected
         .find(view => view instanceof WebContentsView && view.webContents.getURL().startsWith('janusx-plugin:'))?.getBounds().width ?? 0)
     await expect.poll(nativeWidth).toBeGreaterThan(0)
     const initialWidth = await nativeWidth()
+    const frozen = tools.locator('[data-plugin-frozen]')
+    const toggle = page.locator('[data-tools-toggle]')
+    await toggle.click()
+    await expect(tools).toBeHidden()
+    await toggle.click()
+    await expect(divider).toBeVisible()
+    await expect.poll(nativeWidth).toBe(initialWidth)
+    await expect(frozen).toHaveCount(0)
+    const island = page.locator('.janus-island-shell')
+    const host = await app.browserWindow(page)
+    await host.evaluate((win, channel) => win.webContents.send(channel, {
+      id: 'sample-run', definitionId: 'sample-reminder', state: 'succeeded', startedAt: new Date().toISOString(),
+      snapshot: { name: '蓝图提醒', tasks: [{ kind: 'notification' }] }, message: '检查模块总览',
+    }), AUTOMATIONS_CHANNELS.completed)
+    await expect(island).toHaveAttribute('data-speaking', 'true')
+    await expect.poll(nativeWidth).toBe(0)
+    await expect(frozen).toBeVisible()
+    const reminderFrame = await frozen.elementHandle()
+    await island.locator('.janus-speak-read').click()
+    await expect(island).toHaveAttribute('data-notif', 'true')
+    expect(await reminderFrame!.evaluate(image => image.isConnected)).toBe(true)
+    await page.keyboard.press('Escape')
+    await expect.poll(nativeWidth).toBe(initialWidth)
+    await expect(frozen).toHaveCount(0)
+    await page.locator('.janus-island').click()
+    await expect(frozen).toBeVisible()
+    await island.getByRole('button', { name: '通知中心', exact: true }).click()
+    await expect(island).toHaveAttribute('data-notif', 'true')
+    await expect.poll(nativeWidth).toBe(0)
+    await expect(frozen).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect.poll(nativeWidth).toBe(initialWidth)
+    await expect(frozen).toHaveCount(0)
+    await page.locator('.janus-island').dblclick()
+    await expect(island).toHaveAttribute('data-stage', 'expanded')
+    await expect.poll(nativeWidth).toBe(0)
+    await expect(frozen).toBeVisible()
+    await expect(frozen).toHaveCSS('pointer-events', 'none')
+    // A successfully decoded but uniformly black capture is still a regression.
+    expect(await frozen.evaluate((image: HTMLImageElement) => {
+      const canvas = document.createElement('canvas')
+      const context = canvas.getContext('2d')!
+      context.drawImage(image, 0, 0, canvas.width, canvas.height)
+      const pixels = context.getImageData(0, 0, canvas.width, canvas.height)
+      return new Set(new Uint32Array(pixels.data.buffer)).size
+    })).toBeGreaterThan(16)
+    await page.keyboard.press('Escape')
+    await expect(island).toHaveAttribute('data-stage', 'collapsed')
+    await expect.poll(nativeWidth).toBe(initialWidth)
+    await expect(frozen).toHaveCount(0)
+    // Dismiss without waiting for the capture/paint handoff.
+    await page.locator('.janus-island').press('Enter')
+    await expect(page.locator('#janus-quick-ask')).toHaveAttribute('data-open', 'true')
+    await page.keyboard.press('Escape')
+    await expect(page.locator('#janus-quick-ask')).toHaveAttribute('data-open', 'false')
+    await expect(plus.locator('.wv-rows').getByText('弱网自动重连')).toBeVisible()
     const box = (await divider.boundingBox())!
     const x = box.x + box.width / 2, y = box.y + box.height / 2
     await page.mouse.move(x, y)
@@ -603,7 +666,6 @@ test('opens Blueprint Plus through the toolbox and initializes only the selected
 
     // Exercise the real composer and native Plus view without launching a CLI.
     const id = randomUUID()
-    const host = await app.browserWindow(page)
     const terminal: TerminalCreatedEvent = {
       id, workspaceId: workspace.id, cwd: project, preset: 'codex', shell: '', pid: 42, conversationEnabled: true, initialView: 'conversation',
     }
@@ -622,8 +684,62 @@ test('opens Blueprint Plus through the toolbox and initializes only the selected
     const effort = session.getByRole('button', { name: '选择推理强度' })
     await expect(effort).toBeEnabled()
     const input = session.getByRole('combobox', { name: /Codex/ })
+    await input.fill('手机断网后撤销授权，还能重连吗？ #推')
+    await expect(page.getByRole('option', { name: /推演/ })).toBeVisible()
+    await input.press('Tab')
+    await expect(input.locator('[data-capability=scenario]')).toBeVisible()
+    await expect(input).toContainText('手机断网后撤销授权')
     await input.fill('保留这条草稿')
     await expect.poll(nativeWidth).toBeGreaterThan(0)
+    // Sample both directions. A blank first paint on restore is invisible to
+    // checks that only look at the final width of the native child.
+    const splitWidth = await nativeWidth()
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    const openWidth = await tools.evaluate(region => region.getBoundingClientRect().width)
+    const slide = async (reverse = false) => {
+      const frames = await tools.evaluate(async (region, { width, reverse }) => {
+        const button = document.querySelector<HTMLButtonElement>('[data-tools-toggle]')!
+        button.click()
+        const samples: boolean[] = []
+        do {
+          await new Promise(requestAnimationFrame)
+          const current = region.getBoundingClientRect().width
+          if (current > 1 && current < width - 1) {
+            const frame = region.querySelector<HTMLImageElement>('[data-plugin-frozen]')
+            samples.push(!!frame?.naturalWidth && Math.abs(frame.getBoundingClientRect().width - width) < 1
+              && getComputedStyle(frame).visibility === 'visible')
+            if (reverse && current > width / 2) {
+              reverse = false
+              button.click()
+            }
+          }
+        } while (region.closest('[data-global-tools-layout]')?.getAttribute('data-moving') === 'true')
+        return samples
+      }, { width: openWidth, reverse })
+      expect(frames.length).toBeGreaterThan(0)
+      expect(frames).not.toContain(false)
+    }
+    await slide()
+    await expect(tools).toBeHidden()
+    await expect.poll(nativeWidth).toBe(0)
+    await expect(frozen).toHaveCount(0)
+    await slide(true)
+    await expect(tools).toBeHidden()
+    await expect.poll(nativeWidth).toBe(0)
+    await slide()
+    await expect.poll(nativeWidth).toBe(splitWidth)
+    await expect(frozen).toHaveCount(0)
+    // Reverse while the guest capture is still pending.
+    await toggle.evaluate(async (button: HTMLButtonElement) => {
+      button.click()
+      await Promise.resolve()
+      button.click()
+    })
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    await expect(layout).toHaveAttribute('data-moving', 'false')
+    await expect.poll(nativeWidth).toBe(splitWidth)
+    await expect(frozen).toHaveCount(0)
+    await expect(input).toHaveText('保留这条草稿')
     await effort.click()
     await expect(session.locator('[data-panel="effort"]')).toBeVisible()
     expect(await nativeWidth()).toBeGreaterThan(0)
@@ -637,6 +753,13 @@ test('opens Blueprint Plus through the toolbox and initializes only the selected
       await expect(effort).toHaveAttribute('aria-expanded', 'false')
       await expect(input).toHaveText('保留这条草稿')
     })
+    await plus.getByRole('button', { name: '推演', exact: true }).click()
+    await plus.getByRole('button', { name: '发起推演', exact: true }).click()
+    const handoff = page.getByRole('dialog', { name: '审阅终端任务' })
+    await expect(handoff.getByLabel('任务草稿')).toHaveValue(/^#推演/)
+    await expect(handoff.getByRole('option')).toHaveCount(2)
+    await handoff.getByRole('button', { name: '取消', exact: true }).click()
+    await expect(input).toHaveText('保留这条草稿')
     await plus.getByRole('button', { name: '切换工作树' }).click()
     await expect(plus.getByRole('option', { name: /blueprint-empty/ })).toBeVisible()
   } catch (error) {

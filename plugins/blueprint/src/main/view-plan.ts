@@ -1,6 +1,7 @@
 // weave:blueprint-knowledge-to-delivery
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
+import { appendScenario, scenarioBasis, scenarioFile } from '../shared/scenario'
 import { acceptPreview, inspectView, library, prepareView, viewSchema, type ViewTopic } from '../shared/personal-view'
 
 const instructions = [
@@ -15,6 +16,9 @@ const instructions = [
 const request = z.object({
   book: z.unknown(), topics: z.array(z.custom<ViewTopic>(t => !!t && typeof t === 'object' && 'id' in t)),
   command: z.discriminatedUnion('op', [
+    z.object({ op: z.literal('scenario-read'), file: z.number().int().positive(), version: z.number().int().positive().optional() }).strict(),
+    z.object({ op: z.literal('scenario-preview'), file: z.number().int().positive(), parent: z.number().int().positive().optional(),
+      snapshot: z.string().regex(/^[a-f0-9]{64}$/), spec: z.string().max(16000) }).strict(),
     z.object({ op: z.literal('read'), id: z.string().max(128).optional(), step: z.string().max(128).optional() }).strict(),
     z.object({ op: z.literal('preview'), spec: z.string().max(24000) }).strict(),
     z.object({ op: z.literal('save'), token: z.string().uuid() }).strict(),
@@ -24,8 +28,31 @@ const request = z.object({
 // Pure plan. Only the host can supply the authenticated scope and commit a revision.
 export async function planView(input: unknown) {
   const { command, book: raw, topics } = request.parse(input)
-  const book = library(raw ?? undefined)
   const index = new Map(topics.map(t => [t.id, t]))
+  if (command.op === 'scenario-read' || command.op === 'scenario-preview') {
+    const file = raw == null ? undefined : scenarioFile(raw)
+    if (command.op === 'scenario-read') {
+      const number = command.version ?? file?.versions.length
+      const version = number && file?.versions[number - 1]
+      if (number && !version) throw Error('Unknown version')
+      const basis = version ? await scenarioBasis(index, version.spec) : []
+      return { result: {
+        file: command.file, parent: number, title: file?.title, archived: file?.archived, spec: version ? version.spec : undefined,
+        reviewSteps: version ? version.spec.steps.flatMap((s, i) => basis[i] === version.basis[i] ? [] : [s.label]) : [],
+        instructions: [
+          'Call blueprint_brief for the question. Read missing evidence via weave_get. Never treat drafts as facts.',
+          'Send blueprint_view_preview with this file, revision, parent (omit for new), snapshot = brief result.revision and spec as JSON string.',
+          'spec = {title,question,assumption,steps:[{label,source:{topic,check?} or {topic,section?},current,proposed,unknown?,wholeTopic?}],conclusion}.',
+          'Use 1–12 steps. Use exact confirmed references. Title and labels <=100 characters, question <=1200, other strings <=360.',
+          'Separate current contract, hypothetical changes and unknowns. Use wholeTopic:true for absence claims. No unverified claims about execution.',
+        ].join(' '),
+      } }
+    }
+    const next = await appendScenario(index, file, JSON.parse(command.spec), command.parent)
+    return { next, result: { file: command.file, version: next.versions.length, title: next.title,
+      preview: '蓝图 Plus → 已保存视图 → 推演', saved: false } }
+  }
+  const book = library(raw ?? undefined)
   if (command.op === 'read') {
     const view = [...(book.preview ? [book.preview.view] : []), ...book.saved].find(v => v.spec.id === command.id)
     const current = view && await inspectView(index, view.spec)

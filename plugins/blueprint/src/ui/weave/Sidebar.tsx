@@ -4,8 +4,10 @@ import type { Library } from '../../shared/personal-view'
 import { t } from '../i18n'
 import { Folder, icon } from '../WorkbenchIcons'
 import { Add, CheckBox, Mark, ModuleMark, Overview } from './icons'
+import type { ScenarioEntry } from './scenario-store'
 import type { Selection } from './model'
 
+const Branch = icon('M6 3v12a4 4 0 1 0 4 4M6 15c0-7 12-2 12-10M15 5a3 3 0 1 0 6 0 3 3 0 1 0-6 0M3 19a3 3 0 1 0 6 0 3 3 0 1 0-6 0')
 const Collapse = icon('M4 4v16M19 6l-6 6 6 6')
 const pages = [
   ['overview', '总览', '项目总览', Overview],
@@ -15,10 +17,12 @@ const pages = [
 ] as const
 
 type Props = {
+  scenarios: ScenarioEntry[]; scenario(file?: number): void
   current: Selection; book?: Library; compact: boolean; toggle(): void
   mode(key: Selection['mode']): void; personal(id?: string, create?: boolean): void
 }
-export function Sidebar({ current, book, compact, toggle, mode, personal }: Props) {
+export function Sidebar({ scenarios, scenario, current, book, compact, toggle, mode, personal }: Props) {
+  const recent = scenarios.filter(row => !row.file.archived)
   const section = current.mode === 'dependencies' ? 'overview' : current.mode
   const selected = section === 'personal' ? current.personal ?? (book?.preview ? '*' : book?.saved[0]?.spec.id) : undefined
   return <nav className="wv-sidebar" data-compact={compact} aria-label={t('蓝图导航')}>
@@ -33,6 +37,12 @@ export function Sidebar({ current, book, compact, toggle, mode, personal }: Prop
         </Button>
         {book && !book.preview && <Button variant="plain" title={t('创建专属视图')} onClick={() => personal(undefined, true)}><Add/></Button>}
       </div>
+      <Button variant="plain" title={t('推演')} aria-label={t('推演')} aria-pressed={section === 'scenarios' && !current.personal}
+        onClick={() => scenario()}><Branch/><span>{t('推演')}</span>{!compact && !!recent.length && <small>{recent.length}</small>}</Button>
+      {!compact && recent.slice(0, 3).map(({ slot, file }) => <Button variant="plain" key={slot} title={file.title}
+        className="sc-shortcut" aria-pressed={section === 'scenarios' && current.personal === String(slot)} onClick={() => scenario(slot)}>
+        <i data-draft={!file.versions.at(-1)?.saved}/><span>{file.title}</span>
+      </Button>)}
       {book?.preview && <Button variant="plain" title={book.preview.view.spec.title} aria-label={book.preview.view.spec.title} onClick={() => personal('*')} aria-pressed={selected === '*'}>
         <Mark/><span>{t('待保存')} · {book.preview.view.spec.title}</span>
       </Button>}

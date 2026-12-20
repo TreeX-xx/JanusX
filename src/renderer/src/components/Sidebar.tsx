@@ -4,7 +4,7 @@ import { ScrollArea } from '@janusx/ui'
 import { isExternalWorkspaceRuntime } from '../../../shared/workspace-runtime'
 // weave:workbench-navigation
 // Workspace row icons: weave:workspace-worktrees-scope
-import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { createPortal } from 'react-dom'
 import { History, SquarePen, Folder, FolderOpen, Plus } from 'lucide-react'
@@ -93,7 +93,7 @@ function displayBaseRef(ref: string): string {
 
 type SessionDrop = { id: string; position: WorkspaceSidebarDropPosition }
 
-function TerminalRow({
+const TerminalRow = memo(function TerminalRow({
   terminal,
   workspaceExpanded,
   focused,
@@ -110,7 +110,7 @@ function TerminalRow({
   focused: boolean
   inSplit: boolean
   index: number
-  group: Terminal[]
+  group: readonly string[]
   dropPosition?: WorkspaceSidebarDropPosition
   setDrop: (drop: SessionDrop | null) => void
   onReorder: (ids: string[]) => void
@@ -125,7 +125,7 @@ function TerminalRow({
   function handleSessionDrop(event: React.DragEvent<HTMLDivElement>) {
     const source = getActiveTerminalDragId()
     if (!source || source === terminal.id || !hasTerminalDrag(event.dataTransfer)) return
-    const from = group.findIndex(row => row.id === source)
+    const from = group.indexOf(source)
     if (from < 0) return
     event.preventDefault()
     event.stopPropagation()
@@ -143,7 +143,7 @@ function TerminalRow({
     const target = index + (before ? 0 : 1)
     const insertion = from < target ? target - 1 : target
     if (insertion === from) return
-    const ids = group.map(row => row.id)
+    const ids = [...group]
     ids.splice(from, 1)
     ids.splice(insertion, 0, source)
     onReorder(ids)
@@ -183,7 +183,20 @@ function TerminalRow({
       onDragStart={event => {
         event.stopPropagation()
         setTerminalDragData(event.dataTransfer, terminal.id)
-        event.dataTransfer.setDragImage(event.currentTarget, 12, 12)
+        const row = event.currentTarget
+        const image = document.createElement('div')
+        image.className = styles.sessionDragImage
+        image.setAttribute('aria-hidden', 'true')
+        const icon = row.querySelector('[data-session-icon]')
+        if (icon) image.append(icon.cloneNode(true))
+        const label = document.createElement('span')
+        label.className = styles.terminalName
+        label.textContent = displayName
+        image.append(label)
+        document.body.append(image)
+        event.dataTransfer.setDragImage(image, 12, 12)
+        row.dataset.draggingSession = ''
+        requestAnimationFrame(() => image.remove())
       }}
       onDragOver={handleSessionDrop}
       onDragLeave={event => {
@@ -191,13 +204,15 @@ function TerminalRow({
         if (dropPosition) setDrop(null)
       }}
       onDrop={handleSessionDrop}
-      onDragEnd={() => {
+      onDragEnd={event => {
+        delete event.currentTarget.dataset.draggingSession
         clearTerminalDragData(terminal.id)
         setDrop(null)
       }}
       className={styles.terminalRow}
     >
       <span
+        data-session-icon=""
         className="flex h-[18px] w-[18px] items-center justify-center"
       >
         <TerminalPresetIcon
@@ -214,6 +229,29 @@ function TerminalRow({
     </div>
     </ThemedTooltip>
   )
+})
+
+function TerminalRows({ rows, workspaceExpanded, activeTerminalId, splitTerminalIds, scope, onReorder, onSelect }: {
+  rows: Terminal[]
+  workspaceExpanded: boolean
+  activeTerminalId: string | null
+  splitTerminalIds: ReadonlySet<string>
+  scope: string
+  onReorder: (scope: string, ids: string[]) => void
+  onSelect: (terminal: Terminal) => void
+}) {
+  // The drag order only depends on IDs. A draft or status update should
+  // replace the changed row without invalidating every other drag target.
+  const selectIds = useShallow((list: Terminal[]) => list.map(row => row.id))
+  const group = selectIds(rows)
+  const reorder = useCallback((ids: string[]) => onReorder(scope, ids), [scope, onReorder])
+  const [drop, setDrop] = useState<SessionDrop | null>(null)
+  return rows.map((terminal, index) => (
+    <TerminalRow key={terminal.id} terminal={terminal} index={index} group={group}
+      dropPosition={drop?.id === terminal.id ? drop.position : undefined} setDrop={setDrop}
+      workspaceExpanded={workspaceExpanded} focused={terminal.id === activeTerminalId}
+      inSplit={splitTerminalIds.has(terminal.id)} onReorder={reorder} onSelect={onSelect} />
+  ))
 }
 
 /** Quiet count; one summary indicator appears only when action is needed. */
@@ -280,8 +318,6 @@ function WorktreeSubList({
   const { t } = useI18n('terminal')
   const worktrees = useWorktreeStore((s) => s.worktreesByWorkspace[workspaceId] ?? EMPTY_WORKTREE_LIST)
   const activePath = useWorktreeStore((s) => s.activePaths[workspaceId] ?? workspacePath)
-  // Escape ends the drag on its source without necessarily leaving the target row.
-  const [sessionDrop, setSessionDrop] = useState<SessionDrop | null>(null)
   const [folded, setFolded] = useState<Record<string, boolean>>({})
   const fetchWorktrees = useWorktreeStore((s) => s.fetchWorktrees)
   const preservedBranches = useWorktreeStore((s) => s.preservedBranches[workspaceId] ?? EMPTY_STRING_LIST)
@@ -309,22 +345,9 @@ function WorktreeSubList({
 
   function renderSessions(list: Terminal[], worktree?: WorktreeInfo) {
     const scope = worktree && !worktree.isMain ? workspaceId + '/' + worktree.path : workspaceId
-    const group = orderedSidebarSessions(list, sessionOrders.get(scope))
-    return group.map((terminal, index) => (
-      <TerminalRow
-        key={terminal.id}
-        terminal={terminal}
-        index={index}
-        group={group}
-        dropPosition={sessionDrop?.id === terminal.id ? sessionDrop.position : undefined}
-        setDrop={setSessionDrop}
-        workspaceExpanded={workspaceExpanded}
-        focused={terminal.id === activeTerminalId}
-        inSplit={splitTerminalIds.has(terminal.id)}
-        onReorder={ids => onReorderSessions(scope, ids)}
-        onSelect={onTerminalSelect}
-      />
-    ))
+    return <TerminalRows rows={orderedSidebarSessions(list, sessionOrders.get(scope))} scope={scope}
+      workspaceExpanded={workspaceExpanded} activeTerminalId={activeTerminalId} splitTerminalIds={splitTerminalIds}
+      onReorder={onReorderSessions} onSelect={onTerminalSelect} />
   }
 
   // The main checkout stays visible even when alone so single-worktree
@@ -799,9 +822,9 @@ export function Sidebar({ layout }: { layout?: WorkspaceSidebarLayout }) {
 
   // Keep manual order above collapsible branches, separate from pane tabs and recent visits.
   const [sessionOrders, setSessionOrders] = useState(() => new Map<string, string[]>())
-  const reorderSessions = (scope: string, ids: string[]) => {
+  const reorderSessions = useCallback((scope: string, ids: string[]) => {
     setSessionOrders(current => new Map(current).set(scope, ids))
-  }
+  }, [])
 
   const setDropIntentValue = useCallback((intent: WorkspaceDropIntent | null) => {
     dropIntentRef.current = intent

@@ -442,7 +442,16 @@ textarea::placeholder {
   pointer-events: none;
 }
 
+/* 侧栏旋转整层，避免逐帧重算渐变。8px 环保留原来的角度动画，防止细边闪烁。 */
 @keyframes term-status-orbit {
+  to { transform: rotate(1turn); }
+}
+
+:where(.term-status-ring--compact) > .term-status-orbit {
+  animation-name: term-status-orbit-compact;
+}
+
+@keyframes term-status-orbit-compact {
   to { --term-orbit-angle: 360deg; }
 }
 

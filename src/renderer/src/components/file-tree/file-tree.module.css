@@ -3,8 +3,7 @@
   align-items: center;
   gap: 6px;
   padding: 2px 8px;
-  min-height: 29px;
-  margin-bottom: 1px;
+  height: 28px;
   border-radius: 6px;
   cursor: pointer;
   font-size: 13px;
@@ -78,24 +77,57 @@
   text-decoration-thickness: 1px;
 }
 
-.row .attach, .row .statusButton {
+.statusButton {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
   flex: none;
   height: 24px;
-  width: 24px;
-  padding: 0;
-  color: var(--shell-muted);
-  font: 500 11px ui-monospace, monospace;
+  min-width: 24px;
+  padding: 0 4px;
+  border-radius: 4px;
+  font: 500 11.5px/1 ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
 }
-@media (hover: hover) {
-  .row:not(:hover, :focus-within) .attach { opacity: 0; }
+
+.statusButton:hover {
+  background: var(--shell-hover);
+}
+
+.gitAddition {
+  color: var(--shell-diff-add);
+}
+
+.gitDeletion {
+  color: var(--shell-diff-del);
 }
 
 .gitAggregate {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 3px;
+  padding-right: 4px;
+  flex: none;
   min-width: 22px;
-  text-align: center;
   color: var(--shell-dim);
   font-size: 11px;
   font-variant-numeric: tabular-nums;
+}
+
+.gitAggregate[data-has-additions]::before,
+.gitAggregate[data-has-deletions]::after {
+  content: '';
+  order: 1;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--shell-diff-add);
+}
+
+.gitAggregate[data-has-deletions]::after {
+  background: var(--shell-diff-del);
 }
 
 .row[data-drop-target='true'] {

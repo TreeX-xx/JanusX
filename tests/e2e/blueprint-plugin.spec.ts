@@ -484,6 +484,8 @@ test('signed Blueprint UI follows themes, preserves drafts, applies confirmed fi
 })
 
 const plusSamples = {
+  materials: 'Blueprint Plus browses the JanusX project files across themes and reader widths',
+  scenario: 'Blueprint Plus keeps scoped briefs and versioned scenarios separate from confirmed knowledge',
   project: 'Blueprint Plus reads and edits the same checkout through the signed Weave launcher',
   janusx: 'Blueprint Plus opens architecture and decision sections inside the same JanusX requirement',
   corpus: 'Blueprint Plus preserves context across the JanusX corpus',
@@ -508,9 +510,9 @@ for (const [sample, name] of Object.entries(plusSamples)) test(name, async () =>
     const weave = await pack(resolve('plugins/weave'))
     await writeFile(join(directory, 'fixture.json'), JSON.stringify({ ...blueprint, weave, keys }))
     const project = join(directory, 'project')
-    const stats = sample === 'corpus' ? await createBlueprintSample(project) : undefined
-    if (!stats) await cp(resolve('docs/examples/weave', sample), project, { recursive: true })
-    else {
+    const stats = sample === 'corpus' || sample === 'materials' ? await createBlueprintSample(project) : undefined
+    if (!stats) await cp(resolve('docs/examples/weave', sample === 'scenario' ? 'project' : sample), project, { recursive: true })
+    else if (sample === 'corpus') {
       // Keep the chapter picker and scroll restoration covered as the live topics get shorter.
       const topic = join(project, '.weave/blueprint/knowledge-to-delivery.md')
       const chapters = Array.from({ length: 6 }, (_, i) =>
@@ -548,6 +550,164 @@ for (const [sample, name] of Object.entries(plusSamples)) test(name, async () =>
     const started = Date.now()
     await app.evaluate(() => (globalThis as any).blueprintProbe.connectWeave())
     await page.getByTitle('刷新', { exact: true }).click()
+    if (sample === 'materials') {
+      const resize = async (width: number, height = 650) => {
+        await app!.evaluate((_e, size) => (globalThis as any).blueprintProbe.resize(...size), [width, height])
+        await expect.poll(() => page.evaluate(() => innerWidth)).toBe(width)
+      }
+      const shot = async (name: string) => {
+        await page.mouse.move(4, 4)
+        await page.screenshot({ path: 'artifacts/plugins/blueprint-materials-' + name + '.png', animations: 'disabled' })
+      }
+      await expect(page.locator('.wv-reading > h2')).toHaveText('JanusX')
+      await resize(996)
+      await page.getByTitle('阅读面板').click()
+      await page.getByRole('button', { name: '项目资料', exact: true }).click()
+      const files = page.locator('.wv-files')
+      const card = files.locator('.wv-file-card').filter({ hasText: 'navigation-walkthrough.md' })
+      const main = card.locator('.wv-file-open')
+      await expect(files.getByText('迁移前的需求验收记录', { exact: true })).toBeVisible()
+      await expect(main.locator('strong')).toHaveText('蓝图导航操作演练')
+      await expect(main.locator('.wv-abstract')).toContainText('操作路径')
+      await expect(files).not.toContainText('# ')
+      const initialWidth = (await card.boundingBox())!.width
+      await shot('grid')
+      await main.click()
+      await expect(page.locator('.wv-reading .markdown')).toContainText('画布返回')
+      expect((await card.boundingBox())!.width).toBeLessThanOrEqual(initialWidth)
+      await shot('reading')
+      // A 15vw sidebar leaves 613.55px for the library at this desktop width.
+      await resize(1103)
+      await expect.poll(() => files.locator('.wv-file-card').evaluateAll(cards =>
+        cards[0].getBoundingClientRect().top === cards[1].getBoundingClientRect().top)).toBe(true)
+      await resize(996)
+      await page.keyboard.press('Escape')
+      await expect(page.locator('.wv-reader')).toHaveCount(0)
+      await expect(main).toBeFocused()
+      await card.locator('.wv-file-refs').click()
+      await expect(page.locator('.wv-reader nav [aria-pressed=true]')).toContainText('引用文档2')
+      await expect(page.locator('.wv-reading .wv-link')).toHaveCount(2)
+      await expect(page.locator('.wv-reading > h2')).toHaveText('蓝图导航操作演练')
+      await shot('references')
+      await page.getByTitle('列表', { exact: true }).click()
+      await expect(main.locator('strong')).toHaveText('蓝图导航操作演练')
+      await expect(main.locator('.wv-abstract')).toBeHidden()
+      await expect(page.locator('.wv-reader nav [aria-pressed=true]')).toContainText('引用文档2')
+      await main.dblclick()
+      await expect.poll(() => app!.evaluate(() => (globalThis as any).blueprintProbe.notifications
+        .some((n: { type: string; path: string }) => n.type === 'openDocument' && n.path.endsWith('/navigation-walkthrough.md')))).toBe(true)
+      await shot('list')
+      await page.getByTitle('网格', { exact: true }).click()
+      await resize(1260, 700)
+      for (const id of ['dark', 'white', 'planche'] as const) {
+        const theme = getThemeDefinition(id)
+        await app.evaluate((_e, value) => (globalThis as any).blueprintProbe.theme(value), { id,
+          tokens: Object.fromEntries(Object.entries(theme.tokens).map(([key, value]) => ['--' + key, value])) })
+        await expect(page.locator('html')).toHaveAttribute('data-theme', id)
+        await expect.poll(() => page.locator('.wv-map').evaluate(el =>
+          getComputedStyle(el).backgroundColor === getComputedStyle(document.querySelector('.wv')!).backgroundColor)).toBe(true)
+        await expect(main.locator('strong')).toHaveText('蓝图导航操作演练')
+        await shot(id)
+      }
+      await page.getByTitle('阅读面板').click()
+      await resize(400, 700)
+      await expect(page.getByRole('heading', { name: '项目资料' })).toBeVisible()
+      await expect.poll(() => page.locator('.wv-surface').evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0)
+      await shot('narrow')
+      await main.click()
+      await expect(page.locator('.wv-reading .markdown')).toContainText('画布返回')
+      await page.keyboard.press('Escape')
+      await expect(main).toBeFocused()
+      await app.evaluate(() => (globalThis as any).blueprintProbe.locale('en'))
+      await expect(page.getByRole('heading', { name: 'Project files' })).toBeVisible()
+      await expect(card.getByRole('button', { name: /Show documents referencing/ })).toBeVisible()
+      await shot('narrow-en')
+      expect(errors).toEqual([])
+      return
+    }
+    if (sample === 'scenario') {
+      const original = await readFile(path, 'utf8')
+      const question = '手机断网期间撤销授权，恢复后还能重连吗？'
+      const brief = (await tool('brief', { question, ref: 'reconnect#revoked' })).result
+      expect(brief.confirmed[0]).toMatchObject({ ref: 'reconnect#revoked', checks: [{ status: 'untested' }] })
+      expect(brief.confirmed.find((item: { ref: string }) => item.ref === 'reconnect').inputs).toContain('src/reconnect.js')
+      expect(brief.confirmed.some((item: { ref: string }) => item.ref === 'device-auth')).toBe(true)
+      const spec = {
+        title: '手机断网与重连', question, assumption: '重连时重新检查设备授权，保留桌面进程。',
+        steps: [
+          { label: '断网恢复', source: { topic: 'reconnect', check: 'resume' },
+            current: '授权有效时恢复原会话，无需再扫码。', proposed: '重新校验通过，接续原会话。' },
+          { label: '撤销授权', source: { topic: 'reconnect', check: 'revoked' },
+            current: '设备被移除后需要重新配对。', proposed: '拒绝本次重连，引导手机重新扫码配对。', unknown: '是否继续保留电脑端原进程？' },
+        ], conclusion: '在恢复会话前复核授权，区分连接中断和设备撤权。',
+      }
+      const submit = async (file?: number, version?: number) => {
+        const read = await tool('scenario-read', file ? { file, version } : {})
+        return tool('scenario-preview', { file: read.result.file, revision: read.revision,
+          ...(file ? { parent: read.result.parent } : {}), snapshot: brief.revision, spec: JSON.stringify(spec) })
+      }
+      const stale = { file: 1, revision: 0, snapshot: '0'.repeat(64), spec: JSON.stringify(spec) }
+      await expect(tool('scenario-preview', stale)).rejects.toThrow('Evidence changed')
+      const draft = await submit()
+      await expect(tool('scenario-preview', { ...stale, snapshot: brief.revision })).rejects.toThrow('View changed')
+      expect(draft.result).toMatchObject({ file: 1, version: 1, saved: false })
+      expect((await tool('read')).result.preview).toBeUndefined()
+      await page.getByRole('button', { name: '推演', exact: true }).click()
+      await page.locator('.sc-row').click()
+      await expect(page.locator('.sc-evidence')).toContainText('已通过')
+      await page.getByRole('button', { name: '保存推演' }).click()
+      await expect(page.getByRole('button', { name: '保存推演' })).toHaveCount(0)
+      spec.title = '重连后复核访问权'
+      await submit(1, 1)
+      await expect(page.locator('.sc .pv-toolbar').first()).toContainText('V2')
+      await page.getByRole('button', { name: '对比来源版本 V1' }).click()
+      await expect(page.locator('.sc-compare')).toContainText('重新校验通过')
+      await page.locator('.pv-steps').getByText('撤销授权').click()
+      await expect(page.locator('.sc-unknown')).toContainText('原进程')
+      await page.screenshot({ path: 'artifacts/plugins/blueprint-plus-scenario.png', animations: 'disabled' })
+      await page.getByRole('button', { name: '继续推演' }).click()
+      await page.getByRole('button', { name: '带到项目对话' }).click()
+      await expect.poll(() => app!.evaluate(() => (globalThis as any).blueprintProbe.notifications.some((item: any) =>
+        item.type === 'terminalDraft' && item.text.includes('#推演 继续文件 1 的 V2')))).toBe(true)
+      await page.getByRole('button', { name: '继续推演' }).click()
+      await page.locator('.sc-evidence button').click()
+      await expect(page.locator('.wv-checks details[data-check=revoked]')).toHaveAttribute('open', '')
+      expect(await readFile(path, 'utf8')).toBe(original)
+      await page.getByRole('button', { name: '归档', exact: true }).click()
+      await page.getByRole('button', { name: '恢复', exact: true }).click()
+      await page.getByRole('button', { name: '导出到项目资料' }).click()
+      await page.getByRole('button', { name: '预览更改' }).click()
+      await expect(page.locator('.wv-editor code')).toContainText('scenario-1-v2.json')
+      await page.getByRole('button', { name: '确认写入' }).click()
+      await expect(page.locator('.wv-editor')).toHaveCount(0)
+      const exported = join(project, '.weave/network/assets/scenario-1-v2.json')
+      expect(JSON.parse(await readFile(exported, 'utf8')).versions).toHaveLength(2)
+      await page.getByRole('button', { name: '推演', exact: true }).click()
+      await page.locator('.sc input[type=file]').setInputFiles(exported)
+      await expect(page.locator('.sc-manage')).toContainText('№ 2')
+      await page.getByRole('button', { name: '采纳为知识' }).click()
+      await page.getByRole('button', { name: '预览更改' }).click()
+      const decision = await page.locator('.wv-editor code').textContent()
+      expect(decision).toMatch(/scenario-.*\.md$/)
+      await expect(page.locator('.wv-diff')).toContainText('role: decision')
+      await page.getByRole('button', { name: '确认写入' }).click()
+      await expect(page.locator('.wv-editor')).toHaveCount(0)
+      expect(await readFile(join(project, decision!), 'utf8')).toContain(spec.conclusion)
+      expect(await readFile(path, 'utf8')).toBe(original)
+      await writeFile(path, original.replace('恢复原会话', '先等待确认再恢复原会话'))
+      const url = await app.evaluate(() => (globalThis as any).blueprintProbe.open('blueprint-plus'))
+      await expect.poll(() => !!app!.context().pages().find(p => p.url() === url)).toBe(true)
+      const reopened = app.context().pages().find(p => p.url() === url)!
+      await reopened.getByRole('button', { name: '推演', exact: true }).click()
+      await expect(reopened.locator('.sc-row')).toHaveCount(2)
+      await reopened.locator('.sc-row').filter({ hasText: '已采纳' }).click()
+      await expect(reopened.locator('.pv-warning')).toContainText('待复核')
+      await expect(reopened.locator('.sc-result')).toHaveCount(0)
+      await reopened.locator('.pv-steps').getByText('撤销授权').click()
+      await expect(reopened.locator('.sc-hypothesis')).toContainText('拒绝本次重连')
+      expect(errors).toEqual([])
+      return
+    }
     if (sample === 'janusx') {
       const topic = '进入蓝图子模块后能回到原来的位置'
       const title = page.locator('.wv-reading > h2')
@@ -922,7 +1082,7 @@ for (const [sample, name] of Object.entries(plusSamples)) test(name, async () =>
     await page.getByTitle('刷新', { exact: true }).click()
     await page.getByRole('button', { name: '项目资料', exact: true }).click()
     const files = page.locator('.wv-files')
-    await expect(files.locator('button')).toHaveCount(4)
+    await expect(files.locator('.wv-file-open')).toHaveCount(4)
     await files.getByText('guide.pdf').click()
     await expect(page.locator('.wv-pages')).toContainText('1 / 2')
     await page.getByTitle('下一页', { exact: true }).click()
@@ -944,12 +1104,15 @@ for (const [sample, name] of Object.entries(plusSamples)) test(name, async () =>
     await expect(page.locator('.wv-reading')).toContainText('弱网自动重连')
     await expect(page.locator('.wv-reading pre')).toContainText('出地铁站')
     const card = files.locator('button[aria-pressed=true]')
-    await expect.poll(() => card.evaluate(el => el.querySelector('.wv-thumb')!.clientWidth / el.clientWidth)).toBeGreaterThan(.9)
+    await expect(card.locator('.wv-abstract')).toContainText('出地铁站')
+    await expect(files.locator('.wv-thumb canvas')).toBeVisible()
+    await expect(files.locator('.wv-thumb img')).toBeVisible()
     await page.screenshot({ path: 'artifacts/plugins/blueprint-plus-assets.png', animations: 'disabled' })
     await page.getByTitle('列表', { exact: true }).click()
     await page.getByLabel('筛选资料类型').click()
     await page.getByRole('option', { name: 'TXT' }).click()
-    await expect(files.locator('button')).toHaveCount(1)
+    await expect(files.locator('.wv-file-open')).toHaveCount(1)
+    await expect(page.locator('.wv-head')).toContainText('1 / 5')
     await page.getByRole('button', { name: '聚焦关联' }).click()
     await expect(page.locator('.wv-entity').filter({ hasText: '弱网自动重连' })).toBeVisible()
     await expect(page.locator('.wv-wire-in .react-flow__edge-path').first()).not.toHaveCSS('stroke-dasharray', 'none')
@@ -964,7 +1127,7 @@ for (const [sample, name] of Object.entries(plusSamples)) test(name, async () =>
     await page.screenshot({ path: 'artifacts/plugins/blueprint-plus-assets-trace.png' })
     await page.locator('.wv-back').click()
     await expect(files).toHaveAttribute('data-list', 'true')
-    await expect(files.locator('button')).toHaveCount(1)
+    await expect(files.locator('.wv-file-open')).toHaveCount(1)
     await expect(files.locator('[aria-pressed=true]')).toContainText('interview.txt')
     // Only the temporary worktree changes. Missing progress falls back to confirmation, independently of prerequisites.
     for (const [id, title, needs] of [['base', '配对准备', ''], ['next', '准备后续接', 'base'], ['lost', '前置待核实', 'absent']]) {

@@ -10,7 +10,8 @@ import styles from './ConversationQuestions.module.css'
 type Draft = ConversationQuestionAnswer['answers'][number] & { custom: boolean }
 
 // weave:workbench-conversation-native-chat — answer the waiting native request, never enqueue a prompt.
-export function ConversationQuestions({ request, disabled, answer, petKey }: {
+export function ConversationQuestions({ request, disabled, answer, petKey, showingReply }: {
+  showingReply?: boolean
   petKey?: string
   request: ConversationQuestionRequest
   disabled: boolean
@@ -32,7 +33,8 @@ export function ConversationQuestions({ request, disabled, answer, petKey }: {
     field.current?.scrollIntoView({ block: 'nearest' })
   }, [step])
   const question = request.questions[step]
-  if (!question) return null
+  // Keep the step and drafts mounted so a refused submission can be corrected.
+  if (!question || showingReply) return null
   const value = drafts[step]
   const update = (patch: Partial<Draft>) => setDrafts(previous => previous.map((row, i) => i === step ? { ...row, ...patch } : row))
   const answers = drafts.map(row => ({ id: row.id, selected: row.selected, ...(row.custom && row.text?.trim() ? { text: row.text } : {}) }))

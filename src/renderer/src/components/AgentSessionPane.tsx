@@ -35,9 +35,10 @@ import { ConversationSideChat } from './ConversationSideChat'
 import { discardSideChat, useSideChats } from '../stores/conversation-side-chat'
 import { AgentComposer } from './AgentComposer'
 import { ConversationQuestions } from './ConversationQuestions'
+import { ConversationAnswer, useConversationAnswers } from './ConversationAnswers'
 import { ConversationNotice } from './ConversationNotice'
 import { petRequestKey } from '../../../shared/ipc/janus-pet'
-import { hasBlockingQuestions } from '../../../shared/conversation-questions'
+import { hasBlockingQuestions, type ConversationQuestionAnswer, type ConversationQuestionRequest } from '../../../shared/conversation-questions'
 import { ConversationPlanPanel } from './ConversationPlanPanel'
 import { ConversationDuration } from './ConversationDuration'
 import { ConversationRunningStatus } from './chat/ConversationRunningStatus'
@@ -50,7 +51,7 @@ import { codexBrowserCompletion, ConversationBrowserCompletion } from './chat/Co
 import styles from './AgentSessionPane.module.css'
 import { AgyUsageNotice } from './AgyUsageNotice'
 import { boundedConversationPrompt, activeConversationReferences, CONVERSATION_NATIVE_IMAGE_BUDGET, supportsNativeConversationImage, type ConversationReference } from '../../../shared/conversation-context'
-import { capabilityPrompt, plainCapabilityText, selectedConversationCapabilities, terminalDesignInstruction } from '../../../shared/conversation-capabilities'
+import { capabilityPrompt, scenarioShortcut, plainCapabilityText, selectedConversationCapabilities, terminalDesignInstruction } from '../../../shared/conversation-capabilities'
 import type { FigmaCapabilityContext } from '../../../shared/codex-figma'
 import type { ConversationInputHandle } from './ConversationInput'
 import { useConversationContext, setConversationReferences } from '../stores/conversation-context'
@@ -172,7 +173,8 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
   const activeTurn = turns.find(turn => turn.active)
   const runningActivity = activeTurn?.groups.slice().reverse().find(group => group.activity?.running)?.activity?.text
   const working = Boolean(pendingSend || delivering || snapshot?.turnId || snapshot?.submitting || snapshot?.backgroundTasks)
-  const empty = !outgoing.length && !editing && !working && !receipts.length && !snapshot?.items.length && !snapshot?.approvals.length && !snapshot?.questions?.length && !snapshot?.plans?.length
+  const answers = useConversationAnswers(snapshot, terminalId, terminal?.pid, visible && !parked)
+  const empty = !outgoing.length && !editing && !working && !receipts.length && !answers.count && !snapshot?.items.length && !snapshot?.approvals.length && !snapshot?.questions?.length && !snapshot?.plans?.length
   const noticeError = editing ? '' : error || snapshot?.error || ''
   const terminalRequest = Boolean(snapshot?.needsTerminal && !startup && !updatePrompt && !agyAuth && !creatingConversation)
   const showInteraction = Boolean(startup || updatePrompt || agyAuth || creatingConversation ||
@@ -278,7 +280,7 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
   }, [terminalId, visible, conversation])
   useLayoutEffect(() => {
     if (visible && !parked && conversation && follow.current && scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight
-  }, [visible, parked, conversation, snapshot?.revision, outgoing.length])
+  }, [visible, parked, conversation, snapshot?.revision, outgoing.length, answers.count])
   useEffect(() => {
     if (!visible || !focused || switching) return
     if (conversation && !startupActive && !updatePrompt) { if (!editing) inputRef.current?.focus() }
@@ -351,15 +353,23 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
     catch (e) { setError(String(e)); return false }
     finally { busyRef.current = false; setActiveAction(null) }
   }
-  // Only acknowledge a native request that was actually consumed. Never retain typed or secret answers.
-  const respond = async (command: Extract<ConversationCommand, { type: 'approve' | 'answer' }>, receipt: RequestReceipt) => {
+  const approve = async (command: Extract<ConversationCommand, { type: 'approve' }>, receipt: RequestReceipt) => {
     if (!snapshot || latest.current?.threadId !== snapshot.threadId || latest.current.controlEpoch !== command.controlEpoch) return
     if (!await action(command)) return
     const next = latest.current
     if (!next || next.id !== terminalId || next.threadId !== snapshot.threadId) return
-    const pending = command.type === 'approve' ? next.approvals.some(a => a.id === command.requestId)
-      : next.questions?.some(q => q.id === command.requestId && q.version === command.version)
+    const pending = next.approvals.some(a => a.id === command.requestId)
     if (!pending) setReceipts(rows => [...rows.filter(row => row.key !== receipt.key), receipt])
+  }
+  const respond = async (key: string, request: ConversationQuestionRequest, answer: ConversationQuestionAnswer) => {
+    const current = latest.current
+    if (!snapshot || !current || current.threadId !== snapshot.threadId || current.controlEpoch !== snapshot.controlEpoch ||
+        busyRef.current || switchLocked.current || parked || !visible ||
+        !current.questions?.some(q => q.id === request.id && q.version === request.version && (!q.status || q.status === 'pending'))) return
+    const finish = answer.cancelled ? undefined : answers.begin(key, request, answer)
+    if (focused && !editing && !historyView) inputRef.current?.focus()
+    const ok = await action({ type: 'answer', requestId: request.id, version: request.version, answer, controlEpoch: current.controlEpoch })
+    finish?.(ok)
   }
   const changeMode = async (mode: 'terminal' | 'conversation') => {
     if (switchLocked.current || editing || (busyRef.current && !(mode === 'terminal' && activeAction === 'new')) || conversationOutbox(terminalId).some(item => item.status === 'sending') || !visible || snapshot?.mode === mode) return
@@ -391,7 +401,9 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
     const text = findTerminalInState(useWorkspaceStore.getState(), terminalId)?.conversationDraft ?? ''
     const refs = activeConversationReferences(text, useConversationContext.getState().entries[terminalId] ?? [])
     const capabilities = selectedConversationCapabilities(text)
-    const prompt = capabilityPrompt(boundedConversationPrompt(capabilities.length ? plainCapabilityText(text) : text, refs),
+    const scenario = scenarioShortcut(text)
+    if (scenario !== undefined && !capabilities.includes('scenario')) capabilities.push('scenario')
+    const prompt = capabilityPrompt(boundedConversationPrompt(scenario ?? (capabilities.length ? plainCapabilityText(text) : text), refs),
       capabilities, { design: terminalDesignInstruction, figma })
     if (prompt.length > 32000) { setError(t('conversation.context.tooLong')); return }
     const images = (snapshot.engine === 'codex' || snapshot.engine === 'agy') ? refs.flatMap(ref => {
@@ -486,7 +498,7 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
     </header>
     {!conversation && terminalError && <ConversationNotice kind="error" message={terminalError} />}
     <div className={styles.body}>
-      <div ref={terminalHost} className={styles.terminal} {...(conversation || !visible || switching ? { inert: '' } : {})}
+      <div ref={terminalHost} className={styles.terminal} data-pty-viewport="" {...(conversation || !visible || switching ? { inert: '' } : {})}
         data-refresh-content={!visible || conversation ? 'inactive' : switching ? 'pending' : 'ready'} style={{ visibility: !conversation ? 'visible' : 'hidden', pointerEvents: conversation || switching ? 'none' : 'auto' }} aria-hidden={conversation}>
         <CLITerminal terminalId={terminalId} visible={visible && !conversation} focused={focused && !conversation && !switching} workspaceVisible={workspaceVisible} />
         <TurnChangeIsland terminalId={terminalId} focused={visible && focused && !conversation && !switching} />
@@ -499,6 +511,9 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
           onScrollCapture={event => { if (pauseFollowOnOutputScroll(event, follow)) setShowLatest(true) }} onScroll={event => {
           const el = event.currentTarget
           if (!visible || parked) return
+          // The drop preview resizes the transcript before its ResizeObserver
+          // can pin the live tail. That scroll is not a change of reading intent.
+          if (el.closest('[data-pane-preview]')) return
           readingTop.current = el.scrollTop
           follow.current = !navigationRef.current?.isLocating() && el.scrollHeight - el.scrollTop - el.clientHeight < 4
           setShowLatest(!follow.current)
@@ -514,6 +529,7 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
               <button type="button" onClick={() => openHistory()}><ChevronUp size={14} aria-hidden="true" />{t('conversation.loadEarlier')}</button>
             </div> : <p className={styles.notice}>{t('conversation.truncated')}</p>)}
             {receipts.filter(row => !row.turnId).map(row => <ConversationReceipt key={row.key} receipt={row} />)}
+            {answers.renderAfter()}
             {snapshot && !parked && <VirtualHistory compact={compactHistory} disclosureStates={disclosures} key={terminalId + ':' + snapshot.threadId} navigationRef={navigationRef} items={turns} itemKey={turnKey} scrollRef={scrollRef} following={follow} active={visible && conversation && !historyView} pinnedKey={editing?.item.turnId} renderItem={turn => {
               const plan = plans.get(turn.key)
               const planDocument = turn.planDocument
@@ -528,7 +544,9 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
                   const completion = codexBrowserCompletion(item, snapshot.engine)
                   if (completion) return completion.state === 'completed' ? <ConversationBrowserCompletion key={item.id} title={completion.title} /> : null
                   const previous = group.items[index - 1] ?? (turn.groups[groupIndex - 1]?.process ? undefined : turn.groups[groupIndex - 1]?.items.at(-1))
-                  return item.type === 'userMessage' ? <div className={styles.userMessage} key={item.id} data-user-message={item.id}>{editing?.item.id === item.id ? editor : <><div className={styles.user} data-side-source="message" data-side-item={item.id} data-side-turn={item.turnId}><ConversationPrompt text={item.text} workspacePath={terminal?.cwd} /></div><ConversationMessageActions item={item} editDisabled={!canSend || !!editing || working || !!outgoing.length}
+                  return item.type === 'userMessage' ? <div className={styles.userMessage} key={item.id} data-user-message={item.id}>{editing?.item.id === item.id ? editor : <><div className={styles.user} data-side-source="message" data-side-item={item.id} data-side-turn={item.turnId}>
+                    {item.questionReplies?.length ? <ConversationAnswer replies={item.questionReplies} stateKey={item.id} /> : <ConversationPrompt text={item.text} workspacePath={terminal?.cwd} />}
+                  </div><ConversationMessageActions item={item} editDisabled={!canSend || !!editing || working || !!outgoing.length}
                 onEdit={snapshot.capabilities.edit && !item.truncated && item.editable !== false ? () => {
                   if (!canSend || working || outgoing.length || busyRef.current) return
                   follow.current = false; setError('')
@@ -568,6 +586,7 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
                   {group.process ? <WorkDisclosure stateKey={group.key} activity={group.activity} summary={{ ...group.summary,
                     waiting: group.items.filter(item => snapshot.approvals.some(approval => approval.itemId === item.id) || snapshot.questions?.some(request => request.itemId === item.id)).length || group.summary.waiting,
                     }} settled={group.settled}>{renderNodes}</WorkDisclosure> : renderNodes()}
+                  {answers.count > 0 && group.items.map(item => answers.renderAfter(item.id))}
                 </div>
               })}
               {receipts.filter(row => row.turnId === turn.key).map(row => <ConversationReceipt key={row.key} receipt={row} />)}
@@ -599,7 +618,7 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
             </div>)}
             {editing && !snapshot?.items.some(item => item.id === editing.item.id) && <div className={styles.userMessage}>{editor}</div>}
             {snapshot?.retry && snapshot.retry.turnId === snapshot.turnId && <ConversationNotice kind="retry" message={snapshot.retry.message} />}
-            {working && snapshot?.connection !== 'disconnected' && !snapshot?.retry && !snapshot?.approvals.length && !snapshot?.questions?.length && !snapshot?.needsTerminal &&
+            {working && snapshot && snapshot.connection !== 'disconnected' && !snapshot.retry && !snapshot.approvals.length && !hasBlockingQuestions(snapshot) && !snapshot.needsTerminal &&
               <ConversationRunningStatus activity={runningActivity} startedAt={visible && snapshot?.turnId ? snapshot.turnStartedAt : undefined} />}
             {/* Pending turn requests scroll with the transcript. See weave:workbench-conversation-native-chat. */}
             {snapshot?.approvals.map(approval => {
@@ -607,17 +626,15 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
               const item = snapshot.items.find(row => row.id === approval.itemId)
               return <ConversationApprovalCard key={JSON.stringify([key, approval])} petKey={key} approval={approval}
                 engine={snapshot.engine} item={item} disabled={busy || switching || snapshot.connection !== 'ready' || !visible || !conversation}
-                onDecide={(decision, label) => void respond({ type: 'approve', requestId: approval.id, decision, controlEpoch: snapshot.controlEpoch },
+                onDecide={(decision, label) => void approve({ type: 'approve', requestId: approval.id, decision, controlEpoch: snapshot.controlEpoch },
                   { key, turnId: item?.turnId ?? turns.at(-1)?.key, label: t('conversation.request.decided', { choice: label }) })} />
             })}
             {snapshot?.questions?.map(request => {
               const petKey = petRequestKey(terminalId, snapshot.threadId, 'question', request.id)
               const key = petKey + ':' + request.version
-              return <ConversationQuestions key={key} petKey={petKey} request={request}
+              return <ConversationQuestions key={key} petKey={petKey} request={request} showingReply={answers.has(key)}
                 disabled={busy || switching || snapshot.connection !== 'ready' || !visible || !conversation}
-                answer={answer => void respond({ type: 'answer', requestId: request.id, version: request.version, answer, controlEpoch: snapshot.controlEpoch },
-                  { key, turnId: request.turnId ?? snapshot.items.find(row => row.id === request.itemId)?.turnId ?? turns.at(-1)?.key,
-                    label: answer.cancelled ? t('conversation.request.cancelled') : t('conversation.request.answered', { total: answer.answers.length }) })} />
+                answer={answer => void respond(key, request, answer)} />
             })}
             {snapshot?.agyStopping && <p className={styles.notice} role="status">{t('conversation.agyStopping')}</p>}
             {snapshot?.agyUsage && <AgyUsageNotice usage={snapshot.agyUsage} />}

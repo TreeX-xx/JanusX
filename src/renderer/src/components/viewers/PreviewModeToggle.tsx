@@ -49,7 +49,7 @@ export function PreviewModeToggle({ value, onChange }: PreviewModeToggleProps) {
             className="viewer-mode"
           >
             <Icon size={15} strokeWidth={1.8} aria-hidden="true" />
-            <span aria-hidden="true">{mode.label}</span>
+            <span className="viewer-mode-label" aria-hidden="true">{mode.label}</span>
           </Button>
           </ThemedTooltip>
         )

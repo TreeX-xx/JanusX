@@ -1,4 +1,4 @@
-import { ExternalLink, FileCode2, FileText, PanelRightOpen } from 'lucide-react'
+import { FileText, PanelRightOpen } from 'lucide-react'
 import { focusWorkspaceFront } from '@/lib/global-tool-entry'
 import { openFileForReading } from '@/lib/file-utils'
 import './conversation-output.css'
@@ -32,7 +32,7 @@ function containsImage(node: Nodes): boolean {
   return node.type === 'image' || node.type === 'imageReference' || ('children' in node && node.children.some(containsImage))
 }
 
-function remarkConversationPreviews(references: Map<number, ConversationReferenceKind>, reply?: string, streaming?: boolean) {
+function remarkConversationPreviews(references: Map<number, ConversationReferenceKind>, reply?: string, streaming?: boolean, workspacePath?: string) {
   return (tree: Root) => {
     function visit(node: Nodes, inLink = false, standalone = false) {
       if (reply && node.type === 'code') {
@@ -50,6 +50,14 @@ function remarkConversationPreviews(references: Map<number, ConversationReferenc
       }
       if (inLink && (node.type === 'image' || node.type === 'imageReference')) {
         node.data = { ...node.data, hProperties: { ...node.data?.hProperties, dataLinkedConversationImage: true } }
+      }
+      // A trailing full stop from a later streaming chunk belongs to the standalone
+      // card. Keep punctuation in prose, source citations and non-HTML links intact.
+      if (reply && node.type === 'paragraph' && node.children.length > 1) {
+        const first = node.children[0]
+        if (first.type === 'link' && !containsImage(first) && references.get(first.position?.start.offset ?? -1) !== 'source'
+          && node.children.slice(1).every(child => child.type === 'break' || (child.type === 'text' && /^[\s.,;:!?，。；：！？、…]*$/u.test(child.value)))
+          && /\.html?$/i.test(previewFile(first.url, workspacePath) ?? '')) node.children.length = 1
       }
       if ('children' in node) node.children.forEach(child => visit(child, inLink || link, node.type === 'paragraph' && node.children.length === 1))
     }
@@ -95,9 +103,9 @@ const CHAT_COMPONENTS: typeof MARKDOWN_COMPONENTS = {
     const { workspacePath } = useContext(MarkdownAssetContext)
     const { t } = useTranslation('common')
     const [error, setError] = useState('')
-    const artifact = href && node?.properties.dataConversationArtifact ? previewFile(href, workspacePath) : undefined
-    const filename = artifact?.split(/[\\/]/).pop()
-    const html = !!filename && /\.html?$/i.test(filename)
+    const file = href ? previewFile(href, workspacePath) : undefined
+    const artifact = node?.properties.dataConversationArtifact ? file : undefined
+    const filename = file?.split(/[\\/]/).pop()
     const caption = typeof children === 'string' && children.startsWith(t('action.openPreview') + ' · ')
       ? children.slice(t('action.openPreview').length + 3) : filename
     const open = async () => {
@@ -118,23 +126,18 @@ const CHAT_COMPONENTS: typeof MARKDOWN_COMPONENTS = {
         setError('')
       } catch (error) { setError(String(error)) }
     }
-    if (html && artifact && filename && node?.properties.dataInteractiveReply) {
-      const label = filename + ' ' + t('action.openPreview')
-      return <><InteractiveHtml path={artifact} workspacePath={workspacePath} title={caption || filename}
-        actions={<a href={href} title={artifact} aria-label={label}
-          onClick={event => { event.preventDefault(); void open() }}>
-          <ExternalLink size={14} aria-hidden="true" />
-        </a>} />
-        {error && <span role="alert">{error}</span>}</>
+    if (href && file && filename && /\.html?$/i.test(filename)) {
+      return <InteractiveHtml key={JSON.stringify([workspacePath, file])} path={file} workspacePath={workspacePath} title={caption || filename}
+        link={node?.properties.dataInteractiveReply ? undefined : { href, title, children }} />
     }
-    return <><a href={href} title={title ?? artifact} data-preview-card={artifact ? (html ? 'html' : 'document') : undefined}
-      aria-label={filename ? filename + ' ' + t('action.openPreview') : undefined} className={artifact ? 'conversation-artifact-link' : href?.startsWith('file:') ? 'conversation-file-link' : undefined} style={{ overflowWrap: 'break-word' }}
+    return <><a href={href} title={title ?? artifact} data-preview-card={artifact ? 'document' : undefined}
+      aria-label={artifact ? filename + ' ' + t('action.openPreview') : undefined} className={artifact ? 'conversation-artifact-link' : href?.startsWith('file:') ? 'conversation-file-link' : undefined} style={{ overflowWrap: 'break-word' }}
       onClick={event => { event.preventDefault(); void open() }}
       onAuxClick={event => { event.preventDefault(); if (event.button === 1) void open() }}>
       {artifact ? <>
-        <span className="artifact-icon" aria-hidden="true">{html ? <FileCode2 size={21} /> : <FileText size={21} />}</span>
+        <span className="artifact-icon" aria-hidden="true"><FileText size={21} /></span>
         <span className="artifact-caption"><strong>{caption}</strong>
-          <span>{caption !== filename ? filename : html ? t('action.interactivePreview') : filename?.split('.').pop()?.toUpperCase()}</span>
+          <span>{caption !== filename ? filename : filename?.split('.').pop()?.toUpperCase()}</span>
         </span>
         <span className="artifact-open">{t('action.openPreview')}<PanelRightOpen size={15} aria-hidden="true" /></span>
       </> : children}
@@ -166,9 +169,10 @@ const MarkdownBlock = memo(function MarkdownBlock({ source, streaming, variant, 
   source: string; streaming: boolean; variant?: 'conversation'; previewLabel: string; reply?: boolean
 }) {
   const references = new Map<number, ConversationReferenceKind>()
+  const { workspacePath } = useContext(MarkdownAssetContext)
   const markdown = conversationCitationMarkdown(source, streaming, previewLabel, references)
   return <ReactMarkdown
-    remarkPlugins={[remarkGfm, [remarkConversationPreviews, references, reply ? markdown : undefined, streaming]]}
+    remarkPlugins={[remarkGfm, [remarkConversationPreviews, references, reply ? markdown : undefined, streaming, workspacePath]]}
     urlTransform={(url, key) => /^(?:file:\/\/|[a-z]:[\\/])/i.test(url) || (key === 'href' && /^[^:/]+\.[^/:]+:\d+(?::\d+)?$/.test(url)) ? url : defaultUrlTransform(url)}
     components={variant === 'conversation' ? CONVERSATION_COMPONENTS : CHAT_COMPONENTS}
   >{markdown}</ReactMarkdown>

@@ -185,8 +185,8 @@ function subscribeIpcEvent<T>(channel: string, callback: (event: T) => void): ()
   return () => ipcRenderer.removeListener(channel, handler)
 }
 
-// Route in the isolated world before contextBridge clones a transcript or PTY
-// buffer for each pane. Unscoped subscribers continue to receive every event.
+// Route in the isolated world before contextBridge clones a transcript, PTY
+// buffer or usage update for each pane. Unscoped subscribers receive every event.
 function terminalEvents<T extends { id: string }>(channel: string, changed?: (ids: Array<string | null>) => void) {
   const subscribers = new Set<{ id: string | null; callback: (event: T) => void }>()
   let off: (() => void) | undefined
@@ -235,7 +235,7 @@ const terminalAPI: TerminalAPI = {
   onFocus: (callback) => subscribeIpcEvent(TERMINAL_EVENT_CHANNELS.focus, callback),
   onCreated: (callback) => subscribeIpcEvent(TERMINAL_EVENT_CHANNELS.created, callback),
   onStatus: (callback) => subscribeIpcEvent(TERMINAL_EVENT_CHANNELS.status, callback),
-  onTelemetry: (callback) => subscribeIpcEvent(TERMINAL_EVENT_CHANNELS.telemetry, callback),
+  onTelemetry: terminalEvents(TERMINAL_EVENT_CHANNELS.telemetry),
   onTurnChanges: (callback) => subscribeIpcEvent(TERMINAL_EVENT_CHANNELS.turnChanges, callback),
 }
 

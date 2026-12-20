@@ -1,5 +1,5 @@
 import { electron, expect, test, visibleDesktopStep, type ElectronApplication } from './fixtures/desktop-test'
-import { mkdtemp, mkdir, rename, writeFile, rm } from 'node:fs/promises'
+import { mkdtemp, mkdir, realpath, rename, writeFile, rm } from 'node:fs/promises'
 import { execFileSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -267,16 +267,18 @@ test('native browser yields to preview menus and survives auxiliary collapse in 
     await main.getByRole('button', { name: 'Disable scripts', exact: true }).click()
     await expect(frame.locator('#page')).not.toHaveAttribute('data-ready', 'yes')
     await expect.poll(nativeViews).toHaveLength(1)
-    await main.locator('[data-id="tool-menu"]').click()
-    await main.getByRole('menuitem', { name: 'Collapse tools' }).click()
+    const toggle = main.locator('[data-tools-toggle]')
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    await toggle.click()
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false')
     await expect.poll(nativeViews).toHaveLength(0)
-    await main.locator('[data-id="tool-menu"]').click()
-    await main.getByRole('menuitem', { name: 'Show tools' }).click()
+    await toggle.click()
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true')
     await expect.poll(nativeViews).toHaveLength(1)
     expect(await main.evaluate(id => (window as any).electron.browser.getState(id).then((state: any) => state.surfaceId), surfaceId)).toBe(surfaceId)
-    await main.locator('[data-tools-toggle]').click()
+    await toggle.click()
     await expect(editor).toBeHidden()
-    await main.locator('[data-tools-toggle]').click()
+    await toggle.click()
     await expect(editor).toBeVisible()
     await expect(editor.getByRole('radio', { name: 'Preview', exact: true })).toBeChecked()
     await main.screenshot({ path: testInfo.outputPath('native-and-preview.png') })
@@ -300,6 +302,7 @@ test('clicking the HTML preview dismisses Island and the toolbox, then restores 
     await main.waitForFunction(() => Boolean(window.electron?.window?.openEditor))
     await seedIntroducedLearning(main)
     await main.reload()
+    await expect(main.locator('button[data-id="tool-menu"]')).toBeVisible({ timeout: 40_000 })
     await main.evaluate(async ({ workspacePath, filePath }) => {
       await window.electron.workspace.create({ path: workspacePath, name: 'Preview' })
       await window.electron.window.openEditor({ filePath, workspacePath })
@@ -346,7 +349,88 @@ test('clicking the HTML preview dismisses Island and the toolbox, then restores 
   }
 })
 
-test('a single HTML file click opens the native browser and edit preview keeps the draft', async () => {
+test('conversation HTML follows its workspace and returns to Island with the same running page', async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'janusx-chat-html-')))
+  let app: ElectronApplication | undefined
+  try {
+    const paths = [join(root, 'first'), join(root, 'second')]
+    for (const [i, path] of paths.entries()) {
+      await mkdir(path)
+      await writeFile(join(path, 'demo.html'), `<input value="project-${i}"><button onclick="this.textContent='1'">0</button>`)
+    }
+    app = await electron.launch({
+      args: [resolve(process.env.JANUSX_WINDOW_TEST_ENTRY ?? 'out/main/index.js'), `--user-data-dir=${join(root, 'data')}`],
+      env: createDesktopTestEnv(root),
+    })
+    const page = await app.firstWindow()
+    await seedIntroducedLearning(page)
+    await page.waitForFunction(() => !!window.electron?.workspace)
+    await page.locator('.workspace-sidebar').waitFor()
+    await page.evaluate(async paths => {
+      const api = window.electron
+      await api.system.setLanguage('en')
+      const first = await api.workspace.create({ name: 'First', path: paths[0] })
+      const second = await api.workspace.create({ name: 'Second', path: paths[1] })
+      await api.janusChat.save({ version: 1, activeConversationId: 'html', conversations: [{
+        id: 'html', title: 'HTML', createdAt: 1, updatedAt: 4, attachedWorkspaceIds: [first.id, second.id], toolTraces: [],
+        messages: [
+          { id: '1', timestamp: 1, role: 'user', content: 'First project', workspaceId: first.id },
+          { id: '2', timestamp: 2, role: 'assistant', content: 'See [first](demo.html).' },
+          { id: '3', timestamp: 3, role: 'user', content: 'Second project', workspaceId: second.id },
+          { id: '4', timestamp: 4, role: 'assistant', content: 'See [second](demo.html).\n\n[Try](./demo.html)' },
+        ],
+      }] })
+    }, paths)
+    await page.reload()
+    const island = page.locator('.janus-island')
+    await island.dblclick()
+    const card = page.locator('.janus-chat-message.assistant [data-interactive-html]:visible')
+    const inline = card.frameLocator('iframe').frameLocator('iframe')
+    await expect(inline.getByRole('textbox')).toHaveValue('project-1')
+    await inline.getByRole('textbox').fill('keep this input')
+    await inline.getByRole('button').press('Enter')
+    await card.getByRole('button', { name: 'Expand on right' }).click()
+    const detail = page.locator('[data-pane-region="tools"] [data-html-detail]')
+    const live = detail.frameLocator('iframe').frameLocator('iframe')
+    await expect(island).toHaveAttribute('data-stage', 'collapsed')
+    await expect(live.getByRole('button')).toHaveText('1')
+    await detail.getByRole('button', { name: 'Return to chat' }).click()
+    await expect(island).toHaveAttribute('data-stage', 'expanded')
+    await expect(inline.getByRole('textbox')).toHaveValue('keep this input')
+    await page.getByRole('link', { name: 'first', exact: true }).click()
+    await expect(live.getByRole('textbox')).toHaveValue('project-0')
+    await expect(island).toHaveAttribute('data-stage', 'collapsed')
+    await island.dblclick()
+    await page.getByRole('link', { name: 'second', exact: true }).click()
+    await expect(live.getByRole('textbox')).toHaveValue('keep this input')
+    await expect(live.getByRole('button')).toHaveText('1')
+    await expect(page.locator('[data-browser-surface]')).toHaveCount(0)
+    await detail.getByRole('button', { name: 'More HTML actions' }).click()
+    await page.getByRole('button', { name: 'Open in built-in browser' }).click()
+    await expect(page.getByRole('button', { name: 'Edit preview', exact: true })).toBeVisible()
+    await expect(page.locator('[data-browser-tab]')).toHaveCount(1)
+    await island.dblclick()
+    const more = page.locator('.janus-chat-message.assistant').last().getByRole('button', { name: 'More HTML actions' })
+    await expect(island).toHaveAttribute('data-stage', 'expanded')
+    await island.evaluate(el => Promise.allSettled(el.getAnimations({ subtree: true })
+      .filter(animation => animation.effect?.getTiming().iterations !== Infinity).map(animation => animation.finished)))
+    await more.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
+    await more.click()
+    await expect(page.getByRole('button', { name: 'Open in built-in browser' })).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(more).toBeFocused()
+    await expect(island).toHaveAttribute('data-stage', 'expanded')
+    await more.click()
+    await page.getByRole('button', { name: 'Open in built-in browser' }).click()
+    await expect(island).toHaveAttribute('data-stage', 'collapsed')
+    await expect(page.locator('[data-browser-tab]')).toHaveCount(1)
+  } finally {
+    await app?.close()
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test('double-clicking an HTML file opens the native browser and edit preview keeps the draft', async () => {
   const root = await mkdtemp(join(tmpdir(), 'janusx-html-reading-'))
   const workspacePath = join(root, 'site')
   const filePath = join(workspacePath, 'page.html')
@@ -356,7 +440,7 @@ test('a single HTML file click opens the native browser and edit preview keeps t
     execFileSync('git', ['init', '-b', 'main'], { cwd: workspacePath })
     await writeFile(filePath, '<title>Reading fixture</title><link rel="stylesheet" href="theme.css"><main>Saved</main><button onclick="document.querySelector(\'main\').textContent = 42">Try</button>')
     await writeFile(join(workspacePath, 'theme.css'), 'main { color: rgb(18, 52, 86) }')
-    app = await electron.launch({ args: [resolve('out/main/index.js'), '--user-data-dir=' + join(root, 'data')], env: createDesktopTestEnv(root) })
+    app = await electron.launch({ args: [resolve(process.env.JANUSX_WINDOW_TEST_ENTRY ?? 'out/main/index.js'), '--user-data-dir=' + join(root, 'data')], env: createDesktopTestEnv(root) })
     const page = await app.firstWindow()
     await page.waitForFunction(() => !!window.electron?.workspace)
     await seedIntroducedLearning(page)
@@ -380,8 +464,11 @@ test('a single HTML file click opens the native browser and edit preview keeps t
     await page.locator('[data-tools-toggle]').click()
     await expect(page.locator('[data-tools-toggle]')).toHaveAttribute('aria-expanded', 'false')
     await page.locator('[data-tools-toggle]').click()
-    await row.click()
     const edit = page.getByRole('button', { name: 'Edit preview', exact: true })
+    await row.click()
+    await expect(row).toHaveAttribute('data-selected', 'true')
+    await expect(edit).toBeHidden()
+    await row.dblclick()
     await expect(edit).toBeVisible()
     await expect(page.locator('.monaco-editor')).toHaveCount(0)
     const read = () => page.evaluate(payload => window.electron.window.openEditor(payload), { filePath, workspacePath, intent: 'read' as const })

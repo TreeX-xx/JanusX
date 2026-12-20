@@ -221,6 +221,15 @@ body:has(> [data-tab-drag-overlay]) .pane iframe { pointer-events: none; }
   [data-tool-pane] .tab [data-tab-close] { opacity: 0.65; }
 }
 
+/* Keep SuperAgent and its two companion tools reachable in a narrow split. */
+@container tool-pane (max-width: 480px) {
+  [data-tool-pane] .strip:has([data-tab-id="superagent"]) .tab[role="tab"] {
+    flex-shrink: 1;
+    min-width: min(76px, 100%);
+    padding: 0 3px;
+    gap: 3px;
+  }
+}
 @container tool-pane (max-width: 380px) {
   [data-tool-pane] > .header:has([data-superagent-toolbar]) { flex-wrap: wrap; height: auto; }
   .headingAccessory:has([data-superagent-toolbar]) { order: 1; flex-basis: 100%; }
@@ -261,27 +270,114 @@ body:has(> [data-tab-drag-overlay]) .pane iframe { pointer-events: none; }
 
 .placeholder { justify-content: center; }
 
-/* Both native and pointer drags use the same neutral, translucent destination. */
+/* The hit box stays still. Only the contents move, accounting for the real splitter. */
+.pane[data-pane-preview] {
+  box-sizing: border-box;
+  --give-x: calc(var(--preview-half-width) + var(--pane-divider-size) / 2);
+  --give-y: calc(var(--preview-half-height) + var(--pane-divider-size) / 2);
+}
+.pane[data-preview-motion='true'] { transition: padding 135ms ease-out; }
+.pane[data-pane-preview='left'] { padding-left: var(--give-x); }
+.pane[data-pane-preview='right'] { padding-right: var(--give-x); }
+.pane[data-pane-preview='top'] { padding-top: var(--give-y); }
+.pane[data-pane-preview='bottom'] { padding-bottom: var(--give-y); }
+/* A moving strip must not recapture a stationary pointer and start a reorder. */
+.pane[data-pane-preview='top'] .strip,
+.pane[data-pane-preview='top'] .strip * { pointer-events: none; }
+.pane[data-pane-preview] [data-pty-viewport] {
+  width: var(--preview-pty-width);
+  height: var(--preview-pty-height);
+  top: auto;
+  bottom: 0;
+}
+
 .dropHint {
+  --mark: color-mix(in srgb, var(--chart-purple) 32%, var(--shell-text));
+  --graphite: color-mix(in srgb, var(--shell-chrome-raised) 54%, var(--shell-canvas));
+  --hint-surface: color-mix(in srgb, var(--chart-purple) 2%, var(--graphite));
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  pointer-events: none;
+  user-select: none;
+  overflow: hidden;
+  container: drop-zone / size;
   display: flex;
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
-  background: color-mix(in srgb, var(--shell-muted) 18%, transparent);
-  border: 1px solid color-mix(in srgb, var(--shell-muted) 32%, transparent);
-  border-radius: 0;
+  border: 1px solid color-mix(in srgb, var(--shell-muted) 52%, var(--hint-surface));
+  border-radius: 11px;
+  background: radial-gradient(ellipse at center, color-mix(in srgb, var(--shell-text) 3%, transparent), transparent 76%), var(--hint-surface);
 }
-
+.dropHint[data-zone='left'] { right: 50%; }
+.dropHint[data-zone='right'] { left: 50%; }
+.dropHint[data-zone='top'] { bottom: 50%; }
+.dropHint[data-zone='bottom'] { top: 50%; }
+.dropHint::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle, color-mix(in srgb, var(--shell-text) 11%, transparent) .85px, transparent 1.1px) center / 18px 18px;
+  mask-image: radial-gradient(ellipse, transparent 18%, black 84%);
+}
+.dropHint::after { content: ''; position: absolute; border-radius: 2px; background: var(--mark); }
+.dropHint[data-zone='left']::after { left: 0; }
+.dropHint[data-zone='right']::after { right: 0; }
+.dropHint[data-zone='top']::after { top: 0; }
+.dropHint[data-zone='bottom']::after { bottom: 0; }
+.dropHint:is([data-zone='left'], [data-zone='right'])::after { width: 2px; height: min(23%, 82px); }
+.dropHint:is([data-zone='top'], [data-zone='bottom'])::after { height: 2px; width: min(23%, 82px); }
 .dropLabel {
-  padding: 6px 10px;
-  border: 0;
-  border-radius: 7px;
-  background: var(--shell-chrome-raised);
+  position: relative;
+  padding-top: 40px;
   color: var(--shell-text);
-  font-family: var(--font-mono, monospace);
-  font-size: 11px;
-  line-height: 1;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.4;
+  text-align: center;
 }
+.dropLabel::before, .dropLabel::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  top: 0;
+  width: 38px;
+  height: 30px;
+  border: 1.5px solid var(--shell-muted);
+  border-radius: 5px;
+}
+.dropLabel::after { inset-block-start: 4px; width: 30px; height: 22px; border: 0; border-radius: 2px; background: var(--mark); }
+[data-zone='left'] > .dropLabel::after { width: 14px; margin-left: -8px; }
+[data-zone='right'] > .dropLabel::after { width: 14px; margin-left: 8px; }
+[data-zone='top'] > .dropLabel::after { height: 10px; }
+[data-zone='bottom'] > .dropLabel::after { height: 10px; top: 16px; }
+.dropHint[data-zone='center'] {
+  background: color-mix(in srgb, var(--shell-canvas) 58%, transparent);
+  border-style: dashed;
+}
+.dropHint[data-zone='center']::before { display: none; }
+.dropHint[data-zone='center'] .dropLabel {
+  padding: 8px 12px;
+  border: 1px solid var(--shell-border);
+  border-radius: 7px;
+  background: var(--hint-surface);
+}
+.dropHint[data-zone='center'] .dropLabel::before, .dropHint[data-zone='center'] .dropLabel::after { display: none; }
+.dropCancel { position: absolute; top: 12px; right: 14px; color: var(--shell-muted); font-size: 11px; }
+@container drop-zone (height < 135px) or (width < 148px) {
+  .dropCancel { display: none; }
+}
+@container drop-zone (height < 76px) or (width < 92px) {
+  .dropLabel { font-size: 0; padding-top: 30px; }
+  .dropHint[data-zone='center'] .dropLabel { font-size: 11px; padding: 2px 4px; }
+}
+[data-preview-motion='true'] > .dropHint {
+  transition: inset 110ms ease-out;
+  animation: previewEnter 110ms ease-out;
+}
+@keyframes previewEnter { from { opacity: .2; transform: scale(.98); } }
 
 .slot {
   display: none;

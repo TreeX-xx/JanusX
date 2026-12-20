@@ -32,10 +32,10 @@
   flex: none;
   white-space: nowrap;
 }
-.viewer-mode-group .viewer-mode span { display: none; font-size: 12px; }
+.viewer-mode-group .viewer-mode .viewer-mode-label { display: none; font-size: 12px; }
 @container file-window (min-width: 540px) {
-  .viewer-mode-group:not(:has(~ .viewer-preview-controls)) .viewer-mode span { display: inline; }
+  .viewer-mode-group:not(:has(~ .viewer-preview-controls)) .viewer-mode .viewer-mode-label { display: inline; }
 }
 @container file-window (min-width: 760px) {
-  .viewer-mode-group .viewer-mode span { display: inline; }
+  .viewer-mode-group .viewer-mode .viewer-mode-label { display: inline; }
 }

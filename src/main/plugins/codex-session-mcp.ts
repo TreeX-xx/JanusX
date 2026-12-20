@@ -7,7 +7,7 @@ import { runProcess } from '../platform/process-host'
 import { freeWorkflowMcpName, projectWorkflowLaunch, workflowCliArgs, type McpLaunch } from './session-mcp'
 
 /** Codex merges CLI tables with its effective project and user configuration, even for different transports. */
-export async function codexWorkflowCliArgs(launch: McpLaunch, command: string, args: string[], cwd: string, env: NodeJS.ProcessEnv) {
+export async function codexWorkflowCliArgs(launch: McpLaunch, command: string, args: string[], cwd: string, env: NodeJS.ProcessEnv, blueprintUrl?: string) {
   const { values } = parseArgs({ args, strict: false, allowPositionals: true, options: {
     config: { type: 'string', short: 'c', multiple: true }, profile: { type: 'string', short: 'p' },
     cd: { type: 'string', short: 'C' }, sandbox: { type: 'string', short: 's' }, 'ignore-user-config': { type: 'boolean' },
@@ -47,6 +47,12 @@ export async function codexWorkflowCliArgs(launch: McpLaunch, command: string, a
     const name = freeWorkflowMcpName(new Set(rows.map(row => row.name)))
     const deactivate = existing?.enabled ? ['-c', 'mcp_servers.weave.enabled=false'] : []
     overrides = [...deactivate, ...workflowCliArgs('codex', scoped, name)]
+  }
+  if (blueprintUrl && directory === resolve(cwd) && !scoped.env.WEAVE_NOTE_ACCESS) {
+    let name = 'janusx_blueprint'
+    for (let n = 2; rows.some(row => row.name === name); n++) name = 'janusx_blueprint_' + n
+    overrides.push('-c', 'mcp_servers.' + name + '={url=' + JSON.stringify(blueprintUrl) +
+      ',bearer_token_env_var="JANUSX_HOOK_BLUEPRINT_TOKEN",enabled=true}')
   }
   // Apply to the effective configuration after the original overrides and before a literal user prompt.
   const result = [...args]

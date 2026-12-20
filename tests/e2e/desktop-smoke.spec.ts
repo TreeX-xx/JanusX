@@ -1226,7 +1226,7 @@ test('built desktop exposes typed Workspace, Terminal, and Project critical path
     await expect(git.getByTestId('git-diff-detail')).toContainText('dock fixture')
     await openProjectTool('files')
     await expect(fileRow).toBeVisible()
-    await fileRow.click()
+    await fileRow.dblclick()
     const embeddedEditor = page.locator('[data-pane-region="tools"] [data-editor-host="embedded"]')
     await expect(embeddedEditor).toBeVisible()
     const initialEditorWindowPromise = application.waitForEvent('window')
@@ -1400,7 +1400,7 @@ test('Browser start page stays visible in an independent window', async () => {
       env: createDesktopTestEnv(root),
     })
     const page = await application.firstWindow()
-    await page.waitForLoadState('domcontentloaded')
+    await expect(page.locator('.workspace-sidebar')).toBeVisible()
     await page.evaluate(() => (window as DesktopWindow).electron.system.setLanguage('en'))
     await seedIntroducedLearning(page)
     await page.reload()

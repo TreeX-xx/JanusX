@@ -144,13 +144,11 @@ export function JanusIsland({
   const receiving = useJanusGitReview(state => state.dragging)
   const reviewDirection = useJanusGitReview(state => state.direction)
   useEffect(() => { if (reviewAnswer?.status === 'answered') nod() }, [reviewAnswer, nod])
-  useBrowserOcclusion(stage === 'collapsed' && (quickOpen || notifOpen), 'workspace')
   const focusCompanion = useCallback(() =>
     shellRef.current?.querySelector<HTMLElement>('.janus-island')?.focus({ preventScroll: true }), [])
   // weave:workbench-island-pet
   const hasPending = !detached && pet.requests.length > 0
   const titleRequest = hasPending && !hostCovered && !quickOpen && !notifOpen && stage === 'collapsed' && pet.request
-  useBrowserOcclusion(!!titleRequest, 'workspace')
   const closeQuick = useCallback(() => {
     setQuickOpen(false)
     focusCompanion()
@@ -372,6 +370,8 @@ export function JanusIsland({
   }, [])
   useEffect(() => { removedAutomations.forEach(removeAutomation) }, [removedAutomations, removeAutomation])
   const speaking = stage === 'collapsed' && !detached && !titleRequest && !notifOpen && !quickOpen ? islandSpeak.snapshot.speaking : null
+  // Keep one continuous cover when an automatic reminder opens its reader.
+  useBrowserOcclusion(stage === 'collapsed' && (quickOpen || notifOpen || !!titleRequest || !!speaking), 'workspace')
 
   useEffect(() => {
     if (stage !== 'collapsed' || notifOpen || trayOpen || quickOpen) silence()

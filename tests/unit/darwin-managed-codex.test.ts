@@ -35,6 +35,13 @@ it.skipIf(!command)('reuses a registered Codex launcher and isolates a homonymou
     await writeFile(projectFile, project)
     const flags = await codexWorkflowCliArgs(launch, command!, [], workspace, env)
     expect(await codexWorkflowCliArgs(launch, command!, ['-C', workspace], root, env)).toEqual(['-C', workspace, ...flags])
+    const url = 'http://127.0.0.1:1/api/blueprint/test'
+    const withViews = await codexWorkflowCliArgs(launch, command!, [], workspace, env, url)
+    const config = await runChecked(command!, [...withViews, 'mcp', 'list', '--json'], { cwd: workspace, env })
+    expect(JSON.parse(config.stdout)).toContainEqual(expect.objectContaining({
+      name: 'janusx_blueprint', enabled: true, transport: expect.objectContaining({ url, bearer_token_env_var: 'JANUSX_HOOK_BLUEPRINT_TOKEN' }),
+    }))
+    expect((await codexWorkflowCliArgs(launch, command!, ['-C', workspace], root, env, url)).join(' ')).not.toContain(url)
     const custom = ['-c', 'mcp_servers.weave.enabled=true']
     const combined = await codexWorkflowCliArgs(launch, command!, [...custom, '--', 'a literal prompt'], workspace, env)
     expect(combined).toEqual([...custom, ...flags, '--', 'a literal prompt'])

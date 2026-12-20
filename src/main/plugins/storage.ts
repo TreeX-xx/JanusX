@@ -22,8 +22,11 @@ export class PluginStorage {
     }
   }
   async get(plugin: string, scope: string, key: string): Promise<PluginStoredValue> {
+    return (await this.getMany(plugin, scope, [key]))[0]
+  }
+  async getMany(plugin: string, scope: string, keys: string[]): Promise<PluginStoredValue[]> {
     const data = await this.read(plugin, scope)
-    return Object.hasOwn(data.values, key) ? data.values[key] : { found: false, revision: 0 }
+    return keys.map(key => Object.hasOwn(data.values, key) ? data.values[key] : { found: false, revision: 0 })
   }
   mutate(plugin: string, scope: string, key: string, value: JsonValue | undefined, expected: number | undefined, valid: () => void): Promise<PluginStoredValue> {
     return this.queue.run(async () => {

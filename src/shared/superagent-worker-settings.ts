@@ -10,6 +10,11 @@ export interface WorkerModelSettings {
 export const DEFAULT_WORKER_MODEL_SETTINGS: WorkerModelSettings = { terminal: 'codex', model: null, effort: null }
 export interface WorkerPolicy { defaultBackend: WorkerBackend; enabled: WorkerBackend[]; weave?: boolean }
 export const DEFAULT_WORKER_POLICY: WorkerPolicy = { defaultBackend: 'codex', enabled: ['codex', 'claude'] }
+export function resolveWorkerBackend(policy: WorkerPolicy, requested?: WorkerBackend) {
+  const selected = requested ?? policy.defaultBackend
+  if (!policy.enabled.includes(selected)) throw new Error(`Worker backend disabled: ${selected}`)
+  return selected
+}
 export function parseWorkerPolicy(value: unknown): WorkerPolicy {
   if (!value || typeof value !== 'object') throw new Error('Invalid Worker policy')
   const row = value as WorkerPolicy

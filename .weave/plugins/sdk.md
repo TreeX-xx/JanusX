@@ -6,6 +6,7 @@ inputs:
   - packages/plugin-sdk/template/manifest.json
   - tests/unit/plugin-sdk.test.ts
   - src/renderer/src/extensions/plugin-bounds.ts
+  - src/renderer/src/extensions/plugin-runtime.tsx
   - src/main/plugins/runtime.ts
   - src/preload/plugin.ts
 ---
@@ -19,6 +20,8 @@ inputs:
 页面经 MessagePort 使用公开 SDK，主进程核对实例、项目、作用域和参数。入口、命令和视图分别注册。文档写入需原文版本与明确编辑能力，网络和凭据经过宿主代理，私有数据按插件和作用域隔离。
 
 工作区内嵌的原生插件视图独立于宿主页面。只有同时贴住工作区左边和底边的窗格，才沿用宿主当前的左下圆角。侧栏收起、进入窄栏或底部安装栏占位时恢复直角。宿主按 CSS 像素传递半径，预加载脚本负责裁切。蓝图和蓝图 Plus 在 `data-jx-workspace-corner` 生效时把页面底色移到内容层，让侧栏材质透过切口。签名插件测试检查角落的透明度，完整工作台测试覆盖侧栏收起和展开。
+
+Janus 提醒、通知中心和 Island 展开时，原生插件视图会挡住宿主浮层。宿主先在原位置绘制当前插件的最后一帧，再移开原生视图。静帧只保留在内存中，不接收输入。浮层收起后原实例接回，切换项目或工作树时清除旧帧。宿主只取当前插件自己的画面，跳过独立窗口和带内嵌浏览器的视图。相同位置和尺寸无需重复设置，避免宿主动效干扰插件内的鼠标指针。
 
 ## 更新与回退
 <!-- weave: decision id=upgrade -->

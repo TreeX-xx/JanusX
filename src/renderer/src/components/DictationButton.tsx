@@ -21,7 +21,7 @@ const element = (editor: Editor) => 'element' in editor ? editor.element : edito
 // weave:workbench-conversation-dictation
 export function DictationButton({ editor, scope, enabled, sendButton, sendDisabled }: Props) {
   const { t, i18n } = useTranslation('terminal')
-  const api = window.electron?.dictation
+  const api = globalThis.window?.electron?.dictation
   const button = useRef<HTMLButtonElement>(null)
   const session = useRef<{ cancel(): void; stop(action?: 'draft' | 'send'): void }>()
   const [status, setStatus] = useState<Status>()
@@ -151,6 +151,14 @@ export function DictationButton({ editor, scope, enabled, sendButton, sendDisabl
     window.addEventListener('pagehide', dismiss)
     return () => window.removeEventListener('pagehide', dismiss)
   }, [status])
+  // Mark only the owner of the portal. A :has() rule targeting every non-panel
+  // child forced Chromium to restyle unrelated panes on each text mutation.
+  const panelHost = api && status && !setup ? draft?.host : undefined
+  useLayoutEffect(() => {
+    if (!panelHost) return
+    panelHost.setAttribute('data-dictation-active', '')
+    return () => panelHost.removeAttribute('data-dictation-active')
+  }, [panelHost])
   useLayoutEffect(() => {
     const box = preview.current
     const mark = caret.current

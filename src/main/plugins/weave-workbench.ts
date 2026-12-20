@@ -5,6 +5,7 @@ import { isSensitivePluginPath, nativeValueSchema, validatePluginPath, type Json
 import { createHash } from 'node:crypto'
 import { posix } from 'node:path'
 import { z } from 'zod'
+import { queryWeave, briefQuery } from './weave-query'
 import { projectWorkflowLaunch, type McpLaunch } from './session-mcp'
 
 const id = z.string().max(128).regex(/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/)
@@ -12,7 +13,8 @@ const hash = z.string().regex(/^[a-f0-9]{64}$/)
 const text = z.string().min(1).max(2 * 1024 * 1024)
 const ref = z.string().min(1).max(4096)
 const request = z.discriminatedUnion('op', [
-  z.object({ op: z.literal('snapshot'), revision: hash.optional() }).strict(),
+  briefQuery.extend({ op: z.literal('brief') }),
+  z.object({ op: z.literal('snapshot'), revision: hash.optional(), readOnly: z.literal(true).optional() }).strict(),
   z.object({ op: z.literal('read'), ref }).strict(),
   z.object({ op: z.literal('media'), ref, hash }).strict(),
   z.object({ op: z.literal('import'), module: id, name: z.string().min(1).max(240).regex(/^[^/\\]+\.(md|txt|json)$/), text }).strict(),
@@ -29,6 +31,7 @@ type Session = {
   root: string
   project: string
   controller: AbortController
+  readOnly: boolean
   ready: Promise<boolean>
   plan?: { id: string; tool: 'write' | 'init'; path?: string }
 }
@@ -44,15 +47,15 @@ export class WeaveWorkbench {
   private sessions = new Map<string, Session>()
   release(owner: string) { this.sessions.get(owner)?.controller.abort() }
 
-  private session(binding: Binding) {
+  private session(binding: Binding, readOnly: boolean) {
     const { owner, root, project, lifetime, launch } = binding
     lifetime.throwIfAborted()
     const previous = this.sessions.get(owner)
-    if (previous?.root === root && previous.project === project) return previous
+    if (previous?.root === root && previous.project === project && previous.readOnly === readOnly) return previous
     previous?.controller.abort()
     const controller = new AbortController()
     const client = new Client({ name: 'janusx-blueprint', version: '1' })
-    const scoped = projectWorkflowLaunch(launch, root)
+    const scoped = projectWorkflowLaunch(launch, root, { readOnly })
     const transport = new StdioClientTransport({ ...scoped, env: { ...getDefaultEnvironment(), ...scoped.env, WEAVE_BLUEPRINT: '1' }, stderr: 'ignore' })
     const stop = () => controller.abort()
     lifetime.addEventListener('abort', stop, { once: true })
@@ -68,7 +71,7 @@ export class WeaveWorkbench {
       const resources = await client.listResources({}, options)
       return resources.resources.some(item => item.uri === indexUri)
     })
-    const session: Session = { root, project, client, ready, controller }
+    const session: Session = { root, project, client, ready, controller, readOnly }
     this.sessions.set(owner, session)
     return session
   }
@@ -78,7 +81,9 @@ export class WeaveWorkbench {
     if (!parsed.success) return problem('invalid')
     signal?.throwIfAborted()
     const args = parsed.data
-    const session = this.session(binding)
+    // The index revision includes write access. Keep the brief and the draft
+    // check on the same read-only projection, separate from the editor session.
+    const session = this.session(binding, args.op === 'brief' || (args.op === 'snapshot' && !!args.readOnly))
     const active = signal ? AbortSignal.any([signal, session.controller.signal]) : session.controller.signal
     const options = { signal: active, timeout: 15_000 }
     const read = async (uri: string) => {
@@ -101,6 +106,18 @@ export class WeaveWorkbench {
       active.throwIfAborted()
       if (args.op === 'init' || args.op === 'create' || args.op === 'preview' || args.op === 'import') session.plan = undefined
       switch (args.op) {
+        case 'brief': {
+          const index = await read(indexUri)
+          if (index.schema !== 'weave/blueprint/1') return problem('incompatible')
+          const result = await queryWeave(index, args, async (name, params) => {
+            const response = await session.client.callTool({ name, arguments: params }, undefined, options)
+            const value = Array.isArray(response.content) && response.content[0]?.text
+            if (typeof value !== 'string' || response.isError) throw Error('Brief retrieval failed')
+            return JSON.parse(value)
+          })
+          if ((await read(indexUri)).revision !== index.revision) return problem('conflict')
+          return result
+        }
         case 'snapshot': {
           const index = await read(indexUri)
           if (index.schema !== 'weave/blueprint/1') return problem('incompatible')
@@ -175,6 +192,7 @@ export class WeaveWorkbench {
       signal?.throwIfAborted()
       if (args.op === 'media' && !active.aborted) return problem((cause as { code?: string })?.code === 'FILE_TOO_LARGE' ? 'limit' : 'unavailable')
       if ((args.op === 'read' || args.op === 'input') && !active.aborted) return problem('unavailable')
+      if (args.op === 'brief' && cause instanceof Error && cause.message === 'BRIEF_STALE') return problem('conflict')
       session.controller.abort()
       return problem(args.op === 'apply' ? 'uncertain' : 'disconnected')
     }

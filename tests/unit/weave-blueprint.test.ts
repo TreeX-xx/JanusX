@@ -8,11 +8,32 @@ import type { JsonValue } from '@janusx/plugin-sdk'
 import { openWorkflowChat } from '../../src/main/plugins/workflow-chat'
 import { projectWorkflowLaunch } from '../../src/main/plugins/session-mcp'
 import { WeaveWorkbench } from '../../src/main/plugins/weave-workbench'
-import { body, inLibrary, initialScope, linkedItem, project, type Snapshot, type Topic } from '../../plugins/blueprint/src/ui/weave/model'
+import { assetReferences, body, inLibrary, initialScope, linkedItem, project, type Snapshot, type Topic } from '../../plugins/blueprint/src/ui/weave/model'
+import { assetSummary } from '../../plugins/blueprint/src/ui/weave/asset-summary'
 import type { Original, Plan } from '../../plugins/blueprint/src/ui/weave/api'
 import { dependencies, dependencyGrid } from '../../plugins/blueprint/src/ui/weave/dependencies'
 
 const cleanup: Array<() => Promise<unknown>> = []
+it('uses a readable Markdown heading and excerpt without leaking markup into cards', () => {
+  const md = '\uFEFF---\r\nid: sample\r\n---\r\n<!-- note -->\n# **蓝图** [导航](guide.md)\n\n' +
+    '用 `Esc` 关闭面板，再回到选中的资料。下一句可以在预览中阅读。\n\n## 更多'
+  expect(assetSummary(md, 'md')).toEqual({ title: '蓝图 导航', text: '用 Esc 关闭面板，再回到选中的资料。' })
+  expect(assetSummary('# 标题', 'md')).toEqual({ title: '标题', text: '' })
+  expect(assetSummary('没有标题\n也可以阅读。', 'md')).toEqual({ text: '没有标题 也可以阅读。' })
+  expect(assetSummary('  访谈\n\n  讨论  ', 'txt').text).toBe('访谈 讨论')
+  expect(assetSummary('x'.repeat(3000), 'txt').text).toHaveLength(240)
+  expect(assetSummary('{"name":"private value","cases":[]}', 'json').text).toBe('2 个字段 · name, cases')
+  expect(assetSummary('[1,2,3]', 'json').text).toBe('数组 · 3 项')
+  expect(assetSummary('{invalid', 'json').text).toBe('{invalid')
+})
+
+it('counts referring documents consistently without mixing in their owner or dropping changed citations', () => {
+  const original = { incoming: true, ref: 'guide', label: '引用文档', note: '第 1 页' }
+  const links = [{ incoming: false, ref: 'module', label: '所属模块' }, original,
+    { ...original, note: '第 3 页', changed: true }]
+  expect(assetReferences(links)).toEqual([{ ...original, changed: true, note: '第 1 页 · 第 3 页' }])
+  expect(original.note).toBe('第 1 页')
+})
 afterEach(async () => { for (const close of cleanup.splice(0).reverse()) await close() })
 async function fixture() {
   const home = await mkdtemp(join(tmpdir(), 'weave-bridge-'))

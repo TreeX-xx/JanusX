@@ -10,7 +10,7 @@ const files = [
 ]
 const citation = (path: string) => `:codex-file-citation{path="${path}" purpose="source"}`
 
-test('a streamed visualization opens its HTML preview from the completed and remounted conversation', async ({ page }) => {
+test('a streamed visualization keeps the original HTML file in More after remount or preview failure', async ({ page }) => {
   await page.goto('/codex-conversation.html?initialView=conversation')
   const input = page.getByRole('combobox', { name: 'Message Codex', exact: true })
   await input.fill('Show the speed preview')
@@ -22,17 +22,25 @@ test('a streamed visualization opens its HTML preview from the completed and rem
     await expect(answer).toHaveText('Preview')
   }
   await page.evaluate(() => (window as any).codexFixture.delta('\uE201'))
-  const preview = answer.getByRole('link', { name: 'speed [design] #1.html Open preview', exact: true })
-  await expect(preview).toHaveAttribute('title', path)
-  await expect(answer.locator('[data-preview-card="html"]')).toBeVisible()
-  await expect(preview).toBeVisible()
+  const card = answer.locator('[data-preview-card="html"]')
+  const more = card.getByRole('button', { name: 'More HTML actions' })
+  await expect(card.locator('strong')).toHaveAttribute('title', path)
+  await expect(more).toBeVisible()
+  await expect(card.getByRole('link')).toHaveCount(0)
   await page.evaluate(() => (window as any).codexFixture.finish())
   await page.getByRole('button', { name: 'Remount', exact: true }).click()
-  await preview.focus()
-  await page.keyboard.press('Enter')
+  await expect(card.getByRole('button', { name: 'Retry' })).toBeVisible()
+  await more.press('Enter')
+  const browser = page.getByRole('button', { name: 'Open in built-in browser', exact: true })
+  await expect(browser).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(more).toBeFocused()
+  await more.press('Enter')
+  await browser.press('Enter')
   expect(await page.evaluate(() => (window as any).codexFixture.calls.opens)).toEqual([path])
   await page.evaluate(() => { window.electron.window.openEditor = async () => ({ success: false, error: 'Preview unavailable' }) })
-  await preview.click()
+  await more.click()
+  await browser.click()
   await expect(answer.getByRole('alert')).toContainText('Preview unavailable')
 })
 

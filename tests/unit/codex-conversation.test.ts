@@ -25,6 +25,27 @@ describe('desktop Codex reading window', () => {
   const prompt = { id: 'input', type: 'userMessage', content: [{ type: 'text', text: 'Same question' }] }
   const answer = { id: 'reply', type: 'agentMessage', phase: 'final_answer', text: 'Final answer' }
 
+  it('preserves async question IDs on the first live echo and never carries them to another thread', () => {
+    const publish = vi.fn()
+    const controller = new DesktopCodexConversation('desktop', publish)
+    onTestFinished(() => controller.dispose())
+    const wire = controller as any
+    wire.attach({ id: 'main', turns: [] })
+    const replies = ['First', 'Second'].map((answer, index) => ({
+      questionItemId: JSON.stringify(['request_user_input_async', 'ask', index]), question: 'Choose', answer,
+    }))
+    const text = '<send_user_message_question_reply>\n' + JSON.stringify(replies) + '\n</send_user_message_question_reply>'
+    const item = { ...prompt, content: [{ type: 'text', text }] }
+    for (const method of ['item/started', 'item/completed']) {
+      wire.receive({ method, params: { threadId: 'main', turnId: 'next', item } })
+      expect(publish.mock.calls.at(-1)?.[0].items[0].questionReplies).toEqual(replies)
+      expect(controller.snapshot().items[0]).toMatchObject({ questionReplies: replies, text: '> Choose\n\nFirst\n\n> Choose\n\nSecond' })
+    }
+    wire.attach({ id: 'other', turns: [] })
+    wire.receive({ method: 'item/completed', params: { threadId: 'other', turnId: 'next', item: prompt } })
+    expect(controller.snapshot().items[0].questionReplies).toBeUndefined()
+  })
+
   it('routes live Computer Use to its own terminal only during the active turn', () => {
     const { complete, emit } = desktop()
     const host = { list: vi.fn(), show: vi.fn(), close: vi.fn() }

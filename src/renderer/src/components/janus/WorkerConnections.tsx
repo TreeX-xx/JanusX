@@ -1,0 +1,128 @@
+import { useId, useLayoutEffect, useState, useRef } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { BoardItem } from './workerBoard'
+import styles from './SuperAgentBoard.module.css'
+
+type Point = [number, number]
+interface Box { left: number; right: number; top: number; bottom: number; x: number; y: number }
+interface Edge { a: Box; b: Box; from: string; to: string; start: number; end: number }
+
+// Match Blueprint's facing handles and rounded gutter turns. Use layout offsets,
+// not transformed client bounds, so entrance motion never distorts a connection.
+function path(points: Point[]) {
+  const [[x, y], [u, v]] = points
+  if (points.length === 2) {
+    const mid = x === u ? (y + v) / 2 : (x + u) / 2
+    return x === u ? `M${x} ${y} C${x} ${mid} ${u} ${mid} ${u} ${v}` : `M${x} ${y} C${mid} ${y} ${mid} ${v} ${u} ${v}`
+  }
+  let d = `M${x} ${y}`
+  for (let i = 1; i < points.length - 1; i++) {
+    const [a,b] = points[i - 1], [c,e] = points[i], [f,g] = points[i + 1]
+    const r = Math.min(14, Math.hypot(a - c, b - e) / 2, Math.hypot(f - c, g - e) / 2)
+    d += ` L${c + Math.sign(a - c) * r} ${e + Math.sign(b - e) * r} Q${c} ${e} ${c + Math.sign(f - c) * r} ${e + Math.sign(g - e) * r}`
+  }
+  return d + ' L' + points[points.length - 1].join(' ')
+}
+
+function points({ a, b, start, end }: Edge, gap: number, rowGap: number, lane: number): Point[] {
+  const side = Math.sign(b.x - a.x), down = Math.sign(b.y - a.y)
+  const near = Math.abs(b.x - a.x) < a.right - a.left + gap + 2
+  const offset = (lane % 3 - 1) * 4
+  if (!side) {
+    if (Math.abs(b.y - a.y) <= a.bottom - a.top + rowGap + 2)
+      return [[a.x, (down > 0 ? a.bottom : a.top) + down * 3], [b.x, (down > 0 ? b.top : b.bottom) - down * 3]]
+    // A skipped row goes around the left edge of its own column.
+    const x = a.left - Math.min(a.left - 2, gap / 2 + offset)
+    const y = a.y + down * (a.bottom - a.top) * .25, v = b.y - down * (b.bottom - b.top) * .25
+    return [[a.left - 3,y],[x,y],[x,v],[b.left - 3,v]]
+  }
+  const x = (side > 0 ? a.right : a.left) + side * 3
+  const u = (side > 0 ? b.left : b.right) - side * 3
+  if (near) return [[x, a.y + start], [u, b.y + end]]
+  // Only three-column layouts can skip a column. Run in the closest row gap.
+  const rail = down > 0 ? a.bottom + rowGap / 2 : a.top - Math.min(a.top - 2, rowGap / 2)
+  const y = a.y + start, v = b.y + end
+  const k = x + side * (gap / 2 - 3 + offset), m = u - side * (gap / 2 - 3 + offset)
+  return [[x,y],[k,y],[k,rail],[m,rail],[m,v],[u,v]]
+}
+
+function measure(grid: HTMLElement, topology: [string, string[]][]) {
+  const boxes = new Map<string, Box>()
+  for (const entry of grid.querySelectorAll<HTMLElement>(':scope > [data-board-key]:not([hidden])')) {
+    const { offsetLeft: left, offsetTop: top, offsetWidth: w, offsetHeight: h } = entry
+    if (w && h) boxes.set(entry.dataset.boardKey!, { left, right:left + w, top, bottom:top + h, x:left + w / 2, y:top + h / 2 })
+  }
+  const css = getComputedStyle(grid)
+  const edges: Edge[] = []
+  const ports = new Map<string, { edge: Edge; key: 'start' | 'end'; y: number }[]>()
+  for (const [to, sources] of topology) for (const from of sources) {
+    const a = boxes.get(from), b = boxes.get(to)
+    if (!a || !b || from === to) continue
+    const edge = { a, b, from, to, start: 0, end: 0 }
+    edges.push(edge)
+    if (a.x === b.x) continue
+    for (const key of ['start','end'] as const) {
+      const id = key === 'start' ? from : to
+      const port = id + ((key === 'start') === (b.x > a.x) ? 'R' : 'L')
+      if (!ports.has(port)) ports.set(port, [])
+      ports.get(port)!.push({ edge, key, y: key === 'start' ? b.y : a.y })
+    }
+  }
+  for (const list of ports.values()) {
+    list.sort((a,b) => a.y - b.y)
+    list.forEach(({edge,key},i) => { edge[key] = (i - (list.length - 1) / 2) * Math.min(12,56 / list.length) })
+  }
+  return edges.map((edge, index) => {
+    const route = points(edge, parseFloat(css.columnGap), parseFloat(css.rowGap), index)
+    return { from: edge.from, to: edge.to, d: path(route), start: route[0] }
+  })
+}
+
+export function WorkerConnections({ items, selected, locate }: {
+  items: BoardItem[]
+  selected?: string
+  locate(id: string): void
+}) {
+  const { t } = useTranslation('janus')
+  const canvas = useRef<SVGSVGElement>(null)
+  const prefix = useId().replace(/:/g,'')
+  const topology = JSON.stringify(items.map(item => [item.id, item.dependencies]))
+  const [edges, setEdges] = useState<ReturnType<typeof measure>>([])
+  useLayoutEffect(() => {
+    const host = canvas.current?.parentElement
+    if (!host) return
+    const links = JSON.parse(topology) as [string, string[]][]
+    const update = () => setEdges(measure(host, links))
+    const observer = new ResizeObserver(update)
+    observer.observe(host)
+    for (const child of host.querySelectorAll(':scope > [data-board-key]')) observer.observe(child)
+    update()
+    return () => observer.disconnect()
+  }, [topology])
+  const highlight = selected && edges.some(edge => edge.from === selected || edge.to === selected)
+  return <svg ref={canvas} className={styles.links} data-board-links="" aria-label={t('board.links')}>
+    {edges.map(({ from, to, start, d }, index) => {
+      const id = 'link-' + prefix + '-' + index
+      const source = items.find(row => row.id === from), target = items.find(row => row.id === to)
+      if (!source || !target) return null
+      const label = t('board.connection', { from:source.title, to:target.title })
+      return <g key={from + to} role="button" tabIndex={0} aria-label={label} data-from={from} data-to={to}
+        data-handoff={source.state === 'done' && target.state !== 'done' && target.state !== 'stopped' || undefined}
+        data-trace={highlight ? from === selected ? 'out' : to === selected ? 'in' : 'dim' : undefined}
+        onClick={() => locate(to)} onKeyDown={event => {
+          if (['Enter',' ','ArrowRight','ArrowLeft'].includes(event.key)) {
+            event.preventDefault()
+            locate(event.key === 'ArrowLeft' ? from : to)
+          }
+        }}>
+        <title>{label}</title>
+        <defs><marker id={id} viewBox="-10 -10 20 20" markerWidth="19" markerHeight="19" markerUnits="userSpaceOnUse" orient="auto" refX="0" refY="0">
+          <path d="M-5 -4 L0 0 -5 4Z" stroke="currentColor" strokeLinejoin="round" fill="currentColor" />
+        </marker></defs>
+        <path data-board-line="" d={d} markerEnd={`url(#${id})`} />
+        <circle cx={start[0]} cy={start[1]} r="3.5" fill="currentColor" />
+        <path className={styles.hit} d={d} />
+      </g>
+    })}
+  </svg>
+}

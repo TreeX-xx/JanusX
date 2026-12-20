@@ -105,9 +105,42 @@ test('single-line answers submit once with Enter while preserving the main draft
   const input = page.getByRole('textbox', { name: 'Answer: Type something' })
   await input.fill('A direct answer'); await input.press('Enter')
   await expect(input).toHaveCount(0)
+  await expect(page.locator('[data-question-reply=answered]')).toContainText('A direct answer')
+  await expect(draft).toBeFocused()
   expect(await page.evaluate(() => (window as any).codexFixture.calls.commands.filter((c: any) => c.type === 'answer'))).toHaveLength(1)
   await expect(draft).toHaveText('Keep this draft')
   expect(await page.evaluate(() => (window as any).codexFixture.calls.sends)).toEqual([])
+  await page.evaluate(() => (window as any).codexFixture.changeThread())
+  await expect(page.locator('[data-question-reply]')).toHaveCount(0)
+})
+
+test('rejection restores the answer and a retry waits for the native resolution event', async ({ page }) => {
+  await page.goto('/codex-conversation.html?initialView=conversation')
+  await page.evaluate(() => {
+    const { electron, codexFixture } = window as any
+    const command = electron.terminal.conversationCommand
+    let reject = true
+    electron.terminal.conversationCommand = async (id: string, value: any) => {
+      if (value.type !== 'answer') return command(id, value)
+      if (reject) { reject = false; throw new Error('Not ready') }
+      const state = await electron.terminal.conversation(id)
+      state.questions[0].status = 'submitting'
+      return state
+    }
+    codexFixture.questions('text')
+  })
+  const input = page.getByRole('textbox', { name: 'Answer: Type something' })
+  await input.fill('Keep this answer')
+  await input.press('Enter')
+  await expect(page.getByRole('alert')).toContainText('The operation could not be completed')
+  await page.getByText('View details').click()
+  await expect(page.getByText(/Not ready/)).toBeVisible()
+  await expect(input).toHaveValue('Keep this answer')
+  await expect(page.locator('[data-question-reply]')).toHaveCount(0)
+  await input.press('Enter')
+  await expect(page.locator('[data-question-reply=submitting]')).toContainText('Keep this answer')
+  await page.evaluate(() => (window as any).codexFixture.expireQuestions())
+  await expect(page.locator('[data-question-reply=answered]')).toContainText('Keep this answer')
 })
 
 test('asynchronous Codex questions remain actionable during work and after completion', async ({ page }) => {
@@ -116,6 +149,7 @@ test('asynchronous Codex questions remain actionable during work and after compl
   await draft.fill('Keep this draft')
   await page.evaluate(() => (window as any).codexFixture.asyncQuestions())
   const form = page.getByRole('form', { name: 'Your response is needed' })
+  await expect(page.locator('[data-conversation-running]')).toBeVisible()
   await expect(form.getByRole('radio', { name: 'Second', exact: true })).toBeEnabled()
   await form.getByRole('radio', { name: 'Second', exact: true }).check()
   await form.getByRole('button', { name: 'Next', exact: true }).click()
@@ -195,15 +229,106 @@ test('answers y/n, multiple choices and custom text without sending a chat messa
   await expect(submit).toBeEnabled()
   await page.evaluate(() => (window as any).codexFixture.holdSend())
   await submit.click()
-  await expect(form.getByRole('button', { name: 'Submitting…' })).toBeDisabled()
+  await expect(form).toHaveCount(0)
+  const reply = page.locator('[data-question-reply]')
+  await expect(reply).toHaveAttribute('data-question-reply', 'submitting')
+  await expect(reply.locator('summary')).toContainText('Extra checks')
+  await expect(draft).toBeFocused()
   expect(await page.evaluate(() => (window as any).codexFixture.calls.commands.filter((c: any) => c.type === 'answer'))).toMatchObject([{
     answer: { answers: [{ id: 'confirm', selected: ['no'] }, { id: 'checks', selected: ['unit', 'browser'], text: 'Extra checks' }, { id: 'text', selected: [], text: '中文 原文' }] },
   }])
   expect(await page.evaluate(() => (window as any).codexFixture.calls.sends)).toEqual([])
   await page.evaluate(() => (window as any).codexFixture.releaseSend())
   await expect(form).toHaveCount(0)
-  await expect(page.locator('[data-request-receipt]')).toHaveText('Answers submitted · 3')
+  await expect(reply).toHaveAttribute('data-question-reply', 'answered')
+  await expect(page.locator('[data-request-receipt]')).toHaveCount(0)
+  await reply.locator('summary').click()
+  await expect(reply.locator('dd')).toHaveText(['No', 'Unit tests\nBrowser tests\nExtra checks', '中文 原文'])
+  await draft.dispatchEvent('keydown', { key: 'Enter', repeat: true })
+  expect(await page.evaluate(() => (window as any).codexFixture.calls.sends)).toEqual([])
   await expect(draft).toHaveText('Keep my next message')
+})
+
+test('successive answers stay in order and transfer to native replies by identity across turns', async ({ page }) => {
+  await page.goto('/codex-conversation.html?initialView=conversation&lang=zh-CN')
+  const items: object[] = []
+  const show = (questions: object[] = [], turnId: string | null = 't') => page.evaluate(
+    snapshot => (window as any).codexFixture.progressSnapshot(snapshot), { items, turnId, questions })
+  const replies = page.locator('[data-question-reply]')
+  for (let n = 1; n <= 3; n++) {
+    items.push({ id: 't:ask' + n, type: 'agentMessage', turnId: 't', text: '步骤 ' + n, status: 'completed' })
+    await show([{ id: 'async:t:ask' + n, itemId: 'ask' + n, turnId: 't', version: n, blocking: false, status: 'pending',
+      questions: [{ id: '0', text: '继续吗？', allowText: true, options: [{ id: '0', label: '继续' }] }] }])
+    await page.getByRole('radio', { name: '继续', exact: true }).check()
+    await page.getByRole('button', { name: '提交回答' }).click()
+    await expect(page.locator('[data-question-reply=answered]')).toHaveCount(n)
+  }
+  const echo = (n: number) => ({ id: 'next:reply' + n, type: 'userMessage', turnId: 'next', status: 'completed',
+    text: '> 继续吗？\n\n继续', editable: false,
+    questionReplies: [{ questionItemId: JSON.stringify(['request_user_input_async', 'ask' + n, 0]), question: '继续吗？', answer: '继续' }] })
+  items.push(echo(2))
+  await show([], 'next')
+  await expect(page.locator('[data-user-message] [data-question-reply]')).toHaveCount(1)
+  await expect(replies).toHaveCount(3)
+  expect(await page.locator('[data-side-source=reply], [data-question-reply]').evaluateAll(nodes =>
+    nodes.map(el => el.hasAttribute('data-question-reply') ? '回答' : el.textContent?.slice(-4).trim()))).toEqual([
+    '步骤 1', '回答', '步骤 2', '步骤 3', '回答', '回答',
+  ])
+  items.push(echo(1), echo(3), { id: 'end', type: 'agentMessage', turnId: 'next', text: '后续输出', status: 'completed' })
+  await show([], null)
+  await expect(page.getByText('后续输出')).toBeVisible()
+  await expect(page.locator('[data-user-message] [data-question-reply]')).toHaveCount(3)
+  await expect(replies).toHaveCount(3)
+  await expect(page.locator('[data-request-receipt]')).toHaveCount(0)
+  await page.evaluate(() => (window as any).codexFixture.changeThread())
+  await expect(replies).toHaveCount(0)
+})
+
+test('partial native echoes replace just their matching answers', async ({ page }) => {
+  await page.goto('/codex-conversation.html?initialView=conversation')
+  const questions = ['Name', 'Notes'].map((text, i) => ({ id: String(i), text, options: [], allowText: true }))
+  const ask = { id: 't:ask', turnId: 't', type: 'agentMessage', text: 'Details?', status: 'completed' }
+  await page.evaluate(({ ask, questions }) => (window as any).codexFixture.progressSnapshot({ turnId: 't', items: [ask],
+    questions: [{ id: 'async:t:ask', version: 1, turnId: 't', itemId: 'ask', blocking: false, status: 'pending', questions }],
+  }), { ask, questions })
+  const values = ['Janus', 'No changes']
+  const items: object[] = [ask]
+  for (const [i, question] of questions.entries()) {
+    const input = page.getByRole('textbox', { name: 'Answer: ' + question.text })
+    await input.fill(values[i])
+    await input.press('Enter')
+  }
+  await expect(page.locator('[data-question-reply=answered] summary')).toContainText('Janus · No changes')
+  for (const [i, question] of questions.entries()) {
+    items.push({ id: 't:reply' + i, turnId: 't', type: 'userMessage', status: 'completed', text: values[i], editable: false,
+      questionReplies: [{ questionItemId: JSON.stringify(['request_user_input_async', 'ask', i]), question: question.text, answer: values[i] }] })
+    await page.evaluate(items => (window as any).codexFixture.progressSnapshot({ turnId: 't', items }), items)
+    await expect(page.locator('[data-user-message] [data-question-reply]')).toHaveCount(i + 1)
+    for (const value of values) await expect(page.locator('[data-question-reply]').filter({ hasText: value })).toHaveCount(1)
+  }
+})
+
+test('secret replies are masked and uncertain delivery restores the locked request', async ({ page }) => {
+  await page.goto('/codex-conversation.html?initialView=conversation')
+  const show = (status: string) => page.evaluate(status => (window as any).codexFixture.progressSnapshot({
+    turnId: 'setup', items: [], questions: [{ id: 52, version: 1, blocking: true, status, questions: [
+      { id: 'secret', text: 'Token', secret: true, allowText: true, options: [] },
+    ] }],
+  }), status)
+  await show('pending')
+  await expect(page.locator('[data-conversation-running]')).toHaveCount(0)
+  const field = page.locator('input[type=password]')
+  await field.fill('private-answer')
+  await page.evaluate(() => (window as any).codexFixture.holdSend())
+  await field.press('Enter')
+  await expect(page.locator('[data-question-reply=submitting]')).toContainText('Answer hidden')
+  expect(await page.content()).not.toContain('private-answer')
+  await show('unknown')
+  await page.evaluate(() => (window as any).codexFixture.releaseSend(true))
+  await expect(page.getByText(/Delivery is unconfirmed/)).toBeVisible()
+  await expect(field).toBeDisabled()
+  await expect(page.locator('[data-question-reply]')).toHaveCount(0)
+  expect(await page.evaluate(() => (window as any).codexFixture.calls.commands.filter((c: any) => c.type === 'answer'))).toHaveLength(1)
 })
 
 test('composition never submits, expired requests disappear, and cancellation is explicit', async ({ page }) => {

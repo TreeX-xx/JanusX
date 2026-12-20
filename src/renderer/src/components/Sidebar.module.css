@@ -183,6 +183,31 @@
 .terminalRow[data-drop-position='after']::after { bottom: 0; }
 .terminalNumber { font-size: 11px; font-variant-numeric: tabular-nums; color: var(--shell-dim); }
 .terminalRow:active { cursor: grabbing; }
+.terminalRow[data-dragging-session] {
+  outline: 1px dashed color-mix(in srgb, var(--shell-text) 50%, transparent);
+  outline-offset: -1px;
+}
+.sessionDragImage {
+  position: fixed;
+  left: -1000px;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 225px;
+  padding: 7px 11px 7px 9px;
+  border: 1px solid color-mix(in srgb, var(--shell-muted) 52%, var(--shell-chrome-raised));
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--shell-text) 6%, var(--shell-chrome-raised));
+  color: var(--shell-text);
+  pointer-events: none;
+}
+.sessionDragImage::before {
+  content: '';
+  flex: 0 0 8px;
+  height: 12px;
+  background: radial-gradient(circle, var(--shell-muted) 1px, transparent 1.2px) 0 0 / 4px 4px;
+}
 .terminalRow[aria-current='true'] .terminalName { font-weight: 550; }
 .worktreeRow[aria-current='true'] .worktreeName { color: var(--shell-text); font-weight: 550; }
 
@@ -327,34 +352,69 @@
 .branchIcon { display: flex; align-items: center; justify-content: center; width: 18px; height: 24px; }
 .disclosure { display: grid; place-items: center; flex: none; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 5px; color: inherit; background: transparent; cursor: pointer; }
 .settingsFooter { flex: none; padding: 7px 8px 9px; }
-.settingsEntry { width: fit-content; max-width: 100%; padding: 0 8.5px; min-height: 32px; overflow: clip; font-size: 12px; }
-.settingsEntry:is(:hover, :focus-visible, [aria-current]) { color: var(--shell-text); }
+.settingsEntry {
+  width: fit-content; max-width: 100%; padding: 0 8.5px; min-height: 32px; overflow: clip; font-size: 12px;
+  transition: color 240ms ease-out;
+}
+.settingsEntry:is(:hover, :focus-visible, [aria-current='page']) { color: var(--shell-text); transition-duration: 150ms; }
 .janusMark {
   --wordmark-width: 84px;
   position: relative; flex: none; width: var(--wordmark-width); height: 16px;
   color: var(--shell-text);
   transition: width var(--sidebar-fold-motion);
 }
-.janusMark::before, .janusMark::after {
+.janusMark::before {
   content: ''; position: absolute; inset: 0;
-  mask-position: right center; mask-size: var(--wordmark-width) 100%; mask-repeat: no-repeat;
+  background: currentColor;
+  mask: url('../assets/superagent-wordmark.svg') right center / var(--wordmark-width) 100% no-repeat;
+  clip-path: inset(0 14px 0 0);
 }
-.janusMark::before { background: currentColor; mask-image: url('../assets/superagent-wordmark.svg'); }
-.janusMark::after { background: var(--wordmark-accent); mask-image: url('../assets/wordmarks/janusx-accent.svg'); }
 .sidebar[data-compact] .janusMark { width: 15px; }
+/* The X uses the wordmark's 14 × 16 geometry. Close the gap under its
+   accent before the strokes separate, and reopen it only as they cross. */
+@property --janus-x-gap {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
 .markStrokes { position: absolute; inset: 0 0 0 auto; width: 14px; }
 .markStrokes::before, .markStrokes::after {
-  content: ''; position: absolute; top: 7px; left: 1px; width: 12px; height: 2px;
-  background: currentColor; transform: rotate(53deg); opacity: 0;
-  transition: transform 180ms ease, opacity 120ms ease;
+  content: ''; position: absolute; inset: 0;
+  transition: clip-path 300ms cubic-bezier(.3, .05, .18, 1) 30ms, --janus-x-gap 120ms ease-out 140ms;
 }
-.markStrokes::after { background: var(--wordmark-accent); transform: rotate(-53deg); }
-.settingsEntry:is(:hover, :focus-visible, [aria-current='page']) .janusMark::before { clip-path: inset(0 14px 0 0); }
-.settingsEntry:is(:hover, :focus-visible, [aria-current='page']) .janusMark::after { opacity: 0; }
-.settingsEntry:is(:hover, :focus-visible, [aria-current='page']) .markStrokes::before { opacity: 1; transform: translateY(2.5px); }
-.settingsEntry:is(:hover, :focus-visible, [aria-current='page']) .markStrokes::after { opacity: 1; transform: translateY(-2.5px); }
+.markStrokes::before {
+  --janus-x-gap: 1.92px;
+  background: linear-gradient(126.87deg, currentColor calc(49.23% - var(--janus-x-gap)),
+    transparent 0 calc(49.23% + var(--janus-x-gap)), currentColor 0);
+  clip-path: polygon(3.6px 1.6px, .4px 1.6px, 10px 14.4px, 13.2px 14.4px);
+}
+.markStrokes::after {
+  background: var(--wordmark-accent);
+  clip-path: polygon(10px 1.6px, 13.2px 1.6px, 3.6px 14.4px, .4px 14.4px);
+}
+.settingsEntry:is(:hover, :focus-visible, [aria-current='page']) .markStrokes::before {
+  --janus-x-gap: 0px;
+  clip-path: polygon(1px 10px, 1px 12px, 13px 12px, 13px 10px);
+  transition: clip-path 240ms cubic-bezier(.27, .62, .2, 1), --janus-x-gap 60ms ease-out;
+}
+.settingsEntry:is(:hover, :focus-visible, [aria-current='page']) .markStrokes::after {
+  clip-path: polygon(13px 4px, 13px 6px, 1px 6px, 1px 4px);
+  transition: clip-path 220ms cubic-bezier(.27, .62, .2, 1);
+}
+/* The two slider handles separate as the bars settle, then tuck away first. */
+.janusMark::after {
+  --handle-motion: 130ms ease-out;
+  content: ''; position: absolute; top: 2.5px; right: 4.5px; width: 5px; height: 5px; border-radius: 50%;
+  background: var(--wordmark-accent); box-shadow: 0 6px currentColor; opacity: 0;
+  transition: opacity 90ms ease-in, transform var(--handle-motion), box-shadow var(--handle-motion);
+}
+.settingsEntry:is(:hover, :focus-visible, [aria-current='page']) .janusMark::after {
+  --handle-motion: 200ms cubic-bezier(.2, .8, .3, 1.25) 95ms;
+  opacity: 1; transform: translateX(-2.5px); box-shadow: 5px 6px currentColor;
+  transition: opacity 100ms ease-out 95ms, transform var(--handle-motion), box-shadow var(--handle-motion);
+}
 @media (prefers-reduced-motion: reduce) {
-  .janusMark, .markStrokes::before, .markStrokes::after { transition: none; }
+  .settingsEntry, .janusMark, .janusMark::after, .markStrokes::before, .markStrokes::after { transition: none !important; }
 }
 
 

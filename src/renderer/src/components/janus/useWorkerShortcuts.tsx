@@ -1,6 +1,6 @@
 import { useEffect, useId, useState, type KeyboardEvent, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
-import { BookOpen, Workflow, Clock3, Figma, PanelsTopLeft, X } from 'lucide-react'
+import { BookOpen, Workflow, Clock3, GitBranch, Figma, PanelsTopLeft, X } from 'lucide-react'
 import { ComposerSuggestions } from '../ComposerSuggestions'
 import suggestionStyles from '../ComposerSuggestions.module.css'
 import type { ConversationInputHandle } from '../ConversationInput'
@@ -11,7 +11,7 @@ import { conversationCapabilities, selectedConversationCapabilities, type Conver
 
 export interface PluginShortcut { kind: 'plugin'; id: 'notion' | 'mermaid'; label: string; open(): boolean }
 interface Choice { target: WorkerShortcut | PluginShortcut | { kind: 'capability'; id: ConversationCapability }; label: string; detail: string; disabled: boolean; aliases?: string }
-export function useWorkerShortcuts(config: ReadonlyArray<{ id: string; label: string }> | undefined, draft: string, setDraft: (value: string) => void, input: RefObject<ConversationInputHandle | HTMLTextAreaElement>, active: boolean, automationOnly = false, plugins: PluginShortcut[] = []) {
+export function useWorkerShortcuts(config: ReadonlyArray<{ id: string; label: string }> | undefined, draft: string, setDraft: (value: string) => void, input: RefObject<ConversationInputHandle | HTMLTextAreaElement>, active: boolean, automationOnly = false, plugins: PluginShortcut[] = [], scenarios = false) {
   const { t } = useTranslation('janus')
   const listId = useId()
   const [selected, select] = useState<WorkerShortcut>()
@@ -34,13 +34,15 @@ export function useWorkerShortcuts(config: ReadonlyArray<{ id: string; label: st
   const tagged = selectedConversationCapabilities(draft)
   const tools: Choice[] = trigger === '#' ? conversationCapabilities.filter(id => {
     if (automationOnly) return id === 'automations' && /^#[^\s#]*$/.test(draft) && end === draft.length
+    if (id === 'scenario') return scenarios && !selected && !tagged.length
+    if (tagged.includes('scenario')) return false
     if (id === 'automations') return !selected && !tagged.length
     return !tagged.includes('automations') && !tagged.includes(id)
   }).map(id => ({
     target: { kind: 'capability', id }, label: t(`terminal:conversation.capabilities.${id}`),
-    detail: t(`terminal:conversation.capabilities.${id}Hint`), disabled: false, aliases: id === 'design' ? 'design preview 设计 预览' : id === 'automations' ? 'automation automations 自动化 任务 定时 提醒' : 'figma',
+    detail: t(`terminal:conversation.capabilities.${id}Hint`), disabled: false, aliases: id === 'scenario' ? 'scenario 推演 蓝图 blueprint' : id === 'design' ? 'design preview 设计 预览' : id === 'automations' ? 'automation automations 自动化 任务 定时 提醒' : 'figma',
   })) : []
-  if (trigger === '#' && !tagged.includes('automations')) for (const target of plugins) {
+  if (trigger === '#' && !tagged.includes('automations') && !tagged.includes('scenario')) for (const target of plugins) {
     tools.push({ target, label: target.label, detail: t(`terminal:conversation.capabilities.${target.id}Hint`), disabled: false })
   }
   const visible = [...(config && !selected && !tagged.includes('automations') ? choices.filter(choice => trigger === '@' ? choice.target.kind === 'worker' : choice.target.kind === 'backend') : []), ...tools]
@@ -130,7 +132,7 @@ export function useWorkerShortcuts(config: ReadonlyArray<{ id: string; label: st
           disabled: choice.disabled,
           icon: choice.target.kind === 'plugin' ? choice.target.id === 'notion' ? <BookOpen size={15} /> : <Workflow size={15} />
             : choice.target.kind === 'capability'
-            ? choice.target.id === 'automations' ? <Clock3 size={15} /> : choice.target.id === 'figma' ? <Figma size={15} /> : <PanelsTopLeft size={15} />
+            ? choice.target.id === 'scenario' ? <GitBranch size={15} /> : choice.target.id === 'automations' ? <Clock3 size={15} /> : choice.target.id === 'figma' ? <Figma size={15} /> : <PanelsTopLeft size={15} />
             : <WorkerShortcutIcon target={choice.target} size={15} />,
           run: () => choose(choice),
         }))}

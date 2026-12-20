@@ -18,6 +18,7 @@ export class ExtensionRegistry {
   private registrations = new Map<string, ExtensionRegistration>()
   private listeners = new Set<() => void>()
   private views: readonly RegisteredExtensionView[] = []
+  private viewsById = new Map<string, RegisteredExtensionView>()
   private definitions: readonly ExtensionDefinition[] = []
   private nextActivationId = 0
 
@@ -29,7 +30,7 @@ export class ExtensionRegistry {
   getSnapshot = (): readonly RegisteredExtensionView[] => this.views
   getDefinitions = (): readonly ExtensionDefinition[] => this.definitions
 
-  getView = (id: string): RegisteredExtensionView | undefined => this.views.find((view) => view.id === id)
+  getView = (id: string): RegisteredExtensionView | undefined => this.viewsById.get(id)
 
   register(definition: ExtensionDefinition): () => void {
     if (!ID_PATTERN.test(definition.id)) throw new Error(`Invalid extension id: ${definition.id}`)
@@ -112,6 +113,7 @@ export class ExtensionRegistry {
       .filter((registration) => registration.enabled)
       .flatMap((registration) => registration.views.map((view) => Object.freeze({ ...view, activationId: registration.activationId })))
       .sort((a, b) => (a.order ?? 100) - (b.order ?? 100) || a.id.localeCompare(b.id)))
+    this.viewsById = new Map(this.views.map(view => [view.id, view]))
     for (const listener of this.listeners) {
       try { listener() } catch (error) { console.error('Extension registry subscriber failed', error) }
     }

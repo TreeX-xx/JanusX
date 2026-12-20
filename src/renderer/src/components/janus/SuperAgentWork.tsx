@@ -26,6 +26,7 @@ import { workerHeadline, workerPrompt, workerReply, workerStream } from './worke
 import { WorkerBranch, WorkerElapsed } from './WorkerMetadata'
 import { WorkerQueueControls } from './WorkerQueueControls'
 import { WorkerScheduleContext } from './WorkerScheduleContext'
+import { needsDecision } from './workerBoard'
 import { useSuperAgentWorkFeed, type WorkView } from './useSuperAgentWorkFeed'
 import '../shared/CardFrame.css'
 import styles from './SuperAgentWork.module.css'
@@ -34,6 +35,7 @@ export const WorkerPanelActive = createContext(true)
 
 type ViewChanges = (workspaceId: string, path: string) => Promise<void>
 const WorkContext = createContext<(ReturnType<typeof useSuperAgentWorkFeed> & { railFocus: WorkerRailFocus; onViewChanges?: ViewChanges }) | null>(null)
+export const useWorkContext = () => useContext(WorkContext)
 export function SuperAgentWorkProvider({ children, enabled = true, onViewChanges, revealWork, revealConversation }: { children: ReactNode; enabled?: boolean; onViewChanges?: ViewChanges; revealWork?(): void; revealConversation?(): void }) {
   const state = useSuperAgentWorkFeed(enabled)
   const railFocus = useRef<WorkerRailFocus>({ origin: null, decision: null })
@@ -130,17 +132,25 @@ export function SuperAgentWork({ conversationId }: { conversationId: string }) {
   </section>
 }
 
-function WorkflowCard({ flow, refresh, children }: { flow: SuperAgentWorkflow; refresh(): Promise<void>; children: ReactNode }) {
-  const { t } = useTranslation('janus'), api = window.electron.superAgent!
-  const [expanded, setExpanded] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState(''), [confirmStop, setConfirmStop] = useState(false)
+export function useWorkflowControl(flow: SuperAgentWorkflow, refresh: () => Promise<void>) {
+  const [busy, setBusy] = useState(false), [error, setError] = useState(''), [confirmStop, setConfirmStop] = useState(false)
   const lock = useRef(false)
   const control = async (action: 'pause' | 'resume' | 'stop') => {
     if (lock.current) return
     lock.current = true; setBusy(true); setError('')
-    try { await api.controlWorkflow({ workspaceId: flow.workspaceId, workflowId: flow.id, expectedRevision: flow.revision, action }); setConfirmStop(false) }
-    catch (error) { setError(String(error)) }
+    try {
+      await window.electron.superAgent!.controlWorkflow({ workspaceId: flow.workspaceId, workflowId: flow.id, expectedRevision: flow.revision, action })
+      setConfirmStop(false)
+    } catch (error) { setError(String(error)) }
     finally { await refresh(); lock.current = false; setBusy(false) }
   }
+  return { busy, error, control, confirmStop, setConfirmStop }
+}
+
+function WorkflowCard({ flow, refresh, children }: { flow: SuperAgentWorkflow; refresh(): Promise<void>; children: ReactNode }) {
+  const { t } = useTranslation('janus')
+  const [expanded, setExpanded] = useState(false)
+  const { busy, error, control, confirmStop, setConfirmStop } = useWorkflowControl(flow, refresh)
   const controlsId = 'workflow-monitor-' + useId()
   const state = useContext(WorkContext)
   const titleScope = state?.ambiguousTitles.has(flow.title) && state.workspaces.find(row => row.id === flow.workspaceId)?.label
@@ -241,11 +251,11 @@ function WorkflowPlanNode({ node, flow }: { node: SuperAgentWorkflowNode; flow: 
   </button>
 }
 
-export function SuperAgentDecisions({ conversationId }: { conversationId: string }) {
+export function SuperAgentDecisions({ conversationId, inline }: { conversationId: string; inline?: Set<string> }) {
   const state = useContext(WorkContext)
   const { t } = useTranslation('janus')
   if (!state) return null
-  const pending = state.views.filter(view => needsDecision(view, view.worker))
+  const pending = state.views.filter(view => needsDecision(view) && !inline?.has(scopedWorkKey(view.detail.work.workspaceId, view.detail.work.id)))
   if (!pending.length) return null
   return <section className={styles.work} aria-label={t('superagent.decisions')}>
     {pending.map(view => <WorkCard key={scopedWorkKey(view.detail.work.workspaceId, view.detail.work.id)} view={view} mode="decisions"
@@ -253,10 +263,6 @@ export function SuperAgentDecisions({ conversationId }: { conversationId: string
   </section>
 }
 
-function needsDecision(view: WorkView, worker?: SuperAgentWorkerSnapshot) {
-  return pendingReportQuestion(view.detail.work, view.detail.reports) || view.operation || ['failed', 'blocked'].includes(view.schedule?.status ?? '') || worker?.phase === 'failed' || (worker && !worker.restored && !worker.stopConfirmed &&
-    (worker.conversation.approvals.length || worker.conversation.questions?.some(row => row.status === 'pending') || worker.commitRequest?.status === 'pending' || worker.conversation.startup || worker.conversation.needsTerminal))
-}
 
 /** Work restoration must settle before an empty conversation is presented. */
 export function useSuperAgentWelcomeState(conversationId: string) {
@@ -287,7 +293,7 @@ function workGroup(view: WorkView, worker?: SuperAgentWorkerSnapshot): 'running'
   return 'completed'
 }
 
-function WorkCard({ view, worker, conversationId, refresh, mode, group }: { view: WorkView; worker?: SuperAgentWorkerSnapshot; conversationId: string; refresh(): Promise<void>; mode: 'status' | 'decisions'; group?: ReturnType<typeof workGroup> }) {
+export function WorkCard({ view, worker, conversationId, refresh, mode, group, embedded = false }: { embedded?: boolean; view: WorkView; worker?: SuperAgentWorkerSnapshot; conversationId: string; refresh(): Promise<void>; mode: 'status' | 'decisions'; group?: ReturnType<typeof workGroup> }) {
   const { t } = useTranslation('janus'), api = window.electron.superAgent!
   const state = useContext(WorkContext)
   const onViewChanges = state?.onViewChanges
@@ -298,7 +304,7 @@ function WorkCard({ view, worker, conversationId, refresh, mode, group }: { view
   const closeButton = useRef<HTMLButtonElement>(null)
   const [failureLog, setFailureLog] = useState('')
   const [expanded, setExpanded] = useState(false)
-  const [summaryExpanded, setSummaryExpanded] = useState(false)
+  const [summaryExpanded, setSummaryExpanded] = useState(embedded && mode === 'status')
   const settled = isSettled(view, worker)
   const actionLock = useRef(false), retryEvent = useRef<string | null>(null)
   const { detail, report, operation, schedule } = view, work = detail.work
@@ -382,7 +388,7 @@ function WorkCard({ view, worker, conversationId, refresh, mode, group }: { view
   </>
   return <article ref={card} role={mode === 'decisions' ? 'group' : undefined} className={styles.card} aria-label={work.title} data-work-id={work.id} data-workspace-id={work.workspaceId} data-phase={phase} data-presentation={mode}
     data-work-group={group} aria-describedby={group ? `work-group-${group}` : undefined} data-settled={settled} data-summary-expanded={summaryExpanded || confirmClose} tabIndex={mode === 'status' ? 0 : -1} {...highlight}>
-    {mode === 'decisions' && <div className={styles.heading}><strong>{work.title}{view.workspaceLabel && ' · ' + view.workspaceLabel}</strong><span role="status">{displayPhase ? t(`superagent.phase.${displayPhase}`) : t('superagent.history')}</span></div>}
+    {mode === 'decisions' && !embedded && <div className={styles.heading}><strong>{work.title}{view.workspaceLabel && ' · ' + view.workspaceLabel}</strong><span role="status">{displayPhase ? t(`superagent.phase.${displayPhase}`) : t('superagent.history')}</span></div>}
     {mode === 'status' && <>
     <div className={styles.workerOverview}>
       <WorkerSummaryHeader title={headline} engine={engine}
@@ -441,9 +447,9 @@ function WorkCard({ view, worker, conversationId, refresh, mode, group }: { view
     {!['queued', 'paused'].includes(schedule?.status ?? '') && detail.deliveries.some(row => row.status === 'pending' || row.status === 'unknown') && <p>{t('superagent.pendingInput')}</p>}
     </WorkerMonitorBody>
     </>}
-    {mode === 'decisions' && !['queued', 'paused'].includes(schedule?.status ?? '') && detail.deliveries.some(row => row.status === 'pending' || row.status === 'unknown') && <p>{t('superagent.pendingInput')}</p>}
+    {mode === 'decisions' && !['queued', 'paused'].includes(schedule?.status ?? '') && detail.deliveries.some(row => row.status === 'unknown' || (!embedded && row.status === 'pending')) && <p>{t('superagent.pendingInput')}</p>}
     {mode === 'decisions' && <>
-    {view.workflow && view.node && <p>{view.workflow.title} · {view.node.label}</p>}
+    {!embedded && view.workflow && view.node && <p>{view.workflow.title} · {view.node.label}</p>}
     {pendingQuestion && <WorkerQuestionCard key={pendingQuestion.id} report={pendingQuestion} title={work.title} conversationId={detail.inputs.find(row => row.id === work.sourceInputId)?.conversationId ?? conversationId} refresh={refresh} />}
     {work.closedAt === null && operation && <div className={styles.decision}>
       <strong>{t(`superagent.gitOperation.${operation.plan.kind}`)}</strong>
@@ -494,7 +500,7 @@ function WorkCard({ view, worker, conversationId, refresh, mode, group }: { view
         <details><summary>{t('superagent.diagnosticDetails')}</summary><pre>{diagnostic}</pre></details>
       </> : diagnostic}
     </div>}
-    {(confirmClose || mode === 'decisions') && (work.closedAt === null || (worker && !worker.stopConfirmed)) && <div className={styles.workActions}>
+    {(confirmClose || (mode === 'decisions' && !embedded)) && (work.closedAt === null || (worker && !worker.stopConfirmed)) && <div className={styles.workActions}>
       {confirmClose && work.closedAt === null ? <div className={styles.closeConfirm} role="group" aria-label={t('topics.confirmClose')}
         onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); if (!busy) cancelClose() } }}>
         <p>{t('topics.closeConfirm')}</p>

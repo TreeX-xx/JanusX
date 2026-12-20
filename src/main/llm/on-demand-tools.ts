@@ -1,6 +1,7 @@
 // weave:agent-lazy-tools
 import type { ChatTurnPorts } from '@janus-agent/janus-agent'
 import { z } from 'zod'
+import { inputEngineLabels } from '../janus/superagent/workflow-engine-labels'
 
 type ToolView = Parameters<NonNullable<ChatTurnPorts['selectModelTools']>>[0]
 const search = 'tool_search'
@@ -18,19 +19,24 @@ function immediate(name: string, text: string) {
   // MCP extensions arrive via mcp_search, already selected by the user/model.
   if (core.has(name) || /^(?:mcp|memo|weave)_/.test(name) || text.includes(name)) return true
   if (name.startsWith('automation_')) return automationIntent.test(text) && ['automation_review', 'automation_reminder'].includes(name)
-  if (name.startsWith('blueprint_view_')) return /蓝图|专属视图|想法地图|依赖图|可视化|(?:创建|调整|保存|修改).{0,8}视图|blueprint|personal view/i.test(text)
+  if (name === 'blueprint_brief') return /蓝图|项目背景|理解项目|了解项目|推演|blueprint|project (?:context|brief)|#scenario/i.test(text)
+  if (name.startsWith('blueprint_view_')) return /#推演|#scenario|蓝图|专属视图|想法地图|依赖图|可视化|(?:创建|调整|保存|修改).{0,8}视图|blueprint|personal view/i.test(text)
   if (name.startsWith('browser_')) return /浏览器|网页|网址|网站|https?:\/\/|\b(?:browser|webpage|website)\b/i.test(text)
   if (name.startsWith('computer_')) return /桌面操作|电脑控制|操作电脑|\b(?:computer|desktop)\b/i.test(text)
   if (name.startsWith('note_')) return /笔记|文档|\bnotes?\b/i.test(text)
   if (name.startsWith('git_') || name === 'work_git') return /提交|推送|暂存|合并|分支|\b(?:git|commit|push|merge|pull|worktree)\b/i.test(text)
   if (name.startsWith('project_')) return /项目配置|启动|停止|进程|\b(?:process|start|stop|configure)\b/i.test(text)
+  // Offer the plan schema on the first request for explicit parallel work or
+  // ordered handoffs. This never starts work or enables extra workflow tools.
+  if (name === 'work_plan' && (/并行|并发|分工|分头|同时(?:做|处理|进行|修改|检查)|先[^。\n]{1,80}再(?:由|让|检查|验证|验收|测试)|\b(?:parallel|concurrently|handoff|orchestrat(?:e|ion))\b/i.test(text)
+    || inputEngineLabels(text).length > 1)) return true
   if (name.startsWith('workflow_') || name === 'work_plan') return /工作流|编排|计划|\bworkflow\b/i.test(text)
   return false
 }
 
 const normalize = (text: string) => text.toLowerCase().replace(/[.-]/g, '_')
 const aliases = [
-  [/提醒|通知/, 'automation_reminder'], [/自动化|定时|日程/, 'automation'], [/浏览器|网页/, 'browser'],
+  [/项目背景|蓝图|推演/, 'blueprint'], [/提醒|通知/, 'automation_reminder'], [/自动化|定时|日程/, 'automation'], [/浏览器|网页/, 'browser'],
   [/电脑|桌面/, 'computer'], [/笔记/, 'note'], [/工作流/, 'workflow'], [/进程/, 'process'], [/记忆/, 'memory'],
 ] as const
 

@@ -54,7 +54,7 @@ for (const [theme, dockColor, menuColor, hoverColor] of [
   })
 }
 
-test('the expanded toolbox shows the bundled Figma mark', async ({ page }, testInfo) => {
+test('the expanded toolbox shows the bundled Figma mark and distinct Blueprint icons', async ({ page }, testInfo) => {
   for (const theme of ['planche', 'dark', 'white']) {
     await page.goto(`/tool-palette.html?theme=${theme}&figma=1`)
     await page.locator('button[data-id="tool-menu"]').click()
@@ -67,6 +67,13 @@ test('the expanded toolbox shows the bundled Figma mark', async ({ page }, testI
       await expect(icons).toHaveCount(count)
       for (const icon of await icons.all()) await expect(icon).toBeVisible()
     }
+    const blueprintIcon = (name: string) => menu.getByRole('menuitem', { name, exact: true })
+      .locator('image[data-plugin-icon="official.blueprint"]').getAttribute('href')
+    const legacy = await blueprintIcon('蓝图')
+    const plus = await blueprintIcon('蓝图 Plus')
+    expect(legacy).toBeTruthy()
+    expect(plus).toBeTruthy()
+    expect(plus).not.toBe(legacy)
     const fills = await mark.evaluate(async image => {
       const response = await fetch(image.getAttribute('href')!)
       const svg = new DOMParser().parseFromString(await response.text(), 'image/svg+xml')

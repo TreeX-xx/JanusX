@@ -6,6 +6,7 @@ import { CodexConversation as NativeCodexConversation } from '@janus-agent/janus
 import { recordUnsuccessfulTurn, type CodexUpdatePrompt, type CodexUpdateCommand, type ConversationCommand, type ConversationPlan, type ConversationSnapshot } from '../../shared/conversation-display'
 import type { ConversationHistoryRequest, ConversationHistoryResult } from '../../shared/conversation-history'
 import { readCodexTurnPlans } from './codex-turn-plans'
+import { codexAsyncReplies } from './codex-questions'
 import { compactCodexWindow, prependCodexHistory } from './conversation-display-window'
 import { CodexQuotaSession, quotaLaunchRoute } from './codex-quota'
 import { readReportedQuota } from './codex-reported-quota'
@@ -99,14 +100,18 @@ export class DesktopCodexConversation extends NativeCodexConversation {
 
   async readQuota(reason: QuotaReadReason): Promise<void> {
     const thread = this.quotaThread
-    if (thread && this.quotaCwd && this.quotaProvider) await this.allowance.read(this.quotaCwd, reason, this.quotaProvider, this.quotaLaunch, async () => {
-      if (!this.transcriptPath) {
-        // A new rollout may acquire its path only after the first turn.
-        const result = await this.call('thread/read', { threadId: thread, includeTurns: false }).catch(() => null)
-        if (thread !== this.quotaThread || result?.thread?.id !== thread) return null
+    if (thread && this.quotaCwd && this.quotaProvider) await this.allowance.read(this.quotaCwd, reason, this.quotaProvider, this.quotaLaunch, async current => {
+      // Codex can rotate the rollout without reattaching the thread. Ask for
+      // metadata only on local report reads, never for an account quota.
+      const result = await this.call('thread/read', { threadId: thread, includeTurns: false }).catch(() => null)
+      if (!current() || thread !== this.quotaThread) return null
+      if (result) {
+        if (result.thread?.id !== thread || typeof result.thread.path !== 'string') return null
         this.transcriptPath = result.thread.path
       }
-      return this.transcriptPath ? readReportedQuota(this.transcriptPath, thread, this.reportSince) : null
+      if (!this.transcriptPath) return null
+      const report = await readReportedQuota(this.transcriptPath, thread, this.reportSince)
+      return !result && report ? { ...report, unavailable: true } : report
     })
     else this.onQuota?.({ id: this.id, quota: null })
   }
@@ -155,6 +160,19 @@ export class DesktopCodexConversation extends NativeCodexConversation {
       message.method === 'turn/completed' || message.method === 'error' ||
       (message.method === 'item/agentMessage/delta' && this.state.items.at(-1)?.id !== `${message.params.turnId}:${message.params.itemId}`)
     )) compactCodexWindow(this.state.items)
+    // A steer can be echoed in a later turn. Keep the original question IDs
+    // on the native row so identical answers never consume each other's preview.
+    if (params?.threadId === this.state.threadId && params?.item?.type === 'userMessage' &&
+        (message.method === 'item/started' || message.method === 'item/completed') && Array.isArray(params.item.content)) {
+      const text = params.item.content.filter((part: CodexRpc) => part.type === 'text').map((part: CodexRpc) => part.text).join('\n')
+      const id = `${params.turnId}:${params.item.id}`
+      const replies = text.length <= 32000 && codexAsyncReplies(text)
+      if (replies) {
+        this.liveReplies.set(id, replies)
+        const visible = new Set(this.state.items.map(item => item.id))
+        for (const key of this.liveReplies.keys()) if (key !== id && !visible.has(key)) this.liveReplies.delete(key)
+      } else this.liveReplies.delete(id)
+    }
     super.receive(message, requestThreadId)
   }
 
@@ -168,6 +186,7 @@ export class DesktopCodexConversation extends NativeCodexConversation {
     return super.dispose()
   }
 
+  private readonly liveReplies = new Map<string, NonNullable<ReturnType<typeof codexAsyncReplies>>>()
   private readonly projectPlans: (snapshot: ConversationSnapshot) => ConversationSnapshot
   private readonly plansFor: (threadId: string, turnIds: Iterable<string>) => ConversationPlan[]
   private restoring: Promise<void> = Promise.resolve()
@@ -188,7 +207,13 @@ export class DesktopCodexConversation extends NativeCodexConversation {
       if (snapshot.connection !== 'starting' || snapshot.threadId || snapshot.startup) this.updateMenu = undefined
       if (this.updateMenu) return { ...snapshot, codexUpdatePrompt: { ...this.updateMenu } }
       if (!snapshot.threadId || scope !== snapshot.threadId) return snapshot
-      const visible = new Set(snapshot.items.map(item => item.turnId))
+      const visible = new Set<string>()
+      for (const item of snapshot.items) {
+        visible.add(item.turnId)
+        if (item.type !== 'userMessage') continue
+        const replies = this.liveReplies.get(item.id)
+        if (replies) item.questionReplies = replies
+      }
       if (snapshot.turnId) visible.add(snapshot.turnId)
       if (snapshot.revision >= observedRevision) {
         observedRevision = snapshot.revision
@@ -217,6 +242,7 @@ export class DesktopCodexConversation extends NativeCodexConversation {
       }
       if (scope !== threadId) {
         codexLive?.end(id)
+        this.liveReplies.clear()
         scope = threadId; source = undefined; restored.clear(); observed.clear(); observedRevision = -1
         this.restoring = Promise.resolve()
       }

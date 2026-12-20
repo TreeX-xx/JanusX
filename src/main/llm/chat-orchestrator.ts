@@ -59,6 +59,7 @@ import { createSuperAgentChatTurn } from '../janus/superagent/desktop-chat-turn'
 import { DesktopSuperAgentService } from '../janus/superagent/desktop-service'
 import { workspaceDirectoryTool } from '../janus/superagent/workspace-directory'
 import { projectWorkflowLaunch, workflowMcp, workflowReadTools } from '../plugins/session-mcp'
+import { scenarioShortcut, scenarioInstruction } from '../../shared/conversation-capabilities'
 import { authorizeWorkflowNote, blueprintViewTools, openWorkflowChat } from '../plugins/workflow-chat'
 import { hasNoteMutationIntent } from '@janus-agent/harness-node'
 import { superAgentAvailable, superAgentService, superAgentSignal } from '../janus/superagent/host'
@@ -184,7 +185,7 @@ const normalizeToolName = (name: string) => name.toLowerCase().replace(/[._-]+/g
 // ceiling when adding the signed project's read-only MCP tools.
 const PROJECT_READ_TOOLS = [
   'workspace_list', 'workspace_overview', 'workspace_search', 'workspace_read',
-  'git_status', 'git_diff', 'git_log', 'project_detect', 'mcp_status', ...workflowReadTools,
+  'git_status', 'git_diff', 'git_log', 'project_detect', 'mcp_status', 'blueprint_brief', ...workflowReadTools,
 ]
 
 // weave:workbench-island-island — only read and draft tools are available in Island.
@@ -562,11 +563,14 @@ export async function handleChatStream(event: ChatStreamReplyTarget, request: Ch
     let turnToolGate = gateFromToolAllowlist(turnAllowlist, toolGate)
     const userText = [...messages].reverse().find(message => message.role === 'user')?.content ?? ''
     // weave:blueprint-documents-legacy-reader
+    const scenario = domain === 'project' && sourceTag === 'janus-chat' && !islandChat && !turnAllowlist &&
+      request.agentMode !== 'superagent' && !request.compact && !request.maintenanceTaskId && !request.noteRepairId &&
+      !request.memoBinding && scenarioShortcut(userText) !== undefined
     const hostTask = request.memoBinding || request.noteRefs?.length || request.noteRepairId || request.maintenanceTaskId
       || /(?:\b(?:memo|notes?|browser|computer|automations?|reminder|calendar|schedule|office|notion|slack|jira|mcp)\b|备忘录|笔记|浏览器|桌面操作|自动化|提醒|日程|定时|连接器)/i.test(userText)
     const discussionOnly = domain === 'project'
       && /(?:^|[\s\p{P}])(?:[只仅]讨论|(?:别|不要|不用)(?:改|写|改动|编辑)文件|discussion only)(?=$|[\s\p{P}])/iu.test(userText)
-    const profile = sourceTag === 'janus-chat' && !islandChat && request.agentMode !== 'superagent' && !turnAllowlist
+    const profile = scenario ? 'read' : sourceTag === 'janus-chat' && !islandChat && request.agentMode !== 'superagent' && !turnAllowlist
       && !hostTask && !request.compact ? (discussionOnly ? 'read' : resolveToolProfile('auto', userText)) : undefined
     const useHostTools = profile !== 'chat' && profile !== 'read'
     const onDemand = useHostTools && sourceTag === 'janus-chat' && !toolAllowlist && !request.compact
@@ -797,18 +801,24 @@ export async function handleChatStream(event: ChatStreamReplyTarget, request: Ch
         }) : launch
         workflowChat = await openWorkflowChat(scoped, controller.signal, resource ? authorizeWorkflowNote(ports, getMode) : undefined)
         if (profile === 'read') {
-          turnAllowlist = PROJECT_READ_TOOLS
+          turnAllowlist = scenario ? [...PROJECT_READ_TOOLS, 'blueprint_view_read', 'blueprint_view_preview', 'ask_user'] : PROJECT_READ_TOOLS
           turnToolGate = gateFromToolAllowlist(turnAllowlist, turnToolGate)
         }
         ports.localTools ??= []
         ports.localTools.push(...workflowChat.tools)
-        if (resource && project && useHostTools && !discussionOnly && !mentionsMemoWorkspace(userText)) {
-          ports.localTools.push(...blueprintViewTools(project, resource.workspacePath, ports, getMode, controller.signal))
+        if (resource && project && !mentionsMemoWorkspace(userText)) {
+          const scope = scenario && !discussionOnly ? 'scenario' : !useHostTools || discussionOnly ? 'brief' : 'personal'
+          const tools = blueprintViewTools(project, resource.workspacePath, ports, getMode, controller.signal, scope)
+          ports.localTools.push(...tools)
+          if (scenario && scope === 'scenario' && tools.length) projectContext = [projectContext, scenarioInstruction].filter(Boolean).join('\n\n')
         }
         projectContext = [projectContext, workflowChat.instructions].filter(Boolean).join('\n\n')
       }
     }
 
+    if (scenario && !ports.localTools?.some(t => t.name === 'blueprint_brief')) {
+      throw Error('请在已授权蓝图 Plus 和 Weave 的项目会话中，使用支持工具调用的模型发起推演。')
+    }
     if (onDemand && endpoint.supportsFunctionCalling !== false) attachOnDemandTools(ports, userText)
     attachChatToolEvents(ports, requestId, entry => {
       const note = [...chatSession.noteEvidence.values()].find(item => entry.argsDigest === item.path)

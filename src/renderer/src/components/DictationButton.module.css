@@ -28,19 +28,19 @@ button.mic:disabled { opacity: .55; cursor: default; }
 .bar button.send:disabled { background: var(--shell-hover); color: var(--shell-dim); cursor: default; }
 /* The recording view takes the composer's normal layout slot. Keep the original
    editor mounted and focusable for its selection, keyboard shortcuts and undo stack. */
-[data-dictation-composer]:has(> .panel) {
+[data-dictation-composer][data-dictation-active] {
   position: relative;
   border-radius: 23px !important;
   border-color: var(--conversation-focus-border) !important;
   box-shadow: 0 0 0 2px var(--conversation-focus-shadow) !important;
 }
-[data-dictation-composer]:has(> .panel) > :not(.panel) {
+[data-dictation-composer][data-dictation-active] > :not(.panel) {
   position: absolute !important;
   inset: 0;
   visibility: hidden;
   pointer-events: none;
 }
-[data-dictation-composer]:has(> .panel) :is([data-conversation-input], textarea, input) {
+[data-dictation-composer][data-dictation-active] :is([data-conversation-input], textarea, input) {
   visibility: visible;
   opacity: 0;
   pointer-events: none;
@@ -102,7 +102,7 @@ button.mic:disabled { opacity: .55; cursor: default; }
   button.mic, button.send { transition: transform 120ms ease-out, background 160ms, color 160ms, box-shadow 160ms; }
   button.mic:active:enabled, button.send:active:enabled { transform: scale(.89); }
   .spinner { animation: spin 850ms linear infinite; }
-  [data-dictation-composer]:has(> .panel) {
+  [data-dictation-composer][data-dictation-active] {
     transition: border-radius 220ms ease-out, border-color 180ms, box-shadow 180ms !important;
   }
   .panel { animation: appear 180ms ease-out; }

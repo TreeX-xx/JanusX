@@ -101,6 +101,7 @@
       "models.catalog",
       "weave.workbench",
       "views.plan",
+      "views.brief",
       "weave.status",
       "weave.open",
       "jobs.read",

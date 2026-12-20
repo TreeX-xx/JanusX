@@ -201,6 +201,6 @@ export interface TerminalAPI {
   onFocus(callback: (event: TerminalFocusEvent) => void): () => void
   onCreated(callback: (event: TerminalCreatedEvent) => void): () => void
   onStatus(callback: (event: TerminalStatusEvent) => void): () => void
-  onTelemetry(callback: (event: TerminalTelemetryEvent) => void): () => void
+  onTelemetry(callback: (event: TerminalTelemetryEvent) => void, terminalId?: string): () => void
   onTurnChanges(callback: (event: TerminalTurnChangesEvent) => void): () => void
 }

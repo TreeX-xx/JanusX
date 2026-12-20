@@ -1,4 +1,4 @@
-// weave:workspace-projects-monitor
+// weave:terminal-usage-footer
 import { isAccountQuotaFresh, QUOTA_FRESH_MS, QUOTA_MANUAL_MS, type CodexQuota,
   type CodexQuotaWindow, type QuotaReadReason } from '../../shared/codex-quota'
 import type { CodexRpc } from './codex-managed-transport'
@@ -252,15 +252,17 @@ export class CodexQuotaSession {
   }
 
   async read(cwd: string, reason: QuotaReadReason, provider = 'openai', launch: Route = 'official',
-    readReport?: () => Promise<CodexQuota | null>): Promise<void> {
+    readReport?: (current: () => boolean) => Promise<CodexQuota | null>): Promise<void> {
     const binding = this.bind(cwd, provider, launch)
     const epoch = this.generation
     const revision = ++this.reportRevision
     const identity = await binding
     if (!identity || epoch !== this.generation) return
     if (identity.source === 'session') {
-      const report = await readReport?.()
-      if (epoch === this.generation && revision === this.reportRevision) {
+      const currentReport = () => epoch === this.generation && revision === this.reportRevision
+      if (!currentReport()) return
+      const report = await readReport?.(currentReport)
+      if (currentReport()) {
         this.reported = report ?? null
         this.emit(this.reported)
       }

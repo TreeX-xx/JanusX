@@ -6,11 +6,11 @@ The [renderer](../../extensions/plugin-icons.ts) selects an offline icon by plug
 
 The following illustrations were created for JanusX.
 
-- [Blueprint](blueprint.svg) pairs a pale blue floor plan with a cream drafting triangle.
+- [Blueprint Plus](blueprint-plus.svg) pairs a pale blue floor plan with a cream drafting compass. A plus sign marks its pivot. The legacy [Blueprint view](blueprint.svg) keeps its drafting triangle.
 - [SuperAgent](superagent.svg) connects a cream lead robot to two lilac workers on a plum tile.
 - [Personal Profile](personal-profile.svg) is an original JanusX mark. A jade profile on a cream index card sits in front of a second mint card.
 - [Roundtable](roundtable.svg) seats three apricot figures around a cream tabletop on a terracotta tile.
-- [Weave](weave.svg) is an original JanusX flowchart. A start circle leads to an orange decision diamond. Both branches reach the checked endpoint, one directly and one through an apricot process box.
+- [Weave](weave.svg) wraps a strand of sage thread around a cream spool on a gray-green tile.
 - The Automations plugin pairs a cream cycle arrow with an amber lightning bolt. The Repository card carries dark code brackets on two mint layers. [Automations](automations.svg) · [Repository](repository.svg)
 - [Design](design.svg) uses a cream nib and rose ink stroke on a burgundy tile.
 

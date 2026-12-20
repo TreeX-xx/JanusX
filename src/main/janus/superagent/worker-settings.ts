@@ -10,7 +10,7 @@ import { DEFAULT_WORKER_MODEL_SETTINGS, DEFAULT_WORKER_IDLE_MINUTES, parseWorker
 import { DarwinCodexWorker } from './darwin-codex'
 import { ClaudeWorkerEngine } from './claude-worker'
 import type { WorkerBackend } from '../../../shared/superagent'
-import { parseWorkerPolicy, type WorkerPolicy } from '../../../shared/superagent-worker-settings'
+import { parseWorkerPolicy, resolveWorkerBackend, type WorkerPolicy } from '../../../shared/superagent-worker-settings'
 import type { ManagedWorkerEngine } from './workers'
 import { workflowMcp, workflowTools } from '../../plugins/session-mcp'
 import { workflowWorkerStart } from './workflow-mcp'
@@ -79,9 +79,7 @@ export class WorkerSettingsStore {
     })
   }
   async resolveBackend(backend?: WorkerBackend): Promise<WorkerBackend> {
-    const policy = await this.policy(), selected = backend ?? policy.defaultBackend
-    if (!policy.enabled.includes(selected)) throw new Error(`Worker backend disabled: ${selected}`)
-    return selected
+    return resolveWorkerBackend(await this.policy(), backend)
   }
 }
 

@@ -5,6 +5,10 @@ inputs:
   - src/renderer/src/components/AgentSessionPane.tsx
   - src/renderer/src/components/ConversationRequest.tsx
   - src/renderer/src/components/ConversationQuestions.tsx
+  - src/renderer/src/components/ConversationAnswers.tsx
+  - src/renderer/src/components/AgentComposer.tsx
+  - src/main/terminal/codex-conversation.ts
+  - src/shared/conversation-display.ts
   - tests/e2e/conversation-questions.spec.ts
   - src/shared/conversation-capabilities.ts
   - src/main/terminal/conversations.ts
@@ -23,4 +27,8 @@ inputs:
 
 审批和提问用可折叠卡片随对话正文滚动，保留底部输入框和未发送的草稿。审批按引擎支持的范围列出选项，不预选授权。用户选择后再确认，权限范围变化时重新选择。文件差异只展示与此次请求匹配的原生工具记录。
 
-多题逐题回答，返回时保留选择和文本，最后一次性提交给原请求。只有提交成功且原请求已从待处理列表移除，才在当前视图显示简短回执。回执不记录回答正文，切换原生会话时清空。送达状态未知时禁用重复提交，收起卡片仍显示核实提示。
+多题逐题回答，返回时保留选择和文本，最后一次性提交给原请求。提交时立即将问题卡收为对话中的回答，焦点回到当前窗格的主输入框。保留主输入草稿，长按回车不会连带发送草稿。选项显示名称，自填回答显示原文，多题合并并可展开查看。敏感题只显示隐藏提示，回答记录中不保留敏感值。审批仍显示决定回执，回答不在轮次末尾追加数量提示。
+
+提交中与已回答分开显示。命令成功且原请求移除后才标为已回答。拒绝提交时恢复原来的题目和草稿。送达状态未知时禁用重复提交，收起卡片仍显示核实提示。临时记录仅保留在当前视图，切换原生会话时清空。
+
+Codex 异步提问期间继续显示运行状态。允许当前输出完成，保留原生工具调用。原生回答可能晚于接收确认，按原问题标识逐项替换临时内容，同文回答、分批回传和跨轮回传都不会重复显示或互相覆盖。

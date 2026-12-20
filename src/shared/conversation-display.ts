@@ -5,6 +5,8 @@ import { runtimeCapability } from './runtime/capabilities'
 import type { ConversationSnapshot as EngineSnapshot, ConversationItem as EngineItem, ConversationCommand, ConversationEngine } from '@janus-agent/janus-agent/superagent/contracts/conversation-display'
 
 export type ConversationItem = EngineItem & {
+  /** Structured live Codex replies, before the native adapter flattens them for history. */
+  questionReplies?: Array<{ questionItemId: string; question: string; answer: string }>
   /** Earlier bodies are available through the native text reader. */
   deferred?: boolean
   /** A run of successful activities, anchored at its first native item. */

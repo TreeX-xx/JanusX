@@ -88,6 +88,7 @@
     "resetUnknown": "刷新时间未知",
     "awaitingUpdate": "等待额度更新",
     "updated": "上次更新于 {{time}}",
+    "noNewReport": "当前会话暂无新上报",
     "unavailable": "额度暂不可用",
     "loading": "正在读取额度…",
     "blocked": "Codex 已确认当前账号的订阅额度受限。",
@@ -288,6 +289,14 @@
     "newInPane": "在此窗格新建会话…",
     "holdHint": "长按",
     "mergePanes": "合并分屏",
+    "drop": {
+      "left": "左侧分屏",
+      "right": "右侧分屏",
+      "top": "上方分屏",
+      "bottom": "下方分屏",
+      "center": "合并到此窗格",
+      "cancel": "Esc 取消"
+    },
     "emptyPane": "空窗格",
     "endCurrentSession": "结束当前会话",
     "killCurrentTerminal": "结束当前终端",
@@ -561,6 +570,10 @@
   "conversation": {
     "capabilities": {
       "automations": "自动化",
+      "scenario": "推演",
+      "scenarioHint": "在蓝图 Plus 对比现状与提案，查看影响",
+      "scenarioQuestion": "请单独选择 #推演，并写下要推演的问题。",
+      "scenarioUnavailable": "请在 Codex 或 Claude 项目对话中启用蓝图 Plus 和 Weave。",
       "automationsHint": "打开面板，或描述批量审查和提醒需求",
       "menu": "会话工具",
       "design": "设计预览",
@@ -734,8 +747,7 @@
       "previous": "上一题",
       "next": "下一题",
       "decided": "已提交审批 · {{choice}}",
-      "answered": "已提交 {{total}} 个回答",
-      "cancelled": "已取消请求"
+      "answered": "已回答"
     },
     "approvalChoices": {
       "accept": "允许一次",
@@ -746,6 +758,7 @@
     },
     "question": {
       "heading": "需要你的回答",
+      "hidden": "回答已隐藏",
       "other": "输入其他回答",
       "answer": "你的回答",
       "customAria": "回答：{{question}}",

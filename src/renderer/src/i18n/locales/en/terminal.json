@@ -88,6 +88,7 @@
     "resetUnknown": "reset time unknown",
     "awaitingUpdate": "awaiting quota update",
     "updated": "Updated {{time}}",
+    "noNewReport": "No newer quota report from this session.",
     "unavailable": "Quota temporarily unavailable",
     "loading": "Reading quota…",
     "blocked": "Codex reports that the included subscription allowance is limited.",
@@ -288,6 +289,14 @@
     "newInPane": "New session in this pane…",
     "holdHint": "Hold",
     "mergePanes": "Merge panes",
+    "drop": {
+      "left": "Split left",
+      "right": "Split right",
+      "top": "Split above",
+      "bottom": "Split below",
+      "center": "Merge into this pane",
+      "cancel": "Esc to cancel"
+    },
     "emptyPane": "Empty pane",
     "endCurrentSession": "End current session",
     "killCurrentTerminal": "End current terminal",
@@ -561,6 +570,10 @@
   "conversation": {
     "capabilities": {
       "automations": "Automations",
+      "scenario": "Scenario",
+      "scenarioHint": "Compare current behavior and a proposal in Blueprint Plus",
+      "scenarioQuestion": "Use #Scenario on its own followed by a question.",
+      "scenarioUnavailable": "Enable Blueprint Plus and Weave in a Codex or Claude project conversation.",
       "automationsHint": "Open Automations or describe a review or reminder",
       "menu": "Conversation tools",
       "design": "Design preview",
@@ -713,8 +726,7 @@
       "previous": "Previous",
       "next": "Next",
       "decided": "Decision sent · {{choice}}",
-      "answered": "Answers submitted · {{total}}",
-      "cancelled": "Request cancelled"
+      "answered": "Answered"
     },
     "approvalChoices": {
       "accept": "Allow once",
@@ -725,6 +737,7 @@
     },
     "question": {
       "heading": "Your response is needed",
+      "hidden": "Answer hidden",
       "other": "Type something else",
       "answer": "Your answer",
       "customAria": "Answer: {{question}}",

@@ -11,13 +11,9 @@ import { controlledGit } from '../../src/main/git/controlled-worktree'
 import { hookCliFixture } from '../helpers/hook-cli-fixture'
 import { seedIntroducedLearning } from './desktop-test-env'
 
-async function openPinnedGit(page: Page) {
-  const toggle = page.locator('.workbench-dock-trigger')
-  if (await toggle.getAttribute('aria-expanded') === 'false') await toggle.click()
-  const entry = page.locator('#right-tool-rail-git')
-  if (await entry.getAttribute('aria-expanded') !== 'true') await entry.click()
-  const pin = page.getByRole('button', { name: 'Pin to the right' })
-  if (await pin.isVisible()) await pin.click()
+async function openToolTab(page: Page, name: string | RegExp) {
+  await page.getByRole('button', { name: 'Choose a tool to open', exact: true }).click()
+  await page.getByRole('menuitem', { name, exact: true }).click()
 }
 
 async function openWorkers(page: Page) {
@@ -64,20 +60,25 @@ test('Island starts the shared workspace in the light theme without starting wor
     await expect(surface).toBeVisible()
     await expect(surface).toHaveCount(1)
     await expect(toolbar.getByRole('combobox', { name: 'Agent mode (next message)' })).toHaveCount(0)
-    await expect(page.locator('.janus-island-shell')).not.toBeVisible()
+    await expect(page.locator('.janus-island-shell')).toHaveAttribute('data-stage', 'collapsed')
     const prompt = surface.locator('[data-conversation-input]')
     await prompt.fill('Keep this draft while toggling the terminal launcher')
-    const git = page.locator('[data-rail-tool="git"]')
-    await openPinnedGit(page)
-    await expect(page.locator('#right-tool-panel-git')).toBeVisible()
+    await openToolTab(page, /Git/i)
+    const git = page.locator('[data-tab-id*="extension:janusx.git/panel"]')
+    await expect(git).toHaveAttribute('aria-selected', 'true')
+    const agentTab = page.getByRole('tab', { name: 'SuperAgent', exact: true })
+    await agentTab.click()
+    await expect(prompt).toHaveText('Keep this draft while toggling the terminal launcher')
     const workerToggle = toolbar.locator('#superagent-workers-toggle')
     const workers = surface.locator('#superagent-workers')
     await workerToggle.click()
     await expect(workers).toBeVisible()
-    await expect(page.locator('#right-tool-panel-git')).toBeVisible()
+    await expect(git).toBeVisible()
     await expect(surface.locator('[data-worker-panel-header]')).toBeVisible()
     await expect(page.locator('#right-tool-panel [data-rail-tool="workers"]')).toHaveCount(0)
     await git.click()
+    await expect(workers).toBeHidden()
+    await agentTab.click()
     await expect(workers).toBeVisible()
     await toolbar.getByRole('button', { name: 'Show terminals', exact: true }).click()
     await expect(page.locator('[data-pane-region="project"] [data-session-launcher]')).toBeVisible()
@@ -91,9 +92,9 @@ test('Island starts the shared workspace in the light theme without starting wor
     await expect(toggle).toHaveAttribute('aria-expanded', 'true')
     const run = (await page.locator('.workbench-titlebar [data-id="run-project"]').boundingBox())!
     const visibility = (await toggle.boundingBox())!
-    const sidebar = (await page.locator('.workbench-dock-trigger').boundingBox())!
-    expect(run.x + run.width).toBeLessThanOrEqual(visibility.x)
-    expect(visibility.x + visibility.width).toBeLessThanOrEqual(sidebar.x)
+    const chooser = (await page.getByRole('button', { name: 'Choose a tool to open', exact: true }).boundingBox())!
+    expect(run.x + run.width).toBeLessThanOrEqual(chooser.x)
+    expect(chooser.x + chooser.width).toBeLessThanOrEqual(visibility.x)
     await expect(workerToggle).toHaveAccessibleName('Hide Workers')
     await expect(workerToggle).toHaveCount(1)
     await workerToggle.click()
@@ -125,10 +126,11 @@ test('Island starts the shared workspace in the light theme without starting wor
     const mountedSurface = await surface.elementHandle()
     const tools = page.locator('[data-pane-region="tools"]')
     const launcher = page.getByRole('button', { name: 'Choose a tool to open', exact: true })
-    for (const name of ['Open the workspace browser', 'Design']) {
-      await launcher.click()
-      await page.getByRole('menuitem', { name, exact: true }).click()
-    }
+    await openToolTab(page, 'Open the workspace browser')
+    // The isolated official SuperAgent package has no bundled Design plugin.
+    // The built-in Git tab and browser exercise the same multi-tab strip.
+    const secondary = process.env.JANUSX_LOCAL_PLUGIN_DIRECTORY ? 'Git' : 'Design'
+    if (secondary === 'Design') await openToolTab(page, secondary)
     const strip = tools.locator('[data-tab-strip]')
     const divider = page.getByRole('separator', { name: 'Resize project and tools' })
     await divider.press('End')
@@ -137,7 +139,8 @@ test('Island starts the shared workspace in the light theme without starting wor
       const viewport = el.getBoundingClientRect()
       return rect.width > 0 && rect.left >= viewport.left - 1 && rect.right <= viewport.right + 1
     }))
-    for (const name of ['Browser', 'Design', 'SuperAgent']) {
+
+    for (const name of ['Browser', secondary, 'SuperAgent']) {
       const tab = strip.getByRole('tab', { name, exact: true })
       await tab.click()
       await expect(tab).toHaveAttribute('aria-selected', 'true')
@@ -191,9 +194,95 @@ test('Island starts the shared workspace in the light theme without starting wor
   }
 })
 
-for (const checkNavigation of [true, false]) test(checkNavigation
-  ? 'ordinary chat recalls, continues and stops work; app quit restores history without executing until explicitly continued'
-  : 'context budget routes long originals once and preserves continuation, stop and restart', async () => {
+// Real desktop scheduler, native CLI and tool transport. Only the two model
+// endpoints are scripted. Release each reply explicitly to observe the handoff.
+const releaseSteps = [
+  { key: 'hero', title: '首页视觉改版', goal: '调整主标题的左对齐样式。', summary: '主标题已左对齐，保留原有字重。',
+    command: 'echo ".hero { text-align: left; }" > hero.css', dependencies: [] },
+  { key: 'image', title: '首屏加载优化', goal: '只为首张封面设置高优先级。', summary: '首张封面已提高加载优先级。',
+    command: 'echo "<img fetchpriority=high alt=Alpine>" > index.html', dependencies: [] },
+  { key: 'review', title: '发布前验收', goal: '核对样式和首图加载策略。', summary: '标题样式和首图优先级均已核对。',
+    command: 'cat hero.css index.html', dependencies: ['hero', 'image'] },
+]
+
+function nativeRelease() {
+  const started = new Set<string>()
+  const steps = releaseSteps.map(row => {
+    let resume!: () => void
+    const wait = new Promise<void>(resolve => { resume = resolve })
+    return { ...row, wait, resume, reportId: randomUUID() }
+  })
+  return {
+    started, steps,
+    nodes: steps.map(({ key, title, goal, dependencies }) => ({
+      key, title, label: title, goal, dependencies, role: dependencies.length ? 'test' : 'develop', workerBackend: 'codex',
+    })),
+    async reply(input: unknown, name: string | undefined) {
+      const prompt = JSON.stringify(input)
+      const step = [...steps].reverse().find(row => prompt.includes(row.goal))
+      if (!step) throw new Error('Native Worker did not receive the assigned goal')
+      started.add(step.key)
+      await step.wait
+      if (name !== 'exec_command') return { reportId: step.reportId, kind: 'ready', summary: step.summary, report: fixtureWorkerReport(step.summary) }
+      if (process.platform !== 'win32') return { cmd: step.command, shell: '/bin/sh', login: false }
+      return { cmd: step.key === 'review' ? 'Get-Content hero.css,index.html' : step.command, shell: 'powershell.exe', login: false }
+    },
+  }
+}
+
+async function verifyRelease(page: Page, workspaceId: string, repo: string, release: ReturnType<typeof nativeRelease>) {
+  const surface = page.locator('[data-superagent-workspace]')
+  await page.locator('[data-superagent-toolbar] #superagent-workers-toggle').waitFor()
+  const draft = surface.locator('[data-conversation-input]:visible')
+  await draft.fill('首页标题左对齐，优化首图加载。两项并行修改，最后一起验收。')
+  await draft.press('Enter')
+  const board = surface.locator('[data-superagent-board][data-board-open=true]')
+  await expect(board.locator('[data-board-key]:visible')).toHaveCount(3, { timeout: 20_000 })
+  await expect(board.locator('[data-board-line]')).toHaveCount(2)
+  await expect(board.locator('[data-board-count]')).toHaveText('0/3')
+  await expect.poll(() => [...release.started].sort(), { timeout: 30_000 }).toEqual(['hero', 'image'])
+  await expect(board.locator('[data-board-state=waiting]')).toContainText('发布前验收')
+  await expect(surface.locator('#superagent-workers')).not.toBeVisible()
+  await draft.fill('窄屏也要能看清主峰。')
+  const capture = (phase: string) => page.screenshot({ path: test.info().outputPath('native-board-' + phase + '.png'), animations: 'disabled' })
+  await capture('parallel')
+  await board.locator('[data-board-limit="2"]').click()
+  await expect(board.locator('[data-board-key]:visible')).toHaveCount(2)
+  await board.locator('[data-board-limit="2"]').click()
+  release.steps[0].resume()
+  await expect(board.locator('[data-board-count]')).toHaveText('1/3', { timeout: 25_000 })
+  expect(release.started.has('review')).toBe(false)
+  await capture('handoff')
+  release.steps[1].resume()
+  await expect.poll(() => release.started.has('review'), { timeout: 25_000 }).toBe(true)
+  await expect(board.locator('[data-board-count]')).toHaveText('2/3')
+  await capture('verification')
+  release.steps[2].resume()
+  await expect(board.locator('[data-board-count]')).toHaveText('3/3', { timeout: 25_000 })
+  const [plan] = await page.evaluate(async id => (await window.electron.superAgent.workflows(id)).workflows, workspaceId)
+  expect(plan.nodes.map(node => node.state)).toEqual(['done','done','done'])
+  expect(plan.nodes[2].dependencies).toEqual(['hero','image'])
+  for (const row of release.steps) await expect(board).toContainText(row.summary)
+  await expect(draft).toHaveText('窄屏也要能看清主峰。')
+  expect(await readFile(join(repo, 'hero.css'), 'utf8')).toContain('text-align: left')
+  expect(await readFile(join(repo, 'index.html'), 'utf8')).toContain('fetchpriority=high')
+  await capture('complete')
+  const command = board.locator('[data-board-last-command]').first()
+  await expect(command.locator('code')).toBeHidden()
+  await command.locator('summary').click()
+  await expect(command.locator('code')).toBeVisible()
+  await expect(command.locator('code')).toContainText('hero.css')
+}
+
+const desktopCases = {
+  navigation: 'ordinary chat recalls, continues and stops work; app quit restores history without executing until explicitly continued',
+  budget: 'context budget routes long originals once and preserves continuation, stop and restart',
+  release: 'native board runs two parallel Workers and waits for both before verification',
+}
+
+for (const [scenario, title] of Object.entries(desktopCases)) test(title, async () => {
+  const checkNavigation = scenario === 'navigation'
+  const release = scenario === 'release' ? nativeRelease() : undefined
   test.setTimeout(300000)
   const cli = await hookCliFixture(), f = { repo: '' }
   f.repo = await realpath(cli.cwd)
@@ -241,9 +330,19 @@ for (const checkNavigation of [true, false]) test(checkNavigation
           if (typeof value === 'string') {
             const line = value.split('\n').find(line => line.startsWith('Current host input: '))
             if (line) context = JSON.parse(line.slice('Current host input: '.length))
+            // Continuations can start in another topic. Recover the real ID from
+            // the coordinator's compact work directory, then read its revision.
+            if (line) {
+              const inline = value.split('\n').find(row => row.startsWith('SuperAgent Inline: '))
+              if (inline) walk(JSON.parse(inline.slice('SuperAgent Inline: '.length)))
+            }
             try { const parsed = JSON.parse(value); if (parsed && typeof parsed === 'object') walk(parsed) } catch {}
           } else if (Array.isArray(value)) value.forEach(walk)
           else if (value && typeof value === 'object') {
+            if (Array.isArray(value.works)) {
+              const current = value.works.find((row: { title: string }) => row.title === 'Desktop feature')
+              if (current?.id) workId = current.id
+            }
             if (value.work?.id && Number.isInteger(value.work.revision)) { card = value; workId = value.work.id }
             Object.values(value).forEach(walk)
           }
@@ -269,7 +368,14 @@ for (const checkNavigation of [true, false]) test(checkNavigation
         outputs.forEach(readResult)
         const previous = previousTools.get(context.inputId)
         let name: string | undefined, args: unknown, reply = 'General chat still available'
-        if (marker === 'P4_NEW') {
+        if (release) {
+          if (!step) {
+            name = 'work_plan'
+            args = { inputId: context.inputId, key: 'alpine', title: '首页发布', goal: '更新首页并验收', nodes: release.nodes,
+              maxRepairRounds: 1, environmentSelection: { mode: 'reuse', path: f.repo, branch: 'main', includeChanges: true } }
+          }
+          reply = '两项改动并行进行，完成后一起验收。'
+        } else if (marker === 'P4_NEW') {
           if (!step || previous === 'work_read_resource') { name = 'work_route'; args = { inputId: context.inputId, action: 'new', key: 'desktop-feature', title: 'Desktop feature', goal: 'Implement the isolated desktop fixture' } }
           reply = 'Desktop feature arranged'
         } else if (marker === 'P4_HISTORY') {
@@ -332,7 +438,7 @@ for (const checkNavigation of [true, false]) test(checkNavigation
       const tool = name && tools.find((row: any) => row.name === name)
       if (name && !tool) throw new Error(`Tool missing: ${name}`)
       const id = name === 'exec_command' ? 'desktop_edit' : 'desktop_report'
-      const args = name === 'exec_command' ? (process.platform === 'win32' ? { cmd: 'Set-Content -LiteralPath worker-desktop.txt -Value DESKTOP_WORKER_EDIT', shell: 'powershell.exe', login: false } : { cmd: 'echo DESKTOP_WORKER_EDIT > worker-desktop.txt', shell: '/bin/sh', login: false })
+      const args = release ? await release.reply(body.input, name) : name === 'exec_command' ? (process.platform === 'win32' ? { cmd: 'Set-Content -LiteralPath worker-desktop.txt -Value DESKTOP_WORKER_EDIT', shell: 'powershell.exe', login: false } : { cmd: 'echo DESKTOP_WORKER_EDIT > worker-desktop.txt', shell: '/bin/sh', login: false })
         : { reportId, kind: 'ready', summary: 'Desktop work ready', report: fixtureWorkerReport('Desktop Worker report: created worker-desktop.txt through the managed native process.') }
       const item = tool ? { id, call_id: id, type: 'function_call', name: tool.name, namespace: tool.namespace, status: 'completed', arguments: JSON.stringify(args) }
         : { id: 'desktop_message', type: 'message', status: 'completed', role: 'assistant', content: [{ type: 'output_text', text: 'Done', annotations: [] }] }
@@ -362,12 +468,12 @@ for (const checkNavigation of [true, false]) test(checkNavigation
     let page = await application.firstWindow({ timeout: 45000 }).catch(error => { throw new Error(`${String(error)}\n${startup}`) })
     await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1500, 1000))
     await page.waitForFunction(() => Boolean(window.electron?.superAgent))
-    const workspaceId = await page.evaluate(async path => {
-      await window.electron.system.setLanguage('en')
-      const workspace = await window.electron.workspace.create({ name: 'SuperAgent P4 fixture', path })
+    const workspaceId = await page.evaluate(async ({ path, board }) => {
+      await window.electron.system.setLanguage(board ? 'zh-CN' : 'en')
+      const workspace = await window.electron.workspace.create({ name: board ? 'Alpine Studio' : 'SuperAgent P4 fixture', path })
       await window.electron.workspace.load(workspace.id)
       return workspace.id
-    }, f.repo)
+    }, { path: f.repo, board: !!release })
     if (process.env.JANUSX_LOCAL_PLUGIN_DIRECTORY) {
       expect(await page.evaluate(() => window.electron.plugins.request({ type: 'enable', id: 'official.superagent', projects: [] }))).toMatchObject({ ok: true })
     }
@@ -378,10 +484,16 @@ for (const checkNavigation of [true, false]) test(checkNavigation
     }), `http://127.0.0.1:${(server.address() as { port: number }).port}/janus/v1`)
     expect(saved.success).toBe(true)
     await page.reload()
-    await page.locator('.ws').filter({ hasText: 'SuperAgent P4 fixture' }).first().click()
+    await page.locator('.ws').filter({ hasText: release ? 'Alpine Studio' : 'SuperAgent P4 fixture' }).first().click()
     await enableSuperAgentPlugin(application, page)
     if (!await page.getByRole('button', { name: 'Super Agent', exact: true }).isVisible()) await page.locator('.janus-island').dblclick()
     await page.getByRole('button', { name: 'Super Agent', exact: true }).click()
+    if (release) {
+      await verifyRelease(page, workspaceId, f.repo, release)
+      expect(errors).toEqual([])
+      expect(janusRequests).toHaveLength(2)
+      return
+    }
     await openWorkers(page)
     let work = page.getByRole('region', { name: 'SuperAgent work', exact: true })
     await expect(work).toBeVisible()
@@ -399,6 +511,7 @@ for (const checkNavigation of [true, false]) test(checkNavigation
     await openWorkers(page)
     await expect(work).toBeVisible()
     await page.locator('.janus-island').click()
+    await page.getByRole('button', { name: 'Notifications', exact: true }).click()
     await expect(page.locator('.janus-island-shell')).toHaveAttribute('data-notif', 'true')
     await expect(surface).toBeVisible()
     await expect(page.locator('[data-superagent-workspace]')).toHaveCount(1)
@@ -443,8 +556,17 @@ for (const checkNavigation of [true, false]) test(checkNavigation
       const input = page.locator('[data-superagent-workspace] [data-conversation-input]:visible')
       await input.fill(text); await expect(input).toHaveText(text); await input.press('Enter')
     }
+    if (!checkNavigation) await page.getByRole('button', { name: 'Hide Workers', exact: true }).click()
     await send(longInput)
     await expect(page.locator('[data-superagent-workspace]')).toContainText('Desktop feature arranged', { timeout: 45000 })
+    const board = surface.locator('[data-superagent-board][data-board-open="true"]')
+    if (!checkNavigation) {
+      await expect(board.locator('[data-board-key]:visible')).toHaveCount(1)
+      await expect(board.locator('[data-board-key] > header')).toContainText('Desktop feature')
+      await expect(draft).toBeVisible()
+      await expect(work).not.toBeVisible()
+      await page.screenshot({ path: 'artifacts/superagent-p7/desktop-inline.png' })
+    }
     const trustedPaths = new Set([f.repo])
     await expect.poll(async () => {
       // Native folder consent is a prerequisite, separate from the host Git approval.
@@ -472,6 +594,10 @@ for (const checkNavigation of [true, false]) test(checkNavigation
       }
       return await page.evaluate(async scope => (await window.electron.superAgent.snapshot(scope)).reports.length, workspaceId)
     }, { timeout: 90000 }).toBe(1)
+    if (!checkNavigation) {
+      await expect(board.locator('[data-board-key]')).toBeVisible()
+      await openWorkers(page)
+    }
     await expect(work).toContainText('Desktop work ready')
     await expect(work.getByRole('status')).toHaveText('Reported ready', { timeout: 15000 })
     const checkout = (await page.evaluate(scope => window.electron.superAgent.environments(scope), workspaceId)).environments[0].checkout.path
@@ -481,6 +607,7 @@ for (const checkNavigation of [true, false]) test(checkNavigation
     const requestsBeforeNotice = janusRequests.length
     await draft.fill('Draft survives reading and locating a result')
     await page.locator('.janus-island').click()
+    await page.getByRole('button', { name: 'Notifications', exact: true }).click()
     const notice = page.locator('.janus-notification-center .janus-notif-row').filter({ hasText: 'Desktop work ready' })
     await expect(notice).toContainText('SuperAgent P4 fixture')
     if (await notice.getAttribute('data-selected') !== 'true') await notice.locator('.janus-notif-summary').click()
@@ -581,6 +708,7 @@ for (const checkNavigation of [true, false]) test(checkNavigation
       }
     }
   } finally {
+    release?.steps.forEach(step => step.resume())
     await mkdir('artifacts/superagent-p7', { recursive: true })
     if (application?.windows()[0]) {
       const failedPage = application.windows()[0]

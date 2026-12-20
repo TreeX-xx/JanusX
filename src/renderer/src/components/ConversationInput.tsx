@@ -172,9 +172,9 @@ export const ConversationInput = forwardRef<ConversationInputHandle, {
   const remember = () => { if (root.current) caret.current = offsets(root.current) ?? caret.current }
   const fragment = (text: string, refs = latest.current.references) => {
     const result = document.createElement('div')
-    for (const part of text.split(/(\[\[ref:[^\]]+\]\]|\[\[engine:(?:codex|claude)\]\]|\[\[capability:(?:design|figma|automations)\]\])/g)) {
+    for (const part of text.split(/(\[\[ref:[^\]]+\]\]|\[\[engine:(?:codex|claude)\]\]|\[\[capability:(?:design|figma|automations|scenario)\]\])/g)) {
       const backend = engineShortcuts ? /^\[\[engine:(codex|claude)\]\]$/.exec(part)?.[1] as 'codex' | 'claude' | undefined : undefined
-      const capability = capabilityShortcuts && /^\[\[capability:(design|figma|automations)\]\]$/.exec(part)?.[1]
+      const capability = capabilityShortcuts && /^\[\[capability:(design|figma|automations|scenario)\]\]$/.exec(part)?.[1]
       const reference = backend ? { id: part, name: backend === 'claude' ? '#Claude Code' : '#Codex', path: backend, kind: 'engine' as const }
         : capability ? { id: part, name: '#' + t(`conversation.capabilities.${capability}`), path: capability, kind: 'capability' as const }
           : refs.find(item => referenceToken(item) === part)

@@ -10,6 +10,7 @@ import type { TerminalPreset } from '@/types'
 import { usePluginSnapshot } from './plugin-runtime'
 import styles from './PluginWorkspaceHandoffHost.module.css'
 import { executionCapability } from '../lib/execution-capabilities'
+import { scenarioShortcut } from '../../../shared/conversation-capabilities'
 import { runtimePathKey } from '../../../shared/runtime/path-identity'
 
 interface Draft { pluginId: string; name: string; projectId: string; root: string; text: string }
@@ -21,12 +22,15 @@ function currentProject(projectId: string, root: string) {
 }
 
 const conversationPlugins = new Set(['official.figma', 'official.mermaid', 'official.notion'])
+const isScenario = (draft: Draft) => draft.pluginId === 'official.blueprint' && scenarioShortcut(draft.text) !== undefined
+const usesConversation = (draft: Draft) => conversationPlugins.has(draft.pluginId) || isScenario(draft)
 
 function currentCodex(draft: Draft) {
-  if (!conversationPlugins.has(draft.pluginId)) return
+  if (!usesConversation(draft)) return
   const state = useWorkspaceStore.getState()
   const candidates = state.terminals.filter(terminal => terminal.preset === 'codex' && terminal.conversationEnabled && terminal.pid
-    && terminal.exitCode == null && terminal.workspaceId === draft.projectId && canonical(terminal.cwd) === canonical(draft.root))
+    && terminal.exitCode == null && (!isScenario(draft) || !terminal.conversationDraft?.trim()) &&
+    terminal.workspaceId === draft.projectId && canonical(terminal.cwd) === canonical(draft.root))
   return candidates.find(terminal => terminal.id === state.activeTerminalId)
     ?? (!state.activeTerminalId && candidates.length === 1 ? candidates[0] : undefined)
 }
@@ -59,7 +63,7 @@ export function PluginWorkspaceHandoffHost() {
       const value = packet as unknown as Draft
       const row = currentCodex(value)
       setTarget(row && { id: row.id, pid: row.pid, name: row.name })
-      if (conversationPlugins.has(value.pluginId)) setPreset(row ? 'current' : 'codex')
+      if (usesConversation(value)) setPreset(row ? 'current' : 'codex')
       else setPreset(previous => previous === 'current' ? 'codex' : previous)
       setDraft(value); setText(value.text); setError('')
     }
@@ -68,13 +72,15 @@ export function PluginWorkspaceHandoffHost() {
   const eligible = Boolean(draft && project === draft.projectId && activeRoot && canonical(activeRoot) === canonical(draft.root)
     && plugins.plugins.some(record => record.manifest.id === draft.pluginId && record.enabled && !['disabled', 'blocked'].includes(record.state)))
   if (!draft) return null
+  const scenario = isScenario(draft)
   const close = () => { if (!starting.current) { pending.current = false; setDraft(undefined) } }
   return <ModalFrame scrollable label={t('plugins:handoffTitle')} onClose={close} dismissable={!busy} focusPanelOnReveal zIndex={2200} panelClassName={styles.panel}>
     <h2>{t('plugins:handoffTitle')}</h2><p>{draft.name} · {draft.root}</p><p>{t(preset === 'current' ? 'plugins:handoffCurrentHint' : 'plugins:handoffHint')}</p>
     <label>{t('plugins:handoffClient')}<select disabled={busy} value={preset} onChange={event => setPreset(event.target.value as typeof preset)}>
       {target && <option value="current">{t('plugins:handoffCurrent', { name: target.name })}</option>}
-      <option value="codex">Codex</option><option value="claude">Claude Code</option><option value="opencode">OpenCode</option>
-      <option value="janus">Janus</option><option value="pi">Pi</option><option value="dsh">DeepSeek</option></select></label>
+      <option value="codex">Codex</option><option value="claude">Claude Code</option>{!scenario && <>
+        <option value="opencode">OpenCode</option><option value="janus">Janus</option><option value="pi">Pi</option><option value="dsh">DeepSeek</option>
+      </>}</select></label>
     <textarea aria-label={t('plugins:handoffDraft')} value={text} maxLength={32000} disabled={busy} onChange={event => setText(event.target.value)} />
     {!eligible && <p role="alert">{t('plugins:handoffScopeChanged')}</p>}{error && <p role="alert">{error}</p>}
     <footer><button disabled={busy} onClick={close}>{t('plugins:cancel')}</button><button disabled={busy || !eligible || !terminalDraftSchema.safeParse({ text }).success}
@@ -102,8 +108,9 @@ export function PluginWorkspaceHandoffHost() {
             pending.current = false; setDraft(undefined)
             return
           }
-          const conversation = conversationPlugins.has(draft.pluginId) && preset === 'codex' &&
+          const conversation = usesConversation(draft) && (preset === 'codex' || scenario && preset === 'claude') &&
             executionCapability('conversation', preset, draft.root).status === 'available'
+          if (scenario && !conversation) throw new Error(t('terminal:conversation.capabilities.scenarioUnavailable'))
           // Bracketed paste keeps multiline text from becoming individual submissions. No shell preset or Enter is sent.
           const result = await launchTerminalPreset({ preset, workspaceId: draft.projectId, workspacePath: draft.root,
             ...(conversation ? { initialView: 'conversation', initialInput: input } : { initialInput: `\x1b[200~${input}\x1b[201~` }) })

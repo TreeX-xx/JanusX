@@ -1559,6 +1559,7 @@ it('shows occupancy without sidebar editing, configures capacity in Settings, an
     await page.getByText('Persisted Worker result', { exact: true }).waitFor()
     await page.getByRole('button', { name: 'Close report' }).click()
     await page.getByRole('radio', { name: 'Yes', exact: true }).check()
+    await page.locator('form').getByRole('button', { name: 'Next', exact: true }).click()
     await page.getByRole('textbox', { name: /Your note/ }).fill('custom answer')
     await page.locator('form').getByRole('button', { name: 'Submit answer', exact: true }).click()
     await page.waitForFunction(() => (window as any).calls.some((row: any) => row[0] === 'control' && row[1].type === 'answer'))

@@ -4,7 +4,7 @@ role: requirement
 state: draft
 progress:
   stage: active
-  summary: "已接通脉络原文、四项侧栏导航、项目资料浏览与文本导入、工程依赖和专属视图。仍需真实模型试点、跨会话验证和可选计划视图。"
+  summary: "已接通脉络原文、侧栏导航、资料预览与导入、引用文档直达、工程依赖和专属视图，资料页已验证三套主题，仍需真实模型试点、跨会话验证和可选计划视图。"
 rules:
   - blueprint-shared-knowledge
 sources:
@@ -22,6 +22,10 @@ inputs:
   - plugins/blueprint/src/ui/weave/Sidebar.tsx
   - plugins/blueprint/src/ui/weave/Assets.tsx
   - plugins/blueprint/src/ui/weave/AssetPreview.tsx
+  - plugins/blueprint/src/ui/weave/asset-summary.ts
+  - plugins/blueprint/src/ui/weave/assets.css
+  - plugins/blueprint/src/ui/weave/plus.css
+  - plugins/blueprint/src/ui/weave/api.ts
   - plugins/blueprint/src/ui/weave/Pdf.tsx
   - plugins/blueprint/src/ui/weave/Editor.tsx
   - plugins/blueprint/src/ui/weave/Canvas.tsx

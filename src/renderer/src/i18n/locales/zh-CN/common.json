@@ -266,9 +266,12 @@
   },
   "action": {
     "expandHtml": "在右侧展开",
+    "htmlActions": "更多 HTML 操作",
+    "openHtmlBrowser": "在内置浏览器打开",
+    "useHtmlHere": "在这里操作",
     "returnToChat": "回到对话中操作",
     "runHtml": "运行交互",
-    "inlineUnavailable": "无法在对话中预览，可打开原文件或重试。",
+    "inlineUnavailable": "无法预览。可重试，或从更多操作中选择在内置浏览器打开。",
     "interactivePreview": "HTML 交互预览",
     "openPreview": "打开预览",
     "confirm": "确认",

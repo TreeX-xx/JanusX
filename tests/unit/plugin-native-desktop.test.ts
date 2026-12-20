@@ -35,16 +35,40 @@ afterEach(() => { vi.clearAllMocks(); h.sessions.clear(); h.encrypted = true })
 
 function fixture() {
   const inspect = vi.fn(), service = { inspect } as unknown as PluginService
-  const runtime = new PluginRuntime(service, () => null), owner = randomUUID()
+  const owner = randomUUID()
   const parent = new WebContentsView(); parent.setBounds({ x: 100, y: 60, width: 600, height: 400 })
   const children = new Set(), contentView = { addChildView: (view: unknown) => children.add(view), removeChildView: (view: unknown) => children.delete(view) }
-  const carrier: any = { plugin: 'official.cpa', mount: { instanceId: owner, binding: 'binding' }, view: parent, attached: { contentView } }
+  const host = { contentView, isDestroyed: () => false, webContents: { getZoomFactor: () => 1 }, getContentSize: () => [1200, 800] }
+  const runtime = new PluginRuntime(service, () => host as unknown as Electron.BrowserWindow)
+  const carrier: any = { plugin: 'official.cpa', mount: { instanceId: owner, binding: 'binding' }, view: parent, attached: host }
   ;(runtime as any).carriers.set(owner, carrier)
   const native = vi.fn(async () => null)
   const call = (method: string, input: any = {}) => runtime.browserCall('official.cpa', `desktop.browser.${method}`, { ...input, owner }, native)
   return { runtime, carrier, children, owner, call, inspect, native }
 }
 describe('trusted native desktop and isolated browser', () => {
+  it('freezes only the visible plugin and discards a late frame when the overlay closes', async () => {
+    const { runtime, carrier, owner, inspect } = fixture()
+    const capture = vi.fn(async () => ({ isEmpty: () => false, toPNG: () => Buffer.from('frame') }))
+    carrier.view.webContents.capturePage = capture
+    const position = vi.spyOn(carrier.view, 'setBounds')
+    const bounds = carrier.view.getBounds()
+    const freeze = () => runtime.freeze(owner, 'binding')
+    await expect(freeze()).resolves.toBe('data:image/png;base64,ZnJhbWU=')
+    expect(inspect).toHaveBeenCalledWith(owner, 'binding')
+    const pending = freeze()
+    runtime.setBounds(owner, 'binding', bounds)
+    await expect(pending).resolves.toBeNull()
+    expect(position).not.toHaveBeenCalled()
+    runtime.setBounds(owner, 'binding', { ...bounds, width: 620 })
+    expect(position).toHaveBeenCalledWith({ ...bounds, width: 620 })
+    carrier.browser = {}
+    await expect(freeze()).resolves.toBeNull()
+    carrier.browser = undefined
+    runtime.setBounds(owner, 'binding', { ...bounds, width: 0 })
+    await expect(freeze()).resolves.toBeNull()
+    expect(capture).toHaveBeenCalledTimes(2)
+  })
   it('requires a live owning page for terminal access and restricts service links to local HTTP', async () => {
     const f = fixture(), openBrowser = vi.fn()
     const desktop = new NativeDesktop({ manifest: { id: 'official.docker', capabilities: { required: ['desktop.native', 'desktop.containers'] } } } as InstalledPlugin, () => f.runtime, () => null as never, openBrowser)

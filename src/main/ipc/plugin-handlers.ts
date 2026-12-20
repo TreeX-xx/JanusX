@@ -65,7 +65,7 @@ const inputSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('mount'), id: text, view: text, projectId: text.nullable(), scopePath: nullableText,
     instanceKey: z.string().min(1).max(64).regex(/^[a-zA-Z0-9_-]+$/).optional(),
     document: z.object({ viewer: text, path: z.string().min(1).max(4096) }).strict().optional() }).strict(),
-  ...(['close', 'devtools'] as const).map(type => z.object({ type: z.literal(type), ...instance }).strict()),
+  ...(['close', 'devtools', 'freeze'] as const).map(type => z.object({ type: z.literal(type), ...instance }).strict()),
   z.object({ type: z.literal('bounds'), ...instance, bounds: z.object({
     x: z.number().finite(), y: z.number().finite(), width: z.number().finite().nonnegative(), height: z.number().finite().nonnegative(),
     bottomLeftRadius: z.number().finite().nonnegative().optional(),
@@ -328,6 +328,7 @@ export function registerPluginHandlers(getWindow: () => BrowserWindow | null, re
           if (!snapshot.developmentMode) throw new PluginError('DEVELOPMENT_MODE_REQUIRED', 'Local development mode is off.')
           runtime.inspect(request.instanceId, request.binding); break
         }
+        case 'freeze': data = await runtime.freeze(request.instanceId, request.binding); break
         case 'bounds': runtime.setBounds(request.instanceId, request.binding, request.bounds); break
         case 'close': service.close(request.instanceId, request.binding); break
         case 'active': service.active(request.instanceId, request.binding, request.active); break

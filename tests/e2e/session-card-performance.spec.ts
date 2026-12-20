@@ -126,7 +126,11 @@ test('history renders a compact Markdown excerpt and a structured answer in deta
   const card = page.locator('[data-session-id="session-0"]')
   const answer = [
     '## 检查结果', '', '- **通过**，运行 `npm test`。', '- 打开 [报告](https://example.org/report)。',
-    '', '| 项目 | 结果 |', '| --- | --- |', '| 输入 | 正常 |',
+    // A two-column table can fit on a phone. Give the horizontal scroll
+    // assertion a genuinely wide table even with compact typography.
+    '', '| 项目 | 结果 | 开始 | 结束 | 用时 | 版本 | 平台 | 负责人 |',
+    '| --- | --- | --- | --- | --- | --- | --- | --- |',
+    '| 输入 | 正常 | 10:00 | 10:03 | 3 分钟 | 1.0 | macOS | JanusX |',
     '', '```sh', 'echo "**literal**"', '```',
   ].join('\n')
   await page.evaluate(answer => {
@@ -240,6 +244,8 @@ test('narrow history opens on demand and indexes a long transcript before the le
   await expect(ticks.first()).toBeFocused()
   for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: 720 })
+    // Wait for the ResizeObserver-driven list/reader layout to commit.
+    await expect(page.locator('[data-session-id]').first()).toBeVisible({ visible: width === 1280 })
     await expect(rail).toBeVisible()
     expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
   }

@@ -152,15 +152,16 @@ function GitWorkspace({ scope, cwd, git, active, refresh, onStage, onOpen, onDis
   const hostActive = useContext(ViewerActive)
   const readerActive = useContext(GitReaderScope) === scope
   const changes = git.statusCwd === normalizeGitCwd(cwd) ? git.status?.changes ?? [] : []
-  const terminal = useWorkspaceStore(s => s.terminals.find(row => row.id === s.activeTerminalId))
+  const terminalId = useWorkspaceStore(s => s.activeTerminalId)
+  const terminalCwd = useWorkspaceStore(s => s.terminals.find(row => row.id === s.activeTerminalId)?.cwd)
   const session = useProjectReview(s => s.session)
   const request = useProjectReview(s => s.request)
-  const last = useTurnChangesStore(s => terminal ? s.changesByTerminal[terminal.id] : undefined)
+  const last = useTurnChangesStore(s => terminalId ? s.changesByTerminal[terminalId] : undefined)
   const paths = useMemo(() => {
-    if (!terminal || normalizeGitCwd(terminal.cwd) !== normalizeGitCwd(cwd)) return new Set<string>()
-    if (session?.id === terminal.id && normalizeGitCwd(session.cwd) === normalizeGitCwd(cwd)) return new Set(session.paths)
+    if (!terminalId || terminalCwd === undefined || normalizeGitCwd(terminalCwd) !== normalizeGitCwd(cwd)) return new Set<string>()
+    if (session?.id === terminalId && normalizeGitCwd(session.cwd) === normalizeGitCwd(cwd)) return new Set(session.paths)
     return new Set(turnPaths(cwd, last?.files ?? []))
-  }, [terminal, session, cwd, last])
+  }, [terminalId, terminalCwd, session, cwd, last])
   const turnFiles = changes.filter(file => paths.has(file.path))
   const files = state.tab === 'turn' ? turnFiles : changes
   useEffect(() => {

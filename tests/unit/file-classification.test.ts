@@ -23,7 +23,7 @@ const commonProps = {
   expanded: false,
   expandedPaths: new Set<string>(),
   fileChangeMap: new Map<string, GitFileChange>(),
-  changedDirs: new Map<string, { additions: boolean; deletions: boolean }>(),
+  changedDirs: new Map<string, { count: number; additions: boolean; deletions: boolean }>(),
   onSelect: vi.fn(),
   onToggleDirectory: vi.fn(),
   onOpenFile: vi.fn(),
@@ -242,15 +242,16 @@ describe('semantic file icon', () => {
     expect(markup).not.toContain('>BIN</span>')
   })
 
-  it('marks folders with character-free addition and deletion bars', () => {
+  it('marks folders with a file count and addition and deletion dots', () => {
     const folderNode = { name: 'src', path: 'src', type: 'directory' } as FileNode
 
     const dirtyMarkup = renderTreeItemMarkup(folderNode, {
-      changedDirs: new Map([['src', { additions: true, deletions: true }]]),
+      changedDirs: new Map([['src', { count: 2, additions: true, deletions: true }]]),
     })
     const cleanMarkup = renderTreeItemMarkup(folderNode)
 
     expect(dirtyMarkup).toContain('data-git-dirty')
+    expect(dirtyMarkup).toContain('>2</span>')
     expect(dirtyMarkup).toContain('data-has-additions="true"')
     expect(dirtyMarkup).toContain('data-has-deletions="true"')
     expect(dirtyMarkup).not.toContain('data-git-status=')

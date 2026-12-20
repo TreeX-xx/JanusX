@@ -1,11 +1,26 @@
 // weave:workbench-conversation-actions
 import type { FigmaCapabilityContext } from './codex-figma'
-export const conversationCapabilities = ['design', 'figma', 'automations'] as const
+export const conversationCapabilities = ['design', 'figma', 'automations', 'scenario'] as const
 export type ConversationCapability = typeof conversationCapabilities[number]
 
 export const capabilityToken = (id: ConversationCapability) => `[[capability:${id}]]`
-export const capabilityLabel = (id: ConversationCapability) => id === 'design' ? '#Design' : id === 'figma' ? '#Figma' : '#Automations'
-const tokens = /\[\[capability:(design|figma|automations)\]\]/g
+export const capabilityLabel = (id: ConversationCapability) => id === 'design' ? '#Design' : id === 'figma' ? '#Figma' : id === 'scenario' ? '#推演' : '#Automations'
+const tokens = /\[\[capability:(design|figma|automations|scenario)\]\]/g
+
+// weave:blueprint-scenarios
+export const scenarioInstruction = [
+  '本轮用户主动选择了蓝图 Plus 推演。只做推演，不执行工程修改、派工或写入知识。若没有具体问题，先澄清。',
+  '先用 blueprint_brief 检索问题和明确的依据引用，再用 blueprint_view_read 读取推演协议。继续原推演或分支时按文件编号和版本读取。',
+  '用 weave_get 核对条款，把当前约定、提案、未知和已实测结果分开。用 blueprint_view_preview 追加一份本地推演草稿。',
+  '成功后给出结论、文件编号、版本及蓝图 Plus → 已保存视图 → 推演入口。工具不可用或失败时说明原因，不得声称生成或改写项目文件。',
+].join('\n')
+
+export function scenarioShortcut(text: string): string | undefined {
+  const value = text.trim()
+  const prefix = /^#(?:推演|scenario)(?=$|[\s:：])[\s:：]*/i
+  if (prefix.test(value)) return value.replace(prefix, '')
+  if (value.includes(capabilityToken('scenario'))) return plainCapabilityText(value)
+}
 
 export function automationShortcut(text: string): string | undefined {
   const prefix = /^#(?:自动化|automations?)(?=$|\s)/i
@@ -27,6 +42,7 @@ export const displayCapabilityText = (text: string) => text.replace(tokens, (_, 
 
 export function capabilityPrompt(text: string, capabilities: ConversationCapability[], options: { design?: string; figma?: FigmaCapabilityContext } = {}): string {
   const instructions: string[] = []
+  if (capabilities.includes('scenario')) instructions.push(scenarioInstruction)
   if (capabilities.includes('automations')) instructions.push('Use automation_review for Git reviews and read-only local folder reviews or summaries (source="folder", no branch), or automation_reminder for reminders. Prepare a draft in Automations for the user to confirm. Do not start a Worker, edit files, or claim the draft has been saved or enabled.')
   if (capabilities.includes('design') && options.design) instructions.push(options.design)
   if (capabilities.includes('figma')) {
@@ -41,7 +57,7 @@ export function capabilityPrompt(text: string, capabilities: ConversationCapabil
 }
 
 export function capabilityPromptParts(prompt: string): { text: string; capabilities: ConversationCapability[] } {
-  const marker = /\n\n\[Capabilities selected for this request: ((?:design|figma|automations)(?:,(?:design|figma|automations))*)\]\n\n/.exec(prompt)
+  const marker = /\n\n\[Capabilities selected for this request: ((?:design|figma|automations|scenario)(?:,(?:design|figma|automations|scenario))*)\]\n\n/.exec(prompt)
   return marker ? { text: prompt.slice(0, marker.index), capabilities: normalizeConversationCapabilities(marker[1].split(',')) }
     : { text: prompt, capabilities: [] }
 }

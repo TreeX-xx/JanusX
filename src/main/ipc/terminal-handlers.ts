@@ -76,6 +76,8 @@ import { officecliManager } from '../office/officecli-manager'
 import { basename, isAbsolute, resolve, win32 } from 'node:path'
 import { buildOfficeAgentSession, mergeOfficeAgentEnv } from '../office/office-agent-policy'
 import { projectWorkflowLaunch, workflowCliArgs, workflowMcp } from '../plugins/session-mcp'
+import { capabilityPromptParts, scenarioShortcut } from '../../shared/conversation-capabilities'
+import { connectBlueprint, sessionBlueprintTools } from '../plugins/workflow-chat'
 import { codexWorkflowCliArgs } from '../plugins/codex-session-mcp'
 import {
   TERMINAL_EVENT_CHANNELS,
@@ -99,6 +101,7 @@ import { CodexTerminalSignals, isTerminalInterrupt } from '../notifications/term
 // Track lifecycle state per terminal
 interface TerminalState {
   designToken?: string
+  blueprintToken?: string
   cwd: string
   workspaceId: string
   engine: CheckpointEngine
@@ -547,6 +550,21 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
     },
   })
   const hookBridge = new AgentHookBridge({
+    onBlueprint(id, token) {
+      const state = terminalStates.get(id)
+      if (!state || !token || state.blueprintToken !== token || state.userKillRequested) return
+      const run = connectBlueprint(state.workspaceId, state.cwd)
+      if (!run) return
+      const session = conversations.get(id)
+      const turn = session?.state.turnId
+      return sessionBlueprintTools({ run, valid(scenario) {
+        if (terminalStates.get(id) !== state || state.userKillRequested) return false
+        if (!scenario) return true
+        if (!session || conversations.get(id) !== session || !turn || session.state.turnId !== turn) return false
+        const input = [...session.state.items].reverse().find(item => item.turnId === turn && item.type === 'userMessage')
+        return !!input && (capabilityPromptParts(input.text).capabilities.includes('scenario') || scenarioShortcut(input.text) !== undefined)
+      } })
+    },
     // weave:plugins-design-design-preview
     onDesign: async (id, token, command) => {
       const state = terminalStates.get(id)
@@ -824,6 +842,7 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
 
     let instance
     let designToken: string | undefined
+    let blueprintToken: string | undefined
     let conversation: ConversationController | undefined
     let nativeBinding: { providerSessionId: string; transcriptPath?: string } | undefined
     let baselinePromise: Promise<void> | undefined
@@ -954,10 +973,27 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
       const providerLaunch = providerLaunchPaths(engine, providerPathContext({ env: launchEnv, cwd, args: programArgs }))
       Object.assign(launchEnv, providerLaunch.env)
       if (workflow && launchProgramResolved) {
-        providerLaunch.args = engine === 'codex'
-          ? await codexWorkflowCliArgs(workflow, launchProgramResolved.command, providerLaunch.args, cwd, launchEnv)
-          : [...workflowCliArgs(engine, projectWorkflowLaunch(workflow, cwd, { readOnly: providerLaunch.args.some((arg, i, args) =>
-            arg === '--permission-mode=plan' || arg === '--permission-mode' && args[i + 1] === 'plan') })), ...providerLaunch.args]
+        const plan = providerLaunch.args.some((arg, i, args) =>
+          arg === '--permission-mode=plan' || arg === '--permission-mode' && args[i + 1] === 'plan')
+        const blueprintUrl = (config.conversationEnabled || managedContinuation) && hookEnvBase && !plan && connectBlueprint(workspaceId, cwd)
+          ? 'http://127.0.0.1:' + hookEnvBase.JANUSX_HOOK_PORT + '/api/blueprint/' + encodeURIComponent(id) : undefined
+        if (blueprintUrl) {
+          blueprintToken = randomUUID()
+          terminalStates.get(id)!.blueprintToken = blueprintToken
+          Object.assign(launchEnv, { JANUSX_HOOK_BLUEPRINT_TOKEN: blueprintToken })
+        }
+        if (engine === 'codex') {
+          providerLaunch.args = await codexWorkflowCliArgs(workflow, launchProgramResolved.command, providerLaunch.args, cwd, launchEnv, blueprintUrl)
+        } else {
+          const mcp = workflowCliArgs(engine, projectWorkflowLaunch(workflow, cwd, { readOnly: plan }))
+          if (blueprintUrl) {
+            const config = JSON.parse(mcp[1])
+            config.mcpServers.janusx_blueprint = { type: 'http', url: blueprintUrl,
+              headers: { Authorization: 'Bearer ${JANUSX_HOOK_BLUEPRINT_TOKEN}' } }
+            mcp[1] = JSON.stringify(config)
+          }
+          providerLaunch.args = [...mcp, ...providerLaunch.args]
+        }
       }
       let runtimeProgram = launchProgramResolved?.command
       let runtimeArgs = [...providerLaunch.args, ...(resume?.args ?? [])]
@@ -1128,6 +1164,7 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
       engine,
       codexSignals,
       designToken,
+      blueprintToken,
       creationLocked: false,
       flowStatus: 'wait',
       flowTimer: null,

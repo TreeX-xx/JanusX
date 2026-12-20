@@ -266,9 +266,12 @@
   },
   "action": {
     "expandHtml": "Expand on right",
+    "htmlActions": "More HTML actions",
+    "openHtmlBrowser": "Open in built-in browser",
+    "useHtmlHere": "Use here",
     "returnToChat": "Return to chat",
     "runHtml": "Run in chat",
-    "inlineUnavailable": "Inline preview unavailable. Open the file or retry.",
+    "inlineUnavailable": "Preview unavailable. Retry or choose Open in built-in browser from More HTML actions.",
     "interactivePreview": "Interactive HTML",
     "openPreview": "Open preview",
     "confirm": "Confirm",

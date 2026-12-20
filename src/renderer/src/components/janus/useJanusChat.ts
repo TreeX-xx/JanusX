@@ -188,6 +188,7 @@ export interface UseJanusChatReturn {
 export interface UseJanusChatRegistryReturn {
   topicConversations: PersistedJanusConversation[]
   streamingIds: ReadonlySet<string>
+  attentionIds: ReadonlySet<string>
   topics: TopicScheduler
   islandConversationId: string
   persistenceReady: boolean
@@ -1600,6 +1601,8 @@ export function useJanusChat(): UseJanusChatRegistryReturn {
     stop: id => topicPorts.current.stop(id),
   })
   const streamingIds = useMemo(() => new Set(Object.keys(runtimeStates).filter(id => runtimeStates[id].isStreaming)), [runtimeStates])
-  return { islandConversationId, getController, getProjectController, bindProject, bindPanelProject, persistenceReady, streamingIds,
+  const attentionIds = useMemo(() => new Set(Object.keys(runtimeStates).filter(id =>
+    runtimeStates[id].agent.pendingQuestions.length > 0 || runtimeStates[id].error)), [runtimeStates])
+  return { islandConversationId, getController, getProjectController, bindProject, bindPanelProject, persistenceReady, streamingIds, attentionIds,
     topicConversations: conversations.filter(c => c.topic), topics: topicSchedulerRef.current }
 }

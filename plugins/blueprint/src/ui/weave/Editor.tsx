@@ -7,7 +7,8 @@ import { Select } from '../Select'
 import { kindName, type Project, type Kind } from './model'
 import { weave, problems, type Original, type Plan } from './api'
 
-export type Edit = { type: 'init'; name: string } | { type: 'edit'; original: Original } | { type: 'new' | 'import'; module?: string }
+export type Edit = { type: 'init'; name: string } | { type: 'edit'; original: Original } | { type: 'new' | 'import'; module?: string
+  seed?: { title: string; text: string; id?: string; revision?: string; committed?(ref: string): void } }
 function Diff({ before, after }: { before: string; after: string }) {
   const changes = useMemo(() => diffLines(before, after, { maxEditLength: 2000 }), [before, after])
   return <pre className="wv-diff">{changes ? changes.map((part, i) =>
@@ -19,10 +20,12 @@ export function Editor({ edit, model, unavailable, close, saved }: {
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [original, setOriginal] = useState(edit.type === 'edit' ? edit.original : undefined)
-  const [draft, setDraft] = useState(original?.text ?? '')
-  const [role, setRole] = useState<Kind>(model.modules.length ? 'idea' : 'module')
-  const [title, setTitle] = useState(edit.type === 'init' ? edit.name : '')
-  const [id, setId] = useState('')
+  const seed = 'seed' in edit ? edit.seed : undefined
+  const adopting = edit.type === 'new' && !!seed
+  const [draft, setDraft] = useState(original?.text ?? seed?.text ?? '')
+  const [role, setRole] = useState<Kind>(adopting ? 'decision' : model.modules.length ? 'idea' : 'module')
+  const [title, setTitle] = useState(edit.type === 'init' ? edit.name : seed?.title ?? '')
+  const [id, setId] = useState(seed?.id ?? '')
   const importing = edit.type === 'import'
   const file = useRef<HTMLInputElement>(null)
   const [reused, setReused] = useState('')
@@ -34,7 +37,7 @@ export function Editor({ edit, model, unavailable, close, saved }: {
   useEffect(() => { dialog.current?.showModal() }, [])
   const stale = original && original.hash !== model.items.get(original.ref)?.hash
   const header = ['---', 'id: ' + id, ...(role === 'knowledge' ? [] : ['role: ' + role]),
-    'state: ' + (role === 'module' ? 'confirmed' : 'draft'), '---', '# ' + title.trim(), ''].join('\n')
+    'state: ' + (role === 'module' || adopting ? 'confirmed' : 'draft'), '---', '# ' + title.trim(), ''].join('\n')
   const text = edit.type === 'edit' || importing ? draft : header + '\n' + draft + '\n'
   const target = edit.type === 'init' ? 'project' : original?.ref ?? id
   const valid = importing ? parent && title && draft : edit.type === 'edit' ? draft.trim() && original?.text !== draft :
@@ -53,10 +56,15 @@ export function Editor({ edit, model, unavailable, close, saved }: {
     if (busy || unavailable || !model.writable) return
     setBusy(true); setError('')
     try {
+      if (seed?.revision) {
+        const check = await weave<{ state: string }>({ op: 'snapshot', revision: seed.revision })
+        if (check.state !== 'current') throw Error(t('依据已变，推演待复核'))
+      }
       if (reused) return saved(reused)
       if (plan) {
         const result = await weave<{ status: string }>({ op: 'apply', previewId: plan.previewId })
         if (result.status !== 'applied') throw new Error(t(problems.uncertain))
+        seed?.committed?.(target)
         saved(importing ? plan.path : target)
       } else {
         const request = original ? { op: 'preview', ref: original.ref, hash: original.hash, text }
@@ -73,7 +81,7 @@ export function Editor({ edit, model, unavailable, close, saved }: {
     finally { setBusy(false) }
   }
   return <dialog className="wv-editor" ref={dialog} onCancel={e => { e.preventDefault(); if (!busy) close() }}>
-    <header><strong>{plan ? t('核对更改') : importing ? t('导入资料') : edit.type === 'init' ? t('初始化脉络') : original ? t('编辑原文') : t('新建文档')}</strong>
+    <header><strong>{plan ? t('核对更改') : adopting ? t('采纳为项目决策') : importing ? t('导入资料') : edit.type === 'init' ? t('初始化脉络') : original ? t('编辑原文') : t('新建文档')}</strong>
       <Button variant="plain" aria-label={t('关闭')} disabled={busy} onClick={close}><X/></Button></header>
     {(plan || original) && <code>{plan?.path ?? original?.path}</code>}
     {stale && !latest && <div role="alert">{t(problems.conflict)} <Button variant="plain" disabled={busy} onClick={() => {
@@ -90,15 +98,16 @@ export function Editor({ edit, model, unavailable, close, saved }: {
             if (selected) void load(selected)
             e.target.value = ''
           }}/>
-          <Button variant="plain" disabled={busy} onClick={() => file.current?.click()}>{t('选择文件')}</Button>
+          {!seed && <Button variant="plain" disabled={busy} onClick={() => file.current?.click()}>{t('选择文件')}</Button>}
         </div>
-        <small>{t('可导入 .md、.txt、.json 原件。图片和 PDF 可放入模块的 assets/ 目录后刷新。')}</small>
+        <small>{seed ? t('导出包含所有版本。确认后将在所选模块的项目资料中创建 JSON 文件。') : t('可导入 .md、.txt、.json 原件。图片和 PDF 可放入模块的 assets/ 目录后刷新。')}</small>
         {title && <code>{title}</code>}
       </> : latest ? <Diff before={latest.text} after={draft}/> : plan ?
       <Diff before={original?.text ?? ''} after={edit.type === 'init' ? plan.after : text}/> : <>
+      {adopting && <p>{t('请核对并编辑要采纳的内容。确认后将新增一篇已确认的决策，原需求保持不变。')}</p>}
       {!original && <Input aria-label={t('标题')} autoFocus value={title} maxLength={200} placeholder={t('标题')} onChange={e => setTitle(e.target.value)}/>}
       {edit.type === 'new' && <div className="wv-fields">
-        <Select getPortalContainer={() => dialog.current} ariaLabel={t('类型')} value={role} options={(['idea', 'requirement', 'decision', 'knowledge', 'module'] as const)
+        <Select getPortalContainer={() => dialog.current} ariaLabel={t('类型')} disabled={adopting} value={role} options={(['idea', 'requirement', 'decision', 'knowledge', 'module'] as const)
           .map(value => ({ value, label: t(kindName[value]) }))} onChange={value => setRole(value as Kind)}/>
         <Select getPortalContainer={() => dialog.current} ariaLabel={t('所属模块')} value={parent} options={[
           ...(role === 'module' || !model.modules.length ? [{ value: '', label: t('项目根目录') }] : []),

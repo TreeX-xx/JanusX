@@ -43,8 +43,7 @@ function createService(options: SuperAgentHandlerOptions, settings: WorkerSettin
   const directory = join(app.getPath('userData'), 'janusx', 'superagent')
   const store = new SuperAgentStore(new SuperAgentPersistence(directory))
   const environments = new SuperAgentEnvironments(new SuperAgentEnvironmentStore(directory), store, options.resolveWorkspaceRoot, options.getOccupiedPaths)
-  const resolveLaunch = async (backend?: WorkerBackend) => {
-    const selected = await settings.defaults.resolveBackend(backend)
+  const launchForBackend = async (selected: WorkerBackend) => {
     const capability = runtimeCapability('managed-worker', selected, localRuntimeContext().identity)
     if (capability.status !== 'available') throw new Error(capability.message)
     const binary = await new CliDetector(selected).findCandidate()
@@ -54,6 +53,9 @@ function createService(options: SuperAgentHandlerOptions, settings: WorkerSettin
     try { await access(mcpEntry) } catch { throw new Error('The packaged Worker MCP entry is missing: ' + mcpEntry) }
     return { backend: selected, command: binary.path, env: managedCliEnv(), mcpCommand: process.execPath, mcpEntry }
   }
+  // A plan has already validated all its backends against a single policy
+  // snapshot. Always re-read policy when a queued Worker actually gets a slot.
+  const resolveLaunch = async (backend?: WorkerBackend) => launchForBackend(await settings.defaults.resolveBackend(backend))
   const workerPreviews = new WorkerPreviewBridge(store, environments, onPreview)
   const workers = new SuperAgentWorkers(store, environments, directory, resolveLaunch,
     (id, publish, backend) => workerPreviews.attach(id, settings.create(id, publish, backend)),
@@ -61,7 +63,7 @@ function createService(options: SuperAgentHandlerOptions, settings: WorkerSettin
   const service = new DesktopSuperAgentService(store, options.resolveWorkspaceRoot, environments, workers)
   service.workerPolicy = settings.defaults
   service.workerPreviews = workerPreviews
-  service.requireBackend = async backend => { await resolveLaunch(backend) }
+  service.requireBackend = async backend => { await launchForBackend(backend) }
   return service
 }
 
