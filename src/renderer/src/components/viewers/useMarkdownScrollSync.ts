@@ -1,9 +1,9 @@
 import { useEffect } from 'react'
 import type { RefObject } from 'react'
-import type { editor as MonacoEditor } from 'monaco-editor'
+import type { FindableEditor } from '@/lib/editor-find'
 import { mapMarkdownScroll } from '@/lib/markdown-scroll'
 
-export function useMarkdownScrollSync(containerRef: RefObject<HTMLDivElement>, editor: MonacoEditor.IStandaloneCodeEditor | null, enabled: boolean, content: string) {
+export function useMarkdownScrollSync(containerRef: RefObject<HTMLDivElement>, editor: FindableEditor | null, enabled: boolean, content: string) {
   useEffect(() => {
     const container = containerRef.current
     const viewport = container?.querySelector<HTMLElement>('.preview-scroll-viewport')
@@ -14,19 +14,17 @@ export function useMarkdownScrollSync(containerRef: RefObject<HTMLDivElement>, e
       cancelAnimationFrame(frame)
       frame = requestAnimationFrame(() => {
         const rect = viewport.getBoundingClientRect()
-        const model = editor.getModel()
-        if (!model) return
         const blocks = [...preview.querySelectorAll<HTMLElement>('[data-source-line]')].map(block => ({
-          source: editor.getTopForLineNumber(Math.min(model.getLineCount(), Number(block.dataset.sourceLine))),
+          source: editor.lineTop(Number(block.dataset.sourceLine)),
           target: block.getBoundingClientRect().top - rect.top + viewport.scrollTop,
         }))
         viewport.scrollTop = mapMarkdownScroll(
-          editor.getScrollTop(), editor.getScrollHeight() - editor.getLayoutInfo().height,
+          editor.scroll.scrollTop, editor.scroll.scrollHeight - editor.scroll.clientHeight,
           viewport.scrollHeight - viewport.clientHeight, blocks,
         )
       })
     }
-    const subscriptions = [editor.onDidScrollChange(sync), editor.onDidLayoutChange(sync), editor.onDidContentSizeChange(sync)]
+    const unsubscribe = editor.onLayoutChange(sync)
     const observer = new ResizeObserver(sync)
     observer.observe(viewport)
     observer.observe(preview)
@@ -34,7 +32,7 @@ export function useMarkdownScrollSync(containerRef: RefObject<HTMLDivElement>, e
     return () => {
       cancelAnimationFrame(frame)
       observer.disconnect()
-      subscriptions.forEach(subscription => subscription.dispose())
+      unsubscribe()
     }
   }, [containerRef, editor, enabled, content])
 }

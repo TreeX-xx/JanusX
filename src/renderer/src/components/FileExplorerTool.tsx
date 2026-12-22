@@ -266,6 +266,7 @@ export function FileExplorerTool({ active = true }: { active?: boolean }) {
 
     const absolutePath = getAbsolutePath(scopePath, relativePath)
     setActiveFilePath(relativePath)
+    void warmupEditorRuntime(absolutePath)
     try {
       const result = await openFileForReading(absolutePath, scopePath)
       if (result.error && getActiveScope() === scopePath) setErrorMessage(result.error)
@@ -349,7 +350,6 @@ export function FileExplorerTool({ active = true }: { active?: boolean }) {
 
   const handleOpenContextTarget = useCallback(() => {
     if (!contextMenu || contextMenu.target.type === 'directory') return
-    if (!/\.html?$/i.test(contextMenu.target.path)) void warmupEditorRuntime()
     openFilePreview(contextMenu.target.path)
     setContextMenu(null)
   }, [contextMenu, openFilePreview])

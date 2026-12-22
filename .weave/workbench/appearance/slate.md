@@ -14,7 +14,7 @@ sources:
 inputs:
   - src/main/workspace/types.ts
   - src/main/config/service.ts
-  - tests/unit/monaco-theme.test.ts
+  - tests/unit/editor-theme.test.ts
   - tests/unit/planche-theme.test.ts
   - src/shared/theme/definition.ts
 checks:
@@ -29,7 +29,7 @@ checks:
   ac-5:
     expect: Light ANSI palette passes readability check on claude/codex/opencode reference shots (body text WCAG AA at default font).
   ac-6:
-    expect: Monaco has a matching light theme。no dark-only color leaks in find widget/selection.
+    expect: 文件编辑器的浅色主题覆盖查找面板和选区，切换时不残留深色主题颜色。
   ac-7:
     expect: "Docs updated: `design/` token table is the single source。note records the 2-step TUI rollout."
 ---

@@ -13,7 +13,7 @@ type EditorWindowAPI = Window & {
 }
 
 function editorWindows(application: ElectronApplication): Page[] {
-  return application.windows().filter((page) => new URL(page.url()).searchParams.get('editorWindow') === '1')
+  return application.windows().filter((page) => !!page.url() && new URL(page.url()).searchParams.get('editorWindow') === '1')
 }
 
 test('file preview keeps find without definition or reference navigation', async () => {
@@ -48,27 +48,27 @@ test('file preview keeps find without definition or reference navigation', async
     await expect.poll(() => editorWindows(application!).length).toBe(1)
     const editorPage = editorWindows(application)[0]
     const tabs = editorPage.locator('[data-editor-tab]')
-    await expect(editorPage.locator('.monaco-editor')).toBeVisible({ timeout: 30_000 })
+    await expect(editorPage.locator('.cm-editor')).toBeVisible({ timeout: 30_000 })
     await expect(tabs).toHaveCount(1)
 
-    await editorPage.locator('.monaco-editor').click()
+    await editorPage.locator('.cm-editor').click()
     await editorPage.keyboard.press('Control+f')
-    await expect(editorPage.locator('.find-widget')).toBeVisible()
-    await editorPage.locator('.find-widget .find-part .monaco-inputbox input, .find-widget .find-part textarea').first().fill('targetValue')
-    await expect(editorPage.locator('.find-widget .matchesCount')).toContainText('2')
+    await expect(editorPage.locator('.cm-search')).toBeVisible()
+    await editorPage.locator('.cm-search input[name="search"]').first().fill('targetValue')
+    await expect(editorPage.locator('.cm-search output')).toContainText('2')
     await editorPage.keyboard.press('Enter')
     await editorPage.keyboard.press('Escape')
     await editorPage.keyboard.press('ArrowLeft')
     await editorPage.keyboard.press('F12')
 
-    await editorPage.locator('.monaco-editor .view-lines').click({ button: 'right' })
+    await editorPage.locator('.cm-content').click({ button: 'right' })
     const menu = editorPage.getByRole('menu')
     await expect(menu).toBeVisible()
     await expect(menu).not.toContainText(/Go to Definition|Go to References|Find All References|Go to Symbol|转到定义|转到引用|查找所有引用|转到符号/i)
     await editorPage.keyboard.press('Escape')
     await expect(tabs).toHaveCount(1)
     await expect(tabs.filter({ hasText: 'usage.ts' })).toHaveAttribute('data-active', 'true')
-    await expect(editorPage.locator('.view-lines')).toContainText('console.log(targetValue)')
+    await expect(editorPage.locator('.cm-content')).toContainText('console.log(targetValue)')
   } finally {
     if (application) await application.close().catch(() => undefined)
     if (root) await rm(root, { recursive: true, force: true })

@@ -2,6 +2,8 @@
 
 检测脚本只操作合成数据和独立 profile，不复用运行中用户数据，也不发送通知或调用模型。首批产物写入 `artifacts/performance-current/`，Chat/编辑器保留内存基准写入 `artifacts/performance-retention/`。各层分别报告，不能把某一层的收益当作整个应用收益。
 
+Windows 文件首开、终端输出卡顿、批量切换与保存完整性见[桌面编辑器对测](editor-prototype/README.md)。该组直接运行生产构建，在临时工作区使用合成数据或指定 JSON 的只读副本，结果位于 `artifacts/editor-migration/`。
+
 ## 1. 历史扫描隔离基准
 
 优化前运行 `node scripts/performance/corpus-benchmark.mjs baseline`，优化后运行 `node scripts/performance/corpus-benchmark.mjs candidate`。先将当时的扫描实现打包快照，再分别启动五个新 Node 进程处理同一个约 55 MiB JSONL。再次测冻结基线使用 `node scripts/performance/corpus-benchmark.mjs baseline --reuse`，不要重新生成 baseline bundle。
@@ -75,7 +77,7 @@ node scripts/performance/desktop-sample.mjs candidate --check-editor
 
 必须在优化前保存 baseline-app；两条构建命令不是在优化后连续运行来制造“基线”。每次启动生成独立空白 profile，与本机开发依赖共用 Electron，保留测量文件便于检查。记录首个 root 内容出现时间、启动后目标 5/30 秒各进程的 Private Bytes/Working Set、JS heap 和 main 10 ms 定时器滞后；如果首屏晚于 5 秒，实际采样以 `actualElapsedMs` 为准。首个内容可能是 loading，不称为可交互完成；JS heap API 可能量化，优先结合进程指标。
 
-`--check-editor` 在采样后进入项目高级 JSON 编辑，修改实际 Monaco model，经过 onChange、校验与审批保存配置；随后打开独立文件编辑器，用键盘验证查找、编辑和真实磁盘保存。这些操作不混入空白启动内存。整份 JSON 文本用 model 修改，避免把原生 EditContext 的自动配对/缩进当作粘贴；该检查不声称验证所有 JSON 输入法交互。`--checks-only` 跳过内存采样，仅执行功能检查并单独写文件。`--check-terminal` 创建独立 cmd PTY，测 20 个未提交字符的 IPC→PTY 回显，保留首个输入与后续输入的区别；不执行命令，结束后销毁该测试终端。该值不含 xterm 绘制，不等于按键到屏幕时间。
+`--check-editor` 在采样后进入项目高级 JSON 编辑，用键盘替换实际 CodeMirror 文档，经过 onChange、校验与审批保存配置；随后打开独立文件编辑器，用键盘验证查找、编辑和真实磁盘保存。这些操作不混入空白启动内存。`--checks-only` 跳过内存采样，仅执行功能检查并单独写文件。`--check-terminal` 创建独立 cmd PTY，测 20 个未提交字符的 IPC→PTY 回显，保留首个输入与后续输入的区别；不执行命令，结束后销毁该测试终端。该值不含 xterm 绘制，不等于按键到屏幕时间。
 
 首次加载编辑器可能稍慢，是避免提前常驻的代价。运行前后顺序交错并避免同时构建/压测，区分 OS 文件缓存和应用改动影响。运行中的真实会话、后台外部进程仍可能干扰本机绝对耗时，不能据单次运行承诺比例。每次成功采样追加到 `desktop-*-runs.json`，避免只保留最有利的一次。
 
@@ -85,7 +87,7 @@ node scripts/performance/desktop-sample.mjs candidate --check-editor
 
 Chat 语料为 128 个相互链接的全量修订，44,634,409 字节；每份包含 40 条正文。测恢复耗时、事件循环最大延迟、采样堆峰值、进程高水位 RSS 及恢复后 GC 的堆。该优化减少旧修订同时存活造成的峰值，最新会话正文仍需加载，恢复后的保留堆不应被表述为同比下降。
 
-编辑器通过真实 store 连续开关三批各 80 个文件，其中四分之一是图片 base64；每个内容是独立的 512 KiB 字符串。每 8 次操作让出事件循环，每批使用受控 GC 测保留堆，另外测 200 次最近文件重开的 p95 和读取次数。字符串按 UTF-16 估算，因此缓存的 16 MiB 预算不等于观测堆大小。总耗时包括生成数据、内容哈希、采样和 GC，不等于实际磁盘、Monaco 或用户点击耗时；不能用这一层的 p95 宣称界面延迟达标。受控 GC 只用于测试，不在产品运行中强制 GC。
+编辑器通过真实 store 连续开关三批各 80 个文件，其中四分之一是图片 base64；每个内容是独立的 512 KiB 字符串。每 8 次操作让出事件循环，每批使用受控 GC 测保留堆，另外测 200 次最近文件重开的 p95 和读取次数。字符串按 UTF-16 估算，因此缓存的 16 MiB 预算不等于观测堆大小。总耗时包括生成数据、内容哈希、采样和 GC，不等于实际磁盘、CodeMirror 或用户点击耗时；不能用这一层的 p95 宣称界面延迟达标。受控 GC 只用于测试，不在产品运行中强制 GC。
 
 当前功能命令：
 

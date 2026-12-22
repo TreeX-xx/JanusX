@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 import { useAppStore } from '@/stores/app'
-import { invalidateEditorFileCache, useEditorStore } from '@/stores/editor'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { useWorktreeStore } from '@/stores/worktree'
 import { useThemeStore } from '@/stores/theme'
@@ -104,19 +103,19 @@ export function useWorkspaceBootstrap(): boolean {
   }), [])
 
   useEffect(() => {
-    const queue = createWorkspaceRefreshQueue(async (workspacePath, changedFilePath) => {
+    // The editor host watches all open scopes independently, including parked
+    // worktrees. Re-reading here would invalidate its in-flight disk snapshot.
+    const queue = createWorkspaceRefreshQueue(async workspacePath => {
       if (getActiveScopePath() !== workspacePath) return
       await Promise.allSettled([
         useGitStore.getState().fetchStatus(workspacePath),
         loadWorkspaceFileTree(workspacePath, () => getActiveScopePath() === workspacePath),
-        useEditorStore.getState().reloadOpenFiles(workspacePath, changedFilePath),
       ])
     })
     const unsubscribe = window.electron.fileTree.onChanged((payload) => {
       const workspacePath = payload.workspacePath
       const scopePath = getActiveScopePath()
       if (!scopePath || scopePath !== workspacePath) return
-      invalidateEditorFileCache(workspacePath)
       queue.enqueue(workspacePath, payload.changedFilePath ?? null)
     })
     return () => { queue.dispose(); unsubscribe() }

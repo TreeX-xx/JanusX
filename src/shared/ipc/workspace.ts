@@ -142,6 +142,7 @@ export interface FileStatResult {
 }
 
 export interface FileSaveResult {
+  size?: number
   current?: { text: string; version: string }
   success?: boolean
   error?: string

@@ -19,6 +19,7 @@ const REQUIRED_TREE_EXCLUSIONS = [
   'apps',
   'scripts/android-lab',
   'scripts/remote-lab',
+  'scripts/performance',
   'test-results',
   'release',
   '.agents',

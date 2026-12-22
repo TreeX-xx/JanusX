@@ -13,7 +13,7 @@ import {
 import { resolveFilePresentation } from '../../src/renderer/src/lib/file-presentation'
 import {
   getFileViewType,
-  getMonacoLanguage,
+  getEditorLanguage,
 } from '../../src/renderer/src/lib/file-utils'
 import type { FileNode, GitFileChange } from '../../src/renderer/src/types'
 
@@ -45,9 +45,9 @@ function expectClassification(
   path: string,
   semanticKind: FileSemanticKind,
   viewerType: FileClassification['viewerType'],
-  monacoLanguage: string | null,
+  editorLanguage: string | null,
 ) {
-  expect(classifyFile(path)).toEqual({ semanticKind, viewerType, monacoLanguage })
+  expect(classifyFile(path)).toEqual({ semanticKind, viewerType, editorLanguage })
 }
 
 describe('file classification', () => {
@@ -55,7 +55,7 @@ describe('file classification', () => {
     expect(classifyFile('src/photo.png', 'directory')).toEqual({
       semanticKind: 'folder',
       viewerType: null,
-      monacoLanguage: null,
+      editorLanguage: null,
     })
   })
 
@@ -120,15 +120,15 @@ describe('file classification', () => {
     const database = classifyFile('cache.sqlite3')
     const archive = classifyFile('source.7z')
 
-    expect(database).toEqual({ semanticKind: 'database', viewerType: 'binary', monacoLanguage: null })
-    expect(archive).toEqual({ semanticKind: 'archive', viewerType: 'binary', monacoLanguage: null })
+    expect(database).toEqual({ semanticKind: 'database', viewerType: 'binary', editorLanguage: null })
+    expect(archive).toEqual({ semanticKind: 'archive', viewerType: 'binary', editorLanguage: null })
     expect(resolveFilePresentation(database)).toMatchObject({ iconKind: 'database', colorToken: 'storage' })
     expect(resolveFilePresentation(archive)).toMatchObject({ iconKind: 'archive', colorToken: 'storage' })
   })
 })
 
 describe('file utility compatibility', () => {
-  it('preserves the existing public viewer and Monaco categories for extensions not covered by classifyFile', () => {
+  it('preserves the existing public viewer and editor categories for extensions not covered by classifyFile', () => {
     // Extensions already exercised through classifyFile are omitted here; this
     // test guards the special full-name / unknown-fallback paths only.
     expect(getFileViewType('CMakeLists.txt')).toBe('code')
@@ -136,7 +136,7 @@ describe('file utility compatibility', () => {
     expect(getFileViewType('startup.s')).toBe('code')
     expect(getFileViewType('unknown.bin')).toBe('binary')
 
-    expect(getMonacoLanguage('unknown.bin')).toBe('plaintext')
+    expect(getEditorLanguage('unknown.bin')).toBe('plaintext')
   })
 
   it('keeps path helpers case-safe and basename-scoped', () => {

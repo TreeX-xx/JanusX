@@ -9,7 +9,7 @@ import { useThemeStore } from './theme'
 
 type LoadedFileSnapshot = Pick<
   OpenFile,
-  'viewType' | 'content' | 'base64' | 'mimeType' | 'size' | 'mtime' | 'saveVersion'
+  'viewType' | 'content' | 'base64' | 'mimeType' | 'size' | 'mtime' | 'saveVersion' | 'utf8Bom'
 >
 
 // Evicting a cached disk snapshot never removes an open/dirty tab from openFiles.
@@ -20,8 +20,35 @@ const MAX_CACHED_FILES = 128
 const loadedFileCache = new Map<string, { snapshot: LoadedFileSnapshot; bytes: number }>()
 let cachedBytes = 0
 const pendingFileLoads = new Map<string, Promise<LoadedFileSnapshot>>()
-// Open and reload can overlap for the same tab; only the latest read may apply.
-const fileReadRequests = new WeakMap<OpenFile, Promise<LoadedFileSnapshot>>()
+// One identity per live tab. It survives immutable updates and workspace
+// switches, but never crosses IPC or revives history for a reopened path.
+export interface DocumentSession {
+  captureEditor?: (source: string) => string | undefined
+  reading?: Promise<LoadedFileSnapshot>
+  watching?: Promise<void>
+  watchAgain?: boolean
+  saving?: Promise<boolean>
+  cleanText?: string
+}
+const documents = new WeakMap<OpenFile, DocumentSession>()
+export function editorDocument(file: OpenFile): DocumentSession {
+  let session = documents.get(file)
+  if (!session) {
+    session = {}
+    documents.set(file, session)
+  }
+  return session
+}
+
+function patchFile(file: OpenFile, patch: Partial<OpenFile>): OpenFile {
+  const next = { ...file, ...patch }
+  documents.set(next, editorDocument(file))
+  return next
+}
+
+function decodeText(raw: string) {
+  return raw.startsWith('\uFEFF') ? { content: raw.slice(1), utf8Bom: true } : { content: raw, utf8Bom: false }
+}
 
 // weave:workbench-long-session
 useThemeStore.subscribe((state, previous) => {
@@ -61,7 +88,7 @@ function cacheFileSnapshot(id: string, snapshot: LoadedFileSnapshot): void {
 
 export function getEditorFileId(filePath: string): string {
   const normalized = filePath.replace(/\\/g, '/').replace(/\/+$/, '')
-  return /^[a-z]:\//i.test(normalized) || normalized.startsWith('//')
+  return /^[a-z]:(?:\/|$)/i.test(normalized) || normalized.startsWith('//')
     ? normalized.toLowerCase()
     : normalized
 }
@@ -72,11 +99,16 @@ function isPathInWorkspace(filePath: string, workspacePath: string): boolean {
   return normalizedFile === normalizedWorkspace || normalizedFile.startsWith(`${normalizedWorkspace}/`)
 }
 
-/** target 与 base 相同,或位于 base 目录之下(分隔符/大小写不敏感) */
-function isSameOrUnderPath(target: string, base: string): boolean {
-  const t = getEditorFileId(target)
-  const b = getEditorFileId(base)
-  return t === b || t.startsWith(`${b}/`)
+// Git and plugin viewer paths use forward slashes. Never strip a matching
+// substring from a sibling directory or a file outside the current worktree.
+function editorPath(absolutePath: string, workspacePath: string): string {
+  if (!workspacePath) return absolutePath
+  const file = parseRuntimeResource(absolutePath)
+  const root = parseRuntimeResource(workspacePath)
+  const path = (file?.path ?? absolutePath).replaceAll('\\', '/')
+  const base = (root?.path ?? workspacePath).replaceAll('\\', '/').replace(/\/+$/, '')
+  if (file?.workspaceId !== root?.workspaceId || !isPathInWorkspace(path, base)) return path
+  return path.slice(base.length).replace(/^\/+/, '')
 }
 
 /** 把 base 之下的绝对路径迁移到 newBase 下,保留后缀原始分隔符 */
@@ -155,7 +187,7 @@ async function loadFileSnapshot(absolutePath: string, viewType: FileViewType): P
     if (error) throw new Error(error)
     return {
       viewType,
-      content: result.content ?? '',
+      ...decodeText(result.content ?? ''),
       saveVersion: result.version,
       size: result.size,
       mtime: result.mtime,
@@ -180,20 +212,19 @@ export function remapEditorPaths(oldAbsolutePath: string, newAbsolutePath: strin
     let changed = false
     const activeFile = s.openFiles.find((file) => file.id === s.activeFileId)
     const openFiles = s.openFiles.map((file) => {
-      if (!isSameOrUnderPath(file.absolutePath, oldAbsolutePath)) return file
+      if (!isPathInWorkspace(file.absolutePath, oldAbsolutePath)) return file
       changed = true
       const absolutePath = remapAbsolutePath(file.absolutePath, oldAbsolutePath, newAbsolutePath)
-      return {
-        ...file,
+      return patchFile(file, {
         id: getEditorFileId(absolutePath),
         absolutePath,
         name: getFileName(absolutePath),
-        path: absolutePath.replace(workspacePath, '').replace(/^[\\/]/, ''),
-      }
+        path: editorPath(absolutePath, workspacePath),
+      })
     })
     if (!changed) return {}
     const activeFileId =
-      activeFile && isSameOrUnderPath(activeFile.absolutePath, oldAbsolutePath)
+      activeFile && isPathInWorkspace(activeFile.absolutePath, oldAbsolutePath)
         ? getEditorFileId(remapAbsolutePath(activeFile.absolutePath, oldAbsolutePath, newAbsolutePath))
         : s.activeFileId
     return { openFiles, activeFileId }
@@ -204,7 +235,7 @@ export function remapEditorPaths(oldAbsolutePath: string, newAbsolutePath: strin
 export function closeEditorFilesUnderPath(absolutePath: string): void {
   const store = useEditorStore.getState()
   for (const file of store.openFiles) {
-    if (isSameOrUnderPath(file.absolutePath, absolutePath)) store.closeFile(file.id)
+    if (isPathInWorkspace(file.absolutePath, absolutePath)) store.closeFile(file.id)
   }
   invalidateEditorFileCache(absolutePath)
 }
@@ -233,6 +264,7 @@ interface EditorStore {
   accessPluginDraft: (id: string, viewer: string, baseText: string, version: string, update?: { text: string; expectedRevision: number }) => PluginDraft | null
   saveFile: (id: string) => Promise<boolean>
   saveReviewedConflict: (id: string, version: string) => Promise<boolean>
+  reviewDisk: (id: string, discard?: boolean) => Promise<void>
   reloadOpenFile: (absolutePath: string) => Promise<void>
   reloadOpenFiles: (workspacePath: string, changedFilePath?: string | null) => Promise<void>
   hasDirtyFiles: () => boolean
@@ -243,9 +275,150 @@ interface EditorStore {
   setEmbedded: (embedded: boolean) => void
 }
 
-function replaceLoadedFile(state: EditorStore, target: OpenFile, patch: Partial<OpenFile>) {
-  const replace = (files: OpenFile[]) => files.map(file => file === target ? { ...file, ...patch } : file)
-  return { openFiles: replace(state.openFiles), sessions: Object.fromEntries(Object.entries(state.sessions).map(([key, session]) => [key, { ...session, files: replace(session.files) }])) }
+function allFiles(state: EditorStore) {
+  return [...state.openFiles, ...Object.values(state.sessions).flatMap(session => session.files)]
+}
+
+function updateDocument(target: OpenFile, update: (file: OpenFile) => Partial<OpenFile> | undefined) {
+  const document = editorDocument(target)
+  useEditorStore.setState(state => {
+    const matches = (file: OpenFile) => documents.get(file) === document
+    const current = state.openFiles.find(matches)
+    const entry = current ? undefined : Object.entries(state.sessions).find(([, session]) => session.files.some(matches))
+    const file = current ?? entry?.[1].files.find(matches)
+    if (!file) return state
+    const patch = update(file)
+    if (!patch) return state
+    const replace = (item: OpenFile) => item === file ? patchFile(file, patch) : item
+    if (!entry) return { openFiles: state.openFiles.map(replace) }
+    const [key, session] = entry
+    return { sessions: { ...state.sessions, [key]: { ...session, files: session.files.map(replace) } } }
+  })
+}
+
+async function refreshDocument(file: OpenFile, mode: 'automatic' | 'review' | 'discard' = 'automatic') {
+  const document = editorDocument(file)
+  if (file.isDirty && mode === 'automatic' && (file.externalChanged || !file.saveVersion)) {
+    if (!file.externalChanged) updateDocument(file, () => ({ externalChanged: true }))
+    return
+  }
+  const request = loadFileSnapshot(file.absolutePath, file.viewType)
+  document.reading = request
+  try {
+    const snapshot = await request
+    if (document.reading !== request || (mode === 'automatic' && document.watchAgain)) return
+    updateDocument(file, current => {
+      if (current.saveVersion !== file.saveVersion) return
+      // Saving may emit several watch events. A timestamp-only notification
+      // must not remount an active plugin, reset its revision or replace the buffer.
+      if (mode === 'automatic' && !current.error && !current.isLoading && snapshot.saveVersion
+        && current.saveVersion === snapshot.saveVersion) return
+      const changed = current.draftRevision !== file.draftRevision
+      if (current.isDirty && (mode !== 'discard' || changed)) {
+        // A batched watch event can cover unrelated files, or arrive after
+        // saving and typing again. Only flag a changed baseline, and keep
+        // the editor mounted until the user explicitly requests a review.
+        if (mode === 'automatic') return { externalChanged: true }
+        if (snapshot.saveVersion && snapshot.saveVersion !== current.saveVersion) {
+          return { externalChanged: true, saveConflict: true, saveError: undefined,
+            conflictDisk: { text: snapshot.content, version: snapshot.saveVersion, utf8Bom: snapshot.utf8Bom } }
+        }
+        return { externalChanged: false, saveConflict: false, conflictDisk: undefined }
+      }
+      document.cleanText = undefined
+      return { ...snapshot, error: undefined, saveError: undefined, externalChanged: false, isLoading: false, isDirty: false,
+        pluginDraftViewer: undefined, pluginDraftSession: undefined, saveConflict: false, conflictDisk: undefined }
+    })
+  } catch (error) {
+    if (document.reading !== request || (mode === 'automatic' && document.watchAgain)) return
+    const message = error instanceof Error ? error.message : String(error)
+    updateDocument(file, current => current.isDirty
+      ? { externalChanged: true, ...(mode === 'automatic' ? {} : { saveError: message }) }
+      : { error: message, isLoading: false })
+  } finally {
+    if (document.reading === request) document.reading = undefined
+  }
+}
+
+// One read plus one pending refresh per tab. Closing or switching worktrees
+// while a slow disk read is in progress must not target a reopened path.
+function refreshWatchedDocument(file: OpenFile): Promise<void> {
+  const document = editorDocument(file)
+  if (document.watching) {
+    document.watchAgain = true
+    return document.watching
+  }
+  const drain = async () => {
+    try {
+      let target: OpenFile | undefined = file
+      while (target) {
+        document.watchAgain = false
+        await refreshDocument(target)
+        if (!document.watchAgain) break
+        target = allFiles(useEditorStore.getState()).find(item => documents.get(item) === document)
+      }
+    } finally {
+      document.watching = undefined
+    }
+  }
+  return document.watching = drain()
+}
+
+async function saveDocument(file?: OpenFile, reviewedVersion?: string): Promise<boolean> {
+  if (!file || file.isLoading || file.error || !isTextFileView(file.viewType)) return false
+  const document = editorDocument(file)
+  if (document.saving) {
+    if (!await document.saving) return false
+    const current = allFiles(useEditorStore.getState()).find(item => documents.get(item) === document)
+    return saveDocument(current, reviewedVersion)
+  }
+  if (reviewedVersion !== undefined && (!file.saveConflict || file.conflictDisk?.version !== reviewedVersion)) return false
+  if (!file.isDirty) return true
+  if (file.saveConflict && file.conflictDisk && !reviewedVersion) return false
+  document.saving = writeDocument(file, reviewedVersion)
+  try { return await document.saving }
+  finally { document.saving = undefined }
+}
+
+async function writeDocument(file: OpenFile, reviewedVersion?: string) {
+  const version = reviewedVersion ?? file.saveVersion
+  const utf8Bom = reviewedVersion ? file.conflictDisk?.utf8Bom : file.utf8Bom
+  const raw = utf8Bom ? '\uFEFF' + file.content : file.content
+  try {
+    const result = version
+      ? await window.electron.file.save(file.absolutePath, raw, version)
+      : await window.electron.file.save(file.absolutePath, raw)
+    if (result.conflict) {
+      invalidateEditorFileCache(file.absolutePath)
+      const disk = result.current && decodeText(result.current.text)
+      const conflictDisk = result.current && disk ? {
+        text: disk.content, version: result.current.version, ...(disk.utf8Bom ? { utf8Bom: true } : {}),
+      } : undefined
+      updateDocument(file, () => ({ externalChanged: true, saveConflict: true, conflictDisk, saveError: undefined }))
+      return false
+    }
+    if (!result.success) throw new Error(result.error || 'Failed to save file')
+    const mtime = Date.now()
+    const saveVersion = result.version ?? version
+    const size = result.size
+    pendingFileLoads.delete(file.id)
+    editorDocument(file).reading = undefined
+    cacheFileSnapshot(file.id, { viewType: file.viewType, content: file.content, size, mtime, saveVersion, utf8Bom })
+    updateDocument(file, current => {
+      const isDirty = current.content !== file.content
+      editorDocument(current).cleanText = isDirty ? file.content : undefined
+      return {
+        isDirty, mtime, size, saveVersion, utf8Bom,
+        pluginDraftViewer: current.pluginDraftSession ? current.pluginDraftViewer : undefined,
+        draftRevision: (current.draftRevision ?? 0) + 1,
+        externalChanged: false, saveConflict: false, conflictDisk: undefined, saveError: undefined,
+      }
+    })
+    return true
+  } catch (error) {
+    updateDocument(file, () => ({ saveError: error instanceof Error ? error.message : String(error) }))
+    return false
+  }
 }
 
 export const useEditorStore = create<EditorStore>((set, get) => ({
@@ -259,6 +432,7 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
       files: current.openFiles, activeFileId: current.activeFileId, visible: current.isVisible,
     }
     const session = workspacePath ? sessions[getEditorFileId(workspacePath)] : undefined
+    if (workspacePath) delete sessions[getEditorFileId(workspacePath)]
     set({ workspacePath, sessions, openFiles: session?.files ?? [], activeFileId: session?.activeFileId ?? null,
       isVisible: session?.visible ?? false, isEmbedded: true })
   },
@@ -272,26 +446,62 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
         : { sessions }
     })
   },
-  exportSession: () => ({ files: get().openFiles, activeFileId: get().activeFileId }),
+  exportSession: () => {
+    const { openFiles: files, activeFileId } = get()
+    const session: EditorSession = { files, activeFileId }
+    // Transfer the active tab first. The cap applies to optional history and
+    // clean snapshots only, never to the user's documents or drafts.
+    let remaining = 1024 * 1024
+    for (const file of [...files].sort((a, b) => Number(b.id === activeFileId) - Number(a.id === activeFileId))) {
+      if (remaining <= 0) break
+      const document = editorDocument(file)
+      const state = document.captureEditor?.(file.content)
+      if (!state || state.length > remaining) continue
+      remaining -= state.length
+      const cleanText = document.cleanText
+      const includeClean = cleanText !== undefined && cleanText.length <= remaining
+      if (includeClean) remaining -= cleanText.length
+      session.editing ??= {}
+      session.editing[file.id] = { state, ...(includeClean ? { cleanText } : {}) }
+    }
+    return session
+  },
   acceptDelivery: async (payload) => {
     if (!payload.filePath || !payload.workspacePath) throw new Error('Missing editor scope')
     if (payload.session && (!payload.session.files.length || payload.session.files.some(file => file.isLoading))) throw new Error('Editor session is still loading')
     get().switchScope(payload.workspacePath)
     if (payload.session) {
       const files = payload.session.files
+      for (const file of files) {
+        const saved = payload.session.editing?.[file.id]
+        if (!saved || typeof saved.state !== 'string') continue
+        const document = editorDocument(file)
+        const { content } = file
+        document.captureEditor = source => source === content ? saved.state : undefined
+        document.cleanText = saved.cleanText
+      }
       set({ openSequence: get().openSequence + 1, openFiles: files, activeFileId: payload.session.activeFileId ?? files[0].id, isVisible: true, isEmbedded: true })
     } else {
-      await get().openFile(payload.filePath, payload.workspacePath)
-      if (payload.intent === 'edit-preview') get().updateViewState(getEditorFileId(payload.filePath), {
-        previewMode: 'split', ...(payload.useDocumentDirectory ? { useDocumentDirectory: true } : {}),
-      })
-      if (payload.isDirty && payload.content !== undefined) get().updateContent(getEditorFileId(payload.filePath), payload.content)
+      const id = getEditorFileId(payload.filePath)
+      const opening = get().openFile(payload.filePath, payload.workspacePath)
+      const target = get().openFiles.find(file => file.id === id)
+      if (target) editorDocument(target)
+      if (payload.location || payload.intent === 'edit-preview') get().updateViewState(id, {
+        previewMode: payload.location ? 'editor' : 'split',
+        ...(payload.location ? { revealPosition: payload.location } : {}),
+        ...(payload.useDocumentDirectory ? { useDocumentDirectory: true } : {}),
+      }, payload.workspacePath)
+      await opening
+      if (target && payload.isDirty && payload.content !== undefined) {
+        const content = payload.content
+        updateDocument(target, file => file.isDirty ? undefined : { content, isDirty: true })
+      }
       set({ isEmbedded: true })
     }
   },
   updateViewState: (id, state, workspacePath) => set(s => {
     const update = (files: OpenFile[]) => files.map(file =>
-      file.id === id ? { ...file, viewState: { ...file.viewState, ...state } } : file)
+      file.id === id ? patchFile(file, { viewState: { ...file.viewState, ...state } }) : file)
     // A viewer can unmount after switchScope has already parked its files in sessions.
     const key = workspacePath && getEditorFileId(workspacePath)
     if (!key || key === getEditorFileId(s.workspacePath ?? '')) {
@@ -318,7 +528,7 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
 
     const viewType = getFileViewType(absolutePath)
     const name = getFileName(absolutePath)
-    const relativePath = (parseRuntimeResource(absolutePath)?.path ?? absolutePath).replace(parseRuntimeResource(workspacePath)?.path ?? workspacePath, '').replace(/^[\\/]/, '')
+    const relativePath = editorPath(absolutePath, workspacePath)
     const cached = getCachedFile(id)
 
     const newFile: OpenFile = {
@@ -326,7 +536,7 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
       content: cached?.content ?? '', isDirty: false, isLoading: !cached,
       base64: cached?.base64, mimeType: cached?.mimeType,
       size: cached?.size, mtime: cached?.mtime,
-      saveVersion: cached?.saveVersion,
+      saveVersion: cached?.saveVersion, utf8Bom: cached?.utf8Bom,
     }
 
     set(s => ({
@@ -338,16 +548,7 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
 
     if (cached) return
 
-    const request = loadFileSnapshot(absolutePath, viewType)
-    fileReadRequests.set(newFile, request)
-    try {
-      const snapshot = await request
-      if (fileReadRequests.get(newFile) !== request) return
-      set(s => replaceLoadedFile(s, newFile, { ...snapshot, isLoading: false }))
-    } catch (err: any) {
-      if (fileReadRequests.get(newFile) !== request) return
-      set(s => replaceLoadedFile(s, newFile, { error: err.message || 'Failed to load file', isLoading: false }))
-    }
+    await refreshDocument(newFile)
   },
 
   closeFile: (id) => {
@@ -372,15 +573,22 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
 
   markDirty: (id) => {
     set(s => ({
-      openFiles: s.openFiles.map(f => f.id === id ? { ...f, isDirty: true } : f),
+      openFiles: s.openFiles.map(f => f.id === id ? patchFile(f, { isDirty: true }) : f),
     }))
   },
 
   updateContent: (id, content) => {
     set(s => ({
-      openFiles: s.openFiles.map(f =>
-        f.id === id && isTextFileView(f.viewType) && f.content !== content ? { ...f, content, isDirty: true, draftRevision: (f.draftRevision ?? 0) + 1 } : f
-      ),
+      openFiles: s.openFiles.map(file => {
+        if (file.id !== id || !isTextFileView(file.viewType) || file.content === content) return file
+        const document = editorDocument(file)
+        if (!file.isDirty) document.cleanText = file.content
+        // An older disk snapshot is no longer a safe clean state after a conflict.
+        const isDirty = Boolean(file.externalChanged || file.saveConflict || document.cleanText !== content)
+        if (!isDirty) document.cleanText = undefined
+        return patchFile(file, { content, isDirty, draftRevision: (file.draftRevision ?? 0) + 1,
+          saveError: isDirty ? file.saveError : undefined })
+      }),
     }))
   },
 
@@ -397,102 +605,45 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
       content: update?.text ?? file.content, isDirty: file.isDirty || changed,
       externalChanged: owns ? file.saveVersion !== version : false }
     if (next.content.length > 1024 * 1024 || new TextEncoder().encode(next.content).byteLength > 1024 * 1024 || next.content.includes('\0')) return null
-    set(s => ({ openFiles: s.openFiles.map(f => f === file ? next : f) }))
+    set(s => ({ openFiles: s.openFiles.map(f => f === file ? patchFile(file, next) : f) }))
     return { text: next.content, revision: next.draftRevision, version: next.saveVersion, dirty: next.isDirty, externalChanged: next.externalChanged }
   },
 
   applyPluginDraft: (id, baseText, text, version, viewer) => {
     const file = get().openFiles.find(f => f.id === id)
     if (!file || file.isDirty || file.isLoading || file.error || file.content !== baseText) return false
-    set(s => ({ openFiles: s.openFiles.map(f => f === file ? { ...f, content: text, isDirty: true,
-      saveVersion: version, pluginDraftViewer: viewer } : f) }))
+    set(s => ({ openFiles: s.openFiles.map(f => f === file ? patchFile(f, { content: text, isDirty: true,
+      saveVersion: version, pluginDraftViewer: viewer }) : f) }))
     return true
   },
 
-  saveFile: async (id) => {
-    const file = get().openFiles.find(f => f.id === id)
-    if (!file || !isTextFileView(file.viewType)) return false
-    try {
-      const result = file.saveVersion
-        ? await window.electron.file.save(file.absolutePath, file.content, file.saveVersion)
-        : await window.electron.file.save(file.absolutePath, file.content)
-      if (result.conflict) {
-        set(s => {
-          const patch = (f: OpenFile) => f.id === id && f.saveVersion === file.saveVersion
-            ? { ...f, externalChanged: true, saveConflict: true, conflictDisk: result.current } : f
-          return { openFiles: s.openFiles.map(patch), sessions: Object.fromEntries(Object.entries(s.sessions)
-            .map(([key, session]) => [key, { ...session, files: session.files.map(patch) }])) }
-        })
-        return false
-      }
-      if (!result.success) throw new Error(result.error || 'Failed to save file')
-      cacheFileSnapshot(file.id, {
-        viewType: file.viewType,
-        content: file.content,
-        base64: file.base64,
-        mimeType: file.mimeType,
-        size: file.size,
-        mtime: Date.now(),
-      })
-      set(s => {
-        const patch = (f: OpenFile) => f.id === id && f.saveVersion === file.saveVersion ? { ...f,
-          isDirty: f.content !== file.content, mtime: Date.now(), saveVersion: result.version ?? f.saveVersion,
-          pluginDraftViewer: f.pluginDraftSession ? f.pluginDraftViewer : undefined, draftRevision: (f.draftRevision ?? 0) + 1,
-          externalChanged: false, saveConflict: false, conflictDisk: undefined } : f
-        return { openFiles: s.openFiles.map(patch), sessions: Object.fromEntries(Object.entries(s.sessions)
-          .map(([key, session]) => [key, { ...session, files: session.files.map(patch) }])) }
-      })
-      return true
-    } catch (err: any) {
-      console.error('Save failed:', err)
-      return false
-    }
+  saveFile: id => saveDocument(get().openFiles.find(file => file.id === id)),
+  saveReviewedConflict: (id, version) => saveDocument(get().openFiles.find(file => file.id === id), version),
+
+  reviewDisk: async (id, discard) => {
+    const file = get().openFiles.find(item => item.id === id)
+    if (!file || editorDocument(file).saving) return
+    invalidateEditorFileCache(file.absolutePath)
+    await refreshDocument(file, discard ? 'discard' : 'review')
   },
 
-
-  saveReviewedConflict: async (id, version) => {
-    const file = get().openFiles.find(f => f.id === id)
-    if (!file?.saveConflict || file.conflictDisk?.version !== version) return false
-    // The user reviewed this exact disk snapshot. A subsequent save rechecks it.
-    set(s => ({ openFiles: s.openFiles.map(f => f === file ? { ...f, saveVersion: version } : f) }))
-    return get().saveFile(id)
-  },
-
-  reloadOpenFile: async (absolutePath) => {
+  reloadOpenFile: async absolutePath => {
     const id = getEditorFileId(absolutePath)
-    const file = get().openFiles.find(f => f.id === id) ?? Object.values(get().sessions).flatMap(session => session.files).find(f => f.id === id)
-    if (!file) return
-
-    if (file.isDirty) {
-      set(s => replaceLoadedFile(s, file, { externalChanged: true }))
-      return
-    }
-
     removeCachedFile(id)
-    const request = loadFileSnapshot(absolutePath, file.viewType)
-    fileReadRequests.set(file, request)
-    try {
-      const snapshot = await request
-      if (fileReadRequests.get(file) !== request) return
-      set(s => replaceLoadedFile(s, file, { ...snapshot, error: undefined, externalChanged: false, isLoading: false,
-        saveVersion: undefined, pluginDraftViewer: undefined, saveConflict: false, conflictDisk: undefined }))
-    } catch (err) {
-      if (fileReadRequests.get(file) !== request) return
-      const msg = err instanceof Error ? err.message : String(err)
-      set(s => replaceLoadedFile(s, file, { error: msg }))
-    }
+    await Promise.all(allFiles(get()).filter(file => file.id === id).map(file => refreshDocument(file)))
   },
 
   reloadOpenFiles: async (workspacePath, changedFilePath) => {
-    if (changedFilePath) {
-      await get().reloadOpenFile(changedFilePath)
-      return
-    }
-    const files = [...get().openFiles, ...Object.values(get().sessions).flatMap(session => session.files)].filter(f =>
-      isPathInWorkspace(f.absolutePath, workspacePath)
-    )
+    const changedId = changedFilePath && getEditorFileId(changedFilePath)
+    const files = allFiles(get()).filter(file =>
+      changedId ? file.id === changedId : isPathInWorkspace(file.absolutePath, workspacePath))
     for (const file of files) {
-      await get().reloadOpenFile(file.absolutePath)
+      // A previous read may have yielded across edits, a save or tab closure.
+      const session = editorDocument(file)
+      const current = allFiles(get()).find(item => documents.get(item) === session)
+      if (!current) continue
+      removeCachedFile(current.id)
+      await refreshWatchedDocument(current)
     }
   },
 

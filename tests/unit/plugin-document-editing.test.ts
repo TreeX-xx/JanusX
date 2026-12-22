@@ -36,6 +36,27 @@ describe('host-reviewed document draft saves', () => {
     expect(await saveEditorText(f.path, 'draft', hash('disk'), writer)).toMatchObject({ conflict: true })
     expect(writer).not.toHaveBeenCalled()
   })
+  it('protects ordinary native file names and preserves the signature in a conflict snapshot', async () => {
+    const f = await disk(), path = f.path + ' C# 100%.md'
+    const before = '\uFEFFa\r\n', after = '\uFEFFb\r\n'
+    await writeFile(path, before)
+    const writer = vi.fn(() => writeFile(path, after))
+    expect(await saveEditorText(path, after, hash(before), writer)).toEqual({ success: true, version: hash(after) })
+    expect(await saveEditorText(path, 'stale', hash(before), writer)).toMatchObject({
+      conflict: true, current: { text: after, version: hash(after) },
+    })
+    expect(writer).toHaveBeenCalledTimes(1)
+  })
+  it.runIf(process.platform === 'win32')('rechecks the baseline after a Windows rename lock', async () => {
+    const f = await disk()
+    const locked = Object.assign(new Error('rename locked'), { code: 'EPERM' })
+    const transient = vi.fn(() => writeFile(f.path, 'saved')).mockRejectedValueOnce(locked)
+    expect(await saveEditorText(f.path, 'saved', hash('disk'), transient)).toMatchObject({ success: true })
+    const competing = vi.fn(async () => { await writeFile(f.path, 'external'); throw locked })
+    expect(await saveEditorText(f.path, 'stale', hash('saved'), competing)).toMatchObject({ conflict: true })
+    expect(competing).toHaveBeenCalledTimes(1)
+    expect(await readFile(f.path, 'utf8')).toBe('external')
+  })
   it('saves large versioned text and retains conflict protection above 1 MiB', async () => {
     const f = await disk(), original = '中文'.repeat(200_000), draft = original + '\n修改'
     await writeFile(f.path, original)

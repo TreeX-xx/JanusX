@@ -100,7 +100,7 @@ test('white Markdown reading surface matches the editor canvas', async ({ page }
   await page.goto('/editor-preview.html?theme=white')
   await expect(page.locator('.markdown-preview')).toBeVisible()
   await expect(page.locator('.markdown-preview').locator('..')).toHaveCSS('background-color', 'rgb(255, 255, 255)')
-  await expect(page.locator('.monaco-editor').first()).toHaveCSS('background-color', 'rgb(255, 255, 255)')
+  await expect(page.locator('.cm-editor').first()).toHaveCSS('background-color', 'rgb(255, 255, 255)')
   await page.screenshot({ path: test.info().outputPath('white-editor-preview.png'), animations: 'disabled' })
 })
 

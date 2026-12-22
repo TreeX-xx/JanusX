@@ -80,9 +80,18 @@ export const OFFICE_PREVIEW_CONTROLS = String.raw`
     zoomSelect.options[0].textContent = label('适合窗口','Fit window')+' ('+Math.round(scale*100)+'%)';
     updateNavigation();
   }
-  function navigate(delta) { index += delta; apply(); if(modeSelect.value === 'continuous') slides()[index]?.scrollIntoView({block:'start'}); }
+  // OfficeCLI enables smooth scrolling. An intermediate scroll event can
+  // restore the previous page just as the user switches back to single mode.
+  function navigate(delta) {
+    index += delta;
+    apply();
+    if (modeSelect.value === 'continuous') slides()[index]?.scrollIntoView({block:'start', behavior:'instant'});
+  }
   zoomSelect.onchange = apply;
-  modeSelect.onchange = () => { apply(); document.querySelector('.main')?.scrollTo(0,0); };
+  modeSelect.onchange = () => {
+    navigate(0);
+    if (modeSelect.value === 'single') document.querySelector('.main')?.scrollTo({top:0, left:0, behavior:'instant'});
+  };
   button('prev').onclick = () => navigate(-1);
   button('next').onclick = () => navigate(1);
   function zoom(delta) {

@@ -1,4 +1,4 @@
-export { MonacoViewer } from './MonacoViewer'
+export { CodeEditor } from './CodeEditor'
 export { MarkdownViewer } from './MarkdownViewer'
 export { HtmlViewer } from './HtmlViewer'
 export { ImageViewer } from './ImageViewer'

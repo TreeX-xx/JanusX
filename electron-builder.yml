@@ -21,8 +21,7 @@ afterSign: ./scripts/verify-macos-signature.cjs
 
 files:
   # Everything npm installed, minus what cannot reach a packaged runtime.
-  # monaco-editor is bundled into out/renderer (its language chunks ship as renderer
-  # assets), so it needs no node_modules copy. packages/ stays in the archive
+  # Renderer-only dependencies ship as compiled assets. packages/ stays in the archive
   # because node_modules/@janusx/llm-core is a symlink into it.
   - "**/*"
   # electron-builder 26 ignores node_modules by default unless it is included explicitly.
@@ -56,6 +55,7 @@ files:
   - "!docs{,/**/*}"
   - "!scripts/android-lab{,/**/*}"
   - "!scripts/remote-lab{,/**/*}"
+  - "!scripts/performance{,/**/*}"
   - "!design{,/**/*}"
   # Keep the retired prototype root excluded as well as design/ for older local material.
   - "!_design{,/**/*}"
@@ -83,7 +83,6 @@ files:
   - "!node_modules/.vite{,/**/*}"
   - "!node_modules/.vite-cache{,/**/*}"
   - "!node_modules/.vite-*{,/**/*}"
-  - "!node_modules/monaco-editor{,/**/*}"
   # Vite emits the PDF viewer, worker, fonts, CMaps and WASM. Keep the npm
   # package's root metadata and license, and omit its duplicate distribution.
   # weave:workbench-files-windows
@@ -125,6 +124,7 @@ files:
   - "!node_modules/@babel/traverse{,/**/*}"
   - "!node_modules/@braintree{,/**/*}"
   - "!node_modules/@chevrotain{,/**/*}"
+  - "!node_modules/@codemirror{,/**/*}"
   - "!node_modules/@dimforge{,/**/*}"
   - "!node_modules/@electron/asar{,/**/*}"
   - "!node_modules/@electron/fuses{,/**/*}"
@@ -136,13 +136,17 @@ files:
   - "!node_modules/@esbuild{,/**/*}"
   - "!node_modules/@eslint-community{,/**/*}"
   - "!node_modules/@eslint{,/**/*}"
+  - "!node_modules/@exercism{,/**/*}"
+  - "!node_modules/@fazelstudio{,/**/*}"
   - "!node_modules/@gulpjs{,/**/*}"
   - "!node_modules/@humanfs{,/**/*}"
   - "!node_modules/@humanwhocodes{,/**/*}"
   - "!node_modules/@iconify{,/**/*}"
   - "!node_modules/@isaacs{,/**/*}"
   - "!node_modules/@larksuiteoapi{,/**/*}"
+  - "!node_modules/@lezer{,/**/*}"
   - "!node_modules/@malept{,/**/*}"
+  - "!node_modules/@marijn{,/**/*}"
   - "!node_modules/@mermaid-js{,/**/*}"
   - "!node_modules/@nodelib{,/**/*}"
   - "!node_modules/@peculiar/json-schema{,/**/*}"
@@ -269,6 +273,7 @@ files:
   - "!node_modules/ci-info{,/**/*}"
   - "!node_modules/classcat{,/**/*}"
   - "!node_modules/clone-response{,/**/*}"
+  - "!node_modules/cm6-graphql{,/**/*}"
   - "!node_modules/colors{,/**/*}"
   - "!node_modules/combined-stream{,/**/*}"
   - "!node_modules/commander{,/**/*}"
@@ -277,6 +282,7 @@ files:
   - "!node_modules/convert-source-map{,/**/*}"
   - "!node_modules/core-util-is{,/**/*}"
   - "!node_modules/cose-base{,/**/*}"
+  - "!node_modules/crelt{,/**/*}"
   - "!node_modules/cross-dirname{,/**/*}"
   - "!node_modules/css-select{,/**/*}"
   - "!node_modules/css-what{,/**/*}"
@@ -318,6 +324,7 @@ files:
   - "!node_modules/d3{,/**/*}"
   - "!node_modules/dagre-d3-es{,/**/*}"
   - "!node_modules/dayjs{,/**/*}"
+  - "!node_modules/debounce-promise{,/**/*}"
   - "!node_modules/decompress-response{,/**/*}"
   - "!node_modules/deep-eql{,/**/*}"
   - "!node_modules/deep-is{,/**/*}"
@@ -394,6 +401,8 @@ files:
   - "!node_modules/globalthis{,/**/*}"
   - "!node_modules/glob{,/**/*}"
   - "!node_modules/got{,/**/*}"
+  - "!node_modules/graphql-language-service{,/**/*}"
+  - "!node_modules/graphql{,/**/*}"
   - "!node_modules/gulp-sort{,/**/*}"
   - "!node_modules/hachure-fill{,/**/*}"
   - "!node_modules/has-flag{,/**/*}"
@@ -556,6 +565,7 @@ files:
   - "!node_modules/string_decoder{,/**/*}"
   - "!node_modules/strip-ansi-cjs{,/**/*}"
   - "!node_modules/strip-literal{,/**/*}"
+  - "!node_modules/style-mod{,/**/*}"
   - "!node_modules/stylis{,/**/*}"
   - "!node_modules/sucrase{,/**/*}"
   - "!node_modules/supports-color{,/**/*}"
@@ -603,6 +613,8 @@ files:
   - "!node_modules/vite-node{,/**/*}"
   - "!node_modules/vitest{,/**/*}"
   - "!node_modules/vite{,/**/*}"
+  - "!node_modules/vscode-languageserver-types{,/**/*}"
+  - "!node_modules/w3c-keyname{,/**/*}"
   - "!node_modules/walk-sync{,/**/*}"
   - "!node_modules/webcrypto-core{,/**/*}"
   - "!node_modules/whatwg-encoding{,/**/*}"

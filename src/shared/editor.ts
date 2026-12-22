@@ -26,6 +26,8 @@ export interface FileViewState {
   scrollTop?: number
   scrollLeft?: number
   cursor?: { lineNumber: number; column: number }
+  /** One-shot jump from an output link, independent of the saved cursor. */
+  revealPosition?: FileViewState['cursor']
 }
 export interface OpenFile {
   id: string
@@ -42,17 +44,25 @@ export interface OpenFile {
   isLoading: boolean
   error?: string
   externalChanged?: boolean
-  /** Plugin drafts retain the disk baseline after fallback, scope changes and detach. */
+  /** Hash of the exact disk bytes, including an optional UTF-8 signature. */
   saveVersion?: string
+  utf8Bom?: boolean
+  saveError?: string
   saveConflict?: boolean
-  conflictDisk?: { text: string; version: string }
+  conflictDisk?: { text: string; version: string; utf8Bom?: boolean }
   pluginDraftViewer?: string
   pluginDraftSession?: boolean
   draftRevision?: number
   viewState?: FileViewState
 }
-export interface EditorSession { files: OpenFile[]; activeFileId: string | null }
+export interface EditorSession {
+  files: OpenFile[]
+  activeFileId: string | null
+  /** Optional transient handoff data. Never store this in preferences or recent files. */
+  editing?: Record<string, { state: string; cleanText?: string }>
+}
 export interface EditorOpenRequest {
+  location?: FileViewState['cursor']
   intent?: 'read' | 'edit-preview'
   useDocumentDirectory?: boolean
   filePath?: string

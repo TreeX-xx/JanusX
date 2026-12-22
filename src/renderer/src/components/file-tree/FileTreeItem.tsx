@@ -107,7 +107,7 @@ export function FileTreeItem({
       onOpenFile(node.path)
     } else if (event.detail <= 1) {
       onSelect(node.path)
-      if (!/\.html?$/i.test(node.path)) void warmupEditorRuntime()
+      void warmupEditorRuntime(node.path)
     }
   }
 

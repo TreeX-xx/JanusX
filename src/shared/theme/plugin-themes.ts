@@ -23,8 +23,12 @@ export function syncPluginThemes(manifests: PluginManifest[]): void {
       for (const key of ['wordmark-accent', 'shell-accent', 'shell-accent-strong', 'primary', 'planche-red']) overrides[key] = accent
       defineTheme({ ...base, id, label: `${manifest.name} · ${palette.title} [${manifest.id}]`, pluginBase: palette.base, overrides,
         tokens: { ...base.tokens, ...overrides }, xterm: { ...base.xterm, background: canvas, foreground: text, cursor: accent, cursorAccent: canvas },
-        monacoName: `janusx-plugin-${Array.from(id).map(char => char.charCodeAt(0).toString(16).padStart(2, '0')).join('')}`, monaco: { ...base.monaco, colors: { ...base.monaco.colors, 'editor.background': canvas, 'editor.foreground': text,
-          'editorCursor.foreground': accent } } })
+        editor: { ...base.editor, 'editor.background': canvas, 'editor.foreground': text,
+          'editorCursor.foreground': accent, 'editor.lineHighlightBackground': card,
+          'editorLineNumber.foreground': muted, 'editorLineNumber.activeForeground': text,
+          'editorWidget.background': card, 'editorWidget.foreground': text, 'editorWidget.border': border,
+          'input.background': canvas, 'input.foreground': text, 'input.border': border, focusBorder: accent,
+          'editor.selectionBackground': accent + '40', 'editor.findMatchBorder': accent } })
       registered.add(id)
     }
   }

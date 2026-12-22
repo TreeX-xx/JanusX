@@ -1,0 +1,171 @@
+.code-editor {
+  color: var(--editor-fg);
+  background: var(--editor-bg);
+  -webkit-app-region: no-drag;
+  --editor-leading: 24px;
+}
+.code-editor:not([data-layout="editor"]) { --editor-leading: 20px; }
+.code-editor .cm-editor, .code-editor .cm-mergeView {
+  height: 100%;
+  min-width: 0;
+  color: var(--editor-fg);
+  background: var(--editor-bg);
+}
+.code-editor .cm-editor.cm-focused { outline: none; }
+.code-editor .cm-editor .cm-scroller {
+  font: 13px/var(--editor-leading) 'Cascadia Code', 'JetBrains Mono', 'Fira Code', Consolas, monospace;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.code-editor .cm-mergeView { overscroll-behavior: contain; }
+.code-editor .cm-mergeView .cm-scroller { overflow-y: hidden; }
+.code-editor .cm-content { padding-block: 12px; caret-color: var(--editor-cursor); }
+.code-editor .cm-content .cm-line { padding-inline: 8px 12px; }
+.code-editor .cm-editor .cm-gutters {
+  background: var(--editor-bg);
+  color: var(--editor-number);
+  border: 0;
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+}
+.code-editor .cm-editor .cm-lineNumbers .cm-gutterElement { padding-inline: 8px 5px; min-width: 3ch; }
+.code-editor .cm-editor .cm-activeLineGutter { color: var(--editor-current); background: var(--editor-line); }
+.code-editor .cm-editor .cm-activeLine { background: var(--editor-line); }
+.code-editor .cm-editor .cm-cursor { border-left-color: var(--editor-cursor); }
+.code-editor .cm-editor .cm-selectionBackground { background: var(--editor-inactive); }
+.code-editor .cm-editor.cm-focused .cm-selectionBackground,
+.code-editor .cm-editor .cm-content ::selection { background: var(--editor-selection); }
+.code-editor .cm-editor .cm-content .cm-matchingBracket,
+.code-editor .cm-editor .cm-selectionMatch { background: var(--editor-match-other); }
+.code-editor .cm-editor .cm-foldPlaceholder {
+  background: var(--editor-hover);
+  color: var(--editor-widget-text);
+  border: 1px solid var(--editor-border);
+}
+.code-editor .tok-heading { font-weight: bold; }
+.code-editor .tok-heading, .code-editor .tok-keyword { color: var(--syntax-keyword); }
+.code-editor .tok-property { color: var(--syntax-property); }
+.code-editor .tok-string { color: var(--syntax-string); }
+.code-editor .tok-literal { color: var(--syntax-literal); }
+.code-editor .tok-type { color: var(--syntax-type); }
+.code-editor .tok-comment { color: var(--syntax-comment); font-style: italic; }
+
+.code-editor .cm-mergeViewEditor { min-width: 0; }
+.code-editor .cm-mergeViewEditor + .cm-mergeViewEditor { border-inline-start: 1px solid var(--editor-border); }
+.code-editor .cm-merge-a .cm-changedLine,
+.code-editor .cm-merge-b .cm-deletedChunk { color: var(--shell-diff-del); background: var(--editor-remove); }
+.code-editor .cm-merge-b .cm-changedLine { color: var(--shell-diff-add); background: var(--editor-add); }
+.code-editor .cm-editor :is(.cm-changedLine, .cm-deletedChunk) span { color: inherit; }
+.code-editor .cm-editor.cm-merge-a .cm-changedText,
+.code-editor .cm-editor .cm-deletedChunk .cm-deletedText { background: var(--editor-remove-word); }
+.code-editor .cm-editor.cm-merge-b .cm-changedText { background: var(--editor-add-word); }
+.code-editor .cm-editor .cm-collapsedLines { color: var(--shell-muted); background: var(--editor-line); }
+.code-editor .cm-editor .cm-collapsedLines:hover { background: var(--editor-hover); }
+.code-editor .cm-editor .cm-deletedChunk { padding-inline: 8px 12px; }
+.code-editor .cm-editor .cm-deletedLine { min-height: var(--editor-leading); }
+.code-editor .cm-editor .cm-deletedLine del { text-decoration: none; }
+.code-editor .cm-deletedChunk:has(+ .cm-unchanged-end) { display: none; }
+.code-editor .cm-editor .cm-line.cm-unchanged-end { color: inherit; background: var(--editor-bg); }
+.code-editor .cm-editor .cm-number-added {
+  color: var(--shell-diff-add);
+  background: var(--editor-add-gutter);
+}
+.code-editor .cm-editor .cm-number-removed,
+.code-editor .cm-editor .cm-lineNumbers .cm-gutterElement:has(.cm-original-numbers) {
+  color: var(--shell-diff-del);
+  background: var(--editor-remove-gutter);
+}
+.code-editor .cm-original-numbers { display: block; position: relative; }
+.code-editor .cm-original-numbers > span { position: absolute; right: 0; line-height: var(--editor-leading); }
+
+.code-editor .cm-editor .cm-panels,
+.code-editor .cm-editor .cm-tooltip,
+.code-editor .cm-editor .cm-dialog {
+  background: var(--editor-widget);
+  color: var(--editor-widget-text);
+  border-color: var(--editor-border);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.code-editor .cm-editor .cm-tooltip-autocomplete ul li[aria-selected] {
+  background: var(--editor-option);
+  color: var(--editor-option-text);
+}
+.code-editor .cm-editor .cm-searchMatch { background: var(--editor-match-other); outline: none; }
+.code-editor .cm-editor .cm-searchMatch-selected { background: var(--editor-match); outline: 1px solid var(--editor-match-border); }
+.code-editor .cm-editor .cm-panel.cm-search { padding: 5px 6px; font-size: 12px; }
+.code-editor .cm-panel.cm-search > div:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+}
+.code-editor .cm-panel.cm-search > div + div { margin-top: 4px; }
+.code-editor .cm-editor .cm-panel.cm-search button {
+  display: inline-flex;
+  position: static;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  min-width: 22px;
+  height: 22px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+  padding: 0;
+  -webkit-app-region: no-drag;
+}
+.code-editor .cm-editor .cm-panel.cm-search button:is([name="close"], [name="expand"], [name="next"], [name="prev"]) { font-size: 16px; }
+.code-editor .cm-panel.cm-search button[name="word"] { text-decoration: underline; }
+.code-editor .cm-editor .cm-panel.cm-search button[name^="replace"] { padding: 0 5px; }
+.code-editor .cm-editor .cm-panel.cm-search button:hover { background-color: var(--editor-hover); }
+.code-editor .cm-editor .cm-panel.cm-search button[aria-pressed="true"] {
+  color: var(--editor-option-text);
+  background-color: var(--editor-option);
+  border-color: var(--editor-option-border);
+}
+.code-editor .cm-editor .cm-panel.cm-search input,
+.code-editor .cm-editor .cm-textfield {
+  flex: 1 1 90px;
+  min-width: 64px;
+  width: 0;
+  margin: 0;
+  border: 1px solid var(--editor-field-border);
+  background: var(--editor-field);
+  color: var(--editor-field-text);
+  padding: 3px 6px;
+  border-radius: 4px;
+  font: inherit;
+}
+.code-editor .cm-editor .cm-panel.cm-search :focus-visible { outline: 1px solid var(--editor-focus); }
+.code-editor .cm-editor .cm-panel.cm-search input[aria-invalid="true"] { outline-color: var(--shell-diff-del); }
+.code-editor .cm-panel.cm-search output { font-variant-numeric: tabular-nums; color: var(--shell-muted); }
+.code-editor .cm-dialog.cm-goto-line .cm-textfield { margin-inline: 4px; width: 12ch; }
+.code-editor .cm-dialog .cm-button {
+  color: var(--editor-widget-text);
+  background: var(--editor-hover);
+  border: 1px solid var(--editor-border);
+  border-radius: 4px;
+  padding: 3px 8px;
+  cursor: pointer;
+}
+.code-editor .cm-dialog .cm-button:hover { background: var(--editor-option); }
+.code-editor .cm-dialog :focus-visible { outline: 1px solid var(--editor-focus); }
+
+/* Windows high contrast removes background-only match and diff indicators. */
+@media (forced-colors: active) {
+  .code-editor .cm-editor.cm-focused { outline: 1px solid Highlight; outline-offset: -1px; }
+  .code-editor .cm-editor .cm-content ::selection,
+  .code-editor .cm-editor .cm-content::selection { background-color: Highlight !important; color: HighlightText !important; }
+  .code-editor .cm-editor .cm-searchMatch { outline: 1px dotted CanvasText; }
+  .code-editor .cm-editor .cm-searchMatch-selected { outline: 2px solid Highlight; }
+  .code-editor .cm-editor .cm-panel.cm-search button[aria-pressed="true"] { border: 2px solid Highlight; }
+  .code-editor .cm-editor .cm-lintRange-error { text-decoration: wavy underline; }
+  .code-editor .cm-merge-a .cm-changedLine,
+  .code-editor .cm-editor .cm-deletedLine del { text-decoration: line-through; }
+  .code-editor .cm-merge-b .cm-changedLine { text-decoration: underline; }
+}

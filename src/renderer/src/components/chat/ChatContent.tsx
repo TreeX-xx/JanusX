@@ -1,5 +1,6 @@
 import { FileText, PanelRightOpen } from 'lucide-react'
 import { focusWorkspaceFront } from '@/lib/global-tool-entry'
+import { warmupEditorRuntime } from '@/lib/editor-warmup'
 import { openFileForReading } from '@/lib/file-utils'
 import './conversation-output.css'
 import { InteractiveHtml } from './InteractiveHtml'
@@ -108,6 +109,12 @@ const CHAT_COMPONENTS: typeof MARKDOWN_COMPONENTS = {
     const filename = file?.split(/[\\/]/).pop()
     const caption = typeof children === 'string' && children.startsWith(t('action.openPreview') + ' · ')
       ? children.slice(t('action.openPreview').length + 3) : filename
+    const prepare = () => {
+      try {
+        const target = conversationLink(href ?? '', workspacePath)
+        if (target && 'filePath' in target) void warmupEditorRuntime(target.filePath)
+      } catch { /* Opening the link reports an invalid target. */ }
+    }
     const open = async () => {
       try {
         const target = conversationLink(href ?? '', workspacePath)
@@ -115,6 +122,7 @@ const CHAT_COMPONENTS: typeof MARKDOWN_COMPONENTS = {
         if ('url' in target) await window.electron.file.openPreviewLink(target.url)
         else {
           const { filePath } = target
+          void warmupEditorRuntime(filePath)
           // Only host paths can be revealed in the system file manager.
           const info = workspacePath?.startsWith('janusx-workspace://') ? undefined : await window.electron.file.stat(filePath)
           const result = info?.isFile === false
@@ -132,6 +140,7 @@ const CHAT_COMPONENTS: typeof MARKDOWN_COMPONENTS = {
     }
     return <><a href={href} title={title ?? artifact} data-preview-card={artifact ? 'document' : undefined}
       aria-label={artifact ? filename + ' ' + t('action.openPreview') : undefined} className={artifact ? 'conversation-artifact-link' : href?.startsWith('file:') ? 'conversation-file-link' : undefined} style={{ overflowWrap: 'break-word' }}
+      onPointerEnter={prepare} onFocus={prepare}
       onClick={event => { event.preventDefault(); void open() }}
       onAuxClick={event => { event.preventDefault(); if (event.button === 1) void open() }}>
       {artifact ? <>

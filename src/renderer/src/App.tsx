@@ -33,6 +33,7 @@ import { WorkbenchErrorBoundary } from '@/components/WorkbenchErrorBoundary'
 import { TerminalSelector } from '@/components/TerminalSelector'
 import { Panel, RightDockLayoutProvider } from '@/components/Panel'
 import { useWorkspaceDockLayout } from '@/hooks/useWorkspaceDockLayout'
+import { warmupEditorRuntime, warmupFileWindow } from '@/lib/editor-warmup'
 import { connectEditorToolPane } from '@/lib/editor-tool-pane'
 import { AgentNotificationHost } from '@/components/AgentNotificationHost'
 import { useHasOpenSuperAgent } from '@/lib/superagent-plugin'
@@ -160,18 +161,19 @@ export default function App() {
   // weave:workbench-files-windows
   useEffect(() => {
     const unsubscribe = window.electron.window.onEditorEmbedded(async payload => {
-    try {
-      await useEditorStore.getState().acceptDelivery(payload)
-      if (payload.requestId) window.electron.window.editorReceived(payload.requestId, true)
-    } catch {
-      if (payload.requestId) window.electron.window.editorReceived(payload.requestId, false)
-    }
+      try {
+        if (payload.filePath) void warmupEditorRuntime(payload.filePath)
+        await useEditorStore.getState().acceptDelivery(payload)
+        if (payload.requestId) window.electron.window.editorReceived(payload.requestId, true)
+      } catch {
+        if (payload.requestId) window.electron.window.editorReceived(payload.requestId, false)
+      }
     })
     window.electron.window.editorHostReady()
     return unsubscribe
   }, [])
   useEffect(() => window.electron.fileTree.onChanged(payload => {
-    invalidateEditorFileCache(payload.workspacePath)
+    invalidateEditorFileCache(payload.changedFilePath || payload.workspacePath)
     void useEditorStore.getState().reloadOpenFiles(payload.workspacePath, payload.changedFilePath ?? null)
   }), [])
   useEffect(() => {
@@ -183,6 +185,7 @@ export default function App() {
     const idleWindow = window as IdleWindow
     const runWarmup = () => {
       if (useThemeStore.getState().preferences.memorySaver) return
+      void warmupFileWindow()
       warmDefaultShellCache()
       warmTerminalCreatePath()
       void loadSessionPanel().catch(() => {})

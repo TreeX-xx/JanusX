@@ -125,12 +125,11 @@ if (process.argv.includes('--print')) {
   console.log(`electron-builder.yml: ${negations.length} dev-only negations (was ${committed.length}).`)
 }
 
-// Independent confirmations that the three closure-reported exceptions stay
-// excluded: monaco-editor ships as renderer assets, `electron` resolves to
+// Independent confirmations that the two closure-reported exceptions stay
+// excluded: `electron` resolves to
 // Electron's built-in module, and no installed copy of typescript is required at
 // runtime by the two SDKs that declare it.
 for (const [name, reason] of [
-  ['monaco-editor', 'bundled into out/renderer'],
   ['electron', 'resolves to the Electron built-in module at runtime'],
   ['typescript', 'declared by the MCP SDK, never required at runtime'],
 ]) {

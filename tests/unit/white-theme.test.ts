@@ -28,8 +28,8 @@ describe('white theme', () => {
     expect(theme.base).toBe('light')
     expect(theme.tokens['shell-canvas']).toBe('#ffffff')
     expect(theme.xterm.background).toBe(theme.tokens['shell-canvas'])
-    expect(theme.monaco.colors['editor.background']).toBe(theme.xterm.background)
-    expect(theme.monaco.base).toBe('vs')
+    expect(theme.editor['editor.background']).toBe(theme.xterm.background)
+    expect(theme.editor['editor.foreground']).toBe(theme.xterm.foreground)
     expect(getThemeDefinition(undefined).id).toBe('dark')
   })
 

@@ -11,13 +11,19 @@ sources:
     sha256: 67e07e25c4014c1eb30cfe7b739adf663c84a4059da9641ad902bb9187339e34
 inputs:
   - src/renderer/src/components/viewers/HtmlPreviewFrame.tsx
+  - src/renderer/src/components/viewers/HtmlViewer.tsx
+  - src/renderer/src/lib/editor/document.ts
   - src/main/browser/surface-manager.ts
   - tests/e2e/element-picker-desktop.spec.ts
 checks:
   ac-1:
     expect: 内置浏览器页内可进入选取模式：悬停高亮、点击选中、Esc 退出。退出后页面无脚本残留，选取模式外无注入。
   ac-2:
-    expect: HTML 预览提供同一交互与同一 payload 格式。选中后可在 Monaco 打开的同一文件中高亮元素所在源码段。
+    proof:
+      basis: e5215e76241130ee180e3f0d2c5704e4f220cff55cd8f3d96ed320cd1f8baca2
+      method: "Windows 上运行 tests/e2e/element-picker-desktop.spec.ts 首项桌面用例。浏览器和禁用脚本的 HTML 分栏预览均测试选取，校验元素引用、Esc 和缩放坐标。含中文、表情和 CRLF 的文件中，核对源码选区精确等于第二个 Buy 按钮的完整标签。"
+      result: pass
+    expect: HTML 预览提供同一交互与同一 payload 格式。选中后，内置编辑器可在同一文件中高亮元素所在的源码段。
   ac-3:
     expect: 选中结果以元素引用芯片进入会话输入（含 selector、outerHTML、计算后 CSS、bbox 与高亮截图），与用户指令一同送达 AI。
   ac-4:

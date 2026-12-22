@@ -21,7 +21,7 @@ export type FileSemanticKind =
 export interface FileClassification {
   semanticKind: FileSemanticKind
   viewerType: FileViewType | null
-  monacoLanguage: string | null
+  editorLanguage: string | null
 }
 
 type FileRule = readonly [FileSemanticKind, FileViewType, string | null]
@@ -29,6 +29,8 @@ type FileRule = readonly [FileSemanticKind, FileViewType, string | null]
 const EXTENSION_RULES: Record<string, FileRule> = {
   '.ts': ['typescript', 'code', 'typescript'],
   '.tsx': ['typescript', 'code', 'typescriptreact'],
+  '.cts': ['typescript', 'code', 'typescript'],
+  '.mts': ['typescript', 'code', 'typescript'],
   '.js': ['javascript', 'code', 'javascript'],
   '.jsx': ['javascript', 'code', 'javascriptreact'],
   '.mjs': ['javascript', 'code', 'javascript'],
@@ -98,6 +100,7 @@ const EXTENSION_RULES: Record<string, FileRule> = {
   '.less': ['code', 'code', 'less'],
   '.sql': ['code', 'code', 'sql'],
   '.graphql': ['code', 'code', 'graphql'],
+  '.gql': ['code', 'code', 'graphql'],
   '.prisma': ['code', 'code', 'prisma'],
   '.cmake': ['config', 'code', 'plaintext'],
   '.s': ['code', 'code', 'plaintext'],
@@ -117,7 +120,7 @@ export function classifyFile(
   nodeType: 'file' | 'directory' = 'file',
 ): FileClassification {
   if (nodeType === 'directory') {
-    return { semanticKind: 'folder', viewerType: null, monacoLanguage: null }
+    return { semanticKind: 'folder', viewerType: null, editorLanguage: null }
   }
 
   const fileName = getFileName(filePath).toLowerCase()
@@ -129,14 +132,14 @@ export function classifyFile(
   if (extensionRule) return fromRule(extensionRule)
 
   if (PLAIN_TEXT_EXTENSIONS.has(extension) || isReadableTextName(fileName)) {
-    return { semanticKind: 'document', viewerType: 'code', monacoLanguage: 'plaintext' }
+    return { semanticKind: 'document', viewerType: 'code', editorLanguage: 'plaintext' }
   }
 
   if (BINARY_EXTENSIONS.has(extension)) {
-    return { semanticKind: 'binary', viewerType: 'binary', monacoLanguage: null }
+    return { semanticKind: 'binary', viewerType: 'binary', editorLanguage: null }
   }
 
-  return { semanticKind: 'document', viewerType: 'code', monacoLanguage: 'plaintext' }
+  return { semanticKind: 'document', viewerType: 'code', editorLanguage: 'plaintext' }
 }
 
 export function getExtension(filePath: string): string {
@@ -198,6 +201,6 @@ function isReadableTextName(fileName: string): boolean {
   return /^(readme|license|changelog|authors|notice)(\..*)?$/.test(fileName)
 }
 
-function fromRule([semanticKind, viewerType, monacoLanguage]: FileRule): FileClassification {
-  return { semanticKind, viewerType, monacoLanguage }
+function fromRule([semanticKind, viewerType, editorLanguage]: FileRule): FileClassification {
+  return { semanticKind, viewerType, editorLanguage }
 }

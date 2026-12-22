@@ -17,7 +17,7 @@ test.beforeEach(async ({ page }) => {
   await page.route('https://api.star-history.com/**', route => route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="320"><rect width="640" height="320" fill="#ff7830"/></svg>' }))
   await page.emulateMedia({ colorScheme: 'light' })
   await page.goto('/editor-preview.html')
-  await expect(page.locator('.monaco-editor')).toBeVisible({ timeout: 20_000 })
+  await expect(page.locator('.cm-editor')).toBeVisible({ timeout: 20_000 })
 })
 
 test('renders Star History HTML, follows the app theme and opens links without leaving the editor', async ({ page }, testInfo) => {

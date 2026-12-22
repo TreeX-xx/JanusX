@@ -1,6 +1,6 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
-import * as monaco from 'monaco-editor/esm/vs/editor/editor.main'
+import { EditorView } from '@codemirror/view'
 import { StandaloneFileEditor } from '../../../src/renderer/src/components/StandaloneFileEditor'
 import { useEditorStore } from '../../../src/renderer/src/stores/editor'
 import { useThemeStore } from '../../../src/renderer/src/stores/theme'
@@ -27,8 +27,12 @@ const harness = {
   baselines: {} as Record<string, string>,
   baselineCalls: 0, saves: [] as string[], links: [] as string[], closed: 0, failSave: false,
   copiedPaths: [] as string[], revealedPaths: [] as string[], failPathAction: false,
-  editors: () => monaco.editor.getEditors(),
-  diffEditors: () => monaco.editor.getDiffEditors(),
+  editor: () => EditorView.findFromDOM(document.querySelector('.cm-editor:not(.cm-merge-a)')!)!,
+  scrollToLine(line: number) {
+    const view = this.editor()
+    view.dispatch({ effects: EditorView.scrollIntoView(view.state.doc.line(line).from, { y: 'start', yMargin: 0 }) })
+  },
+  cursorLine() { const { state } = this.editor(); return state.doc.lineAt(state.selection.main.head).number },
   state: () => useEditorStore.getState(),
   setTheme: (theme: 'dark' | 'planche') => useThemeStore.getState().applyExternal(theme),
   emitFileChange: (payload: Parameters<Parameters<typeof window.electron.fileTree.onChanged>[0]>[0]) => {

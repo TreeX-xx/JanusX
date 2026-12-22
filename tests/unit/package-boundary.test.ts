@@ -8,6 +8,7 @@ const inclusions = ['**/*', 'package.json']
 
 const treeExclusions = [
   '  - !.agents{,/**/*}',
+  '  - !.weave{,/**/*}',
   '  - !.cache{,/**/*}',
   '  - !.claude{,/**/*}',
   '  - !.codex{,/**/*}',
@@ -18,6 +19,7 @@ const treeExclusions = [
   '  - !apps{,/**/*}',
   '  - !scripts/android-lab{,/**/*}',
   '  - !scripts/remote-lab{,/**/*}',
+  '  - !scripts/performance{,/**/*}',
   '  - !scripts/plugins{,/**/*}',
   '  - !design{,/**/*}',
   '  - !_design{,/**/*}',
@@ -96,6 +98,11 @@ describe('package boundary parser', () => {
     const yaml = filesYaml(['  - **/*', '  - package.json', ...treeExclusions.filter((p) => !p.includes('src'))])
 
     expect(() => validateFilePatterns(parseFilesList(yaml))).toThrow(/must exclude.*src/)
+  })
+
+  it('keeps editor benchmarks and their isolated dependencies out of the production package', () => {
+    const yaml = filesYaml(['  - **/*', '  - package.json', ...treeExclusions.filter(p => !p.includes('scripts/performance'))])
+    expect(() => validateFilePatterns(parseFilesList(yaml))).toThrow(/must exclude.*scripts\/performance/)
   })
 
   it('requires downloadable plugin trees to be excluded and rejects explicit payload reinclusion', () => {

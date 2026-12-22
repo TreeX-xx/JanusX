@@ -16,7 +16,7 @@
 
 1. 在 `definition.ts` 仿 `PLANCHE_THEME_DEFINITION` 写一份 `ThemeDefinition`
   （`tokens` 必须覆盖 `tokens.ts` 的 `SEMANTIC_TOKENS` 全表，`xterm` 全量 21 键，
-   `monaco.colors` 只允许 `#RRGGBB[/AA]`，测试会卡）。
+   `editor` 只允许 `#RRGGBB[/AA]`，测试会卡）。
 2. 在 `registry.ts` 注册内置主题，同步 `BUILT_IN_THEME_IDS`、中英文名称及 SDK 的允许基底。
    运行时 `defineTheme()` 注册的主题由 `applyThemeToDocument()` 应用完整变量，不需要生成 CSS。
 3. 跑 `npm run theme:css`，提交应用 `themes.generated.css` 和公开 SDK 的 `theme.css`。两份生成物同源，不手工维护副本；更新 SDK 后按官方插件构建流程更新相关归档锁。
@@ -36,11 +36,11 @@
 - 主应用终端品牌统一使用 `TerminalPresetIcon`，组件管理 Codex 滤镜和 OpenCode／Janus 中性笔画；设置、用量与通知不再自行反色或添加品牌专用底板。
 - 给动态颜色加透明度使用 `color-mix()`；不要拼接十六进制后缀，因为主题颜色可能是 CSS 变量或 `rgb()`。
 - `surface-tint`、`surface-shade` 和 `shadow-color` 区分表面叠色与投影，透明度使用 `color-mix()`；眼部高光和辉光强度使用 `glow-core/strength`，圆桌材质使用 `roundtable-*`。
-- `::selection`、Monaco 选区兜底和原生控件 `color-scheme` 由主题管理。不要按主题 ID 分支选色；确需区分明暗行为时读取 `base`。
+- `::selection`、CodeMirror 选区兜底和原生控件 `color-scheme` 由主题管理。不要按主题 ID 分支选色；确需区分明暗行为时读取 `base`。
 - 结构性皮肤（如灵动岛眼形、胶囊几何）不进 definition，手写 CSS 覆盖，
   选择器与 DOM 对齐（参考 `13-janus-planche.css`）。
 - 改完 definition 必跑：`npm run theme:css && npx tsc --noEmit`
-  + `npx vitest run tests/unit/theme-registry.test.ts tests/unit/white-theme.test.ts tests/unit/theme-audit.test.ts tests/unit/monaco-theme.test.ts tests/unit/plugin-themes.test.ts`。
+  + `npx vitest run tests/unit/theme-registry.test.ts tests/unit/white-theme.test.ts tests/unit/theme-audit.test.ts tests/unit/editor-theme.test.ts tests/unit/plugin-themes.test.ts`。
 
 ## 插件
 

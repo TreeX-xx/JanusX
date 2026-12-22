@@ -115,9 +115,13 @@ for (const requiredRoot of REQUIRED_ARCHIVE_ROOTS) {
 const CLOSURE_EXCEPTIONS = new Map([
   ['electron', 'the built-in Electron module answers `import "electron"`; node_modules/electron exports an exe path'],
   ['typescript', 'declared by the MCP and Lark SDKs, required by neither at runtime'],
-  ['monaco-editor', 'bundled into out/renderer as renderer assets'],
   ['@napi-rs/canvas', 'optional PDF.js Node backend; PDF previews use Chromium Canvas'],
 ])
+
+// CodeMirror is renderer-only. Include its lazy surface and the large JSON validator.
+for (const pattern of [/^out\/renderer\/assets\/EditorSurface-.*\.js$/, /^out\/renderer\/assets\/json\.worker-.*\.js$/]) {
+  if (![...asarEntries].some(entry => pattern.test(entry))) throw new Error(`Packaged editor resource missing: ${pattern}`)
+}
 
 // PDF preview is renderer-only. Removing its optional native backend must not
 // remove the actual viewer, worker or offline resources shipped to Chromium.

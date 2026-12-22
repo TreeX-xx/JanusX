@@ -73,7 +73,6 @@ describe('theme registry (M1 unified structure)', () => {
       id: 'theme-test-sepia',
       label: 'Sepia (test only)',
       tokens: { ...base.tokens, 'shell-canvas': '#f4ecd8' },
-      monacoName: 'janusx-test-sepia',
     }
     defineTheme(sepia)
     try {
@@ -95,7 +94,7 @@ describe('theme registry (M1 unified structure)', () => {
   })
 
   it.each(['dark', 'white'] as const)('keeps %s controls, selections and editor highlights neutral', id => {
-    const { tokens, selection, xterm, monaco } = getThemeDefinition(id)
+    const { tokens, selection, xterm, editor } = getThemeDefinition(id)
     const ink = tokens['workbench-neutral']
     expect(ink).toBe(id === 'dark' ? '#cecece' : '#464b50')
     expect(tokens['wordmark-accent']).not.toBe(ink)
@@ -108,11 +107,11 @@ describe('theme registry (M1 unified structure)', () => {
     expect(selection).toBe(tokens['selection-background'])
     expect(xterm.selectionBackground).toBe(selection)
     expect(xterm.cursor).toBe(ink)
-    expect(monaco.colors['editor.selectionBackground']).toBe(selection)
+    expect(editor['editor.selectionBackground']).toBe(selection)
     for (const slot of ['editorCursor.foreground', 'focusBorder', 'editor.inactiveSelectionBackground',
       'inputOption.activeBackground', 'inputOption.activeBorder', 'editor.findMatchBackground',
       'editor.findMatchBorder', 'editor.findMatchHighlightBackground']) {
-      expect(monaco.colors[slot].slice(0, 7), slot).toBe(ink)
+      expect(editor[slot].slice(0, 7), slot).toBe(ink)
     }
   })
 
@@ -145,10 +144,10 @@ describe('theme registry (M1 unified structure)', () => {
     expect(generated).toBe(checkedIn)
   })
 
-  it('uses only hex colors in every registered monaco theme', () => {
+  it('uses only hex colors in every registered editor theme', () => {
     for (const definition of listThemeDefinitions()) {
       if (definition.id.startsWith('theme-test-')) continue
-      for (const [key, value] of Object.entries(definition.monaco.colors)) {
+      for (const [key, value] of Object.entries(definition.editor)) {
         expect(value, `${definition.id}:${key}`).toMatch(/^#(?:[0-9a-f]{6}|[0-9a-f]{8})$/i)
       }
     }

@@ -36,6 +36,9 @@ import {
   recoverTerminalViewportAndSync,
   type TerminalGeometrySize,
 } from '@/lib/terminal-viewport-resize'
+import { terminalFileLinks } from '@/lib/terminal-output-links'
+import { openTerminalFile } from '@/lib/open-terminal-file'
+import { warmupEditorRuntime } from '@/lib/editor-warmup'
 import { createTerminalOutputScheduler } from '@/lib/terminal-output-scheduler'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { useThemeDefinition, useThemeStore } from '@/stores/theme'
@@ -212,6 +215,10 @@ export const CLITerminal = memo(function CLITerminal({
     const fitAddon = new FitAddon()
     term.loadAddon(fitAddon)
     term.open(containerRef.current)
+    const fileLinks = term.registerLinkProvider(terminalFileLinks(term, ({ path, location }) => {
+      const terminal = useWorkspaceStore.getState().terminals.find(item => item.id === terminalId)
+      if (terminal) openTerminalFile(terminal, path, location)
+    }, warmupEditorRuntime))
 
     const terminalPreset = useWorkspaceStore.getState().terminals.find(
       (terminal) => terminal.id === terminalId,
@@ -415,9 +422,18 @@ export const CLITerminal = memo(function CLITerminal({
     }
 
     const recoveryScheduler = createTerminalRecoveryScheduler()
-    const scheduleRecovery = () => recoveryScheduler.schedule(() => fitAndSync())
+    let backgroundResize: number | undefined
+    const cancelBackgroundResize = () => {
+      if (backgroundResize !== undefined) window.clearTimeout(backgroundResize)
+      backgroundResize = undefined
+    }
+    const scheduleRecovery = () => {
+      cancelBackgroundResize()
+      recoveryScheduler.schedule(() => fitAndSync())
+    }
     fitRef.current = scheduleRecovery
     activateViewportRef.current = () => {
+      cancelBackgroundResize()
       const host = containerRef.current
       if (!host || !workspaceVisibleRef.current) return
       if (fittedHostSize?.width === host.clientWidth && fittedHostSize?.height === host.clientHeight) {
@@ -440,7 +456,13 @@ export const CLITerminal = memo(function CLITerminal({
 
     // Panel folding and native window zoom both change the host box before they settle.
     const observer = new ResizeObserver(() => {
-      scheduleRecovery()
+      // A conversation keeps its terminal mounted behind the transcript.
+      // Resizing the hidden DOM renderer synchronously measures every glyph.
+      // Coalesce layout changes while opening a pane. Initial replay, active
+      // screens and alternate-screen TUIs still take the immediate path.
+      if (!visibleRef.current && fittedHostSize && term.buffer.active.type === 'normal') {
+        if (backgroundResize === undefined) backgroundResize = window.setTimeout(scheduleRecovery, 150)
+      } else scheduleRecovery()
     })
     observer.observe(hostElement)
     if (hostParent) {
@@ -573,12 +595,14 @@ export const CLITerminal = memo(function CLITerminal({
       document.removeEventListener('visibilitychange', handleWindowRecovery)
       hostElement.removeEventListener('wheel', markViewportInteraction, { capture: true })
       hostElement.removeEventListener('keydown', handleViewportKeyDown, { capture: true })
+      cancelBackgroundResize()
       recoveryScheduler.cancel()
       if (visibilityRecoveryTimerRef.current !== null) {
         window.clearTimeout(visibilityRecoveryTimerRef.current)
         visibilityRecoveryTimerRef.current = null
       }
       unsubscribe()
+      fileLinks.dispose()
       term.dispose()
       termRef.current = null
       if (fitRef.current) fitRef.current = null

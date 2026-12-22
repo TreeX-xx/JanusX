@@ -198,7 +198,7 @@ test('file opens share one workspace editor window and switch existing tabs', as
     await expect(editorPage.locator('#root')).not.toBeEmpty()
     await expect(editorPage.locator('[data-editor-window-state="ready"]')).toBeVisible()
     await expect(editorPage.locator('[data-editor-window-state="error"]')).toHaveCount(0)
-    await expect(editorPage.locator('.monaco-editor')).toBeVisible({ timeout: 30_000 })
+    await expect(editorPage.locator('.cm-editor')).toBeVisible({ timeout: 30_000 })
     await expect(editorPage.locator('html')).toHaveAttribute('data-theme', 'dark')
     await expect.poll(() => editorPage.evaluate(() => (window as any).editorThemeFrames.length)).toBeGreaterThan(0)
     const frames = await editorPage.evaluate(() => (window as any).editorThemeFrames as Array<{ theme: string; background: string }>)
@@ -218,7 +218,7 @@ test('file opens share one workspace editor window and switch existing tabs', as
     const tabs = editorPage.locator('[data-editor-tab]')
     await expect(tabs).toHaveCount(2)
     await expect(tabs.filter({ hasText: 'second.ts' })).toHaveAttribute('data-active', 'true')
-    const code = editorPage.locator('.monaco-editor .view-lines')
+    const code = editorPage.locator('.cm-content')
     await expect(code).toContainText('export const second = true')
 
     const dragRegion = editorPage.locator('[data-editor-drag-region]')
@@ -280,14 +280,14 @@ test('native editor close uses the themed dialog and respects save failure and d
       await main.evaluate(payload => (window as any).electron.window.openEditor(payload), { filePath, workspacePath, floating: true })
       await expect.poll(() => editorWindows(application!).length).toBe(1)
       const page = editorWindows(application!)[0]
-      await expect(page.locator('.monaco-editor')).toBeVisible({ timeout: 30_000 })
+      await expect(page.locator('.cm-editor')).toBeVisible({ timeout: 30_000 })
       return page
     }
     const nativeClose = () => application!.evaluate(({ BrowserWindow }) => {
       BrowserWindow.getAllWindows().find(window => new URL(window.webContents.getURL()).searchParams.get('editorWindow') === '1')?.close()
     })
     let page = await open()
-    await page.locator('.monaco-editor').click()
+    await page.locator('.cm-editor').click()
     await page.keyboard.press('Control+End')
     await page.keyboard.type('// saved edit')
     await nativeClose()
@@ -302,7 +302,7 @@ test('native editor close uses the themed dialog and respects save failure and d
     expect(await readFile(filePath, 'utf8')).toContain('// saved edit')
 
     page = await open()
-    await page.locator('.monaco-editor').click()
+    await page.locator('.cm-editor').click()
     await page.keyboard.press('Control+End')
     await page.keyboard.type('// must stay unsaved')
     await application.evaluate(({ ipcMain }) => {
@@ -364,7 +364,7 @@ test('HTML editor opens files above 32 MiB, serves local resources and previews 
     const url = await page.locator('iframe').getAttribute('src')
     expect(url).toMatch(/^http:\/\/127\.0\.0\.1:/)
     await page.getByRole('radio', { name: /^(双栏|Split)$/ }).click()
-    await page.locator('.monaco-editor').click()
+    await page.locator('.cm-editor').click()
     await page.keyboard.press('Control+End')
     await page.keyboard.insertText('<p id="draft">Unsaved preview</p>')
     await expect(frame.locator('#draft')).toHaveText('Unsaved preview')

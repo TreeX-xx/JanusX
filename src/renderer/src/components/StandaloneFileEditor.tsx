@@ -1,5 +1,5 @@
 import { WindowControls } from './WindowControls'
-import { ScrollArea } from '@janusx/ui'
+import { Button, ScrollArea } from '@janusx/ui'
 import { useCallback, useEffect, useMemo, useRef, useState, useImperativeHandle, type Ref, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import { useEditorCloseDialog } from './EditorCloseDialog'
@@ -8,10 +8,10 @@ import { FileTypeIcon } from './FileTypeIcon'
 import paneTabs from './TerminalArea.module.css'
 import { SlidingSelection } from '@/components/shared/SlidingSelection'
 import { DiffCounts } from '@/components/shared/DiffCounts'
-import { invalidateEditorFileCache, useEditorStore } from '@/stores/editor'
+import { editorDocument, invalidateEditorFileCache, useEditorStore } from '@/stores/editor'
 import { useThemeStore } from '@/stores/theme'
 import { GitCompareArrows, Dock, ExternalLink, X, Pin, PinOff, RefreshCw, Save, Search, Copy, FolderOpen } from 'lucide-react'
-import { isEditorFindShortcut, isMonacoKeyboardEvent, openEditorFind, watchFindWidgetControls, type FindableEditor } from '@/lib/editor-find'
+import { isEditorFindShortcut, openEditorFind, type FindableEditor } from '@/lib/editor-find'
 import { attachWheelScrollX, revealStripItem } from '@/lib/wheel-scroll-x'
 import { classifyFile } from '@/lib/file-classification'
 import { resolveFilePresentation } from '@/lib/file-presentation'
@@ -68,7 +68,7 @@ export function StandaloneFileEditor({ embedded = false, active = true, focused 
   const closeFile = useEditorStore((state) => state.closeFile)
   const updateContent = useEditorStore((state) => state.updateContent)
   const saveFile = useEditorStore((state) => state.saveFile)
-  const reloadOpenFile = useEditorStore((state) => state.reloadOpenFile)
+  const reviewDisk = useEditorStore(state => state.reviewDisk)
   const activeFile = openFiles.find((file) => file.id === activeFileId) ?? null
   const [pathActionMessage, setPathActionMessage] = useState<{ fileId: string; failed: boolean; detail?: string } | null>(null)
   useEffect(() => { setPathActionMessage(null) }, [activeFileId])
@@ -100,19 +100,41 @@ export function StandaloneFileEditor({ embedded = false, active = true, focused 
     if (!active || !editorParams || !viewedPath) return
     window.electron.window.reportEditorViewed({ filePath: viewedPath, workspacePath: editorParams.workspacePath })
   }, [active, viewedPath, editorParams])
-  const unwatchFindControlsRef = useRef<(() => void) | null>(null)
   // 正式入口在 React 挂载前加载主题；保留幂等调用，供直接挂载组件的宿主初始化。
   // weave:workbench-appearance-theme
   useEffect(() => {
     void useThemeStore.getState().load()
   }, [])
+  const pendingFind = useRef<string | null>(null)
   const handleEditorMount = useCallback((editor: FindableEditor | null) => {
     findEditorRef.current = editor
-    unwatchFindControlsRef.current?.()
-    unwatchFindControlsRef.current = editor ? watchFindWidgetControls(editor.getDomNode?.()) : null
-  }, [])
+    if (editor && activeFileId && pendingFind.current === activeFileId) {
+      pendingFind.current = null
+      openEditorFind(editor)
+    }
+  }, [activeFileId])
+  useEffect(() => { pendingFind.current = null }, [activeFileId])
 
-  useEffect(() => () => unwatchFindControlsRef.current?.(), [])
+  // Find and compare also work when Markdown or HTML is showing only the
+  // preview. Keep that preview visible and open its source alongside it.
+  const showSource = useCallback(() => {
+    if (!activeFileId) return
+    const store = useEditorStore.getState()
+    const file = store.openFiles.find(item => item.id === activeFileId)
+    if ((file?.viewType === 'markdown' || file?.viewType === 'html') && (file.viewState?.previewMode ?? 'preview') === 'preview') {
+      store.updateViewState(activeFileId, { previewMode: 'split' })
+    }
+  }, [activeFileId])
+  const requestFind = useCallback(() => {
+    if (openEditorFind(findEditorRef.current)) return
+    pendingFind.current = activeFileId
+    showSource()
+  }, [activeFileId, showSource])
+  const toggleCompare = () => {
+    if (diffFileId !== activeFileId) showSource()
+    setDiffFileId(diffFileId === activeFileId ? null : activeFileId)
+  }
+  const canFind = Boolean(!pluginReadOnly && activeFile && !activeFile.error && isTextFileView(activeFile.viewType))
 
   // 标签条横向滚动条隐藏，竖向滚轮换轴横向滚、选中 tab 自动入视口 — weave:workbench-files-preview-style
   useEffect(() => {
@@ -145,28 +167,45 @@ export function StandaloneFileEditor({ embedded = false, active = true, focused 
     const workspacePath = editorParams.workspacePath
     return window.electron.fileTree.onChanged((payload) => {
       if (payload.workspacePath !== workspacePath) return
-      invalidateEditorFileCache(workspacePath)
+      invalidateEditorFileCache(payload.changedFilePath || workspacePath)
       void useEditorStore.getState().reloadOpenFiles(workspacePath, payload.changedFilePath ?? null)
     })
   }, [editorParams, embedded])
 
   // +N/−N 徽标取 git 变更统计，零隐藏，与会话侧同源 — weave:workbench-files-preview-style
   const [changeStats, setChangeStats] = useState<ReadonlyMap<string, { additions: number; deletions: number }>>(new Map())
-  const refreshChangeStats = useCallback(() => {
+  useEffect(() => {
     const workspacePath = editorParams?.workspacePath
-    if (!workspacePath) { setChangeStats(new Map()); return }
-    void window.electron.git.status(workspacePath).then((status) => {
-      const next = new Map<string, { additions: number; deletions: number }>()
-      for (const change of status.changes) {
-        const additions = change.additions ?? 0
-        const deletions = change.deletions ?? 0
-        if (additions > 0 || deletions > 0) next.set(change.path, { additions, deletions })
-      }
-      setChangeStats(next)
-    }).catch(() => setChangeStats(new Map()))
+    setChangeStats(new Map())
+    if (!workspacePath) return
+    let generation = 0
+    let timer: ReturnType<typeof setTimeout>
+    const refresh = () => {
+      const request = ++generation
+      void window.electron.git.status(workspacePath).then(status => {
+        if (request !== generation) return
+        const next = new Map<string, { additions: number; deletions: number }>()
+        for (const change of status.changes) {
+          const additions = change.additions ?? 0
+          const deletions = change.deletions ?? 0
+          if (additions > 0 || deletions > 0) next.set(change.path, { additions, deletions })
+        }
+        setChangeStats(next)
+      }).catch(() => { if (request === generation) setChangeStats(new Map()) })
+    }
+    const unsubscribe = window.electron.fileTree.onChanged(payload => {
+      if (payload.workspacePath !== workspacePath) return
+      clearTimeout(timer)
+      timer = setTimeout(refresh, 250)
+    })
+    // Keep Git scanning out of the editor's first frame.
+    timer = setTimeout(refresh, 150)
+    return () => {
+      generation++
+      clearTimeout(timer)
+      unsubscribe()
+    }
   }, [editorParams?.workspacePath])
-  useEffect(() => { refreshChangeStats() }, [refreshChangeStats])
-  useEffect(() => window.electron.fileTree.onChanged(() => { refreshChangeStats() }), [refreshChangeStats])
 
   const closeWindow = useCallback(() => {
     if (embedded) useEditorStore.getState().closePanel()
@@ -190,7 +229,8 @@ export function StandaloneFileEditor({ embedded = false, active = true, focused 
     void window.electron.git.fileBaseline(editorParams.workspacePath, file.path)
       .then(baseline => {
         if (cancelled) return
-        setBaselineContent(baseline?.available ? baseline.content : undefined)
+        // The editable text excludes the UTF-8 signature. Match that view on HEAD.
+        setBaselineContent(baseline?.available ? baseline.content.replace(/^\uFEFF/, '') : undefined)
         setBaselineFileId(file.id)
         setBaselineStatus(baseline?.available ? null : 'unavailable')
       })
@@ -200,13 +240,12 @@ export function StandaloneFileEditor({ embedded = false, active = true, focused 
 
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
-      if (!focused) return
-      if (isEditorFindShortcut(event) && findEditorRef.current && !isMonacoKeyboardEvent(event)) {
+      if (!focused || event.defaultPrevented || event.isComposing || transferring) return
+      if (canFind && isEditorFindShortcut(event)) {
         event.preventDefault()
-        void openEditorFind(findEditorRef.current)
+        requestFind()
         return
       }
-      if (transferring) return
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
         event.preventDefault()
         if (activeFileId && !pluginReadOnly) void saveFile(activeFileId)
@@ -214,9 +253,7 @@ export function StandaloneFileEditor({ embedded = false, active = true, focused 
     }
     document.addEventListener('keydown', handler)
     return () => document.removeEventListener('keydown', handler)
-  }, [focused, activeFileId, saveFile, transferring, pluginReadOnly])
-
-  useEffect(() => { findEditorRef.current = null }, [activeFileId])
+  }, [focused, activeFileId, saveFile, transferring, pluginReadOnly, canFind, requestFind])
 
   useEffect(() => {
     if (embedded) return
@@ -233,6 +270,12 @@ export function StandaloneFileEditor({ embedded = false, active = true, focused 
     setTransferring(true)
     setTransferError(null)
     try {
+      // Do not move a draft with the old version while a save is replacing
+      // its disk baseline. Keep failures and conflicts visible in this host.
+      const pending = openFiles.flatMap(file => editorDocument(file).saving ?? [])
+      if (pending.length && (await Promise.all(pending)).includes(false)) return
+      if (useEditorStore.getState().workspacePath !== editorParams.workspacePath) return
+      findEditorRef.current?.savePosition()
       const payload = { filePath: activeFile.absolutePath, workspacePath: editorParams.workspacePath, session: useEditorStore.getState().exportSession() }
       const result = embedded
         ? await window.electron.window.openEditor({ ...payload, floating: true })
@@ -242,14 +285,13 @@ export function StandaloneFileEditor({ embedded = false, active = true, focused 
     } catch {
       setTransferError(t('editor:fileEditor.transferFailed'))
     } finally { setTransferring(false) }
-  }, [activeFile, editorParams, embedded, transferring, t])
+  }, [activeFile, openFiles, editorParams, embedded, transferring, t])
 
   const titlebarDrag = embedded ? {} : { WebkitAppRegion: 'drag' } as CSSProperties
   const noDrag = { WebkitAppRegion: 'no-drag' } as CSSProperties
   const diffEnabled = Boolean(activeFile && diffFileId === activeFile.id)
   const activeBaselineContent = diffEnabled && baselineFileId === activeFile?.id ? baselineContent : undefined
-  const canFind = Boolean(!pluginReadOnly && activeFile && isTextFileView(activeFile.viewType))
-  const canSave = canFind
+  const canSave = canFind && !activeFile?.isLoading && !activeFile?.error
 
   return (
     <ViewerActive.Provider value={active}>
@@ -307,8 +349,9 @@ export function StandaloneFileEditor({ embedded = false, active = true, focused 
                     type="button"
                     className="relative shrink-0 border-0 bg-transparent p-0 hover:opacity-80"
                     style={{ color: 'var(--shell-accent-strong)' }}
-                    title="Disk version changed ? click to reload"
-                    onClick={() => void reloadOpenFile(file.absolutePath)}
+                    title={t('editor:fileEditor.reviewDisk')}
+                    data-editor-review
+                    onClick={() => { setActiveFile(file.id); void reviewDisk(file.id) }}
                   >
                     <RefreshCw size={11} strokeWidth={2} />
                   </button>
@@ -340,8 +383,8 @@ export function StandaloneFileEditor({ embedded = false, active = true, focused 
               <FolderOpen size={15} />{t('editor:fileTree.contextMenu.revealInExplorer')}
             </button>
             {compactControls && canFind && <>
-              <button type="button" onClick={() => void openEditorFind(findEditorRef.current)}><Search size={15} />{t('editor:fileEditor.find')}</button>
-              <button type="button" aria-pressed={diffEnabled} onClick={() => setDiffFileId(diffEnabled ? null : activeFileId)}><GitCompareArrows size={15} />{t('editor:fileEditor.compareHead')}</button>
+              <button type="button" onClick={requestFind}><Search size={15} />{t('editor:fileEditor.find')}</button>
+              <button type="button" aria-pressed={diffEnabled} onClick={toggleCompare}><GitCompareArrows size={15} />{t('editor:fileEditor.compareHead')}</button>
             </>}
             <button type="button" disabled={!activeFile || !editorParams || transferring || openFiles.some(file => file.isLoading)}
               onClick={() => void moveSession()}>
@@ -359,15 +402,15 @@ export function StandaloneFileEditor({ embedded = false, active = true, focused 
         {canFind && <>
           <ViewerAction variant="tab" aria-pressed={diffEnabled} data-on={diffEnabled ? 'true' : undefined}
             label={t('editor:fileEditor.compareHead')}
-            onClick={() => setDiffFileId(diffEnabled ? null : activeFileId)} className="editor-wide-action">
+            onClick={toggleCompare} className="editor-wide-action">
             <GitCompareArrows size={15} aria-hidden="true" />
           </ViewerAction>
           <ViewerAction label={t('editor:fileEditor.find')} hint={t('editor:fileEditor.findTitle')}
-            onClick={() => void openEditorFind(findEditorRef.current)} className="editor-wide-action">
+            onClick={requestFind} className="editor-wide-action">
             <Search size={15} aria-hidden="true" />
           </ViewerAction>
         </>}
-        {canSave && <ViewerAction variant="tab" onClick={() => activeFileId && void saveFile(activeFileId)}
+        {canSave && <ViewerAction variant="tab" disabled={Boolean(activeFile?.conflictDisk)} onClick={() => activeFileId && void saveFile(activeFileId)}
           label={t('editor:fileEditor.save')} data-on={activeFile?.isDirty ? 'true' : undefined}
           ><Save size={15} aria-hidden="true" /></ViewerAction>}
       </div>}
@@ -377,13 +420,22 @@ export function StandaloneFileEditor({ embedded = false, active = true, focused 
         {t(pathActionMessage.failed ? 'editor:fileTree.operationFailed' : 'editor:fileEditor.pathCopied')}
         {pathActionMessage.failed && pathActionMessage.detail && `: ${pathActionMessage.detail}`}
       </div>}
-      {activeFile?.saveConflict && <div role="alert" className="px-3 py-1 text-xs text-[var(--shell-diff-del)]">
+      {activeFile?.saveError && <div role="alert" className="px-3 py-1 text-xs text-[var(--shell-diff-del)]">
+        {t('editor:fileEditor.saveFailed', { name: activeFile.name })} {activeFile.saveError}
+      </div>}
+      {activeFile?.saveConflict && <div role="alert" data-editor-conflict className="px-3 py-1 text-xs text-[var(--shell-diff-del)]">
         {t('plugins:documentConflict')}
         {activeFile.conflictDisk && <><p>{t('plugins:conflictReviewHint')}</p>
-          <button type="button" onClick={() => void useEditorStore.getState().saveReviewedConflict(activeFile.id, activeFile.conflictDisk!.version)}>{t('plugins:saveReviewedConflict')}</button>
+          <div className="flex flex-wrap items-start gap-2 py-1 text-[var(--shell-text)]">
+            <Button size="small" variant="primary" onClick={() => void useEditorStore.getState().saveReviewedConflict(activeFile.id, activeFile.conflictDisk!.version)}>{t('plugins:saveReviewedConflict')}</Button>
+            <details key={activeFile.id + activeFile.conflictDisk.version + activeFile.draftRevision}>
+              <summary className="cursor-pointer py-1">{t('editor:fileEditor.reloadDisk')}</summary>
+              <Button size="small" onClick={() => void reviewDisk(activeFile.id, true)}>{t('editor:fileEditor.discardDraft')}</Button>
+            </details>
+          </div>
         </>}
       </div>}
-      {diffEnabled && baselineStatus && <div role="status" className="px-3 py-1 text-xs" style={{ color: 'var(--shell-muted)' }}>
+      {diffEnabled && !activeFile?.saveConflict && baselineStatus && <div role="status" className="px-3 py-1 text-xs" style={{ color: 'var(--shell-muted)' }}>
         {t(baselineStatus === 'loading' ? 'editor:fileEditor.diffLoading' : 'editor:fileEditor.diffUnavailable')}
       </div>}
       <div {...(transferring ? { inert: '' } : {})} className="relative flex-1 overflow-hidden" style={{ minHeight: 0 }}>

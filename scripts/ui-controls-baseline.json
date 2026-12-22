@@ -77,7 +77,7 @@
   "src/renderer/src/components/SidebarRecentSessions.tsx": {"button":5},
   "src/renderer/src/components/SidebarTerminalPopover.tsx": {"button":2},
   "src/renderer/src/components/SidebarWorkspaceGroup.tsx": {"button":3},
-  "src/renderer/src/components/StandaloneFileEditor.tsx": {"button":10},
+  "src/renderer/src/components/StandaloneFileEditor.tsx": {"button":9},
   "src/renderer/src/components/StorageHelp.tsx": {"button":1},
   "src/renderer/src/components/TerminalArea.tsx": {"button":13},
   "src/renderer/src/components/TerminalScrollControls.tsx": {"button":1},

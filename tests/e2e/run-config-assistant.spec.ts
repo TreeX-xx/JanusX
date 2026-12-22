@@ -160,7 +160,7 @@ test('run-config assistant edits via launch-config tools and applies through the
     await page.getByRole('button', { name: '运行配置…', exact: true }).click()
     await expect(field).toHaveValue('draft-entry')
     await launchPage.getByRole('button', { name: '高级编辑', exact: true }).click()
-    await expect(launchPage.locator('[data-jx-scrollbar="monaco"] .monaco-editor')).toBeVisible()
+    await expect(launchPage.locator('.code-editor .cm-editor')).toBeVisible()
     await launchPage.getByRole('button', { name: '快速配置', exact: true }).click()
     await page.setViewportSize({ width: 820, height: 700 })
     await launchPage.getByRole('button', { name: '配置助手', exact: true }).click()
@@ -260,8 +260,12 @@ test('the titlebar opens and saves configuration in the selected linked checkout
     }, project)
     await page.reload()
     await page.locator('.workspace-sidebar .ws').filter({ hasText: 'Checkout project' }).click()
-    await page.getByRole('combobox', { name: '切换分支' }).click()
-    await page.getByRole('option', { name: 'feature', exact: true }).click()
+    // A pending new session can target a different checkout. The sidebar
+    // selects the actual workspace scope owned by the titlebar and editor.
+    const worktree = page.getByRole('button', { name: checkout, exact: true })
+    await worktree.click()
+    await expect(worktree).toHaveAttribute('aria-current', 'true')
+    await expect(page.locator('[data-id="run-project"]')).toHaveAccessibleName(/feature/)
     await page.locator('[data-id="run-project"]').click()
     const config = page.locator('[data-run-config-page]')
     await expect(config.getByTitle(checkout, { exact: true })).toBeVisible()
@@ -272,7 +276,7 @@ test('the titlebar opens and saves configuration in the selected linked checkout
     expect(await page.evaluate(async path => (await window.electron.project.readConfig(path)).data, project)).toBeNull()
     await page.screenshot({ path: info.outputPath('run-config-checkout.png') })
     await page.getByRole('button', { name: '返回工作区' }).click()
-    await expect(page.getByRole('combobox', { name: '切换分支' })).toContainText('feature')
+    await expect(worktree).toHaveAttribute('aria-current', 'true')
   } finally {
     await app?.close().catch(() => undefined)
     await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })

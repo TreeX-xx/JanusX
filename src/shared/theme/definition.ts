@@ -1,8 +1,8 @@
 ﻿/**
  * 主题契约（M1 统一结构的核心）。
  *
- * 一个主题 = 一份 ThemeDefinition：id + 语义令牌 + xterm palette + Monaco theme。
- * 调色只改这里；CSS 变量 / xterm / Monaco 由 scripts/generate-theme-css.mjs
+ * 一个主题 = 一份 ThemeDefinition：id + 语义令牌 + xterm palette + editor palette。
+ * 调色只改这里；CSS 变量 / xterm / editor 由 scripts/generate-theme-css.mjs
  * 从同一份 definition 生成，三端不可能漂移。
  * 扩展新主题：复制 PLANCHE_THEME_DEFINITION 改值 + registry.defineTheme()，详见 README。
  */
@@ -12,12 +12,7 @@ import type { SemanticToken } from './tokens'
 
 export type ThemeBase = 'dark' | 'light'
 
-export interface MonacoThemeDefinition {
-  base: string
-  inherit: boolean
-  rules: readonly unknown[]
-  colors: Record<string, string>
-}
+export type EditorPalette = Record<keyof typeof DARK_EDITOR, string>
 
 export type TerminalStatusKind = 'running' | 'wait' | 'attention' | 'degraded' | 'error'
 
@@ -50,10 +45,7 @@ export interface ThemeDefinition {
   selection: string
   /** 中部工作区 xterm 全量 palette。 */
   xterm: Record<string, string>
-  /** Monaco 注册名。 */
-  monacoName: string
-  /** Monaco 主题体（只允许 #RRGGBB / #RRGGBBAA，Monaco 会静默丢弃 rgba()）。 */
-  monaco: MonacoThemeDefinition
+  editor: EditorPalette
   /** 终端状态点（侧栏圆环/徽标/attention 排序共用，禁止各处自建色值）。 */
   status: Record<TerminalStatusKind, TerminalStatusDefinition>
   /** 上下文用量条三段刻度（宽裕→正常→警告→逼近）。 */
@@ -180,7 +172,7 @@ const SHARED_UI_TOKENS = {
 
 // weave:workbench-appearance-theme
 // Built-in neutral palettes use one opaque ink. Alpha variants stay hex so
-// selection colors are identical in CSS, xterm and Monaco.
+// selection colors are identical in CSS, xterm and editor.
 function neutralControls(ink: string, strong: string, selection: string) {
   return {
     'workbench-neutral': ink,
@@ -332,32 +324,27 @@ const DARK_XTERM = {
   brightWhite: '#f2f2f3',
 } as const
 
-const DARK_MONACO: MonacoThemeDefinition = {
-  base: 'vs-dark',
-  inherit: true,
-  rules: [],
-  colors: {
-    'editor.background': '#151517',
-    'editor.foreground': '#d4d4d4',
-    'editor.lineHighlightBackground': '#1c1c1e',
-    ...editorControls(DARK_TOKENS),
-    'editorLineNumber.foreground': '#444444',
-    'editorLineNumber.activeForeground': '#888888',
-    'editorWidget.background': '#1e1e1f',
-    'editorWidget.foreground': '#e0e0e0',
-    'editorWidget.border': '#2b2b2e',
-    'input.background': '#151517',
-    'input.foreground': '#e0e0e0',
-    'input.border': '#2b2b2e',
-    'toolbar.hoverBackground': '#2b2b2e',
-    // preview-editor-display-style A：正文薄纱（8%）、gutter 色带（30%）、词强调 1:4（32%）
-    'diffEditor.insertedLineBackground': '#37633f14',
-    'diffEditor.removedLineBackground': '#713a3a14',
-    'diffEditor.insertedTextBackground': '#4d8a5852',
-    'diffEditor.removedTextBackground': '#9a4d4d52',
-    'diffEditorGutter.insertedLineBackground': '#5a9d644d',
-    'diffEditorGutter.removedLineBackground': '#bd62624d',
-  },
+const DARK_EDITOR = {
+  'editor.background': '#151517',
+  'editor.foreground': '#d4d4d4',
+  'editor.lineHighlightBackground': '#1c1c1e',
+  ...editorControls(DARK_TOKENS),
+  'editorLineNumber.foreground': '#444444',
+  'editorLineNumber.activeForeground': '#888888',
+  'editorWidget.background': '#1e1e1f',
+  'editorWidget.foreground': '#e0e0e0',
+  'editorWidget.border': '#2b2b2e',
+  'input.background': '#151517',
+  'input.foreground': '#e0e0e0',
+  'input.border': '#2b2b2e',
+  'toolbar.hoverBackground': '#2b2b2e',
+  // preview-editor-display-style A：正文薄纱（8%）、gutter 色带（30%）、词强调 1:4（32%）
+  'diffEditor.insertedLineBackground': '#37633f14',
+  'diffEditor.removedLineBackground': '#713a3a14',
+  'diffEditor.insertedTextBackground': '#4d8a5852',
+  'diffEditor.removedTextBackground': '#9a4d4d52',
+  'diffEditorGutter.insertedLineBackground': '#5a9d644d',
+  'diffEditorGutter.removedLineBackground': '#bd62624d',
 }
 
 export const DARK_THEME_DEFINITION: ThemeDefinition = {
@@ -368,8 +355,7 @@ export const DARK_THEME_DEFINITION: ThemeDefinition = {
   tokens: { ...DARK_TOKENS },
   selection: DARK_TOKENS['selection-background'],
   xterm: { ...DARK_XTERM },
-  monacoName: 'janusx-dark',
-  monaco: DARK_MONACO,
+  editor: DARK_EDITOR,
   status: {
     running: { color: '#6bd89b', background: 'rgba(70, 190, 125, 0.1)' },
     wait: { color: '#8a8a93', background: 'rgba(255,255,255,0.05)' },
@@ -555,41 +541,36 @@ const PLANCHE_XTERM = {
   brightWhite: '#1C343B',
 } as const
 
-const PLANCHE_MONACO: MonacoThemeDefinition = {
-  base: 'vs',
-  inherit: true,
-  rules: [],
-  colors: {
-    'editor.background': '#EFE4C5',
-    'editor.foreground': '#1C343B',
-    'editor.lineHighlightBackground': '#E7D9B4',
-    'editorCursor.foreground': '#D43D2A',
-    'editor.selectionBackground': '#D43D2A2E',
-    'editor.inactiveSelectionBackground': '#D43D2A1F',
-    'editorLineNumber.foreground': '#7a8b90',
-    'editorLineNumber.activeForeground': '#1C343B',
-    'editorWidget.background': '#EFE4C5',
-    'editorWidget.foreground': '#1C343B',
-    'editorWidget.border': '#1C343B',
-    'input.background': '#EFE4C5',
-    'input.foreground': '#1C343B',
-    'input.border': '#1C343B',
-    'focusBorder': '#D43D2A',
-    'inputOption.activeBackground': '#D43D2A1F',
-    'inputOption.activeBorder': '#D43D2A6B',
-    'inputOption.activeForeground': '#D43D2A',
-    'toolbar.hoverBackground': '#DCCFA8',
-    'editor.findMatchBackground': '#D43D2A59',
-    'editor.findMatchBorder': '#D43D2A',
-    'editor.findMatchHighlightBackground': '#D43D2A2E',
-    // preview-editor-display-style A：正文薄纱（8%）、gutter 色带（30%）、词强调 1:4（32%）
-    'diffEditor.insertedLineBackground': '#2E6B5E14',
-    'diffEditor.removedLineBackground': '#D43D2A14',
-    'diffEditor.insertedTextBackground': '#2E6B5E52',
-    'diffEditor.removedTextBackground': '#D43D2A52',
-    'diffEditorGutter.insertedLineBackground': '#2E6B5E4D',
-    'diffEditorGutter.removedLineBackground': '#D43D2A4D',
-  },
+const PLANCHE_EDITOR = {
+  'editor.background': '#EFE4C5',
+  'editor.foreground': '#1C343B',
+  'editor.lineHighlightBackground': '#E7D9B4',
+  'editorCursor.foreground': '#D43D2A',
+  'editor.selectionBackground': '#D43D2A2E',
+  'editor.inactiveSelectionBackground': '#D43D2A1F',
+  'editorLineNumber.foreground': '#7a8b90',
+  'editorLineNumber.activeForeground': '#1C343B',
+  'editorWidget.background': '#EFE4C5',
+  'editorWidget.foreground': '#1C343B',
+  'editorWidget.border': '#1C343B',
+  'input.background': '#EFE4C5',
+  'input.foreground': '#1C343B',
+  'input.border': '#1C343B',
+  'focusBorder': '#D43D2A',
+  'inputOption.activeBackground': '#D43D2A1F',
+  'inputOption.activeBorder': '#D43D2A6B',
+  'inputOption.activeForeground': '#D43D2A',
+  'toolbar.hoverBackground': '#DCCFA8',
+  'editor.findMatchBackground': '#D43D2A59',
+  'editor.findMatchBorder': '#D43D2A',
+  'editor.findMatchHighlightBackground': '#D43D2A2E',
+  // preview-editor-display-style A：正文薄纱（8%）、gutter 色带（30%）、词强调 1:4（32%）
+  'diffEditor.insertedLineBackground': '#2E6B5E14',
+  'diffEditor.removedLineBackground': '#D43D2A14',
+  'diffEditor.insertedTextBackground': '#2E6B5E52',
+  'diffEditor.removedTextBackground': '#D43D2A52',
+  'diffEditorGutter.insertedLineBackground': '#2E6B5E4D',
+  'diffEditorGutter.removedLineBackground': '#D43D2A4D',
 }
 
 export const PLANCHE_THEME_DEFINITION: ThemeDefinition = {
@@ -600,8 +581,7 @@ export const PLANCHE_THEME_DEFINITION: ThemeDefinition = {
   tokens: { ...PLANCHE_TOKENS },
   selection: 'rgba(212, 61, 42, 0.22)',
   xterm: { ...PLANCHE_XTERM },
-  monacoName: 'janusx-planche',
-  monaco: PLANCHE_MONACO,
+  editor: PLANCHE_EDITOR,
   status: {
     running: { color: '#2E6B5E', background: 'rgba(46, 107, 94, 0.12)' },
     wait: { color: 'rgba(28, 52, 59, 0.45)', background: 'rgba(28, 52, 59, 0.06)' },
@@ -768,30 +748,26 @@ export const WHITE_THEME_DEFINITION: ThemeDefinition = {
     brightBlack: '#677384', brightRed: '#be343e', brightGreen: '#176b49', brightYellow: '#78520a',
     brightBlue: '#1455ab', brightMagenta: '#763b94', brightCyan: '#116471', brightWhite: '#202936',
   },
-  monacoName: 'janusx-white',
-  monaco: {
-    base: 'vs', inherit: true, rules: [],
-    colors: {
-      'editor.background': WHITE_TOKENS['shell-canvas'],
-      'editor.foreground': WHITE_TOKENS['shell-text'],
-      'editor.lineHighlightBackground': '#f7f8fa',
-      ...editorControls(WHITE_TOKENS),
-      'editorLineNumber.foreground': '#677384',
-      'editorLineNumber.activeForeground': '#202936',
-      'editorWidget.background': '#ffffff',
-      'editorWidget.foreground': '#202936',
-      'editorWidget.border': '#d3d9e2',
-      'input.background': '#ffffff',
-      'input.foreground': '#202936',
-      'input.border': '#d3d9e2',
-      'toolbar.hoverBackground': '#e9edf3',
-      'diffEditor.insertedLineBackground': '#19744e0f',
-      'diffEditor.removedLineBackground': '#be343e0f',
-      'diffEditor.insertedTextBackground': '#19744e30',
-      'diffEditor.removedTextBackground': '#be343e30',
-      'diffEditorGutter.insertedLineBackground': '#19744e40',
-      'diffEditorGutter.removedLineBackground': '#be343e40',
-    },
+  editor: {
+    'editor.background': WHITE_TOKENS['shell-canvas'],
+    'editor.foreground': WHITE_TOKENS['shell-text'],
+    'editor.lineHighlightBackground': '#f7f8fa',
+    ...editorControls(WHITE_TOKENS),
+    'editorLineNumber.foreground': '#677384',
+    'editorLineNumber.activeForeground': '#202936',
+    'editorWidget.background': '#ffffff',
+    'editorWidget.foreground': '#202936',
+    'editorWidget.border': '#d3d9e2',
+    'input.background': '#ffffff',
+    'input.foreground': '#202936',
+    'input.border': '#d3d9e2',
+    'toolbar.hoverBackground': '#e9edf3',
+    'diffEditor.insertedLineBackground': '#19744e0f',
+    'diffEditor.removedLineBackground': '#be343e0f',
+    'diffEditor.insertedTextBackground': '#19744e30',
+    'diffEditor.removedTextBackground': '#be343e30',
+    'diffEditorGutter.insertedLineBackground': '#19744e40',
+    'diffEditorGutter.removedLineBackground': '#be343e40',
   },
   status: {
     running: { color: '#19744e', background: 'rgba(25,116,78,0.09)' },
