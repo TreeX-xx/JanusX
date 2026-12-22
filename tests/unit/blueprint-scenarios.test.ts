@@ -24,7 +24,6 @@ const index = new Map(topics.map(t => [t.id, t]))
 it('retrieves versioned evidence without conversation history or workspace arguments, separating draft and stale proof', async () => {
   const query = { question: 'Resume?', ref: 'remote#why' }
   const read = vi.fn(async (name: string, params: Record<string, string>) => {
-    if (name === 'weave_context') return { text: '{}' }
     if (name === 'weave_list') return { items: [{ ref: params.view === 'ideas' ? 'maybe' : params.view === 'decisions' ? 'remote#section/why' : 'remote' }] }
     return { hash: reconnect.hash, text: 'Reason for the decision' }
   })
@@ -33,14 +32,42 @@ it('retrieves versioned evidence without conversation history or workspace argum
   expect(result).toMatchObject({ revision: '123', decisions: ['remote#section/why'], review: ['remote#lost'],
     drafts: [{ ref: 'maybe' }], gaps: ['unknown_ref:remote#why'] })
   expect(result.confirmed[0]).toMatchObject({ hash: reconnect.hash, inputs: ['src/remote.ts'], excerpt: 'Reason for the decision' })
-  expect(new Set(read.mock.calls.map(c => c[0]))).toEqual(new Set(['weave_context', 'weave_get', 'weave_list']))
+  expect(read.mock.calls.filter(([name]) => name === 'weave_list').map(([, args]) => args.view))
+    .toEqual(['topics', 'decisions', 'ideas'])
+  expect(read.mock.calls.filter(([name]) => name === 'weave_get').map(([, args]) => args.ref))
+    .toEqual(['remote', 'remote#section/why', 'maybe'])
   for (const invalid of [{ question: ' ' }, { ...query, root: '/tmp' }, { ...query, ref: '../other' }]) {
     expect(briefQuery.safeParse(invalid).success).toBe(false)
   }
   await expect(queryWeave(data, { ...query, ref: 'remote' }, async () => ({ hash: 'new', text: '{}' }))).rejects.toThrow('STALE')
-  const empty = blueprintBrief(await queryWeave(data, { question: 'unknown' }, async () => ({ items: [] })))
+  const miss = vi.fn(async () => ({ items: [] }))
+  const root = { ...reconnect, id: 'project', role: 'module', path: '.weave/module.md' }
+  const empty = blueprintBrief(await queryWeave({ ...data, topics: [...topics, root] }, { question: 'unknown' }, miss))
+  expect(miss).toHaveBeenCalledTimes(1)
   expect(empty.gaps).toContain('no_matches')
   expect(empty.confirmed).toEqual([])
+})
+
+it('uses live check text and scoped quotes, reading each needed original once without bursts', async () => {
+  const data = { topics, revision: '123', issues: [{ path: reconnect.path }] }
+  let active = 0
+  const read = vi.fn(async (name: string, args: Record<string, string>) => {
+    expect(++active).toBe(1)
+    await Promise.resolve()
+    active--
+    if (name === 'weave_list') {
+      if (args.view === 'topics') return { items: [{ ref: 'remote' }, { ref: 'maybe', quote: 'Possible change' }] }
+      return { items: [] }
+    }
+    return { hash: reconnect.hash, text: '---\nid: remote\n---\n# Real body', next: 'more' }
+  })
+  const result = blueprintBrief(await queryWeave(data, { question: 'Resume?', ref: 'remote#lost' }, read))
+  expect(read.mock.calls.map(([name, args]) => [name, args.ref ?? args.view])).toEqual([
+    ['weave_list', 'topics'], ['weave_list', 'decisions'], ['weave_get', 'remote'],
+  ])
+  expect(result.confirmed.map(item => item.excerpt)).toEqual(['Resume', '# Real body'])
+  expect(result.drafts[0].excerpt).toBe('Possible change')
+  expect(result.gaps).toEqual(expect.arrayContaining(['anchor_issues', 'partial:remote', 'partial:maybe']))
 })
 
 it('branches without overwriting a saved version and only suspends changed evidence on re-import', async () => {

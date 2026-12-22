@@ -14,8 +14,8 @@ type Topic = {
   sections: { key: string; kind: string; title: string }[]
   checks: { key: string; expect: string; status: string; rules?: string[]; inputs?: string[] }[]
 }
-type Index = { revision: string; topics: Topic[]; issues: unknown[] }
-type Read = (name: 'weave_list' | 'weave_get' | 'weave_context', args: Record<string, string>) =>
+type Index = { revision: string; topics: Topic[]; issues: { path?: string }[] }
+type Read = (name: 'weave_list' | 'weave_get', args: Record<string, string>) =>
   Promise<{ items?: Hit[]; text?: string; next?: string; hash?: string }>
 
 // Retrieval is bounded independently of project size. Use the index for live status,
@@ -45,38 +45,42 @@ export async function queryWeave(index: Index, query: z.infer<typeof briefQuery>
   if (query.ref && selected) add({ ref: query.ref })
   else if (query.ref) gaps.add('unknown_ref:' + query.ref)
 
-  const [global, modules, decisions, requirements, ideas] =
-    await Promise.all(['topics', 'modules', 'decisions', 'requirements', 'ideas'].map(v => search(v)))
-  const anchor = selected || (global[0] && locate(global[0].ref)) || (modules[0] && locate(modules[0].ref))
-  let scope = anchor?.role === 'module' ? anchor.id : anchor?.module
-  if (anchor) {
-    const context = await read('weave_context', { ref: anchor.id })
-    if (context.next) gaps.add('partial_context')
-    if (context.text && !context.next) {
-      const detail = JSON.parse(context.text) as { module?: string; issues?: unknown[] }
-      if (!scope) scope = detail.module
-      if (detail.issues?.length) gaps.add('anchor_issues')
-    }
-    if (query.ref && selected) add({ ref: selected.id })
-  }
-  const [nearDecisions, nearRequirements] = scope && scope !== root?.id
-    ? await Promise.all([search('decisions', scope), search('requirements', scope)]) : [[], []]
-  const inScope = (hit: Hit) => {
+  // The workbench already has the module tree, issues and live checks for this revision.
+  const global = await search('topics')
+  const anchor = selected || (global[0] && locate(global[0].ref))
+  const scope = anchor?.role === 'module' ? anchor.id : anchor?.module
+  if (anchor && index.issues.some(issue => issue.path === anchor.path)) gaps.add('anchor_issues')
+  if (selected) add({ ref: selected.id })
+  const inModule = (entry?: Topic) => {
     if (!scope || scope === root?.id) return true
-    let topic = locate(hit.ref)
+    let topic = entry
     for (let depth = 0; topic && depth < 8; depth++) {
       if (topic.id === scope) return true
       topic = topic.module ? byId.get(topic.module) : undefined
     }
     return false
   }
-  add(global.find(inScope))
+  const inScope = (hit: Hit) => inModule(locate(hit.ref))
+  const local = global.filter(inScope)
+  if (local.length < global.length) gaps.add('outside_scope')
+  add(local[0])
   if (scope) add({ ref: scope })
-  add(nearDecisions.find(inScope) ?? decisions.find(inScope))
-  add(nearRequirements.find(inScope) ?? requirements.find(inScope))
-  add(ideas.find(inScope))
-  add(global.filter(inScope)[1])
-  if ([...decisions, ...requirements, ...ideas].some(hit => !inScope(hit))) gaps.add('outside_scope')
+  // Topics include modules and all three roles. Only fill gaps, using one scoped
+  // search per missing role. The decisions view also indexes inline sections.
+  if (anchor) {
+    const candidates = [...byId.values()].filter(inModule)
+    for (const role of ['decision', 'requirement', 'idea']) {
+      const hit = local.find(h => locate(h.ref)?.role === role)
+      if (hit) add(hit)
+      else if (candidates.some(t => t.role === role || role === 'decision' && t.sections.some(s => s.kind === role))) {
+        const module = scope && scope !== root?.id && byId.get(scope)?.state === 'confirmed' ? scope : undefined
+        const matches = await search(role + 's', module)
+        if (matches.some(h => !inScope(h))) gaps.add('outside_scope')
+        add(matches.find(inScope))
+      }
+    }
+  }
+  add(local[1])
   if (!topics.size) gaps.add('no_matches')
   const related = new Set<string>()
   for (const { ref } of topics.values()) {
@@ -87,34 +91,36 @@ export async function queryWeave(index: Index, query: z.infer<typeof briefQuery>
     }
   }
   for (const ref of related) add({ ref })
-  if (root) add({ ref: root.id })
+  if (root && !scope && topics.size) add({ ref: root.id })
   if (index.issues.length) gaps.add('index_issues')
   if (topics.size > 9) gaps.add('source_limit')
 
-  const excerpts = await Promise.all([...topics.values()].slice(0, 9).map(async hit => {
+  const excerpts = []
+  for (const hit of [...topics.values()].slice(0, 9)) {
     const t = locate(hit.ref)!
     const part = hit.ref.split('#')[1]
     const section = t.sections.find(s => part === 'section/' + s.key)
     const checks = t.checks.filter(c => !part || section || c.key === part)
     const selectedKey = hit.at?.split('#')[1]
     if (selectedKey) checks.sort((a, b) => Number(b.key === selectedKey) - Number(a.key === selectedKey))
-    const original = await read('weave_get', { ref: hit.ref })
-    if (!original.text || original.hash !== t.hash) throw Error('BRIEF_STALE')
-    let excerpt = original.text
-    if (!part && excerpt.startsWith('---')) {
-      // A long front matter block can fill the entire first page.
-      for (let n = 0, cursor = original.next; cursor && n < 2 && !/\n---\r?\n/.test(excerpt); n++) {
-        const more = await read('weave_get', { ref: hit.ref, cursor })
-        if (more.hash && more.hash !== t.hash) throw Error('BRIEF_STALE')
-        excerpt += more.text ?? ''
-        cursor = more.next
-      }
-      excerpt = excerpt.replace(/^---\r?\n[\s\S]*?(?:\n---\r?\n|$)/, '')
+    // The caller rechecks the index revision after retrieval. Reuse its exact
+    // check text and secondary search quotes without fetching the same data again.
+    let excerpt = part && !section ? checks[0].expect : undefined
+    let partial = false
+    if (!excerpt && hit.quote && !part && t !== anchor && t.id !== scope && !related.has(t.id)) {
+      excerpt = hit.quote
+      partial = true
     }
-    if (part && !section) excerpt = checks[0].expect
+    if (!excerpt) {
+      const original = await read('weave_get', { ref: hit.ref })
+      if (!original.text || original.hash !== t.hash) throw Error('BRIEF_STALE')
+      partial = !!original.next
+      excerpt = original.text
+      if (!part) excerpt = excerpt.replace(/^\uFEFF?---\r?\n[\s\S]*?(?:\n---\r?\n|$)/, '')
+    }
     excerpt = excerpt.trim() || hit.quote || t.progress?.summary || t.title
     const rules = [...new Set([...(t.rules ?? []), ...checks.flatMap(c => c.rules ?? [])])]
-    if (original.next || excerpt.length > 480 || checks.length > 5 || checks.some(c => c.expect.length > 220) ||
+    if (partial || excerpt.length > 480 || checks.length > 5 || checks.some(c => c.expect.length > 220) ||
         rules.length > 12 || (t.needs?.length ?? 0) > 12) gaps.add('partial:' + hit.ref)
     const inputs = [...new Set([...(t.inputs ?? []), ...checks.flatMap(c => c.inputs ?? [])])]
     if (inputs.length > 6) gaps.add('inputs:' + t.id)
@@ -122,13 +128,13 @@ export async function queryWeave(index: Index, query: z.infer<typeof briefQuery>
       ref: t.id + '#' + c.key, expect: c.expect.slice(0, 220), status: c.status,
     }))
     if (t.role === 'requirement' && !checks.length) gaps.add('no_checks:' + t.id)
-    return {
+    excerpts.push({
       ref: hit.ref, hash: t.hash, title: section?.title ?? t.title, kind: section?.kind ?? t.role ?? 'knowledge',
       state: t.state, module: t.module, excerpt: excerpt.slice(0, 480),
       progress: t.progress && { stage: t.progress.stage, summary: t.progress.summary.slice(0, 360) },
       rules: rules.slice(0, 12), needs: t.needs?.slice(0, 12), inputs: inputs.slice(0, 6), checks: verification,
-    }
-  }))
+    })
+  }
   return JSON.parse(JSON.stringify({
     revision: index.revision, question: query.question, scope, excerpts,
     gaps: gaps.size > 40 ? [...[...gaps].slice(0, 39), 'gap_limit'] : [...gaps], omitted: [...topics.keys()].slice(9, 19),
