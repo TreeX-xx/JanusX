@@ -3,7 +3,7 @@
   "id": "official.weave",
   "name": "脉络 Weave",
   "description": "Weave MCP for project knowledge, engineering standards and verifiable handoffs in JanusX, Codex and Claude Code.",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "engines": { "pluginApi": "^1.0.0" },
   "capabilities": { "required": ["runtime.native", "views.settings"], "optional": ["views.settings.retain"] },
   "permissions": [{ "name": "runtime.native" }, { "name": "ui.views.open" }],

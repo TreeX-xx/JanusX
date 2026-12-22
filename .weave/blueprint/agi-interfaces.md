@@ -26,14 +26,14 @@ inputs:
 checks:
   retrieval:
     proof:
-      basis: 44a7b559f3cc5baf9ca2b47db228bb8fed982f1fa29dce5af534f4ce4697a735
-      method: "用固定版本的 Weave MCP 读取 JanusX，以蓝图导航章节、手机撤权验收项和无引用的桌面发布问题检索，检查原文、版本和草稿分组。运行 tests/unit/blueprint-scenarios.test.ts 与签名桌面用例，核对 reconnect#revoked、约束、代码入口、待验证状态和检索缺口。"
+      basis: 9f7689b1ea987866a668fa3cfab0879244e315921e2186a762abc4b49b89a82c
+      method: "运行 blueprint-scenarios 和 weave-blueprint，验证原文、版本、约束、入口、草稿、验收状态和长文件头。用新版 MCP 对比四个蓝图问题，检索工具调用合计从 62 次降至 22 次，逐字核对全部 227 篇主题。"
       result: pass
     expect: 不提供历史对话，仅用问题和可选主题、章节或验收引用，能定位相关原文、版本、约束、实现入口和逐项验收状态。区分已确认、草稿和缺口。
   access:
     proof:
-      basis: 9f6f040e739a0996fadc8a80d4692e1fc5cdcb41879a3b394e2fcbb295ed3d6f
-      method: "运行 blueprint-scenarios、chat-turn-guard 和 plugin-runtime 单测。用 MCP 客户端验证错误凭证、来源及注入路径被拒，模拟访问撤销、取消和版本变化，确认不会交付旧结果。核对只读工具范围和签名桌面原文不变。用本机 Codex 的 mcp list 核对临时注册与用户配置隔离。"
+      basis: 50185f9a1deac2427de592d657956e9c60ded2e724287d4ab634283e62ffd023
+      method: "用 /private/tmp 运行 blueprint-scenarios、weave-blueprint、weave-plugin、plugin-runtime 和 chat-turn-guard，验证只读检索、错误凭证与路径拒绝、权限撤销、工作树切换、原文过期和预览冲突。"
       result: pass
     expect: 查询只读且限于获准的当前项目工作树。越权、取消或来源变化时不交付混合结果，不读取个人视图或派发工作。
 ---
@@ -44,7 +44,7 @@ checks:
 ## 一次只读查询
 
 - 输入用户的问题，可选带上蓝图当前选中对象的稳定引用。宿主限定已授权的工作树，选中对象只帮助定位。
-- 组合脉络的 `weave_list`、`weave_context` 和 `weave_get`，从所属模块、相关决策和需求中选取必要原文。原文缺少答案时说明缺口。
+- 先用 `weave_list` 检索主题，从同一版本的蓝图索引读取归属、验收条件和状态。只补查未命中的决策、需求和想法。复用次要来源的摘录，按需逐条用 `weave_get` 读取原文。首屏只有文件头时由蓝图连接读取对应来源。返回前复核索引版本，未覆盖的内容标明缺口。
 - 返回目标、已有取舍及理由、约束、相关实现入口和当前验收状态。分开已确认内容、想法草稿与待核实项，保留可回查的引用、版本和未覆盖范围。
 - 先用程序检索与组织，不要求蓝图内置常驻模型。查询不写工程知识，不保存个人视图，也不派发工作。
 

@@ -51,6 +51,20 @@ async function fixture() {
   return { bridge, root, other, launch, life, binding, ui }
 }
 
+it('keeps the original body and exact check in a brief when the header exceeds the first page', async () => {
+  const { ui, root } = await fixture()
+  const source = '---\nid: long-header\nrole: requirement\nstate: confirmed\n' +
+    '# Long metadata comment\n'.repeat(220) + 'checks:\n  resume:\n    expect: Reconnect\n---\n# Restore\n\nCheck access first.\n'
+  await writeFile(join(root, '.weave/network/long-header.md'), source)
+  const result = await ui<{ excerpts: { ref: string; excerpt: string }[] }>({
+    op: 'brief', question: 'Restore', ref: 'long-header#resume',
+  })
+  expect(result.excerpts.slice(0, 2)).toMatchObject([
+    { ref: 'long-header#resume', excerpt: 'Reconnect' },
+    { ref: 'long-header', excerpt: '# Restore\n\nCheck access first.' },
+  ])
+})
+
 it('round trips the same Topic through chat and Blueprint and refuses a preview invalidated by the other writer', async () => {
   const { ui, root, launch, life } = await fixture()
   const approvals: Array<{ args: Record<string, unknown>; preview?: boolean }> = []

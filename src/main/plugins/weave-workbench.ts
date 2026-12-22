@@ -113,7 +113,12 @@ export class WeaveWorkbench {
             const response = await session.client.callTool({ name, arguments: params }, undefined, options)
             const value = Array.isArray(response.content) && response.content[0]?.text
             if (typeof value !== 'string' || response.isError) throw Error('Brief retrieval failed')
-            return JSON.parse(value)
+            const page = JSON.parse(value)
+            // An older pager or a long YAML header may leave no body at all.
+            // Use the same read-only workbench connection once, without a cursor loop.
+            if (name === 'weave_get' && page.path && page.next && !/\n---\r?\n\s*# /.test(page.text))
+              return read(sourceUri + encodeURIComponent(params.ref))
+            return page
           })
           if ((await read(indexUri)).revision !== index.revision) return problem('conflict')
           return result
