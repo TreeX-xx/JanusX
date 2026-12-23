@@ -707,7 +707,8 @@ export class KnowledgeObservationService {
     }
     reportObservationSchemaViolations(violations)
 
-    observations.sort((left, right) => right.createdAt.localeCompare(left.createdAt))
+    // Stable sort preserves reverse append order for captures in the same millisecond.
+    observations.reverse().sort((left, right) => right.createdAt.localeCompare(left.createdAt))
     const revocations = await readObservationRevocationBarrier()
     return observations.slice(0, clampLimit(query.limit)).map(source => revocations.observation(source))
   }
