@@ -26,7 +26,7 @@ const host = JSON.parse(await readFile(join(repository, 'package.json'), 'utf8')
 verifyEnginePackages(repository, host.dependencies, false)
 const names = Object.keys(pkg.dependencies).filter(name => name.startsWith('@janus'))
 const sources = names.map(name => {
-  const reference = host.dependencies[name]
+  const reference = host.dependencies[name] ?? host.devDependencies?.[name]
   if (!reference?.startsWith('file:')) throw new Error(`Missing public package source: ${name}`)
   return resolve(repository, reference.slice(5))
 })

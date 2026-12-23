@@ -62,8 +62,9 @@ async function main() {
     const metadata = await readJson(join(directory, 'release.json'))
     const filename = `${manifest.id}-${manifest.version}.jxp`
     const targets = name === 'build-apple-apps' ? ['darwin-arm64'] : macPlatforms
+    // The Weave integration is in the development host before its release version is bumped.
     if (!official) return { directory, manifest, metadata: {
-      ...metadata, ...(['personal-profile', 'figma'].includes(name) ? { host: '=' + hostVersion } : {}),
+      ...metadata, ...(['personal-profile', 'figma', 'blueprint', 'superagent', 'weave'].includes(name) ? { host: '=' + hostVersion } : {}),
       publisher: 'Local macOS test build', platforms: targets, url: `https://local.invalid/${filename}`,
     } }
 

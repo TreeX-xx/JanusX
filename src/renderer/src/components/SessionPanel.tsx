@@ -15,6 +15,7 @@ import { HistorySourcesButton } from './HistorySourcesButton'
 import { RecentSessionReader } from './RecentSessionReader'
 import { SessionSnippet } from './SessionExcerpt'
 import { SessionEmptyState, SessionListSkeleton } from './SessionHistoryState'
+import { ThemedTooltip } from './ui/ThemedTooltip'
 import { TerminalPresetIcon } from './ui/TerminalPresetIcon'
 import styles from './SessionPanel.module.css'
 
@@ -235,11 +236,13 @@ export function SessionPanel({ active = true, initialScope = 'project' }: {
           </div>
           <div className={styles.scopes}>
             {(Object.keys(SCOPE_KEYS) as Scope[]).map(key => (
-              <Button key={key} variant="plain" type="button" aria-current={scope === key ? 'page' : undefined}
-                disabled={key === 'project' && !scopePath && !activeWorkspaceId}
-                title={key === 'project' ? scopePath : undefined} onClick={() => setScope(key)}>
-                {t(SCOPE_KEYS[key])}
-              </Button>
+              <ThemedTooltip key={key} label={key === 'project' ? scopePath : undefined}>
+                <Button variant="plain" type="button" aria-current={scope === key ? 'page' : undefined}
+                  disabled={key === 'project' && !scopePath && !activeWorkspaceId}
+                  onClick={() => setScope(key)}>
+                  {t(SCOPE_KEYS[key])}
+                </Button>
+              </ThemedTooltip>
             ))}
           </div>
         </div>
@@ -309,18 +312,20 @@ const SessionRow = memo(function SessionRow({ session, selected, onSelect }: {
   const status = session.archived ? t('agentSession.archived') : statusLabel(session.status, t)
   const turns = t('agentSession.turns', { count: session.turnCount })
   return (
-    <Button variant="plain" type="button" className={styles.row} data-session-id={session.id}
-      aria-current={selected || undefined} tabIndex={selected ? 0 : -1}
-      aria-label={title} aria-description={[engine, status, turns, preview, session.cwd].filter(Boolean).join(' · ')}
-      title={title} onClick={() => onSelect(session)}>
-      <TerminalPresetIcon preset={preset} style={{ width: 15, height: 15 }} />
-      <span className={styles.rowTitle}>{title}</span>
-      <time dateTime={session.updatedAt}>{formatDate(session.updatedAt, t, currentLanguage)}</time>
-      <span className={styles.preview}>
-        {session.identityConflict && <span>{t('agentSession.identityConflict')} · </span>}
-        {session.status !== 'done' && !session.archived && <span>{status} · </span>}
-        {preview ? <SessionSnippet text={preview} /> : [turns, session.branch || session.cwd].filter(Boolean).join(' · ')}
-      </span>
-    </Button>
+    <ThemedTooltip label={title}>
+      <Button variant="plain" type="button" className={styles.row} data-session-id={session.id}
+        aria-current={selected || undefined} tabIndex={selected ? 0 : -1}
+        aria-label={title} aria-description={[engine, status, turns, preview, session.cwd].filter(Boolean).join(' · ')}
+        onClick={() => onSelect(session)}>
+        <TerminalPresetIcon preset={preset} style={{ width: 15, height: 15 }} />
+        <span className={styles.rowTitle}>{title}</span>
+        <time dateTime={session.updatedAt}>{formatDate(session.updatedAt, t, currentLanguage)}</time>
+        <span className={styles.preview}>
+          {session.identityConflict && <span>{t('agentSession.identityConflict')} · </span>}
+          {session.status !== 'done' && !session.archived && <span>{status} · </span>}
+          {preview ? <SessionSnippet text={preview} /> : [turns, session.branch || session.cwd].filter(Boolean).join(' · ')}
+        </span>
+      </Button>
+    </ThemedTooltip>
   )
 })

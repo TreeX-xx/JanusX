@@ -17,10 +17,10 @@ function render(engine: ConversationEngine, choices?: ConversationApproval['choi
 
 it('supplies binary decisions only for a Claude request without native options', () => {
   expect(render('claude').match(/<button/g)).toHaveLength(2)
-  expect(render('claude', [])).toBe('')
+  expect(render('claude', [])).toBe('<small>terminal</small>')
   expect(render('claude', [{ id: 'decline', label: 'Deny' }])).not.toContain('accept')
-  expect(render('codex')).toBe('')
-  expect(render('agy')).toBe('')
+  expect(render('codex')).toBe('<small>terminal</small>')
+  expect(render('agy')).toBe('<small>terminal</small>')
 })
 
 it('preserves ACP option labels even if the opaque ID matches a built-in decision', () => {

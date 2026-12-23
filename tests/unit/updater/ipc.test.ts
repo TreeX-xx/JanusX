@@ -1,4 +1,5 @@
 import { beforeAll, expect, it, vi } from 'vitest'
+import { shell } from 'electron'
 import { UPDATER_CHANNELS, UPDATER_EVENT_CHANNELS, type UpdaterAPI, type UpdaterEvent } from '../../../src/shared/ipc/updater'
 
 const mocks = vi.hoisted(() => ({
@@ -36,6 +37,20 @@ it('routes explicit download from preload to one registered main handler', async
   expect(await api.download()).toBe(state)
   expect(mocks.invoke).toHaveBeenCalledWith(UPDATER_CHANNELS.download)
 })
+
+it.each([['darwin', 'mac-download'], ['win32', 'downloads'], ['linux', 'downloads']])(
+  'opens the fixed %s download section regardless of renderer input',
+  async (platform, section) => {
+    const handler = mocks.handle.mock.calls.find(([channel]) => channel === UPDATER_CHANNELS.openReleases)![1]
+    vi.stubGlobal('process', Object.create(process, { platform: { value: platform } }))
+    try {
+      await handler({}, 'https://example.com')
+      expect(shell.openExternal).toHaveBeenLastCalledWith(`https://treex-xx.github.io/JanusX/#${section}`)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  },
+)
 
 it('forwards full state events and removes the exact subscription listener', () => {
   const callback = vi.fn()

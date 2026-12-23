@@ -7,7 +7,7 @@ The [renderer](../../extensions/plugin-icons.ts) selects an offline icon by plug
 The following illustrations were created for JanusX.
 
 - [Blueprint Plus](blueprint-plus.svg) pairs a pale blue floor plan with a cream drafting compass. A plus sign marks its pivot. The legacy [Blueprint view](blueprint.svg) keeps its drafting triangle.
-- [SuperAgent](superagent.svg) connects a cream lead robot to two lilac workers on a plum tile.
+- [SuperAgent](superagent.svg) groups a cream Janus companion with an orange backplate above two lilac teammates on a plum tile.
 - [Personal Profile](personal-profile.svg) is an original JanusX mark. A jade profile on a cream index card sits in front of a second mint card.
 - [Roundtable](roundtable.svg) seats three apricot figures around a cream tabletop on a terracotta tile.
 - [Weave](weave.svg) wraps a strand of sage thread around a cream spool on a gray-green tile.

@@ -8,13 +8,23 @@
 
 JanusX is a desktop workbench for coding with AI agents. The sidebar groups sessions by project and Git worktree. Run Codex, Claude Code, and a shell in split panes. Open files, Git diffs, and live React previews in the same workbench.
 
-[Download for Windows](https://treex-xx.github.io/JanusX/) · [Download for macOS](https://github.com/TreeX-xx/JanusX/releases/tag/v0.9.10) · [All releases](https://github.com/TreeX-xx/JanusX/releases)
+[Download for Windows](https://treex-xx.github.io/JanusX/) · [Download for macOS](https://treex-xx.github.io/JanusX/#mac-download) · [All releases](https://github.com/TreeX-xx/JanusX/releases)
 
-<p align="center">
-  <a href="./docs/assets/readme/en/workbench-hero.png"><img src="./docs/assets/readme/en/workbench-hero.png" alt="Fieldnotes shows recent sessions in the sidebar, an idle Claude Code terminal with Opus 5.5 on the left, and a new Codex conversation with GPT-6.2 Astra on the right." width="1000" /></a>
-</p>
+## Parallel development with SuperAgent
+
+Enable SuperAgent in **Settings → Plugins**, then open it from Janus Island. In this Fieldnotes release example, four Workers review the mobile layout, fix zero-delay retries, test offline sync, and draft release notes. Each card shows the branch and live output. Choose **Follow up** to send instructions to one Worker.
+
+<a href="./docs/assets/readme/en/superagent.png"><img src="./docs/assets/readme/en/superagent.png" alt="Four SuperAgent Workers show their branches, mobile layout findings, a retry diff, sync test results, and draft release notes." width="1000" /></a>
+
+## Blueprint Plus
+
+Enable the Blueprint and Weave plugins, then open **Blueprint Plus** from the toolbox. Select **Resume offline edits** to see how offline sync depends on the retry policy and local storage. Expand **Checks** in the reader and follow links to the decisions and source files behind the requirement.
+
+<a href="./docs/assets/readme/en/blueprint.png"><img src="./docs/assets/readme/en/blueprint.png" alt="Blueprint Plus connects offline sync to retry policy and local storage on a six-module map. The reader shows the checks for resuming offline edits." width="1000" /></a>
 
 ## Terminals and conversations
+
+<a href="./docs/assets/readme/en/workbench-hero.png"><img src="./docs/assets/readme/en/workbench-hero.png" alt="A Claude Code terminal and a Codex conversation side by side in Fieldnotes." width="1000" /></a>
 
 - **Split the workspace.** Drag a session to the edge of a pane to work side by side. Open another Git worktree to keep branch changes separate.
 - **Switch views.** In supported CLIs, move between the native terminal and conversation view within the same session. Read replies, inspect files changed in a turn, and respond to approval requests.
@@ -42,25 +52,9 @@ Open Automations from the toolbox to group reminders and code reviews into cards
 
 <a href="./docs/assets/readme/en/automations.gif"><img src="./docs/assets/readme/en/automations.gif" alt="Edit the release reminder schedule, run the task manually, and check the completed run." width="1000" /></a>
 
-## SuperAgent, Blueprint, and Design
-
-Enable these plugins in **Settings → Plugins**.
-
-### SuperAgent
-
-Open SuperAgent from the Janus Island. Independent questions can run side by side while an analysis is in progress. Delegate work and follow progress and reports in the Workers panel.
-
-<a href="./docs/assets/readme/en/superagent.png"><img src="./docs/assets/readme/en/superagent.png" alt="The SuperAgent workspace shows four example topics in a grid beside three Worker cards." width="1000" /></a>
-
-### Blueprint
-
-Browse project modules and read their Notes next to the project map. Open a module to see the requirements, decisions, and other Notes it owns.
-
-<a href="./docs/assets/readme/en/blueprint.png"><img src="./docs/assets/readme/en/blueprint.png" alt="The Fieldnotes Blueprint shows six modules and six Notes grouped by type, with the release gates requirement open." width="1000" /></a>
-
 ### Design
 
-Open Design from the toolbox and select a JSX or TSX component. See edits in the live React preview and reference an element in the current session.
+Enable the Design plugin, open it from the toolbox, and select a JSX or TSX component. See edits in the live React preview and reference an element in the current session.
 
 <a href="./docs/assets/readme/en/design-iphone-workbench.png"><img src="./docs/assets/readme/en/design-iphone-workbench.png" alt="Design renders the JanusX iPhone workbench prototype, showing a session list with Codex, Claude Code, and Shell beside the desktop Codex session." width="1000" /></a>
 

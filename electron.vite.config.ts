@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { transformWithEsbuild } from 'vite'
 import { build as bundleBackend } from 'esbuild'
+import { bundledLicenses } from './scripts/bundled-licenses'
 import { pdfAssets } from './scripts/pdf-assets'
 import { workbenchGlass } from './scripts/workbench-glass'
 import { windowsDictation } from './scripts/windows-dictation'
@@ -32,7 +33,7 @@ export default defineConfig(async ({ command }) => {
   return {
     main: {
       define: remoteDefine,
-      plugins: [workbenchGlass(__dirname), windowsDictation(__dirname), { name: 'workspace-linux-backend', async buildStart() {
+      plugins: [bundledLicenses(), workbenchGlass(__dirname), windowsDictation(__dirname), { name: 'workspace-linux-backend', async buildStart() {
         const result = await bundleBackend({ entryPoints: [resolve(__dirname, 'src/main/workspace/backend-entry.ts')],
           bundle: true, platform: 'node', format: 'cjs', target: 'node22', write: false, metafile: true })
         for (const path of Object.keys(result.metafile.inputs)) this.addWatchFile(resolve(__dirname, path))
@@ -67,7 +68,7 @@ export default defineConfig(async ({ command }) => {
     },
     preload: {
       // Sandboxed renderers can require Electron only. Bundle the IPC contracts into one script.
-      plugins: [{
+      plugins: [bundledLicenses(), {
         name: 'sandboxed-remote-preload',
         buildStart() { this.addWatchFile(resolve(__dirname, 'src/preload/remote.ts')) },
         async generateBundle() {
@@ -105,7 +106,7 @@ export default defineConfig(async ({ command }) => {
           '@': resolve(__dirname, 'src/renderer/src')
         }
       },
-      plugins: [react(), pdfAssets()],
+      plugins: [react(), pdfAssets(), bundledLicenses()],
       build: {
         rollupOptions: {
           input: {

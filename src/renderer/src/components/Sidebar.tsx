@@ -842,6 +842,13 @@ export function Sidebar({ layout }: { layout?: WorkspaceSidebarLayout }) {
 
   const resetWorkspaceDrag = useCallback(() => {
     clearGroupHover()
+    // A drop can remount the dragged row before it receives dragend.
+    const sourceId = draggedWorkspaceIdRef.current
+    if (sourceId) {
+      window.setTimeout(() => {
+        if (suppressClickRef.current === sourceId) suppressClickRef.current = null
+      }, 0)
+    }
     draggedWorkspaceIdRef.current = null
     setDraggedWorkspaceId(null)
     setDropIntentValue(null)
@@ -964,13 +971,6 @@ export function Sidebar({ layout }: { layout?: WorkspaceSidebarLayout }) {
     resetWorkspaceDrag()
   }, [resetWorkspaceDrag, updateWorkspaceLayout])
 
-  const handleWorkspaceDragEnd = useCallback((sourceId: string) => {
-    resetWorkspaceDrag()
-    window.setTimeout(() => {
-      if (suppressClickRef.current === sourceId) suppressClickRef.current = null
-    }, 0)
-  }, [resetWorkspaceDrag])
-
   const handleWorkspaceListDragOver = useCallback((event: React.DragEvent<HTMLDivElement>) => {
     if (!draggedWorkspaceIdRef.current && !getActiveTerminalDragId()) return
     const rect = event.currentTarget.getBoundingClientRect()
@@ -1086,7 +1086,7 @@ export function Sidebar({ layout }: { layout?: WorkspaceSidebarLayout }) {
           onDragStart={(event) => handleWorkspaceDragStart(ws, event)}
           onDragOver={(event) => handleWorkspaceDragOver(ws, event)}
           onDrop={(event) => handleWorkspaceDrop(ws, event)}
-          onDragEnd={() => handleWorkspaceDragEnd(ws.id)}
+          onDragEnd={resetWorkspaceDrag}
           className={`ws group/ws ${styles.workspaceRow}`}
           style={{
             background: isGroupTarget

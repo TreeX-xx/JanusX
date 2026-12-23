@@ -2,13 +2,41 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { generateKeyPairSync } from 'node:crypto'
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { packagePlugin } from '../../scripts/plugins/package-plugin.mjs'
 import { buildCatalog, mergeCatalogRelease } from '../../scripts/plugins/build-catalog.mjs'
 import { distributionLibrary } from '../../scripts/plugins/distribution-library.mjs'
+
+test('official plugin versions match their package, lock and release download', async () => {
+  const api = await distributionLibrary()
+  for (const dir of await readdir('plugins', { withFileTypes: true })) {
+    if (!dir.isDirectory()) continue
+    const root = join('plugins', dir.name)
+    const files = await readdir(root)
+    if (!files.includes('manifest.json')) continue
+    const read = async file => JSON.parse(await readFile(join(root, file), 'utf8'))
+    const { id, version } = await read('manifest.json')
+    if (!id.startsWith('official.')) continue
+    assert.equal(id, 'official.' + dir.name)
+    assert.equal((await read('package.json')).version, version, id)
+    if (files.includes('package-lock.json')) {
+      const lock = await read('package-lock.json')
+      assert.equal(lock.version, version, id)
+      assert.equal(lock.packages[''].version, version, id)
+    }
+    const { url } = await read('release.json')
+    const location = api.officialPluginReleaseLocation(id, version)
+    assert.ok(location, id)
+    if (url.startsWith('https://github.com/TreeX-xx/JanusX/releases/download/')) {
+      assert.equal(new URL(url).pathname.split('/').at(-1), location.filename, id)
+    } else {
+      assert.equal(url, location.url, id)
+    }
+  }
+})
 
 test('desktop tag supplies plugin code and permissions when applying reviewed release metadata', async t => {
   const cwd = await mkdtemp(join(tmpdir(), 'janusx-release-metadata-'))

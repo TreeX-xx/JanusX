@@ -9,15 +9,15 @@ module.exports = async function beforePack(context) {
     packager.info.onAfterPack(require('./check-packaged-plugins.cjs'))
     verifiedBuilders.add(packager.info)
   }
-  require('./electron-before-pack.cjs').beforePack(context)
   const platform = context.electronPlatformName
   // Linux OfficeCLI support is not part of the bundled platform contract yet.
-  if (platform !== 'win32' && platform !== 'darwin') return
+  if (platform !== 'win32' && platform !== 'darwin') return require('./electron-before-pack.cjs').beforePack(context)
   const { Arch } = require('builder-util')
   const { checkOfficecliResource } = await import('./officecli-resources.mjs')
   const resource = await checkOfficecliResource({
     platform, arch: Arch[context.arch], root: context.packager.projectDir,
   })
+  require('./electron-before-pack.cjs').beforePack(context)
   if (platform === 'darwin') {
     const { buildDictation, buildWindowPreview } = await import('./build-dictation.mjs')
     buildDictation(context.packager.projectDir, Arch[context.arch])

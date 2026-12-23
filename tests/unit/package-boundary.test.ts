@@ -1,129 +1,52 @@
 import { describe, expect, it } from 'vitest'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { checkPackageBoundary, parseFilesList, validateFilePatterns, validatePackagedPluginEntries } from '../../scripts/check-package-boundary.mjs'
 
-const inclusions = ['**/*', 'package.json']
-
-const treeExclusions = [
-  '  - !.agents{,/**/*}',
-  '  - !.weave{,/**/*}',
-  '  - !.cache{,/**/*}',
-  '  - !.claude{,/**/*}',
-  '  - !.codex{,/**/*}',
-  '  - !.github{,/**/*}',
-  '  - !.janusX{,/**/*}',
-  '  - !.janusx{,/**/*}',
-  '  - !artifacts{,/**/*}',
-  '  - !apps{,/**/*}',
-  '  - !scripts/android-lab{,/**/*}',
-  '  - !scripts/remote-lab{,/**/*}',
-  '  - !scripts/performance{,/**/*}',
-  '  - !scripts/plugins{,/**/*}',
-  '  - !design{,/**/*}',
-  '  - !_design{,/**/*}',
-  '  - !vendor/janus-agent{,/**/*}',
-  '  - !docs{,/**/*}',
-  '  - !packages{,/**/*}',
-  '  - !packages/plugin-sdk/template{,/**/*}',
-  '  - !plugins{,/**/*}',
-  '  - !release{,/**/*}',
-  '  - !src{,/**/*}',
-  '  - !test-results{,/**/*}',
-  '  - !tests{,/**/*}',
-  '  - !wiki{,/**/*}',
+const files = [
+  'package.json', 'LICENSE', 'NOTICE', 'TRADEMARKS.md', 'scripts/design-preview.mjs',
+  'out/main/**/*', 'out/preload/**/*', 'out/renderer/**/*', '!resources/officecli{,/**/*}',
+  '!**/*.map', '!**/*.jxp', '!**/bundled-plugins{,/**/*}', 'node_modules/ai/**/*',
 ]
+const yamlLines = files.map(pattern => '  - ' + JSON.stringify(pattern))
 
 function filesYaml(lines: string[]): string {
   return ['files:', ...lines, 'asarUnpack:', '  - node_modules/node-pty/**/*'].join('\n')
 }
 
 describe('package boundary parser', () => {
-  it('keeps project Weave records out of the desktop package', () => {
-    const yaml = filesYaml(['  - **/*', '  - package.json', ...treeExclusions.filter(line => !line.includes('!.weave'))])
-    expect(() => validateFilePatterns(parseFilesList(yaml))).toThrow(/\.weave/)
+  it('accepts the shipping rules including nested module exclusions', () => {
+    const config = readFileSync(new URL('../../electron-builder.yml', import.meta.url), 'utf8')
+    expect(() => validateFilePatterns(parseFilesList(config))).not.toThrow()
   })
 
-  it('accepts blanks and comments without truncating the files sequence', () => {
-    const yaml = filesYaml(['  - **/*', '', '  # runtime renderer assets', '  - package.json', ...treeExclusions])
-
-    expect(() => validateFilePatterns(parseFilesList(yaml))).not.toThrow()
+  it('accepts comments, blanks and quoted patterns', () => {
+    const yaml = filesYaml(['', '  # runtime renderer assets', ...yamlLines])
+    expect(parseFilesList(yaml)).toEqual(files)
+    expect(() => validateFilePatterns(files)).not.toThrow()
   })
 
-  it('accepts quoted and negated glob patterns', () => {
-    const yaml = filesYaml([
-      '  - "**/*"',
-      '  - "!node_modules/.bin{,/**/*}"',
-      '  - "!node_modules/.vite{,/**/*}"',
-      '  - package.json',
-      ...treeExclusions,
-    ])
+  it.each(['**/*', 'node_modules/**/*', 'node_modules/@scope/**/*', '.weave/**/*', '.npmrc',
+    'src', 'out/**/*', 'out/preview/**/*', 'scripts/performance/**/*', 'packages/**/*',
+    'plugins/blueprint/dist/**/*', '!resources/other{,/**/*}', '!**/*.{map,cjs}'])(
+    'rejects broadened or unrelated patterns (%s)', pattern => {
+      expect(() => validateFilePatterns([...files, pattern])).toThrow(/Unexpected/)
+    },
+  )
 
-    expect(() => validateFilePatterns(parseFilesList(yaml))).not.toThrow()
+  it.each(files)('requires %s', pattern => {
+    expect(() => validateFilePatterns(files.filter(item => item !== pattern))).toThrow(/Missing/)
   })
 
-  it('accepts an extension-wide exclusion for a debug artifact class', () => {
-    const yaml = filesYaml([
-      '  - **/*',
-      '  - "!node_modules/electron{,/**/*}"',
-      '  - "!**/*.map"',
-      '  - package.json',
-      ...treeExclusions,
-    ])
-
-    expect(() => validateFilePatterns(parseFilesList(yaml))).not.toThrow()
-  })
-
-  it('allows the OfficeCLI sidecar exclusion without allowing arbitrary resource exclusions', () => {
-    const base = [...inclusions, ...treeExclusions.map(line => line.trim().slice(2))]
-    expect(() => validateFilePatterns([...base, '!resources/officecli{,/**/*}'])).not.toThrow()
-    expect(() => validateFilePatterns([...base, '!resources/other{,/**/*}'])).toThrow(/unknown paths/)
-  })
-
-  it('rejects an extension-wide exclusion that is not a plain file suffix', () => {
-    const yaml = filesYaml(['  - **/*', '  - "!**/*.{map,cjs}"', '  - package.json', ...treeExclusions])
-
-    expect(() => validateFilePatterns(parseFilesList(yaml))).toThrow(/unknown paths/)
-  })
-
-  it('rejects dropping the verbatim tree inclusion', () => {
-    const yaml = filesYaml(['  - package.json', ...treeExclusions])
-
-    expect(() => validateFilePatterns(parseFilesList(yaml))).toThrow(/\*\*\/\*/)
-  })
-
-  it('rejects including a repository source directly', () => {
-    const yaml = filesYaml(['  - **/*', '  - src', '  - package.json', ...treeExclusions])
-
-    expect(() => validateFilePatterns(parseFilesList(yaml))).toThrow(/must not include/)
-  })
-
-  it('rejects a missing repository exclusion', () => {
-    const yaml = filesYaml(['  - **/*', '  - package.json', ...treeExclusions.filter((p) => !p.includes('src'))])
-
-    expect(() => validateFilePatterns(parseFilesList(yaml))).toThrow(/must exclude.*src/)
-  })
-
-  it('keeps editor benchmarks and their isolated dependencies out of the production package', () => {
-    const yaml = filesYaml(['  - **/*', '  - package.json', ...treeExclusions.filter(p => !p.includes('scripts/performance'))])
-    expect(() => validateFilePatterns(parseFilesList(yaml))).toThrow(/must exclude.*scripts\/performance/)
-  })
-
-  it('requires downloadable plugin trees to be excluded and rejects explicit payload reinclusion', () => {
-    const yaml = filesYaml(['  - **/*', '  - package.json', ...treeExclusions.filter((p) => !p.includes('!plugins'))])
-    expect(() => validateFilePatterns(parseFilesList(yaml))).toThrow(/must exclude.*plugins/)
-    const reinclude = filesYaml(['  - **/*', '  - package.json', ...treeExclusions, '  - plugins/blueprint/dist/**/*'])
-    expect(() => validateFilePatterns(parseFilesList(reinclude))).toThrow(/must not include/)
-  })
   it('rejects duplicate entries', () => {
-    const yaml = filesYaml(['  - **/*', '  - **/*', '  - package.json', ...treeExclusions])
+    const yaml = filesYaml([...yamlLines, yamlLines[0]])
 
     expect(() => validateFilePatterns(parseFilesList(yaml))).toThrow(/duplicate entries/)
   })
 
   it('rejects duplicate top-level files keys', () => {
-    const yaml = `${filesYaml(['  - **/*', '  - package.json', ...treeExclusions])}\nfiles:\n  - out`
+    const yaml = `${filesYaml(yamlLines)}\nfiles:\n  - out`
 
     expect(() => parseFilesList(yaml)).toThrow(/Duplicate top-level files key/)
   })
@@ -154,11 +77,15 @@ describe('package output contract', () => {
       mkdirSync(dirname(join(root, path)), { recursive: true }); writeFileSync(join(root, path), content)
     }
     try {
-      write('electron-builder.yml', filesYaml(['  - **/*', '  - package.json', ...treeExclusions]))
+      write('electron-builder.yml', filesYaml(yamlLines))
       write('package.json', JSON.stringify({ main: 'out/main/index.js', bin: { mcp: 'out/main/plugin-mcp.js' }, dependencies: { ai: '3.4.33', '@janusx/llm-core': 'file:packages/llm-core' } }))
       write('packages/llm-core/package.json', JSON.stringify({ peerDependencies: { ai: '3.4.33' }, devDependencies: { ai: '3.4.33' } }))
       write('tsconfig.json', '{}')
       for (const path of ['out/main/index.js', 'out/main/plugin-mcp.js', 'out/preload/index.cjs', 'out/renderer/index.html']) write(path, '')
+      expect(() => checkPackageBoundary(root)).not.toThrow()
+      write('out/main/lazy.js', "export const open = () => import('react-dom/client')")
+      expect(() => checkPackageBoundary(root)).toThrow(/Unexpected external dependency react-dom/)
+      write('out/main/lazy.js', "export const open = () => import('ai')")
       expect(() => checkPackageBoundary(root)).not.toThrow()
       rmSync(join(root, 'out/main/plugin-mcp.js'))
       expect(() => checkPackageBoundary(root)).toThrow('out/main/plugin-mcp.js')

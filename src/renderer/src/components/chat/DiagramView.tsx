@@ -1,3 +1,4 @@
+import { Button } from '@janusx/ui'
 import { Expand, Minus, Plus, Workflow } from 'lucide-react'
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -73,17 +74,17 @@ export function DiagramView({ src, onOpen, onError, children }: {
     <div className={styles.diagramBar}>
       <span><Workflow size={14} aria-hidden />Mermaid</span>
       <div className={styles.zoom}>
-        <button type="button" aria-label={t('inline.smaller')} disabled={scale <= min}
-          onClick={() => setZoom(Math.max(min, scale - 25))}><Minus size={14} /></button>
-        <button type="button" aria-label={reset} title={reset} onClick={() => setZoom(null)}>
+        <Button variant="plain" aria-label={t('inline.smaller')} disabled={scale <= min}
+          onClick={() => setZoom(Math.max(min, scale - 25))}><Minus size={14} /></Button>
+        <Button variant="plain" aria-label={reset} title={reset} onClick={() => setZoom(null)}>
           {zoom == null ? t('inline.fit') : Math.round(scale) + '%'}
-        </button>
-        <button type="button" aria-label={t('inline.larger')} disabled={scale >= 400}
-          onClick={() => setZoom(Math.min(400, scale + 25))}><Plus size={14} /></button>
+        </Button>
+        <Button variant="plain" aria-label={t('inline.larger')} disabled={scale >= 400}
+          onClick={() => setZoom(Math.min(400, scale + 25))}><Plus size={14} /></Button>
       </div>
-      {onOpen ? <button type="button" aria-label={t('inline.openDiagram')} title={t('inline.openDiagram')}
-        onClick={e => onOpen(e.currentTarget)}><Expand size={15} /></button>
-        : <button type="button" onClick={() => setZoom(100)}>{t('conversation.images.actualSize')}</button>}
+      {onOpen ? <Button variant="plain" aria-label={t('inline.openDiagram')} title={t('inline.openDiagram')}
+        onClick={e => onOpen(e.currentTarget)}><Expand size={15} /></Button>
+        : <Button variant="plain" onClick={() => setZoom(100)}>{t('conversation.images.actualSize')}</Button>}
       {children}
     </div>
     <div ref={viewport} className={inline ? styles.diagram : styles.pan} data-folded={tall && !expanded}
@@ -96,13 +97,13 @@ export function DiagramView({ src, onOpen, onError, children }: {
         if (drag.current) e.currentTarget.scrollTo(drag.current.x - e.clientX, drag.current.y - e.clientY)
       }}
       onLostPointerCapture={() => { drag.current = null }}>
-      {onOpen ? <button type="button" className={styles.openImage} aria-label={t('inline.openImage')}
-        onClick={event => onOpen(event.currentTarget)}>{img}</button> : img}
+      {onOpen ? <Button variant="plain" className={styles.openImage} aria-label={t('inline.openImage')}
+        onClick={event => onOpen(event.currentTarget)}>{img}</Button> : img}
     </div>
-    {tall && <button type="button" className={styles.fold} aria-expanded={expanded}
+    {tall && <Button variant="plain" className={styles.fold} aria-expanded={expanded}
       onClick={() => {
         if (expanded) viewport.current?.previousElementSibling?.scrollIntoView({ block: 'nearest' })
         setExpanded(!expanded)
-      }}>{t(expanded ? 'inline.collapseDiagram' : 'inline.expandDiagram')}</button>}
+      }}>{t(expanded ? 'inline.collapseDiagram' : 'inline.expandDiagram')}</Button>}
   </>
 }

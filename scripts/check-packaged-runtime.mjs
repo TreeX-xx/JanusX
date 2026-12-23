@@ -95,28 +95,11 @@ for (const requiredEntry of [
 if (![...asarEntries].some((entry) => /^out\/main\/chunks\/LlmService-.*\.js$/.test(entry))) {
   throw new Error('app.asar LlmService chunk missing')
 }
-for (const name of Object.keys(packageJson.dependencies)) {
-  if (!asarEntries.has(`node_modules/${name}/package.json`)) {
-    throw new Error(`app.asar is missing the declared dependency ${name} from its node_modules root`)
-  }
-}
 for (const requiredRoot of REQUIRED_ARCHIVE_ROOTS) {
   if (!asarEntries.has(requiredRoot) && ![...asarEntries].some((entry) => entry.startsWith(`${requiredRoot}/`))) {
     throw new Error(`app.asar root entry missing: ${requiredRoot}`)
   }
 }
-
-// node_modules reaches the archive verbatim, so `files` negations are the only
-// thing that keeps devDependencies out of it. Both directions are asserted
-// against the production closure: a package the app needs must be present, and a
-// package the app cannot reach must be absent. electron-builder's own binaries,
-// `electron`'s dist and the test toolchain were 612 MiB of a 301 MiB installer's
-// 870 MiB payload before the negations existed.
-const CLOSURE_EXCEPTIONS = new Map([
-  ['electron', 'the built-in Electron module answers `import "electron"`; node_modules/electron exports an exe path'],
-  ['typescript', 'declared by the MCP and Lark SDKs, required by neither at runtime'],
-  ['@napi-rs/canvas', 'optional PDF.js Node backend; PDF previews use Chromium Canvas'],
-])
 
 // CodeMirror is renderer-only. Include its lazy surface and the large JSON validator.
 for (const pattern of [/^out\/renderer\/assets\/EditorSurface-.*\.js$/, /^out\/renderer\/assets\/json\.worker-.*\.js$/]) {
@@ -131,74 +114,97 @@ for (const pattern of [/^out\/renderer\/assets\/PdfViewer-.*\.js$/, /^out\/rende
   if (![...asarEntries].some(entry => pattern.test(entry))) throw new Error(`Packaged PDF renderer resource missing: ${pattern}`)
 }
 
-// `npm ls` exits non-zero on workspace file: dependencies even when it prints the
-// whole tree, so the status is ignored and the printed tree is the only input.
-// Windows resolves npm through the shell only, and Node flags that pairing as
-// deprecated; the arguments here are constants, so the warning is filtered out
-// rather than left in every packaging log.
-const emitWarning = process.emitWarning.bind(process)
-process.emitWarning = (warning, ...rest) => {
-  if (`${warning}`.includes('shell option true')) return
-  emitWarning(warning, ...rest)
-}
-const BACKSLASH = String.fromCharCode(92)
-const NODE_MODULES = '/node_modules/'
-const listed = spawnSync('npm', ['ls', '--omit=dev', '--all', '--parseable'], {
-  cwd: root,
-  encoding: 'utf8',
-  shell: true,
-  maxBuffer: 1 << 28,
-})
-const closure = new Set()
-for (const line of (listed.stdout || '').split(/\r?\n/).map((value) => value.trim()).filter(Boolean)) {
-  const normalized = line.split(BACKSLASH).join('/')
-  const index = normalized.lastIndexOf(NODE_MODULES)
-  if (index === -1) continue
-  const installPath = normalized.slice(index + NODE_MODULES.length)
-  const parts = installPath.split('/')
-  closure.add(installPath.startsWith('@') ? parts.slice(0, 2).join('/') : parts[0])
-}
-if (closure.size === 0) throw new Error('production dependency closure is empty; npm ls printed no tree')
-
-const archivePackages = new Set()
-for (const entry of asarEntries) {
-  if (!entry.startsWith('node_modules/')) continue
-  const parts = entry.slice('node_modules/'.length).split('/')
-  // `node_modules/@scope` is the scope directory itself, not a package; a package
-  // always carries a second segment.
-  if (parts[0].startsWith('@') && parts.length < 2) continue
-  archivePackages.add(parts[0].startsWith('@') ? parts.slice(0, 2).join('/') : parts[0])
+// The Windows recovery workflow also copies this checker into older immutable
+// tags. Those packages used npm ls and do not contain the runtime module.
+const hasRuntimeManifest = existsSync(join(root, 'scripts/runtime-dependencies.cjs'))
+if (hasRuntimeManifest) {
+  const { default: runtime } = await import('./runtime-dependencies.cjs')
+  runtime.verifyDesktopRuntime(asarEntries, root, 'win32', 'x64')
+} else {
+  verifyLegacyDependencies()
 }
 
-// The closure also lists nested installs such as
-// node_modules/node-pty/node_modules/node-addon-api. Only names npm hoisted to
-// the root are expected at the archive root, so the requirement is the closure
-// intersected with what is installed at the root.
-const installedAtRoot = new Set()
-for (const name of readdirSync(join(root, 'node_modules'))) {
-  if (name.startsWith('.')) continue
-  if (!name.startsWith('@')) {
-    installedAtRoot.add(name)
-    continue
+function verifyLegacyDependencies() {
+  for (const name of Object.keys(packageJson.dependencies)) {
+    if (!asarEntries.has(`node_modules/${name}/package.json`)) {
+      throw new Error(`app.asar is missing the declared dependency ${name} from its node_modules root`)
+    }
   }
-  for (const scoped of readdirSync(join(root, 'node_modules', name))) installedAtRoot.add(`${name}/${scoped}`)
-}
+  const CLOSURE_EXCEPTIONS = new Map([
+    ['electron', 'the built-in Electron module answers `import "electron"`; node_modules/electron exports an exe path'],
+    ['typescript', 'declared by the MCP and Lark SDKs, required by neither at runtime'],
+    ['@napi-rs/canvas', 'optional PDF.js Node backend; PDF previews use Chromium Canvas'],
+  ])
 
-const missingFromArchive = [...closure].filter(
-  (name) => installedAtRoot.has(name) && !archivePackages.has(name) && !CLOSURE_EXCEPTIONS.has(name) && !name.startsWith('@napi-rs/canvas-'),
-)
-if (missingFromArchive.length > 0) {
-  throw new Error(
-    `app.asar is missing production packages (${missingFromArchive.slice(0, 10).join(', ')}): ` +
-      'a `files` negation is wider than the dev-only set. Run `npm run exclusions:sync`.',
+  // `npm ls` exits non-zero on workspace file: dependencies even when it prints the
+  // whole tree, so the status is ignored and the printed tree is the only input.
+  // Windows resolves npm through the shell only, and Node flags that pairing as
+  // deprecated; the arguments here are constants, so the warning is filtered out
+  // rather than left in every packaging log.
+  const emitWarning = process.emitWarning.bind(process)
+  process.emitWarning = (warning, ...rest) => {
+    if (`${warning}`.includes('shell option true')) return
+    emitWarning(warning, ...rest)
+  }
+  const BACKSLASH = String.fromCharCode(92)
+  const NODE_MODULES = '/node_modules/'
+  const listed = spawnSync('npm', ['ls', '--omit=dev', '--all', '--parseable'], {
+    cwd: root,
+    encoding: 'utf8',
+    shell: true,
+    maxBuffer: 1 << 28,
+  })
+  const closure = new Set()
+  for (const line of (listed.stdout || '').split(/\r?\n/).map((value) => value.trim()).filter(Boolean)) {
+    const normalized = line.split(BACKSLASH).join('/')
+    const index = normalized.lastIndexOf(NODE_MODULES)
+    if (index === -1) continue
+    const installPath = normalized.slice(index + NODE_MODULES.length)
+    const parts = installPath.split('/')
+    closure.add(installPath.startsWith('@') ? parts.slice(0, 2).join('/') : parts[0])
+  }
+  if (closure.size === 0) throw new Error('production dependency closure is empty; npm ls printed no tree')
+
+  const archivePackages = new Set()
+  for (const entry of asarEntries) {
+    if (!entry.startsWith('node_modules/')) continue
+    const parts = entry.slice('node_modules/'.length).split('/')
+    // `node_modules/@scope` is the scope directory itself, not a package; a package
+    // always carries a second segment.
+    if (parts[0].startsWith('@') && parts.length < 2) continue
+    archivePackages.add(parts[0].startsWith('@') ? parts.slice(0, 2).join('/') : parts[0])
+  }
+
+  // The closure also lists nested installs such as
+  // node_modules/node-pty/node_modules/node-addon-api. Only names npm hoisted to
+  // the root are expected at the archive root, so the requirement is the closure
+  // intersected with what is installed at the root.
+  const installedAtRoot = new Set()
+  for (const name of readdirSync(join(root, 'node_modules'))) {
+    if (name.startsWith('.')) continue
+    if (!name.startsWith('@')) {
+      installedAtRoot.add(name)
+      continue
+    }
+    for (const scoped of readdirSync(join(root, 'node_modules', name))) installedAtRoot.add(`${name}/${scoped}`)
+  }
+
+  const missingFromArchive = [...closure].filter(
+    (name) => installedAtRoot.has(name) && !archivePackages.has(name) && !CLOSURE_EXCEPTIONS.has(name) && !name.startsWith('@napi-rs/canvas-'),
   )
-}
-const leakedIntoArchive = [...archivePackages].filter((name) => !closure.has(name))
-if (leakedIntoArchive.length > 0) {
-  throw new Error(
-    `app.asar carries packages the production closure never reaches ` +
-      `(${leakedIntoArchive.slice(0, 10).join(', ')}): run \`npm run exclusions:sync\` and repackage.`,
-  )
+  if (missingFromArchive.length > 0) {
+    throw new Error(
+      `app.asar is missing production packages (${missingFromArchive.slice(0, 10).join(', ')}): ` +
+        'a `files` negation is wider than the dev-only set. Run `npm run exclusions:sync`.',
+    )
+  }
+  const leakedIntoArchive = [...archivePackages].filter((name) => !closure.has(name))
+  if (leakedIntoArchive.length > 0) {
+    throw new Error(
+      `app.asar carries packages the production closure never reaches ` +
+        `(${leakedIntoArchive.slice(0, 10).join(', ')}): run \`npm run exclusions:sync\` and repackage.`,
+    )
+  }
 }
 
 function directorySize(directory) {
@@ -211,13 +217,8 @@ function directorySize(directory) {
   return total
 }
 
-// The archive gives every entry an aligned block, so the asar file runs well
-// above the sum of its file sizes (252 MiB against a 169 MiB payload) and drifts
-// with file count. The payload is what measures the app's own footprint, so the
-// budgets below use it: each limit sits above the build that landed the
-// exclusions (payload 169 MiB, unpacked 12 MiB, portable 130 MiB) with headroom
-// for dependency growth, and low enough that the previous shape
-// (870 MiB payload, 539 MiB unpacked, 301 MiB portable) still fails.
+// File payload includes the entries extracted via asarUnpack. Keep the old
+// budgets only for pre-manifest tags checked by the recovery workflow.
 function archivePayload() {
   let total = 0
   const walk = (node) => {
@@ -231,11 +232,11 @@ function archivePayload() {
 }
 
 const SIZE_BUDGETS = [
-  { label: 'app.asar payload', measure: archivePayload, limitMiB: 260 },
+  { label: 'app.asar payload', measure: archivePayload, limitMiB: hasRuntimeManifest ? 100 : 260 },
   {
     label: 'app.asar.unpacked',
     measure: () => directorySize(join(dirname(appAsar), 'app.asar.unpacked')) / 1048576,
-    limitMiB: 64,
+    limitMiB: hasRuntimeManifest ? 12 : 64,
   },
   {
     label: 'portable installer',

@@ -12,7 +12,9 @@ export const UPDATER_CHANNELS = {
 
 // unsupported runtimes open the designed download page, not raw Releases — see weave:desktop-release-updater
 /** 单一来源：便携版/开发版手动下载入口，main 与 fallback 共用。 */
-export const UPDATER_RELEASES_URL = 'https://treex-xx.github.io/JanusX/#downloads'
+const DOWNLOAD_PAGE = 'https://treex-xx.github.io/JanusX/'
+export const UPDATER_RELEASES_URL = `${DOWNLOAD_PAGE}#downloads`
+export const MAC_DOWNLOAD_URL = `${DOWNLOAD_PAGE}#mac-download`
 export const APP_REPOSITORY_URL = 'https://github.com/TreeX-xx/JanusX'
 
 export const UPDATER_EVENT_CHANNELS = {

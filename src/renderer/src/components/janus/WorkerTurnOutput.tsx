@@ -68,7 +68,8 @@ export const WorkerTurnOutput = memo(function WorkerTurnOutput({ worker, turnId,
         <TerminalPresetIcon preset={conversation.engine} style={{ width: 16, height: 16 }} />
         {conversation.engine === 'claude' ? 'Claude Code' : 'Codex'}
       </div>}
-      {native ? output.map(renderItem) : groups.map(group => group.process
+      {native ? output.map(item => item.type === 'agentMessage' ? renderItem(item) :
+        <div key={item.id} data-worker-event={item.id} tabIndex={-1}>{renderItem(item)}</div>) : groups.map(group => group.process
         ? <WorkDisclosure key={group.key} stateKey={group.key} activity={done ? undefined : group.activity} summary={group.summary} settled={group.settled}>
           {() => group.items.map(renderItem)}
         </WorkDisclosure>

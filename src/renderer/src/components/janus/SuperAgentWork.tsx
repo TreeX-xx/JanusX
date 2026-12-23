@@ -380,7 +380,7 @@ export function WorkCard({ view, worker, conversationId, refresh, mode, group, e
         <Button variant="plain" type="button" onClick={event => {
           event.currentTarget.closest<HTMLElement>('[data-worker-management]')?.hidePopover()
           showExecution()
-        }}><History size={14} />{t('board.executionLog')}<ChevronRight size={13} /></Button>
+        }}><History size={14} />{t('board.openNative')}<ChevronRight size={13} /></Button>
       </div> : <>
         <div className={styles.manageHeading}>{work.title}</div>
         {workTools}

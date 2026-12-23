@@ -132,6 +132,18 @@ describe('R2 shared read boundary', () => {
     const changed = vi.fn()
     svc.onChange(changed)
     await svc.watch(root)
+    // macOS can start delivering recursive filesystem events after watch() resolves.
+    // Confirm the source watcher is live before exercising the new directory.
+    if (process.platform === 'darwin') {
+      await vi.waitFor(async () => {
+        if (!changed.mock.calls.length) {
+          const now = new Date()
+          await fs.utimes(join(root, '.agents', 'harness.json'), now, now)
+        }
+        expect(changed).toHaveBeenCalled()
+      }, { interval: 300, timeout: 5000 })
+      changed.mockClear()
+    }
     await fs.mkdir(join(root, '.agents', 'notes', 'new'))
     await fs.writeFile(join(root, '.agents', 'notes', 'new', 'a.md'), note())
     await vi.waitFor(() => expect(changed).toHaveBeenCalled(), { timeout: 5000 })

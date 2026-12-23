@@ -3,7 +3,7 @@
   "id": "official.figma",
   "name": "Figma",
   "description": "在项目中关联 Figma 设计，查看画框并将设计上下文带入终端。",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "engines": { "pluginApi": "^1.0.0" },
   "capabilities": {
     "required": ["runtime.native", "desktop.native", "views.workspace", "views.settings", "commands.openView", "menus.toolbox", "context.project", "storage.kv", "workspace.handoff"],

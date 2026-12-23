@@ -25,7 +25,7 @@ function archivedFailure({ detail, worker, schedule }: WorkView) {
     && diagnostic === `session ${id} is archived. Run \`codex unarchive ${id}\` to unarchive it first.`)
 }
 
-export function useWorkerRecovery(item: BoardItem) {
+export function useWorkerEvidence(item: BoardItem, details: boolean) {
   const { view, state } = item
   const worker = view?.worker, work = view?.detail.work, schedule = view?.schedule
   const report = view && currentReport(view)
@@ -36,7 +36,9 @@ export function useWorkerRecovery(item: BoardItem) {
   const interrupted = eligible && (worker?.phase === 'interrupted' || schedule?.status === 'interrupted')
   const settled = eligible && !interrupted && (!worker || ['ready', 'idle'].includes(worker.phase)) &&
     !['failed', 'blocked'].includes(schedule?.status ?? '') && !view.detail.deliveries.some(row => row.status === 'pending' || row.status === 'unknown')
-  const resource = (settled || interrupted) && report?.kind !== 'question' && report?.resourceId
+  // Inspect the same report without marking it read or changing recovery eligibility.
+  const inspect = details && ['done', 'checking', 'blocked'].includes(state)
+  const resource = (settled || interrupted || inspect) && report?.kind !== 'question' && report?.resourceId
   const [saved, setSaved] = useState<{ workspaceId: string; resource: string; doc: WorkerReportDocument }>()
   const workspaceId = work?.workspaceId
   useEffect(() => {
@@ -48,14 +50,15 @@ export function useWorkerRecovery(item: BoardItem) {
     }).catch(() => { /* The report reader owns retry and error details. */ })
     return () => { ignore = true }
   }, [resource, workspaceId, report?.kind])
-  const doc = saved && saved.resource === resource && saved.workspaceId === workspaceId ? saved.doc : undefined
-  if (eligible && hasPendingDelivery(view.detail) && archivedFailure(view)) return { kind: 'archived' } as const
+  const doc = saved && saved.resource === resource && saved.workspaceId === workspaceId && saved.doc.kind === report?.kind ? saved.doc : undefined
+  if (eligible && hasPendingDelivery(view.detail) && archivedFailure(view)) return { kind: 'archived', doc } as const
   if (interrupted) return { kind: 'interrupted', doc } as const
   if (settled && report && (incompleteVerification(doc) ||
     (work.review?.reportId === report.id && work.review.state === 'unverified' && !reviewUnavailable(work.review)))) return { kind: 'verification', doc } as const
+  return { kind: undefined, doc } as const
 }
 
-type Recovery = NonNullable<ReturnType<typeof useWorkerRecovery>>['kind']
+type Recovery = NonNullable<ReturnType<typeof useWorkerEvidence>['kind']>
 
 export function RecoveryChanges({ item, doc, viewChanges }: {
   item: BoardItem; doc?: WorkerReportDocument; viewChanges(): Promise<void>

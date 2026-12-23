@@ -31,10 +31,10 @@
     },
     {
       "name": "@janus-agent/janus-agent",
-      "version": "0.1.0-engine.c2e45cb61572d78d",
-      "file": "janus-agent-janus-agent-0.1.0-engine.c2e45cb61572d78d.tgz",
-      "sha256": "5666b1b31254672a2bfbd5941428027d38e17fbffc373f2b72780b6791d7f5b8",
-      "integrity": "sha512-i06C5O/2qMSbzvuUDPeoUZ2Y8w/9IO5pN1sxRVruWCX8T3XBzLIIX+e29mjFrn9QgXpsch3Mmr+EumJoRA29rw=="
+      "version": "0.1.0-engine.1506ed2ab3da931b",
+      "file": "janus-agent-janus-agent-0.1.0-engine.1506ed2ab3da931b.tgz",
+      "sha256": "b0d6a20077eb48e7f919ad34d765328501743187301bcb920d8cdfcd69ef8f74",
+      "integrity": "sha512-rdILKYeYhHc/Ej4ROQI88vdcKAdu/m+XZbMAsKl7gl8eqUqSnePg06xmGYQEv1K5bxqMvKwO+qCPSIAM+4MkYQ=="
     },
     {
       "name": "@janus-agent/node-hosts",
@@ -47,8 +47,8 @@
       "name": "@janusx/llm-core",
       "version": "0.1.0",
       "file": "janusx-llm-core-0.1.0.tgz",
-      "sha256": "cd18f5481a213df40cd989422aa31850cac2a77264895cd4d714f085357057dc",
-      "integrity": "sha512-6iVgYDcbeBzi0BY1CVJCht2f1WejvtbetIoQcsQem8gFuAUyQ/0W27NvWz3lEC7NHOH2RDZ36J4JcUXZOPmCvQ=="
+      "sha256": "751eb80dcd792ab7fa570077a5338a494626388d81961fc416bf2667be94acd6",
+      "integrity": "sha512-ubskQnCt1HDfhCB8aFeVPC687jjdkj4mD2YmX2L0fD0yLCAOA+Dwby++55Ka7s7rjo7x6zl1ZHPqW1TmvAtoIw=="
     },
     {
       "name": "@janusx/note-tools",
@@ -61,15 +61,15 @@
       "name": "@janusx/plugin-sdk",
       "version": "0.1.0",
       "file": "janusx-plugin-sdk-0.1.0.tgz",
-      "sha256": "8bc31e397ce557da064dd8e928876953fb536dc63871e22b25099caa678afee5",
-      "integrity": "sha512-j8hOLAcKnM3+g5+N/5jKwAYAGIJg+YLyW6zXAKCTmt5yQgWJkhSmxIbxykldoBl5qvpm0xEXRCRIEzxVqBJcTg=="
+      "sha256": "472e844623a7030d8b1896b23c21fafc18bec4842ea134270ab4096632dce69e",
+      "integrity": "sha512-bHeveG45+0efVVb8C6V9qMz60JHkw5pOFDU59yrSZh84R3RyMsveMPs3nwZ7ahOQja7iJHoimbco6WDJfQZT3A=="
     },
     {
       "name": "@janusx/ui",
       "version": "0.1.0",
       "file": "janusx-ui-0.1.0.tgz",
-      "sha256": "0cd8f155d83c977085533445e1018e7b04135bc0ded6c83eb12d5d43df665e76",
-      "integrity": "sha512-vY2dxC8NQdhb9TiVCgzZNwR4PRCvh21p1JQtnyHo1rX1/9IS889Zdksn9r5yogxgswzQNK7iUuV2bUf3BvASWw=="
+      "sha256": "1e5dab933de5525717766840bef756f75018fbab7023f37d5697ef3b67c1e4bd",
+      "integrity": "sha512-EHLbPdrYO154PM9XgchBjmmzJ3rRc11SoraIAGrsukVFSTCromB94tWKS3SNNvLbnIPFpQj5NxROzlAXdtebNQ=="
     }
   ]
 }

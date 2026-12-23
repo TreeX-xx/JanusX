@@ -96,7 +96,7 @@ test('main-window close/reopen preserves IPC with a hidden auxiliary window', as
       expect(await page.evaluate(() => (window as DesktopWindow).electron.window.getMaximized())).toBe(false)
       await page.evaluate(() => (window as DesktopWindow).electron.window.maximize())
       await expect(page.locator('.window-controls').first()).toHaveAttribute('data-maximized', 'true')
-      await expect(page.locator('.workbench-shell')).toHaveCSS('padding-top', '0px')
+      await expect(page.locator('.workbench-shell')).toHaveCSS('padding-top', process.platform === 'darwin' ? '1px' : '0px')
       await expect(page.locator('[data-main-window-resize="e"]')).toBeHidden()
       await page.evaluate(() => (window as DesktopWindow).electron.window.maximize())
       await expect(page.locator('.window-controls').first()).toHaveAttribute('data-maximized', 'false')

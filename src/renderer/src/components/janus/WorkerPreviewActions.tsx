@@ -1,10 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
-import { Monitor } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { Button } from '@janusx/ui'
 import { superAgentDesignSessionKey, useDesignSessions } from '@/design/session-state'
-import styles from './SuperAgentBoard.module.css'
+import styles from './PreviewAction.module.css'
 import { PreviewAction } from './PreviewAction'
 import { openSuperAgentDesign } from '@/design/open-preview'
 import { useLiveWorkerPreviews, workerReportPreviews, type WorkerPreview } from '@/design/worker-previews'
@@ -48,26 +46,14 @@ export function useFeaturedWorkers(items: BoardItem[], conversationId: string) {
     for (const item of items) {
       const work = item.view?.detail.work
       if (!work || !['running', 'checking', 'done'].includes(item.state)) continue
-      const preview = entries.find(row => row.target.workspaceId === work.workspaceId && row.target.workId === work.id && row.target.conversationId === conversationId &&
+      const previews = entries.filter(row => row.target.workspaceId === work.workspaceId && row.target.workId === work.id && row.target.conversationId === conversationId &&
         (!row.executionId || row.executionId === (work.latestExecutionId ?? item.view?.worker?.executionId)))
-      if (!capture(sessions, preview)) continue
+      if (previews.length !== 1 || !capture(sessions, previews[0])) continue
       if (items.length === 3 && featured.length) return []
       featured.push(item.id)
     }
     return featured
   }))
-}
-
-function TilePreview({ item, open }: { item: WorkerPreview; open(): void }) {
-  const { t } = useTranslation('terminal')
-  const image = usePreviewThumbnail(item)
-  // Only show the existing capture from this exact Worker and Design source.
-  // No task should start a new page or request an arbitrary image on its own.
-  if (!image) return <PreviewAction item={item} open={open} />
-  return <Button type="button" variant="plain" className={styles.thumbnail} onClick={open} title={item.label}
-    aria-label={t('conversation.capabilities.openPreview') + ' · ' + item.label}>
-    <span><Monitor size={13} aria-hidden="true" />{item.label}</span><img loading="lazy" src={image} alt={item.label} />
-  </Button>
 }
 
 export function WorkerPreviewActions({ workspaceId, workId, resourceId, conversationId, thumbnail, reportOnly, executionId }: {
@@ -77,18 +63,19 @@ export function WorkerPreviewActions({ workspaceId, workId, resourceId, conversa
 }) {
   const { t } = useTranslation('terminal')
   const saved = useReportPreviews(workspaceId, workId, resourceId, conversationId)
-  const livePreview = useLiveWorkerPreviews(s => !reportOnly && s.entries.find(item =>
+  const live = useLiveWorkerPreviews(useShallow(s => reportOnly ? [] : s.entries.filter(item =>
     item.target.workspaceId === workspaceId && item.target.workId === workId && item.target.conversationId === conversationId &&
-    (!item.executionId || item.executionId === executionId)))
+    (!item.executionId || item.executionId === executionId))))
   const [failed, setFailed] = useState(false)
   useEffect(() => setFailed(false), [workspaceId, workId, resourceId, conversationId])
-  const items = livePreview && !saved.some(item => item.source === livePreview.source && item.target.worktree === livePreview.target.worktree) ? [livePreview, ...saved] : saved
+  const items = [...live.filter(entry => !saved.some(item =>
+    item.source === entry.source && item.target.worktree === entry.target.worktree)), ...saved]
+  // A capture belongs only to its exact source. Multi-result lists keep all rows compact.
+  const image = usePreviewThumbnail(thumbnail && items.length === 1 ? items[0] : undefined)
   if (!items.length) return null
-  return <>
-    {items.map(item => {
-      const Action = thumbnail ? TilePreview : PreviewAction
-      return <Action key={item.target.worktree + ':' + item.source} item={item} open={() => setFailed(!openSuperAgentDesign(item.target, item.source))} />
-    })}
+  return <div className={styles.list} data-worker-previews="">
+    {items.map(item => <PreviewAction key={item.target.worktree + ':' + item.source} item={item} image={image}
+      open={() => setFailed(!openSuperAgentDesign(item.target, item.source))} />)}
     {failed && <span role="alert">{t('conversation.capabilities.designUnavailable')}</span>}
-  </>
+  </div>
 }
