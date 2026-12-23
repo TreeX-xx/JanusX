@@ -1,0 +1,23 @@
+{
+  "reviewedSourceRevision": "756ad976698583ca3789600ed6ecbdbf77df171a",
+  "buildRevision": "756ad976698583ca3789600ed6ecbdbf77df171a",
+  "testedHost": "0.9.13",
+  "packages": {
+    "design": {
+      "version": "0.1.0",
+      "contentDigest": "5e0075eb5a38e322d5ac08a5de27b36a44167a0ef565c42b42aa9c58eb33d2b7"
+    },
+    "feishu": {
+      "version": "0.1.0",
+      "contentDigest": "726999aa9b92dfe889ee616bdfb69542fdb69b9be8f6abaa094b624a9a788f77"
+    },
+    "feishu-docs": {
+      "version": "0.1.0",
+      "contentDigest": "82736b79e3923f0bbe3d3301ef38a6391ea947f793a7c2f8a5c741fec2890750"
+    },
+    "build-apple-apps": {
+      "version": "0.1.0",
+      "contentDigest": "adb8009db546e4b51e58be8d154b1084713adad7f2fb2654608a0e5f35f6d7a8"
+    }
+  }
+}

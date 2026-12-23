@@ -11,7 +11,7 @@ import { packagePlugin } from './package-plugin.mjs'
 const [payloads, output, publishedCatalog] = process.argv.slice(2)
 if (!payloads || !output || !publishedCatalog) throw new Error('Expected payload directory, output directory and published catalog')
 const json = async path => JSON.parse(await readFile(path, 'utf8'))
-const batch = await json('plugins/catalog/package-candidates.json')
+const batch = await json(process.env.REVIEWED_BATCH ?? 'plugins/catalog/package-candidates.json')
 if (!/^[a-f0-9]{40}$/.test(batch.reviewedSourceRevision)) throw new Error('Invalid reviewed source revision')
 execFileSync('git', ['merge-base', '--is-ancestor', batch.reviewedSourceRevision, 'HEAD'])
 const sourceJson = path => JSON.parse(execFileSync('git', ['show', batch.reviewedSourceRevision + ':' + path], { encoding: 'utf8' }))

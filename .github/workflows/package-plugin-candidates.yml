@@ -2,6 +2,10 @@ name: Sign reviewed plugin candidates
 on:
   workflow_dispatch:
     inputs:
+      market_on_linux:
+        description: Build the four reviewed 0.9.13 market packages on Ubuntu
+        type: boolean
+        default: false
       remote_on_linux:
         description: Build a Remote-only candidate on Ubuntu with the same reviewed file digests
         type: boolean
@@ -12,10 +16,13 @@ concurrency:
   group: sign-reviewed-plugin-candidates
   cancel-in-progress: false
 
+env:
+  REVIEWED_BATCH: ${{ inputs.market_on_linux && 'plugins/catalog/market-0.9.13.json' || 'plugins/catalog/package-candidates.json' }}
+
 jobs:
   build:
     if: github.repository == 'TreeX-xx/JanusX' && github.ref == 'refs/heads/main'
-    runs-on: ${{ inputs.remote_on_linux && 'ubuntu-latest' || 'macos-15' }}
+    runs-on: ${{ (inputs.remote_on_linux || inputs.market_on_linux) && 'ubuntu-latest' || 'macos-15' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -26,13 +33,16 @@ jobs:
         env:
           REMOTE_ON_LINUX: ${{ inputs.remote_on_linux }}
         run: |
-          if [ "$REMOTE_ON_LINUX" = true ]; then
-            jq -e '.packages | keys == ["remote"]' plugins/catalog/package-candidates.json >/dev/null || {
+          if [ "$REVIEWED_BATCH" = plugins/catalog/market-0.9.13.json ]; then
+            test "$REMOTE_ON_LINUX" = false
+            jq -e '.packages | keys == ["build-apple-apps","design","feishu","feishu-docs"]' "$REVIEWED_BATCH" >/dev/null
+          elif [ "$REMOTE_ON_LINUX" = true ]; then
+            jq -e '.packages | keys == ["remote"]' "$REVIEWED_BATCH" >/dev/null || {
               echo "The Ubuntu build option requires a Remote-only batch." >&2
               exit 1
             }
           fi
-          revision=$(jq -er '.buildRevision | select(test("^[a-f0-9]{40}$"))' plugins/catalog/package-candidates.json)
+          revision=$(jq -er '.buildRevision | select(test("^[a-f0-9]{40}$"))' "$REVIEWED_BATCH")
           echo "revision=$revision" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         with:
@@ -47,7 +57,7 @@ jobs:
       - name: Build the reviewed plugin sources with their pinned host libraries
         run: |
           set -euo pipefail
-          policy="$GITHUB_WORKSPACE/plugins/catalog/package-candidates.json"
+          policy="$GITHUB_WORKSPACE/$REVIEWED_BATCH"
           approved=$(jq -er '.reviewedSourceRevision | select(test("^[a-f0-9]{40}$"))' "$policy")
           git merge-base --is-ancestor "$approved" HEAD
           cd candidate
