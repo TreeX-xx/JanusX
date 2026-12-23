@@ -144,6 +144,8 @@ export class PluginService {
         const record: RecordData = { ...raw, manifest, projectScope: 'all', failures: 0, state: 'disabled' }
         this.records.set(manifest.id, record)
         try {
+          // Linked sources still need a validated watch root. Enabling always re-reads the package.
+          if (!record.enabled && record.source.kind !== 'linked') continue
           if (isStandaloneRoundtable(manifest)) {
             // The registry can advertise availability. Execution always rechecks the package and grant.
             if (record.enabled) {
@@ -166,7 +168,7 @@ export class PluginService {
     }
     for (const record of this.records.values()) if (record.enabled && record.state === 'ready' && record.manifest.native) {
       try { await this.startNative(record) }
-      catch { record.enabled = false; record.state = 'error'; record.error = 'SOURCE_UNAVAILABLE'; await this.persist() }
+      catch { this.disableRecord(record, 'SOURCE_UNAVAILABLE'); record.state = 'error'; await this.persist() }
     }
     await this.finishWeaveUpgrade()
   }
@@ -248,15 +250,15 @@ export class PluginService {
         if (kind === 'copied') await rm(packageDirectory, { recursive: true, force: true })
         throw cause
       }
-      this.rememberPackage(pkg)
       this.watchSource(record)
       this.log('IMPORTED', { pluginId: pkg.manifest.id })
       this.publish()
     })
   }
   private rememberPackage(pkg: PluginPackage): void {
-    if (isStandaloneRoundtable(pkg.manifest)) this.packages.delete(pkg.manifest.id)
-    else this.packages.set(pkg.manifest.id, pkg)
+    const id = pkg.manifest.id
+    if (this.records.get(id)?.enabled && !isStandaloneRoundtable(pkg.manifest)) this.packages.set(id, pkg)
+    else this.packages.delete(id)
   }
   async acquireRoundtable(): Promise<RoundtableAccess> {
     await this.initialize()
@@ -627,7 +629,10 @@ export class PluginService {
       record.manifest = pkg.manifest; record.digest = pkg.digest; record.projectScope = 'all'; record.projects = [...new Set(selection)]
       record.grant = permissionFingerprint(pkg.manifest); record.enabled = true; record.failures = 0; record.state = 'ready'; delete record.error
       this.revokePlugin(id)
-      try { await this.persist() } catch (cause) { Object.assign(record, old); record.enabled = false; record.state = 'disabled'; this.publish(); throw cause }
+      try { await this.persist() } catch (cause) {
+        Object.assign(record, old); record.enabled = false; record.state = 'disabled'
+        this.packages.delete(id); this.publish(); throw cause
+      }
       this.rememberPackage(pkg)
       try { await this.startNative(record, selectedLegacyRoot) } catch (cause) {
         this.disableRecord(record, 'SOURCE_UNAVAILABLE'); await this.persist(); this.publish(); throw cause
@@ -648,6 +653,7 @@ export class PluginService {
   }
   private disableRecord(record: RecordData, reason?: string): void {
     this.revokePlugin(record.manifest.id)
+    this.packages.delete(record.manifest.id)
     record.enabled = false; record.state = 'disabled'; record.error = reason
   }
   reload(id: string, force = false): Promise<void> {
