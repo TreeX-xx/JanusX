@@ -1,3 +1,4 @@
+import { constants } from 'node:fs'
 import { homedir } from 'node:os'
 import { copyFile, mkdir, readdir, readFile, rm } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
@@ -17,10 +18,6 @@ const BACKUP_KEEP_COUNT = 10
 export interface ClaudeApplyResult {
   backupPath: string | null
   applied: { baseURL: string; model?: string }
-}
-
-function backupFileName(): string {
-  return `settings.json.bak-${Date.now()}`
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -57,10 +54,22 @@ export class ClaudeSettingsApplier {
   private async snapshotLive(): Promise<string> {
     const dir = this.backupDir()
     await mkdir(dir, { recursive: true })
-    const backupPath = join(dir, backupFileName())
-    await copyFile(this.settingsPath(), backupPath)
-    await this.pruneBackups(dir)
-    return backupPath
+    // Keep the timestamp ordering used by rollback even for same-millisecond writes.
+    const newest = await this.newestBackup()
+    const previous = newest && /^settings\.json\.bak-(\d{13})$/.exec(basename(newest))
+    let stamp = Math.max(Date.now(), previous ? Number(previous[1]) + 1 : 0)
+    for (;;) {
+      const backupPath = join(dir, `settings.json.bak-${stamp}`)
+      try {
+        await copyFile(this.settingsPath(), backupPath, constants.COPYFILE_EXCL)
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
+        stamp++
+        continue
+      }
+      await this.pruneBackups(dir)
+      return backupPath
+    }
   }
 
   private async pruneBackups(dir: string): Promise<void> {
