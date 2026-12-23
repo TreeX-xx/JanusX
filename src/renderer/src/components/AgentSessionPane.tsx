@@ -51,6 +51,9 @@ import { ConversationHistoryBrowser, type ConversationHistoryBookmark } from './
 import { HistoryMessageText } from './ConversationHistoryRow'
 import { codexBrowserCompletion, ConversationBrowserCompletion } from './chat/ConversationBrowserCompletion'
 import styles from './AgentSessionPane.module.css'
+import { useRemoteStatus } from '@/extensions/remote-status'
+import { openExtensionView } from '@/extensions/workbench'
+import { REMOTE_VIEW } from '@/lib/workspace-pane'
 import { AgyUsageNotice } from './AgyUsageNotice'
 import { boundedConversationPrompt, activeConversationReferences, CONVERSATION_NATIVE_IMAGE_BUDGET, supportsNativeConversationImage, type ConversationReference } from '../../../shared/conversation-context'
 import { capabilityPrompt, scenarioShortcut, plainCapabilityText, selectedConversationCapabilities, terminalDesignInstruction } from '../../../shared/conversation-capabilities'
@@ -74,6 +77,7 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
   terminalId: string; visible: boolean; focused: boolean; workspaceVisible: boolean; compactHistory?: boolean
 }) {
   const { t } = useTranslation('terminal')
+  const remote = useRemoteStatus(state => state.get(terminalId))
   const references = useConversationContext(state => state.entries[terminalId]) ?? []
   const [snapshot, setSnapshot] = useState<ConversationSnapshot | null>(null)
   const [receipts, setReceipts] = useState<RequestReceipt[]>([])
@@ -486,6 +490,13 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
   const terminalError = error || (snapshot?.engine === 'codex' && snapshot.threadId && snapshot.connection === 'disconnected' ? undefined : snapshot?.error)
 
   const toolbar = <header className={styles.header}>
+      {remote && focused && <ThemedTooltip placement="bottom" label={remote.label + ' · ' + (remote.environment || 'Windows')}>
+        <Button variant="plain" className={styles.remote} data-pending={remote.pending || undefined}
+          onClick={() => openExtensionView(REMOTE_VIEW)}>
+          <span>{remote.label}</span>
+          {remote.pending ? t('plugins:remotePending') : t('common:recentSessions.readOnly')}
+        </Button>
+      </ThemedTooltip>}
       {snapshot && agyMode && <ThemedTooltip placement="bottom"
         label={t('conversation.agyMode') + ' · ' + (agyMode.options.find(option => option.id === agyMode.value)?.name ?? agyMode.value)}>
         <label className={styles.executionMode}>

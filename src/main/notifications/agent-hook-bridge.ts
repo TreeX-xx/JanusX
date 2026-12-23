@@ -21,6 +21,7 @@ type DesignReply = boolean | DesignEntry | DesignEntry[] | DesignPageService[] |
 interface AgentHookBridgeOptions {
   onPayload: (payload: AgentHookPayload) => void
   onBlueprint?: (id: string, token: string) => SessionTools | undefined
+  onRemote?: (id: string, token: string) => SessionTools | undefined
   onDesign?: (id: string, token: string, command: DesignCommand) => Promise<DesignReply>
 }
 
@@ -112,13 +113,15 @@ export class AgentHookBridge {
   }
 
   private async handleRequest(request: IncomingMessage, response: ServerResponse): Promise<void> {
-    const blueprint = request.url?.match(/^\/api\/blueprint\/([^/]+)$/)
-    if (blueprint && this.options.onBlueprint) {
+    const endpoint = request.url?.match(/^\/api\/(blueprint|remote)\/([^/]+)$/)
+    const lookup = endpoint?.[1] === 'remote' ? this.options.onRemote : this.options.onBlueprint
+    if (endpoint && lookup) {
       if (request.method !== 'POST') { response.writeHead(405, { Allow: 'POST' }).end(); return }
       const auth = request.headers.authorization
       try {
         const session = auth?.startsWith('Bearer ') && request.headers.origin === undefined &&
-          this.options.onBlueprint(decodeURIComponent(blueprint[1]), auth.slice(7))
+          (endpoint[1] !== 'remote' || request.headers.host === '127.0.0.1:' + this.port)
+          && lookup(decodeURIComponent(endpoint[2]), auth.slice(7))
         if (!session) return sendJson(response, 403, { ok: false })
         const body = JSON.parse(await readRequestBody(request, 80 * 1024))
         const { serveSessionTools } = await import('../plugins/session-mcp-http')

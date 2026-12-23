@@ -8,6 +8,13 @@
   border: 0; border-radius: 6px; background: transparent; color: var(--shell-muted);
 }
 .header svg { width: 15px; height: 15px; stroke-width: 1.65; }
+.header .remote {
+  display: inline-flex; gap: 6px; padding: 0 9px; height: 25px; width: auto; min-width: 0; max-width: 50%;
+  background: var(--shell-hover); font-size: 11px; white-space: nowrap;
+}
+.remote::before { content: ''; width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--status-success); }
+.remote[data-pending]::before { background: var(--status-warning); }
+.remote span { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--shell-text); }
 .header button:is(:enabled:hover, :focus-visible, [aria-expanded=true]), .executionMode:has(select:enabled:hover, select:focus-visible) {
   background: var(--shell-hover); color: var(--shell-text);
 }

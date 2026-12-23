@@ -84,6 +84,8 @@
   "blueprintPreview": "蓝图工作台并排展示模块架构图、工程笔记和 Janus 对话",
   "usageCpa": "在 CPA 设置中连接网关，然后从工作区打开它的管理页面。",
   "usageDocker": "打开 Docker，选中一个本地容器，切到日志查看最近的输出。",
+  "usageRemote": "启用后新开或续接 Codex 会话，在工具箱打开 Remote 标签页，通过 SSH 连接 Windows。可选择共享目录，每次变更需单独批准。",
+  "remotePending": "待审批",
   "usagePersonalProfile": "打开个人画像，填写一项偏好。在审核页确认一条建议后，在个人对话中问 Janus 是否记得。你可以随时更正或遗忘它。",
   "usageSuperAgent": "在项目的 Janus 对话中把任务交给后台 Worker，然后打开 Worker 视图跟踪进度。",
   "releaseVersion": "目录版本",

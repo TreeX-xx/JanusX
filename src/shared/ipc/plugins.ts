@@ -41,6 +41,7 @@ export type PluginManageRequest =
   | { type: 'credentialSet'; id: string; slot: string; projectId: string | null; scopePath: string | null; value: string | null }
   | { type: 'windowOpen'; id: string; view: string; projectId: string | null; scopePath: string | null }
   | { type: 'windowCover'; covered: boolean }
+  | { type: 'remoteFocus'; terminalId: string | null }
   | { type: 'list' }
   | { type: 'catalogRefresh' | 'installCancel' | 'importPackage' }
   | { type: 'installOfficial'; id: string }

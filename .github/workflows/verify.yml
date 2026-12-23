@@ -67,6 +67,15 @@ jobs:
         working-directory: JanusX
         run: npm run plugins:distribution:test:tools
 
+      - name: Remote plugin dependencies and build
+        working-directory: JanusX
+        run: |
+          npm run plugins:remote:setup
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm run build --prefix plugins/remote
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node --test tests/plugins/remote-ssh.test.mjs
+
       - name: Independent Blueprint package and Electron carrier
         working-directory: JanusX
         run: npm run plugins:blueprint:check

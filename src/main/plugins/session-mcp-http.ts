@@ -9,7 +9,10 @@ import type { ZodTypeAny } from 'zod'
 export type SessionTools = {
   name: string
   tools: { name: string; description: string; parameters: ZodTypeAny; readOnly: boolean }[]
-  call(name: string, args: unknown, signal: AbortSignal): Promise<{ content: { type: string; text: string }[]; isError?: boolean }>
+  call(name: string, args: unknown, signal: AbortSignal, threadId?: string): Promise<{
+    content: ({ type: string; text: string } | { type: 'image'; mimeType: string; data: string })[]
+    isError?: boolean
+  }>
 }
 
 // Bind each request to a live terminal. Never accept a caller-supplied workspace.
@@ -26,7 +29,8 @@ export async function serveSessionTools(request: IncomingMessage, response: Serv
     })),
   }))
   server.setRequestHandler(CallToolRequestSchema, async ({ params }, extra) => {
-    return session.call(params.name, params.arguments ?? {}, AbortSignal.any([controller.signal, extra.signal]))
+    return session.call(params.name, params.arguments ?? {}, AbortSignal.any([controller.signal, extra.signal]),
+      typeof params._meta?.threadId === 'string' ? params._meta.threadId : undefined)
   })
   await server.connect(transport)
   await transport.handleRequest(request, response, body)

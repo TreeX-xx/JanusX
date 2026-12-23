@@ -3,6 +3,7 @@ import { join, basename } from 'node:path'
 import { stopDesignPreviews } from '../design/services'
 import { DESIGN_PLUGIN } from '../../shared/design/plugin'
 import { NativeDesktop } from '../plugins/native-desktop'
+import { remoteSessions, REMOTE_PLUGIN } from '../plugins/remote-sessions'
 import { realpath } from 'node:fs/promises'
 import { z } from 'zod'
 import { PluginError, messageSchema } from '@janusx/plugin-sdk'
@@ -46,6 +47,7 @@ const instance = { instanceId: text, binding: text }
 const inputSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('windowOpen'), id: text, view: text, projectId: text.nullable(), scopePath: nullableText }).strict(),
   z.object({ type: z.literal('windowCover'), covered: z.boolean() }).strict(),
+  z.object({ type: z.literal('remoteFocus'), terminalId: text.nullable() }).strict(),
   z.object({ type: z.literal('taskStart'), id: text, task: text, projectId: text.nullable(), scopePath: nullableText, input: messageSchema }).strict(),
   z.object({ type: z.literal('taskCancel'), runId: z.string().uuid() }).strict(),
   z.object({ type: z.literal('credentialStatus'), id: text, slot: text, projectId: text.nullable(), scopePath: nullableText }).strict(),
@@ -223,6 +225,22 @@ export function registerPluginHandlers(getWindow: () => BrowserWindow | null, re
     toast: (pluginId, message, level) => send(PLUGIN_CHANNELS.event, { instanceId: '', packet: { type: 'toast', pluginId, message, level } }),
   })
   connectRemoteNotifications(projectId => service.officialNative('official.feishu', projectId, 'remote.sessions'))
+  remoteSessions.configure({
+    backend: projectId => service.officialNative(REMOTE_PLUGIN, projectId),
+    project: resolvePluginProject,
+    pick: async (direction, filename) => {
+      const window = getWindow()
+      if (!window || window.isDestroyed()) return
+      if (direction === 'upload') {
+        const selection = await dialog.showOpenDialog(window, { properties: ['openFile'] })
+        return selection.canceled ? undefined : selection.filePaths[0]
+      }
+      const selection = await dialog.showSaveDialog(window, { defaultPath: basename(filename) })
+      return selection.canceled ? undefined : selection.filePath
+    },
+    badge: (terminalId, label, environment, pending) => send(PLUGIN_CHANNELS.event,
+      { instanceId: '', packet: { type: 'remoteBadge', terminalId, label, environment, pending } }),
+  })
   connectProfilePlugin(projectId => service.officialNative(PERSONAL_PROFILE_PLUGIN, projectId, 'memory.personal'))
   const runtime = new PluginRuntime(service, getWindow, new PluginWindowLayout(join(app.getPath('userData'), 'janusx', 'plugins', 'window-layout.json'), () => service.log('STORAGE_UNAVAILABLE')))
   const host = getWindow()!
@@ -316,6 +334,7 @@ export function registerPluginHandlers(getWindow: () => BrowserWindow | null, re
         case 'rollback': await service.rollback(request.id); break
         case 'uninstall': await service.uninstall(request.id); break
         case 'deleteData': await service.deleteData(request.id); break
+        case 'remoteFocus': remoteSessions.select(request.terminalId); break
         case 'context': await service.setContext(request.projectId, request.scopePath, request.locale, request.theme); break
         case 'mount': {
           const mount = await service.mount(request.id, request.view, request.projectId, request.scopePath, request.document, request.instanceKey)

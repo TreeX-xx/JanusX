@@ -32,6 +32,7 @@ import { openPluginConfiguration, reviewPluginAuthorization } from './plugin-con
 import type { PluginConfigurationTarget } from './plugin-configuration-navigation'
 
 import { usePluginSnapshot } from './plugin-snapshot'
+import { setRemoteStatus, useRemoteStatus } from './remote-status'
 export { usePluginSnapshot }
 const mounted = new Map<string, { digest: string; unregister: () => void }>()
 let refreshSequence = 0
@@ -68,6 +69,7 @@ export async function refreshPlugins(): Promise<void> {
     if (!record || !record.enabled || !sourceAllowed(record) || !['ready', 'loading', 'active', 'error'].includes(record.state)
       || (record.state === 'error' && record.error !== 'VIEW_LOAD_FAILED') || record.digest !== entry.digest) {
       entry.unregister(); mounted.delete(id)
+      if (id === 'official.remote') useRemoteStatus.setState(new Map(), true)
     }
   }
   for (const record of next.plugins) if (record.enabled && sourceAllowed(record) && ['ready', 'loading', 'active', 'error'].includes(record.state)
@@ -98,6 +100,9 @@ export async function refreshPlugins(): Promise<void> {
       }
     }
     const unregister = extensionRegistry.register(definition)
+    if (id === 'official.remote' && record.source.kind === 'official') {
+      void pluginRequest({ type: 'remoteFocus', terminalId: useWorkspaceStore.getState().activeTerminalId }).catch(console.error)
+    }
     if (localize) { localize(); i18n.on('languageChanged', localize) }
     mounted.set(id, { digest: record.digest, unregister: () => {
       if (localize) i18n.off('languageChanged', localize)
@@ -179,6 +184,10 @@ export function initializePluginRuntime(): void {
   })
   window.electron.plugins.onEvent(({ packet }: PluginHostEvent) => {
     if (!packet || typeof packet !== 'object' || Array.isArray(packet)) return
+    if (packet.type === 'remoteBadge' && mounted.has('official.remote') && typeof packet.terminalId === 'string'
+      && typeof packet.label === 'string' && typeof packet.environment === 'string' && typeof packet.pending === 'boolean') {
+      setRemoteStatus(packet.terminalId, { label: packet.label, environment: packet.environment, pending: packet.pending })
+    }
     if (packet.type === 'openView' && typeof packet.pluginId === 'string' && typeof packet.viewId === 'string') openExtensionView(`extension:${packet.pluginId}/${packet.viewId}`, typeof packet.instanceKey === 'string' ? packet.instanceKey : undefined)
     if (packet.type === 'openPluginListing' && typeof packet.pluginId === 'string') openPluginConfiguration({ pluginId: packet.pluginId, scope: 'application', listing: true })
     if (packet.type === 'openConfiguration' && typeof packet.pluginId === 'string'
@@ -194,6 +203,9 @@ export function initializePluginRuntime(): void {
   const sync = () => { void syncPluginContext().catch(console.error) }
   useWorkspaceStore.subscribe((state, previous) => {
     const id = state.activeWorkspaceId
+    if (state.activeTerminalId !== previous.activeTerminalId && mounted.has('official.remote')) {
+      void pluginRequest({ type: 'remoteFocus', terminalId: state.activeTerminalId }).catch(console.error)
+    }
     if (id !== previous.activeWorkspaceId || (state.workspaces !== previous.workspaces &&
       state.workspaces.find(item => item.id === id)?.path !== previous.workspaces.find(item => item.id === id)?.path)) sync()
   })

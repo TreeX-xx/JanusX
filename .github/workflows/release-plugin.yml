@@ -45,6 +45,9 @@ jobs:
           node-version-file: .node-version
           cache: npm
       - run: npm ci --ignore-scripts --legacy-peer-deps
+      - name: Install Remote's locked build dependencies
+        if: inputs.plugin == 'remote'
+        run: npm ci --prefix plugins/remote --install-links=false --ignore-scripts --no-audit --no-fund
       - name: Verify the pinned public Weave release before signing
         if: inputs.plugin == 'weave'
         run: |

@@ -99,10 +99,12 @@ export function hasSelectedBlueprint(tree: WorkspacePaneNode | null) {
 }
 export const FILES_VIEW = 'extension:janusx.files/panel'
 export const GIT_VIEW = 'extension:janusx.git/panel'
+export const REMOTE_VIEW = 'extension:official.remote/inspector'
 export const AUTOMATIONS_VIEW = 'extension:official.automations/panel'
 
 export function usesToolPane(viewId: ExtensionViewId, scope: ExtensionViewScope): boolean {
-  return scope === 'application' || viewId === FILES_VIEW || viewId === GIT_VIEW || isBlueprintView(viewId) || viewId === 'extension:official.figma/design'
+  return scope === 'application' || viewId === FILES_VIEW || viewId === GIT_VIEW || viewId === REMOTE_VIEW
+    || isBlueprintView(viewId) || viewId === 'extension:official.figma/design'
 }
 
 export function createExtensionPaneContent(viewId: ExtensionViewId, projectId: string | null, instanceKey?: string): ExtensionPaneContent | null {

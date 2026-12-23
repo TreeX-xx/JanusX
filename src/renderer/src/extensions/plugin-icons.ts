@@ -6,6 +6,7 @@ import mermaidIcon from '@/assets/plugins/mermaid.svg'
 import notionIcon from '@/assets/plugins/notion.svg'
 import figmaIcon from '@/assets/plugins/figma.svg'
 import dockerIcon from '@/assets/plugins/docker.svg'
+import remoteIcon from '@/assets/plugins/remote.svg'
 import legacyBlueprintIcon from '@/assets/plugins/blueprint.svg'
 import blueprintPlusIcon from '@/assets/plugins/blueprint-plus.svg'
 import profileIcon from '@/assets/plugins/personal-profile.svg'
@@ -21,6 +22,7 @@ const artwork = {
   'official.cpa': cpaIcon,
   'official.design': designIcon,
   'official.docker': dockerIcon,
+  'official.remote': remoteIcon,
   'official.mermaid': mermaidIcon,
   'official.notion': notionIcon,
   'official.figma': figmaIcon,

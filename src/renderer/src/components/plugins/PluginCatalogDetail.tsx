@@ -18,6 +18,7 @@ const usageKeys: Record<string, string> = {
   'official.personal-profile': 'usagePersonalProfile',
   'official.mermaid': 'usageMermaid', 'official.notion': 'usageNotion',
   'official.docker': 'usageDocker', 'official.superagent': 'usageSuperAgent',
+  'official.remote': 'usageRemote',
   'official.feishu': 'usageFeishu', 'official.feishu-docs': 'usageFeishuDocs', 'official.build-apple-apps': 'usageAppleApps',
 }
 

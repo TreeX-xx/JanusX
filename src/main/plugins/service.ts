@@ -4,6 +4,7 @@ import { PERSONAL_PROFILE_PLUGIN } from '../../shared/personal-profile-plugin'
 import { runtimePathKey } from '../../shared/runtime/path-identity'
 // weave:plugins-sdk — local development lifecycle and broker.
 import { randomUUID, createHash } from 'node:crypto'
+import { remoteSessions, REMOTE_PLUGIN } from './remote-sessions'
 import { readFile, mkdir, writeFile, rm, realpath } from 'node:fs/promises'
 import { watch, type FSWatcher } from 'node:fs'
 import { join, resolve, relative, isAbsolute, sep } from 'node:path'
@@ -1029,6 +1030,16 @@ export class PluginService {
 
   private async dispatch(instance: Instance, method: string, params: Record<string, unknown>, valid: () => void, signal: AbortSignal): Promise<unknown> {
     const record = this.record(instance.plugin)
+    if (method === 'native.call' && instance.plugin === REMOTE_PLUGIN) {
+      const projectId = instance.context.project?.projectId
+      const native = this.officialNative(REMOTE_PLUGIN, projectId)
+      if (!projectId || !instance.root || !native || params.method !== 'remote.panel') throw new PluginError('PERMISSION_DENIED', 'Remote requires a signed project panel.')
+      const input = params.input as JsonValue
+      if (!instance.context.active && (!input || typeof input !== 'object' || Array.isArray(input) || input.op !== 'snapshot')) {
+        throw new PluginError('CONTEXT_UNAVAILABLE', 'Remote requires an active panel.')
+      }
+      return remoteSessions.panel(native, { projectId, root: instance.root }, instance.nativeOwner ?? instance.id, input, signal)
+    }
     if (method === 'native.call') return this.nativeCall(instance.plugin, params.method as string, params.input as JsonValue, instance.context.project?.projectId ?? null, instance.root, signal, instance.nativeOwner ?? instance.id)
     if (method === 'native.watch') {
       const native = this.nativeServices.get(instance.plugin)

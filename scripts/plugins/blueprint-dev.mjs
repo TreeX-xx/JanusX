@@ -1,5 +1,6 @@
 // manual local Blueprint use — weave:blueprint-install
 import { generateKeyPairSync, randomUUID } from 'node:crypto'
+import { existsSync } from 'node:fs'
 import { cp, mkdir, open, readFile, unlink, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -28,7 +29,7 @@ export async function prepareBlueprintPair(root, directory) {
   return pair
 }
 
-async function preparePluginDevelopment(root, directory, name) {
+export async function preparePluginDevelopment(root, directory, name) {
   const keyId = name + '-local'
   await mkdir(join(directory, 'profile'), { recursive: true })
   const keyPath = join(directory, 'signing-key.json')
@@ -65,6 +66,16 @@ async function preparePluginDevelopment(root, directory, name) {
   return build
 }
 
+export function localPluginEnvironment(name, directory) {
+  const { ELECTRON_RUN_AS_NODE: _node, NODE_OPTIONS: _options, ...env } = process.env
+  // Keep the Windows native header cache shared by Remote development and its disposable desktop tests.
+  if (name === 'remote' && process.platform === 'win32' && !env.npm_config_devdir && !env.npm_config_nodedir
+    && !env.npm_package_config_node_gyp_devdir) {
+    env.npm_package_config_node_gyp_devdir = join(repository, '.cache/remote-node-headers')
+  }
+  return { ...env, JANUSX_LOCAL_PLUGIN_DIRECTORY: directory }
+}
+
 async function run(command, args, env = process.env) {
   await new Promise((done, reject) => {
     const child = spawn(command, args, { cwd: repository, env, stdio: 'inherit', windowsHide: true })
@@ -77,7 +88,7 @@ async function run(command, args, env = process.env) {
 }
 
 async function main() {
-  const name = ['feishu', 'feishu-docs', 'build-apple-apps', 'figma', 'mermaid', 'notion'].find(id => process.argv.includes('--' + id)) ?? 'blueprint'
+  const name = ['feishu', 'feishu-docs', 'build-apple-apps', 'figma', 'mermaid', 'notion', 'remote'].find(id => process.argv.includes('--' + id)) ?? 'blueprint'
   if (name === 'build-apple-apps' && (process.platform !== 'darwin' || process.arch !== 'arm64')) throw new Error('Build Apple Apps requires an Apple Silicon Mac.')
   const directory = join(repository, '.cache', name + '-local')
   await mkdir(directory, { recursive: true })
@@ -93,6 +104,9 @@ async function main() {
     await lock.writeFile(String(process.pid))
     const npm = process.env.npm_execpath
     if (!npm) throw new Error('Run this entry through npm.')
+    if (name === 'remote' && !existsSync(join(repository, 'plugins/remote/node_modules'))) {
+      await run(process.execPath, [npm, 'run', 'plugins:remote:setup'])
+    }
     await run(process.execPath, [npm, 'run', 'build:plugin-sdk'])
     await run(process.execPath, [npm, 'run', 'build:llm-core'])
     await run(process.execPath, [npm, 'run', 'build', '--prefix', 'plugins/' + name])
@@ -101,10 +115,9 @@ async function main() {
     if (build.weave) console.log('Local Weave ' + build.weave.version + ' · Enable both plugins for the same project to use Blueprint Plus.')
     console.log(`\nLocal ${name} ${build.version}\nProfile: ${build.profile}\nAdd your project, then enable ${name} in Settings > Plugins.\nStop and rerun this command after changing plugin code. No Release upload is needed.\n`)
     if (!process.argv.includes('--prepare-only')) {
-      const { ELECTRON_RUN_AS_NODE: _node, NODE_OPTIONS: _options, ...env } = process.env
       await run(process.execPath, [join(repository, 'node_modules/electron-vite/bin/electron-vite.js'), 'dev',
         '--config', 'scripts/plugins/blueprint-dev.config.ts', '--outDir', build.appDirectory,
-        '--entry', 'scripts/plugins/blueprint-dev-entry.mjs', '--', `--user-data-dir=${build.profile}`], { ...env, JANUSX_LOCAL_PLUGIN_DIRECTORY: directory })
+        '--entry', 'scripts/plugins/blueprint-dev-entry.mjs', '--', `--user-data-dir=${build.profile}`], localPluginEnvironment(name, directory))
     }
   } finally { await lock.close(); await unlink(lockPath) }
 }
