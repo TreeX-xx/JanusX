@@ -31,10 +31,10 @@
     },
     {
       "name": "@janus-agent/janus-agent",
-      "version": "0.1.0-engine.338484b14af76c9e",
-      "file": "janus-agent-janus-agent-0.1.0-engine.338484b14af76c9e.tgz",
-      "sha256": "2107eb02c5f1d60fd840bdc5f13cece4d5bf750e14ffc0f0f065598c8f6466b6",
-      "integrity": "sha512-skGLy7zlVHC0QKJYDEoPj2/4n6/68w5rQnk87wserJjJgfTlNS51QmRd6g2CEe8BPMI5Nw/rb9//l2qAF65Cjw=="
+      "version": "0.1.0-engine.c2e45cb61572d78d",
+      "file": "janus-agent-janus-agent-0.1.0-engine.c2e45cb61572d78d.tgz",
+      "sha256": "5666b1b31254672a2bfbd5941428027d38e17fbffc373f2b72780b6791d7f5b8",
+      "integrity": "sha512-i06C5O/2qMSbzvuUDPeoUZ2Y8w/9IO5pN1sxRVruWCX8T3XBzLIIX+e29mjFrn9QgXpsch3Mmr+EumJoRA29rw=="
     },
     {
       "name": "@janus-agent/node-hosts",

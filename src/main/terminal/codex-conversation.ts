@@ -1,5 +1,6 @@
 // Engine-owned implementation. See weave:agent-superagent-recovery
 import { CodexFigmaConnection } from './codex-figma'
+import { CodexPredictions } from './codex-prediction'
 import { codexLive } from '../computer/codex-preview'
 import { randomUUID } from 'node:crypto'
 import { CodexConversation as NativeCodexConversation } from '@janus-agent/janus-agent/superagent/native/codex-conversation'
@@ -24,6 +25,7 @@ const RESUME_PAGES = 16
 
 /** Give the native adapter's live projection and its paged history the same final plans. */
 export class DesktopCodexConversation extends NativeCodexConversation {
+  readonly predictions = new CodexPredictions(this.state, (method, params) => this.call(method, params))
   readonly figma = new CodexFigmaConnection((method, params) => this.call(method, params), async url => {
     const { shell } = await import('electron')
     await shell.openExternal(url)
@@ -117,6 +119,7 @@ export class DesktopCodexConversation extends NativeCodexConversation {
   }
 
   protected override receive(message: CodexRpc, requestThreadId?: string): void {
+    this.predictions.observe(message)
     this.figma.receive(message)
     // The proxy has already forwarded these account callbacks to the TUI. Tracking their
     // IDs as human requests would also block the TUI's reply. See weave:workbench-conversation-native-chat.
@@ -177,6 +180,7 @@ export class DesktopCodexConversation extends NativeCodexConversation {
   }
 
   override dispose(): Promise<void> {
+    this.predictions.reset()
     codexLive?.end(this.id)
     this.figma.dispose()
     clearTimeout(this.reportTimer)
@@ -241,6 +245,7 @@ export class DesktopCodexConversation extends NativeCodexConversation {
         })
       }
       if (scope !== threadId) {
+        this.predictions.reset()
         codexLive?.end(id)
         this.liveReplies.clear()
         scope = threadId; source = undefined; restored.clear(); observed.clear(); observedRevision = -1

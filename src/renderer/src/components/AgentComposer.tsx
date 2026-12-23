@@ -14,9 +14,11 @@ import { insertConversationNewline } from '../lib/conversation-input'
 import { InputHistoryCursor, rememberConversationInput, mergeInputHistory, useConversationInputHistory, type InputHistoryEntry } from '../stores/conversation-input-history'
 import { EffortActivation, EffortGlyph, effortToneClass } from './ReasoningEffort'
 import { SpeedGlyph, SpeedTrace, speedLevel, type SpeedLevel } from './ResponseSpeed'
+import { rememberModel, useModelPicker } from './useModelPicker'
 import { ComposerOptions, ComposerOptionTrigger, composerOptionIndex, composerEfforts, composerModelProviders, composerModelChoices, matchesComposerChoice, type ComposerChoice as Choice } from './ComposerOptions'
 import optionStyles from './ComposerOptions.module.css'
 import { useCodexFigma } from './useCodexFigma'
+import { useCodexPrediction } from './useCodexPrediction'
 import { CodexQuotaNotice } from './CodexQuotaIndicator'
 import { Button } from '@janusx/ui'
 import { useWorkerShortcuts, type PluginShortcut } from './janus/useWorkerShortcuts'
@@ -32,8 +34,9 @@ import { DESIGN_VIEW } from '../../../shared/design/plugin'
 type Panel = 'commands' | 'model' | 'effort' | 'speed'
 type SpeedFeedback = { tier: SpeedLevel; phase: 'pending' | 'accepted' | 'confirmed' }
 
-export function AgentComposer({ terminalId, historyScope, workspacePath, references, snapshot, visible, setDraft, inputRef, canSend, hasOutgoing, busy, switching, send, action, changeMode }: {
+export function AgentComposer({ terminalId, placeholder, historyScope, workspacePath, references, snapshot, visible, setDraft, inputRef, canSend, hasOutgoing, busy, switching, send, action, changeMode }: {
   terminalId: string
+  placeholder?: string
   historyScope: string
   workspacePath?: string
   references: ConversationReference[]
@@ -67,6 +70,7 @@ export function AgentComposer({ terminalId, historyScope, workspacePath, referen
     return () => { active = false }
   }, [terminalId, historyScope, snapshot?.mode, snapshot?.threadId])
   const [importing, setImporting] = useState(false)
+  const [composing, setComposing] = useState(false)
   const [contextOpen, setContextOpen] = useState(false)
   const [automationError, setAutomationError] = useState(false)
   const [designError, setDesignError] = useState(false)
@@ -74,7 +78,6 @@ export function AgentComposer({ terminalId, historyScope, workspacePath, referen
   useEffect(() => { setScenarioError(false); setDesignError(false); setAutomationError(false) }, [draft, terminalId])
   const [panel, setPanel] = useState<Panel | null>(null)
   const [search, setSearch] = useState('')
-  const [modelProvider, setModelProvider] = useState('')
   const [dismissed, setDismissed] = useState<string | null>(null)
   const [active, setActive] = useState(0)
   const [selectionFailed, setSelectionFailed] = useState(false)
@@ -150,11 +153,11 @@ export function AgentComposer({ terminalId, historyScope, workspacePath, referen
   const scenarios = Boolean(projectId && (snapshot?.engine === 'codex' || snapshot?.engine === 'claude') &&
     toolViews.some(view => view.id === 'extension:official.blueprint/blueprint-plus'))
   const shortcuts = useWorkerShortcuts(undefined, draft, setDraft, inputRef, visible && !switching && !currentPanel && !contextOpen, false, pluginShortcuts, scenarios)
+  const prediction = useCodexPrediction(terminalId, snapshot, visible && canSend && !busy && !switching &&
+    !hasOutgoing && !draft && !composing && !importing && !contextOpen && !currentPanel && !shortcuts.open)
   const query = panel ? search : slashPanel === 'commands' ? slash?.name ?? '' : slash?.query ?? ''
   const modelProviders = composerModelProviders(snapshot)
   const groupedModels = modelProviders.length > 0
-  const providerFilter = modelProviders.some(provider => provider.id === modelProvider) ? modelProvider : ''
-  useEffect(() => { setModelProvider('') }, [terminalId, snapshot?.threadId, currentPanel])
   const efforts = composerEfforts(snapshot, model)
   const initializing = !snapshot || snapshot.connection === 'starting'
   const effortLabel = snapshot?.effort && snapshot.effort !== 'default'
@@ -197,6 +200,7 @@ export function AgentComposer({ terminalId, historyScope, workspacePath, referen
     setSelectionFailed(false)
     const originalDraft = draft
     if (await action({ type: 'settings', model: nextModel, effort, controlEpoch: snapshot.controlEpoch })) {
+      if (currentPanel === 'model') rememberModel(snapshot.engine, nextModel)
       if (effort !== snapshot.effort) setEffortFeedback(value => ({ id: value.id + 1, effort }))
       // A quick picker must never erase a message being composed.
       if (!panel && slash && inputRef.current?.value === originalDraft) setDraft('')
@@ -288,8 +292,10 @@ export function AgentComposer({ terminalId, historyScope, workspacePath, referen
         })
       },
     }] : []
-  const choices: Choice[] = (currentPanel === 'model' ? composerModelChoices(snapshot?.models ?? [], modelProviders, providerFilter,
-    snapshot?.model ?? null, snapshot?.effort ?? null, canConfigure, selectSettings) : currentPanel === 'effort' ? efforts.map<Choice>(option => ({
+  const modelPicker = useModelPicker(snapshot?.engine ?? '', currentPanel === 'model'
+    ? composerModelChoices(snapshot?.models ?? [], modelProviders, snapshot?.model ?? null, snapshot?.effort ?? null, canConfigure, selectSettings)
+    : [], query, currentPanel === 'model', JSON.stringify([terminalId, snapshot?.threadId]))
+  const choices: Choice[] = currentPanel === 'model' ? modelPicker.options : (currentPanel === 'effort' ? efforts.map<Choice>(option => ({
     id: option.effort, label: option.effort === 'default' ? t('conversation.defaultEffort') : t(`conversation.efforts.${option.effort}`, { defaultValue: option.effort }), description: '',
     selected: option.effort === snapshot?.effort, disabled: !canConfigure,
     run: () => void selectSettings(model!.model, option.effort),
@@ -306,7 +312,7 @@ export function AgentComposer({ terminalId, historyScope, workspacePath, referen
     ? choices.findIndex(option => option.label === '/' + slash.name && !option.id.startsWith('terminal:'))
     : !query ? choices.findIndex(option => option.selected) : -1
   const unsupportedArguments = Boolean(slash?.query && ['new', 'stop', 'terminal'].includes(slash.name) && commands.some(option => option.label === '/' + slash.name))
-  useEffect(() => { setActive(Math.max(0, selectedIndex)); setSelectionFailed(false) }, [query, currentPanel, selectedIndex, providerFilter])
+  useEffect(() => { setActive(Math.max(0, selectedIndex)); setSelectionFailed(false) }, [query, currentPanel, selectedIndex, modelPicker.value])
   const submit = () => {
     if (slash) {
       setDismissed(null)
@@ -351,6 +357,7 @@ export function AgentComposer({ terminalId, historyScope, workspacePath, referen
       return
     }
     if (!currentPanel && event.target === inputRef.current?.element && shortcuts.keyDown(event)) return
+    if (event.key === 'Escape' && !currentPanel) prediction.dismiss()
     if (!currentPanel && moveInputHistory(event, inputRef.current, historyCursor.current, draft, setDraft,
       () => mergeInputHistory(localHistory ?? [], nativeHistory), setDismissed)) return
     if (event.key === 'Escape' && currentPanel) { event.preventDefault(); event.stopPropagation(); if (!panel && currentPanel !== 'commands') { setDraft('/'); inputRef.current?.focus() } else close(true); return }
@@ -371,7 +378,8 @@ export function AgentComposer({ terminalId, historyScope, workspacePath, referen
     }
   }
 
-  return <form className={styles.composer} data-dictation-composer onSubmit={event => { event.preventDefault(); submit() }}>
+  return <form className={styles.composer} data-dictation-composer onSubmit={event => { event.preventDefault(); submit() }}
+    onCompositionStart={() => setComposing(true)} onCompositionEnd={() => setComposing(false)}>
     {shortcuts.control}
     {figma.notice}
     {scenarioError && <p role="alert" className={styles.pickerMessage}>{t(scenarios ? 'conversation.capabilities.scenarioQuestion' : 'conversation.capabilities.scenarioUnavailable')}</p>}
@@ -390,7 +398,7 @@ export function AgentComposer({ terminalId, historyScope, workspacePath, referen
       emptyMessage={currentPanel === 'model' && !snapshot?.modelsLoading && !snapshot?.modelsError
         ? t(snapshot?.models.length ? 'model:empty.noResultsTitle' : 'model:empty.emptyTitle')
         : undefined}
-      providers={currentPanel === 'model' && groupedModels ? {label:t('conversation.modelProvider'),allLabel:t('conversation.allProviders'),value:providerFilter,options:modelProviders,onChange:setModelProvider} : undefined}
+      models={currentPanel === 'model' ? modelPicker : undefined}
       footer={currentPanel === 'commands' ? snapshot?.capabilities.commands && <>
         {snapshot.commandsLoading ? <span role="status">{t('conversation.catalog.loading')}</span>
           : <button className={styles.pickerRefresh} type="button" disabled={!available} onClick={() => void action({ type: 'commands', controlEpoch: snapshot.controlEpoch })}><RefreshCw size={12} aria-hidden="true" />{t('conversation.catalog.refresh')}</button>}
@@ -418,7 +426,8 @@ export function AgentComposer({ terminalId, historyScope, workspacePath, referen
       aria-autocomplete="list" aria-expanded={Boolean(currentPanel && !panel)} aria-controls={currentPanel && !panel ? listId : undefined}
       aria-activedescendant={currentPanel && !panel && activeChoice ? `${listId}-${Math.min(active, choices.length - 1)}` : undefined}
       {...shortcuts.inputAria}
-      label={t('conversation.prompt', { agent: snapshot ? t(`provider.${snapshot.engine}`) : '' })} placeholder={t('conversation.placeholder')} title={t('conversation.inputHint')} onKeyDown={keyboard} />
+      prediction={prediction.text} dismissPrediction={prediction.dismiss}
+      label={t('conversation.prompt', { agent: snapshot ? t(`provider.${snapshot.engine}`) : '' })} placeholder={placeholder ?? t('conversation.placeholder')} title={t('conversation.inputHint')} onKeyDown={keyboard} />
     <div className={styles.composerActions}>
       {addControl}
       <div className={styles.modelControls}>
@@ -439,7 +448,7 @@ export function AgentComposer({ terminalId, historyScope, workspacePath, referen
           }}>
           <SpeedGlyph tier={speedIcon} phase={speedPhase} />{hasSpeedMenu && <ChevronDown size={10} aria-hidden="true" />}</ComposerOptionTrigger>}
         {(!snapshot || snapshot.capabilities.settings) ? <><ComposerOptionTrigger ref={modelButton} disabled={!snapshot || snapshot.connection !== 'ready'} aria-label={t('conversation.chooseModel')} title={snapshot?.model ?? t('conversation.chooseModel')} aria-expanded={currentPanel === 'model'} onClick={() => panel === 'model' ? close() : open('model')}>
-          {groupedModels && model?.provider && <small className={styles.modelProviderTag} title={model.provider.name}>{model.provider.name}</small>}
+          {groupedModels && model?.provider && <small title={model.provider.name}>{model.provider.name}</small>}
           <span>{model?.displayName || snapshot?.model || t('conversation.chooseModel')}</span><ChevronDown size={12} aria-hidden="true" /></ComposerOptionTrigger>
         <ComposerOptionTrigger ref={effortButton} disabled={!snapshot || snapshot.connection !== 'ready'} className={`${styles.effortControl} ${effortToneClass(snapshot?.effort)}`} aria-label={t('conversation.chooseEffort')} title={effortLabel} aria-expanded={currentPanel === 'effort'} onClick={() => panel === 'effort' ? close() : open('effort')}>
           <EffortGlyph effort={snapshot?.effort} /><span>{effortLabel}</span><ChevronDown size={12} aria-hidden="true" /></ComposerOptionTrigger></>

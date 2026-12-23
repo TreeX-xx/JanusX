@@ -92,11 +92,12 @@ export function revealComposerOption(list: HTMLDivElement | null) {
   else if (item.bottom > bounds.bottom) list.scrollTop += item.bottom - bounds.bottom
 }
 
-export function ComposerMenuRow({ label, icon, detail, trailing, action, active, onHighlight, disabled, onClick, onPointerDown, ...props }: ButtonHTMLAttributes<HTMLButtonElement> & {
+export function ComposerMenuRow({ label, icon, detail, trailing, after, action, active, onHighlight, disabled, onClick, onPointerDown, ...props }: ButtonHTMLAttributes<HTMLButtonElement> & {
   label: string
   icon?: ReactNode
   detail?: string
   trailing?: ReactNode
+  after?: ReactNode
   action?: ComposerSuggestion['action']
   active: boolean
   onHighlight(): void
@@ -110,6 +111,7 @@ export function ComposerMenuRow({ label, icon, detail, trailing, action, active,
       <span className={styles.copy}><strong className={styles.label}>{label}</strong>{detail && <small>{detail}</small>}</span>
       {trailing}
     </Button>
+    {after}
     {action && <Button variant="plain" className={styles.action} type="button" onPointerDown={onPointerDown} onClick={action.run}>{action.label}</Button>}
   </div>
 }

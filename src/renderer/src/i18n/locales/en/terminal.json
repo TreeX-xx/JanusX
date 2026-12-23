@@ -94,6 +94,23 @@
     "blocked": "Codex reports that the included subscription allowance is limited.",
     "nextReset": "The next exhausted window resets {{time}}."
   },
+  "clips": {
+    "title": "Clips",
+    "pin": "Pin to right",
+    "hint": "Alt / Option-click a paragraph to pin it",
+    "drop": "Drop to pin",
+    "remove": "Remove clip",
+    "sort": "Drag to reorder or use the up and down arrows",
+    "locate": "Go to source",
+    "context": "Context",
+    "back": "Back to clips",
+    "hide": "Hide clips",
+    "show": "Show clips",
+    "float": "Float clips",
+    "dock": "Dock to right",
+    "resize": "Resize clips",
+    "files": "File changes"
+  },
   "sideChat": {
     "title": "Side chat",
     "waitingReply": "Waiting for reply…",
@@ -796,6 +813,12 @@
     "searchOptions": "Search options",
     "searchModels": "Search models or providers",
     "modelProvider": "Provider",
+    "allModels": "All models",
+    "favoriteModels": "Favorites",
+    "recentModels": "Recently used",
+    "otherModels": "Other",
+    "addFavoriteModel": "Add to favorites",
+    "removeFavoriteModel": "Remove from favorites",
     "allProviders": "All providers",
     "refreshModels": "Refresh models",
     "commandKeys": "↑↓ select · Enter apply · Esc close",
@@ -850,6 +873,7 @@
       "ultra": "ultra"
     },
     "inputHint": "Enter to send · Ctrl+J / Shift+Enter for a new line",
+    "predictionHint": "{{text}} · Tab to accept, Esc to dismiss",
     "stop": "Stop response",
     "send": "Send",
     "toolAction": {

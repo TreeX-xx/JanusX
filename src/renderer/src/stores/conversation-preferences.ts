@@ -13,6 +13,8 @@ function readingSize(value: unknown): number {
 interface ConversationPreferences {
   initialView: ConversationDisplayMode
   setInitialView(view: ConversationDisplayMode): void
+  codexPredictions: boolean
+  setCodexPredictions(enabled: boolean): void
   fontSize: number
   setFontSize(size: number): void
   emphasisColors: Record<string, string>
@@ -37,6 +39,7 @@ function restoreEmphasisColors(value: unknown): Record<string, string> {
 
 export const useConversationPreferences = create<ConversationPreferences>()(persist(set => ({
   initialView: 'terminal', setInitialView: initialView => set({ initialView }),
+  codexPredictions: false, setCodexPredictions: codexPredictions => set({ codexPredictions }),
   fontSize: DEFAULT_CONVERSATION_FONT_SIZE, setFontSize: size => set({ fontSize: readingSize(size) }),
   emphasisColors: {},
   setEmphasisColor: (theme, value) => {
@@ -55,11 +58,12 @@ export const useConversationPreferences = create<ConversationPreferences>()(pers
   // The old opt-in never selected an initial view; both values opened terminal.
   migrate: () => ({ initialView: 'terminal' as ConversationDisplayMode, fontSize: DEFAULT_CONVERSATION_FONT_SIZE, emphasisColors: {} as Record<string, string> }),
   merge: (saved, current) => ({ ...current,
+    codexPredictions: (saved as Partial<ConversationPreferences> | null)?.codexPredictions === true,
     initialView: (saved as Partial<ConversationPreferences> | null)?.initialView === 'conversation' ? 'conversation' : 'terminal',
     fontSize: readingSize((saved as Partial<ConversationPreferences> | null)?.fontSize),
     emphasisColors: restoreEmphasisColors((saved as Partial<ConversationPreferences> | null)?.emphasisColors),
   }),
-  partialize: state => ({ initialView: state.initialView, fontSize: state.fontSize, emphasisColors: state.emphasisColors }),
+  partialize: state => ({ initialView: state.initialView, codexPredictions: state.codexPredictions, fontSize: state.fontSize, emphasisColors: state.emphasisColors }),
 }))
 
 // Keep settings changed in another application window in sync without re-parsing chat history.

@@ -204,6 +204,7 @@ Object.assign(window.electron.terminal, {
         state.items = state.items.slice(0, target); state.plans = []
         if (editAfterRevertFailure) { state.connection = 'disconnected'; publish(); throw new Error('Edit delivery could not be confirmed') }
       }
+      state.codexPredictionTurnId = undefined
       state.turnId = `turn-${calls.sends.length}`; state.turnStartedAt = Date.now();
       state.items.push({ id: `user-${calls.sends.length}`, receivedAt: Date.now(), turnId: state.turnId, type: 'userMessage', text: command.text, status: 'completed' }, { id: `answer-${calls.sends.length}`, receivedAt: Date.now(), turnId: state.turnId, type: 'agentMessage', text: '', status: 'inProgress' })
     } else if (command.type === 'approve') { calls.approvals.push(command.decision); state.approvals = [] }
@@ -267,6 +268,15 @@ export const codexWindow = Object.assign(window, { codexFixture: {
   holdArchive: () => { archiveGate = new Promise(resolve => { releaseArchive = resolve }) },
   releaseArchive: () => { releaseArchive?.(); archiveGate = undefined },
   changeThread: () => { state.threadId = 'replacement-thread'; state.items = []; state.truncated = false; state.controlEpoch++; publish() },
+  largeModelCatalog: () => {
+    state.models = Array.from({ length: 15 }, (_, index) => {
+      const provider = { id: 'gateway-' + index, name: 'Gateway ' + index }
+      return ['gpt-5', 'claude-opus', 'gemini-pro', 'gpt-4', 'claude-sonnet', 'qwen-3', 'deepseek-v3', 'local'].map(displayName => ({
+        model: provider.id + '/' + displayName, displayName, provider, description: '', defaultEffort: null, efforts: [],
+      }))
+    }).flat()
+    state.model = state.models[0].model; state.effort = null; publish()
+  },
   providerModels: (duplicateName = false) => {
     state.models = [
       ['opencode-go', 'OpenCode Go', 'shared', 'Shared model'],
@@ -413,6 +423,7 @@ export const codexWindow = Object.assign(window, { codexFixture: {
   finish: () => {
     const answer = state.items.filter(item => item.type === 'agentMessage').at(-1)!
     state.turnDurations = { ...state.turnDurations, [answer.turnId]: Date.now() - state.turnStartedAt! }
+    if (state.engine === 'codex' && state.turnId) state.codexPredictionTurnId = state.turnId
     state.turnStartedAt = undefined; state.turnId = null; answer.status = 'completed'; publish()
   },
   fileApproval: () => {

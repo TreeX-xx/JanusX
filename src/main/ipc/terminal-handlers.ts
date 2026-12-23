@@ -32,6 +32,7 @@ import { OpenCodeConversation } from '../terminal/opencode-conversation'
 import { supportsConversation } from '../../shared/conversation-display'
 import { conversations, type ConversationController } from '../terminal/conversations'
 import type { DesktopConversationCommand } from '../../shared/conversation-display'
+import type { CodexPredictionRequest } from '../../shared/ipc/terminal'
 import type { ConversationHistoryRequest } from '../../shared/conversation-history'
 import { createRemoteTerminal } from '../terminal/remote-pty'
 import { parseRuntimeResource } from '../../shared/workspace-runtime'
@@ -1545,6 +1546,11 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
     if (!['visible', 'details', 'manual', 'reset'].includes(reason)) throw new Error('Invalid quota read')
     const conversation = conversations.get(id)
     if (conversation instanceof DesktopCodexConversation) await conversation.readQuota(reason)
+  })
+  ipcMain.handle(TERMINAL_INVOKE_CHANNELS.codexPrediction, (event, { id, request }: { id: string; request: CodexPredictionRequest }) => {
+    if (event.sender !== getMainWindow()?.webContents || event.senderFrame !== event.sender.mainFrame) throw new Error('Invalid prediction frame')
+    const conversation = conversations.get(id)
+    return conversation instanceof DesktopCodexConversation ? conversation.predictions.request(request) : null
   })
   ipcMain.handle(TERMINAL_INVOKE_CHANNELS.sideChat, (event, value: unknown) => {
     const window = getMainWindow()

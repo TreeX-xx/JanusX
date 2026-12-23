@@ -8,6 +8,23 @@
   color: var(--shell-muted);
   pointer-events: none;
 }
+.editor[data-input-empty="true"][data-prediction]::before {
+  inset-inline-end: 42px;
+  user-select: none;
+}
+.editor[data-input-empty="true"][data-prediction]::after {
+  content: "Tab";
+  position: absolute;
+  inset-block-start: 1px;
+  inset-inline-end: 2px;
+  padding: 1px 5px;
+  color: var(--shell-muted);
+  border: 1px solid var(--shell-border);
+  border-radius: 4px;
+  font: 11px/1.3 system-ui;
+  pointer-events: none;
+  user-select: none;
+}
 .reference { display: inline-flex; align-items: center; vertical-align: baseline; gap: 5px; box-sizing: border-box; max-width: min(240px, calc(100% - 4px)); margin: 0 2px; padding: 0 6px; border: 1px solid var(--shell-border); border-radius: 6px; background: var(--shell-hover); font-size: 12px; line-height: 24px; white-space: nowrap; cursor: grab; user-select: all; }
 .reference > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .reference button { display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 3px; color: var(--shell-muted); padding: 0 2px; background: none; line-height: 22px; cursor: pointer; }

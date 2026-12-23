@@ -31,8 +31,9 @@ function HistoryRowBody<T>({ cache, item, index, renderItem }: { cache: Map<stri
 }
 const HistoryRow = memo(HistoryRowBody) as typeof HistoryRowBody
 
+type ResolveMessage = (root: HTMLElement) => Element | null | undefined
 export interface HistoryNavigation {
-  locate(key: string, messageId: string, offset?: number): void
+  locate(key: string, messageId: string, offset?: number, resolve?: ResolveMessage): void
   cancel(): void
   isLocating(): boolean
 }
@@ -49,7 +50,7 @@ export function VirtualHistory<T>({ items, itemKey, renderItem, scrollRef, follo
   const states = disclosureStates ?? localStates.current
   const [margin, setMargin] = useState(0)
   // Navigation contract: weave:terminal-scroll
-  const [destination, setDestination] = useState<{ key: string; messageId: string; offset: number } | null>(null)
+  const [destination, setDestination] = useState<{ key: string; messageId: string; offset: number; resolve?: ResolveMessage } | null>(null)
   const locating = useRef(false)
   const count = Math.max(0, items.length - 1)
   const memorySaver = useThemeStore(s => s.preferences.memorySaver)
@@ -80,11 +81,11 @@ export function VirtualHistory<T>({ items, itemKey, renderItem, scrollRef, follo
   })
   const cancel = useCallback(() => { locating.current = false; setDestination(null) }, [])
   useImperativeHandle(navigationRef, () => ({
-    locate(key, messageId, offset = 12) {
+    locate(key, messageId, offset = 12, resolve) {
       if (!active || !items.some(item => itemKey(item) === key)) return
       following.current = false
       locating.current = true
-      setDestination({ key, messageId, offset })
+      setDestination({ key, messageId, offset, resolve })
     }, cancel, isLocating: () => locating.current,
   }), [active, items, itemKey, following, cancel])
   useLayoutEffect(() => {
@@ -99,7 +100,7 @@ export function VirtualHistory<T>({ items, itemKey, renderItem, scrollRef, follo
       cancelAnimationFrame(frame)
       frame = requestAnimationFrame(() => {
         if (!locating.current) return
-        const message = root.querySelector<HTMLElement>(`[data-user-message="${CSS.escape(destination.messageId)}"]`)
+        const message = destination.resolve ? destination.resolve(root) : root.querySelector<HTMLElement>(`[data-user-message="${CSS.escape(destination.messageId)}"]`)
         if (!message) return
         const delta = message.getBoundingClientRect().top - scroll.getBoundingClientRect().top - destination.offset
         if (Math.abs(delta) > 1) scroll.scrollTop += delta

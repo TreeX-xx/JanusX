@@ -1,6 +1,6 @@
 import { ScrollArea } from '@janusx/ui'
 import { DisclosureState, LazyDetails } from './chat/VirtualHistory'
-import { useContext, useId, useLayoutEffect, useRef, useState } from 'react'
+import { useContext, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ChevronRight, ExternalLink, FileCode2, FileDiff, Info, MessageSquare, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { ConversationChangedFile } from '../../../shared/conversation-file-changes'
@@ -18,6 +18,7 @@ interface TurnFiles {
 }
 
 interface FilesSelection {
+  behind?: boolean
   turnId: string
   transcript: HTMLElement | null
   disclosures: Map<string, boolean>
@@ -26,16 +27,18 @@ interface FilesSelection {
 export function useTurnFilesPanel() {
   const id = useId()
   const [selection, select] = useState<FilesSelection | null>(null)
-  function close() {
-    if (selection?.transcript) {
-      // The originating virtual row may have been recycled while the panel was open.
-      const trigger = selection.transcript.querySelector<HTMLButtonElement>(`[data-turn-files="${CSS.escape(selection.turnId)}"]`)
-      const target = trigger ?? selection.transcript
-      target.focus({ preventScroll: true })
-    }
-    select(null)
-  }
-  return { id, selection, select, close }
+  return useMemo(() => ({
+    id, selection, select,
+    close() {
+      if (selection?.transcript) {
+        // The originating virtual row may have been recycled while the panel was open.
+        const trigger = selection.transcript.querySelector<HTMLButtonElement>(`[data-turn-files="${CSS.escape(selection.turnId)}"]`)
+        const target = trigger ?? selection.transcript
+        target.focus({ preventScroll: true })
+      }
+      select(null)
+    },
+  }), [id, selection])
 }
 
 type FilesPanel = ReturnType<typeof useTurnFilesPanel>
@@ -67,10 +70,14 @@ export function ConversationFileChanges({ turnId, files, incomplete, panel }: Tu
   const { t } = useTranslation('terminal')
   const previewId = useId()
   const rowDisclosures = useContext(DisclosureState)
-  const open = panel.selection?.turnId === turnId
+  const open = panel.selection?.turnId === turnId && !panel.selection.behind
   const countsKnown = !incomplete && files.every(file => file.countsKnown)
   function openReview(button: HTMLButtonElement) {
     if (!files.length) return
+    if (panel.selection?.turnId === turnId) {
+      panel.select({ ...panel.selection, behind: false })
+      return
+    }
     panel.select({ turnId, transcript: button.closest('[role="region"]'), disclosures: rowDisclosures ?? new Map() })
   }
   return <ThemedTooltip variant="panel" disabled={open} label={<TurnFilesPreview id={previewId} files={files} />}>
@@ -84,7 +91,13 @@ export function ConversationFileChanges({ turnId, files, incomplete, panel }: Tu
   </ThemedTooltip>
 }
 
-export function ConversationFileChangesPanel({ turnId, files, incomplete, panel, openFile, onFeedback, onReview }: TurnFiles & {
+export interface ReviewPanelProps {
+  tabs: ReactNode
+  hidden: boolean
+  width?: number
+}
+
+export function ConversationFileChangesPanel({ turnId, files, incomplete, panel, openFile, onFeedback, onReview, tabs, hidden, width }: TurnFiles & ReviewPanelProps & {
   panel: FilesPanel
   openFile: (path: string) => Promise<void>
   onReview?: () => void
@@ -93,11 +106,12 @@ export function ConversationFileChangesPanel({ turnId, files, incomplete, panel,
   const [selection, setSelection] = useState<{ path: string; text: string } | null>(null)
   const { t } = useTranslation('terminal')
   const closeButton = useRef<HTMLButtonElement>(null)
-  useLayoutEffect(() => { closeButton.current?.focus({ preventScroll: true }) }, [turnId])
+  useLayoutEffect(() => { if (!hidden) closeButton.current?.focus({ preventScroll: true }) }, [turnId, hidden])
   const label = t('conversation.changedFiles', { count: files.length })
-  return <aside id={panel.id} aria-label={label} data-turn-files-panel={turnId} className={styles.turnFilesPanel}
+  return <aside hidden={hidden} style={{ width }} id={panel.id} aria-label={label} data-turn-files-panel={turnId} className={styles.turnFilesPanel}
+    data-review-docked={tabs ? true : undefined}
     onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); panel.close() } }}>
-    <header className={styles.turnFilesHeader}><FileDiff size={16} aria-hidden="true" /><strong>{label}</strong>
+    <header className={styles.turnFilesHeader}>{tabs ?? <><FileDiff size={16} aria-hidden="true" /><strong>{label}</strong></>}
       <ThemedTooltip label={t('conversation.changeScope')} openOnClick>
         <button type="button" aria-label={t('conversation.changeScope')}><Info size={14} aria-hidden="true" /></button>
       </ThemedTooltip>

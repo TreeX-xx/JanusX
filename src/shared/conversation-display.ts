@@ -45,6 +45,8 @@ export type ConversationSnapshot = Omit<EngineSnapshot, 'approvals' | 'items'> &
   approvals: Array<EngineSnapshot['approvals'][number] & { toolName?: string }>
   /** Recent native failures and stops survive coalesced snapshots and pane remounts. */
   unsuccessfulTurns?: { threadId: string; ids: string[] }
+  /** Live completed Codex turn only. A preview never becomes part of the snapshot. */
+  codexPredictionTurnId?: string
   codexUpdatePrompt?: CodexUpdatePrompt
   agyMode?: { value: string; options: Array<{ id: string; name: string }> }
   agyAuth?: AgyAuthState

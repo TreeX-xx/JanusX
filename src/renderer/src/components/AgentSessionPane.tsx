@@ -3,6 +3,7 @@ import { openFileForReading } from '@/lib/file-utils'
 import { appendPickedElement, useElementPickerTarget } from '../hooks/useElementPickerTarget'
 import { Button, ScrollArea } from '@janusx/ui'
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useShallow } from 'zustand/react/shallow'
 import { useTranslation } from 'react-i18next'
 import { Clock, LoaderCircle, CircleAlert, Undo2, Trash2, ArrowDown, ChevronRight, ChevronUp, Check, ShieldCheck, TerminalSquare, MessageSquare, SlidersHorizontal } from 'lucide-react'
@@ -31,6 +32,7 @@ import { ConversationWelcome } from './ConversationWelcome'
 import { ThemedTooltip } from './ui/ThemedTooltip'
 import { TerminalPresetIcon } from './ui/TerminalPresetIcon'
 import { TurnChangeIsland } from './TurnChangeIsland'
+import { ConversationClips, type ClipHandle } from './ConversationClips'
 import { ConversationSideChat } from './ConversationSideChat'
 import { discardSideChat, useSideChats } from '../stores/conversation-side-chat'
 import { AgentComposer } from './AgentComposer'
@@ -67,7 +69,8 @@ function rememberReadingPosition(terminalId: string, top: number | undefined) {
 }
 
 // weave:workbench-long-session
-export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, visible, focused, workspaceVisible, compactHistory }: {
+export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, visible, focused, workspaceVisible, compactHistory, toolbarHost }: {
+  toolbarHost?: HTMLElement | null
   terminalId: string; visible: boolean; focused: boolean; workspaceVisible: boolean; compactHistory?: boolean
 }) {
   const { t } = useTranslation('terminal')
@@ -164,7 +167,11 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
   // Keep a reader's open rows across a dormant transcript's unmount.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const disclosures = useMemo<HistoryDisclosureStates>(() => new Map(), [terminalId, terminal?.pid, snapshot?.threadId])
+  const clips = useRef<ClipHandle>(null)
   const filePanel = useTurnFilesPanel()
+  const historyFiles = useTurnFilesPanel()
+  const resetHistoryFiles = historyFiles.select
+  useLayoutEffect(() => { resetHistoryFiles(null) }, [historyView, resetHistoryFiles])
   const suspend = !visible && idleHidden && !busy && !switching && !editing && !needsOutboxUpdates(outgoing) && !hasSideChat
     && !historyView && !filePanel.selection && !showLatest && !snapshot?.questions?.length
   const selectedFilesTurn = filePanel.selection && turns.find(turn => turn.key === filePanel.selection?.turnId && !turn.active)
@@ -263,15 +270,19 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
     return () => { mounted = false; off() }
   }, [terminalId, accept, suspend])
   useLayoutEffect(() => { if (visible && !parked && latest.current) setSnapshot(latest.current) }, [visible, parked])
+  // A new pane can render its composer before the transcript arrives. Applying
+  // a saved offset to the empty viewport would switch it back to tail-follow.
+  // weave:workbench-overview
+  const historyReady = visible && !parked && conversation && snapshot !== null
   useLayoutEffect(() => {
-    if (visible && !parked && conversation && scrollRef.current) {
+    if (historyReady && scrollRef.current) {
       const el = scrollRef.current
       el.scrollTop = resumeAtEnd.current ? el.scrollHeight : terminal?.conversationScrollTop ?? el.scrollHeight
       resumeAtEnd.current = false
       follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 4
       setShowLatest(!follow.current)
     }
-  }, [visible, parked, conversation, terminalId, terminal?.conversationScrollTop]) // Restore each view's own reading position.
+  }, [historyReady, terminalId, terminal?.conversationScrollTop])
   useEffect(() => {
     if (!visible || !conversation) return
     return () => {
@@ -283,6 +294,8 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
   }, [visible, parked, conversation, snapshot?.revision, outgoing.length, answers.count])
   useEffect(() => {
     if (!visible || !focused || switching) return
+    // Let the split toggle retain keyboard focus until a pane is chosen.
+    if (document.activeElement?.matches('[data-quick-split][aria-pressed="true"]')) return
     if (conversation && !startupActive && !updatePrompt) { if (!editing) inputRef.current?.focus() }
     else if (!conversation) terminalHost.current?.querySelector<HTMLTextAreaElement>('.xterm-helper-textarea')?.focus()
   }, [visible, focused, conversation, startupActive, updatePrompt, switching, snapshot?.capabilities.submit, editing])
@@ -472,10 +485,7 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
   // A bound Codex TUI displays its own disconnect. Keep local view-switch failures visible.
   const terminalError = error || (snapshot?.engine === 'codex' && snapshot.threadId && snapshot.connection === 'disconnected' ? undefined : snapshot?.error)
 
-  return <ConversationImagePreviewScope scopeKey={`${terminalId}:${snapshot?.threadId ?? ''}`} active={visible && conversation}>
-  <section className={styles.root} data-agent-session={terminalId} data-session-canvas={visible && conversation ? 'conversation' : undefined} data-switching={switching || undefined} aria-busy={switching || undefined}
-    onFocusCapture={selectPickerTarget} onPointerDownCapture={selectPickerTarget}>
-    <header className={styles.header}>
+  const toolbar = <header className={styles.header}>
       {snapshot && agyMode && <ThemedTooltip placement="bottom"
         label={t('conversation.agyMode') + ' · ' + (agyMode.options.find(option => option.id === agyMode.value)?.name ?? agyMode.value)}>
         <label className={styles.executionMode}>
@@ -496,6 +506,11 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
         </button>
       </ThemedTooltip>
     </header>
+
+  return <ConversationImagePreviewScope scopeKey={`${terminalId}:${snapshot?.threadId ?? ''}`} active={visible && conversation}>
+  <section className={styles.root} data-agent-session={terminalId} data-session-canvas={visible && conversation ? 'conversation' : undefined} data-switching={switching || undefined} aria-busy={switching || undefined}
+    onFocusCapture={selectPickerTarget} onPointerDownCapture={selectPickerTarget}>
+    {toolbarHost ? createPortal(toolbar, toolbarHost) : toolbar}
     {!conversation && terminalError && <ConversationNotice kind="error" message={terminalError} />}
     <div className={styles.body}>
       <div ref={terminalHost} className={styles.terminal} data-pty-viewport="" {...(conversation || !visible || switching ? { inert: '' } : {})}
@@ -674,12 +689,20 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
           </ScrollArea>
         </div>}
         {snapshot && visible && conversation && !switching && !historyView && <ConversationNavigation key={terminalId + ':' + snapshot.threadId} items={snapshot.items} scrollRef={scrollRef} navigationRef={navigationRef} following={follow} onNavigate={() => { follow.current = false; setShowLatest(true) }} />}
-        {!historyView && selectedFilesTurn?.changes && <ConversationFileChangesPanel key={selectedFilesTurn.key}
-          panel={filePanel} turnId={selectedFilesTurn.key} files={selectedFilesTurn.changes.files}
-          incomplete={selectedFilesTurn.changes.incomplete || !!snapshot?.truncated} openFile={openFile}
-          onReview={canReviewProject && projectPath ? () => reviewInGit({ cwd: projectPath, terminalId, turn: selectedFilesTurn.key }) : undefined}
-          onFeedback={snapshot?.capabilities.submit ? (path, quote) => addFeedback(path, quote, selectedFilesTurn.key) : undefined} />}
-        {historyView && historyView.threadId === snapshot?.threadId && historyView.pid === terminal?.pid && visible && conversation && <ConversationHistoryBrowser key={`${terminalId}:${terminal?.pid}:${snapshot.threadId}:${snapshot.controlEpoch}`} terminalId={terminalId} threadId={snapshot.threadId} engine={snapshot.engine} workspacePath={terminal?.cwd} bookmark={historyView} openFile={openFile} close={closeHistory} />}
+        {snapshot && <ConversationClips ref={clips} key={JSON.stringify([terminalId, terminal?.workspaceId, terminal?.pid, snapshot.threadId])}
+          terminalId={terminalId} provider={t(`provider.${snapshot.engine}`)} visible={visible && conversation && !switching}
+          header={sideChatHeader} main={conversationHost} scroll={scrollRef} navigation={navigationRef} following={follow}
+          onNavigate={() => setShowLatest(true)} files={historyView ? historyFiles : filePanel}
+          reviewing={historyView ? !!historyFiles.selection : !!selectedFilesTurn?.changes}
+          renderReview={(review, clipPanel) => historyView
+            ? historyView.threadId === snapshot.threadId && historyView.pid === terminal?.pid && visible && conversation && <ConversationHistoryBrowser
+              key={`${terminalId}:${terminal?.pid}:${snapshot.threadId}:${snapshot.controlEpoch}`} terminalId={terminalId} threadId={snapshot.threadId} engine={snapshot.engine} workspacePath={terminal?.cwd}
+              filePanel={historyFiles} review={review} bookmark={historyView} openFile={openFile} close={closeHistory}>{clipPanel}</ConversationHistoryBrowser>
+            : <>{selectedFilesTurn?.changes && <ConversationFileChangesPanel key={selectedFilesTurn.key}
+              panel={filePanel} turnId={selectedFilesTurn.key} files={selectedFilesTurn.changes.files} {...review}
+              incomplete={selectedFilesTurn.changes.incomplete || !!snapshot.truncated} openFile={openFile}
+              onReview={canReviewProject && projectPath ? () => reviewInGit({ cwd: projectPath, terminalId, turn: selectedFilesTurn.key }) : undefined}
+              onFeedback={snapshot.capabilities.submit ? (path, quote) => addFeedback(path, quote, selectedFilesTurn.key) : undefined} />}{clipPanel}</>} />}
         </div>
         <div className={styles.latestAnchor}>{showLatest && !historyView && <button type="button" className={styles.latest} data-unread={unread || undefined} aria-label={t('conversation.latest')} title={t('conversation.latest')} onClick={() => {
           navigationRef.current?.cancel()
@@ -688,13 +711,15 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
         }}><ArrowDown size={16} aria-hidden="true" /></button>}</div>
         {canReviewContext && <button type="button" className={styles.reviewContext} aria-controls={interactionId} aria-expanded={!interactionHidden}
           onClick={() => setReadingContext(value => !value)}>{t(interactionHidden ? 'conversation.returnToInteraction' : 'conversation.reviewContext')}</button>}
-        {updatePrompt ? null : (!snapshot || snapshot.capabilities.submit) ? <AgentComposer terminalId={terminalId} historyScope={historyScope} workspacePath={terminal?.cwd} references={references} snapshot={snapshot} visible={visible && conversation} setDraft={setDraft} inputRef={inputRef} canSend={Boolean(canEnqueue && !editing)} hasOutgoing={!!outgoing.length} busy={busy || !!editing} switching={switching} send={send} action={action} changeMode={changeMode} />
+        {updatePrompt ? null : (!snapshot || snapshot.capabilities.submit) ? <AgentComposer terminalId={terminalId}
+          placeholder={toolbarHost && snapshot ? t('common:quickSplit.reply', { agent: t(`provider.${snapshot.engine}`) }) : undefined}
+          historyScope={historyScope} workspacePath={terminal?.cwd} references={references} snapshot={snapshot} visible={visible && conversation} setDraft={setDraft} inputRef={inputRef} canSend={Boolean(canEnqueue && !editing)} hasOutgoing={!!outgoing.length} busy={busy || !!editing} switching={switching} send={send} action={action} changeMode={changeMode} />
           : <div className={styles.readOnly}><span>{t('conversation.readOnly')}</span><Button variant="plain" type="button" onClick={() => void changeMode('terminal')}>{t('conversation.openTerminalCommand')}</Button></div>}
       </ScrollArea>
-      {snapshot && snapshot.engine !== 'agy' && terminal && sideChatHeader && <ConversationSideChat key={JSON.stringify([terminalId, terminal.workspaceId, terminal.pid, snapshot.threadId])}
+      {snapshot && terminal && sideChatHeader && <ConversationSideChat key={JSON.stringify([terminalId, terminal.workspaceId, terminal.pid, snapshot.threadId])}
         owner={{ terminalId, workspaceId: terminal.workspaceId, pid: terminal.pid, threadId: snapshot.threadId }}
         snapshot={snapshot} workspacePath={terminal.cwd} visible={visible && conversation && !switching} focused={focused}
-        header={sideChatHeader} main={conversationHost} input={inputRef} canReturn={!!snapshot.capabilities.submit && !editing}
+        header={sideChatHeader} main={conversationHost} pinSelection={() => clips.current?.pinSelection()} input={inputRef} canReturn={!!snapshot.capabilities.submit && !editing}
         returnToMain={text => {
           const row = findTerminalInState(useWorkspaceStore.getState(), terminalId)
           if (!row || row.pid !== terminal.pid || row.workspaceId !== terminal.workspaceId || latest.current?.threadId !== snapshot.threadId) return false

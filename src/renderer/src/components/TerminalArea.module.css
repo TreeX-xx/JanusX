@@ -1,6 +1,7 @@
-/* The workspace is one continuous surface; only controls have rounded silhouettes. */
+/* Ordinary panes share one continuous workspace. */
 .area {
   --pane-tab-gap: 4px;
+  --split-accent: light-dark(#8054ab, #d3b4ff);
   --pane-divider-size: 9px;
   container: workspace-surface / inline-size;
   position: relative;
@@ -13,6 +14,85 @@
   background: var(--workspace-layer, var(--shell-canvas));
 }
 
+/* weave:workbench-overview — automatic panes stay inside the project host. */
+[data-quick-split-layout] {
+  --pane-divider-size: 8px;
+  --compact-session: 1;
+  padding: 4px 5px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+[data-quick-split-layout] > div {
+  height: calc((100% + var(--pane-divider-size)) * var(--quick-rows) / var(--quick-visible-rows) - var(--pane-divider-size));
+  min-height: calc(var(--quick-rows) * 210px - var(--pane-divider-size));
+}
+.pane[data-split=true]:not([data-tool-pane]) {
+  container: session-pane / size;
+}
+[data-quick-split-layout] .pane {
+  border: 1px solid var(--shell-border);
+  border-radius: 7px;
+  background: var(--workbench-grid, var(--shell-canvas));
+}
+[data-quick-split-layout] .pane[data-focused=true] {
+  border-color: color-mix(in srgb, var(--split-accent) 68%, transparent);
+}
+[data-quick-split-layout] .paneHeading {
+  flex-basis: 32px;
+  padding: 0 7px;
+  gap: 4px;
+}
+[data-quick-split-layout=grid] .paneHeading {
+  background: light-dark(var(--shell-card), #1a1a1c);
+}
+[data-quick-split-layout=grid] .pane[data-focused=true] .paneHeading {
+  background: light-dark(#f1eaf8, #26212e);
+}
+[data-quick-split-layout] .headingMenu,
+[data-quick-split-layout] .headingMenu > span,
+[data-quick-split-layout] .headingButton { flex: 1; }
+[data-quick-split-layout] .headingButton {
+  padding: 0 2px;
+  height: 28px;
+  font-size: 12px;
+}
+[data-quick-split-layout] .headingButton > :global(.truncate) { flex: 0 1 auto; }
+.quickToolbar { flex: none; }
+@media (hover: hover) {
+  .paneHeading:not(:hover, :focus-within) :is(.quickToolbar, [data-quick-swap]),
+  [data-quick-split-layout=pair] .paneHeading:not(:hover, :focus-within) .maximize {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+.splitStatus { display: inline-flex; flex: none; padding-inline: 3px; }
+.paneHeading .maximize {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 25px;
+  height: 25px;
+  color: var(--shell-muted);
+  padding: 0;
+  border-radius: 6px;
+}
+.paneHeading .maximize:hover { background: var(--shell-hover); color: var(--shell-text); }
+@container session-pane (width < 325px) {
+  .paneHeading .headingMore { display: none; }
+}
+[data-quick-split-layout] .terminalContent:has([data-agent-session]) { padding: 0; }
+[data-quick-split-layout] .divider { background: transparent; }
+[data-quick-split-layout] .divider .resize::after {
+  inset: 0;
+  margin: auto;
+  width: 3px;
+  height: 30px;
+  background: transparent;
+  border-radius: 4px;
+}
+[data-quick-split-layout] .divider[data-direction=vertical] .resize::after { width: 30px; height: 3px; }
+[data-quick-split-layout] .divider .resize:is(:hover, :focus-visible, [data-resizing=true])::after { background: var(--split-accent); }
 .paneHost {
   position: relative;
   flex: 1;
@@ -291,7 +371,7 @@ body:has(> [data-tab-drag-overlay]) .pane iframe { pointer-events: none; }
   bottom: 0;
 }
 
-.dropHint {
+.dropHint, [data-quick-split-layout] .pane::after {
   --mark: color-mix(in srgb, var(--chart-purple) 32%, var(--shell-text));
   --graphite: color-mix(in srgb, var(--shell-chrome-raised) 54%, var(--shell-canvas));
   --hint-surface: color-mix(in srgb, var(--chart-purple) 2%, var(--graphite));
@@ -314,11 +394,14 @@ body:has(> [data-tab-drag-overlay]) .pane iframe { pointer-events: none; }
 .dropHint[data-zone='right'] { left: 50%; }
 .dropHint[data-zone='top'] { bottom: 50%; }
 .dropHint[data-zone='bottom'] { top: 50%; }
-.dropHint::before {
+.dropHint::before, [data-quick-split-layout] .pane::after {
   content: '';
   position: absolute;
   inset: 0;
-  background: radial-gradient(circle, color-mix(in srgb, var(--shell-text) 11%, transparent) .85px, transparent 1.1px) center / 18px 18px;
+  --hint-dots: radial-gradient(circle, color-mix(in srgb, var(--shell-text) 11%, transparent) .85px, transparent 1.1px) center / 18px 18px;
+  background: var(--hint-dots);
+}
+.dropHint::before {
   mask-image: radial-gradient(ellipse, transparent 18%, black 84%);
 }
 .dropHint::after { content: ''; position: absolute; border-radius: 2px; background: var(--mark); }
@@ -376,6 +459,30 @@ body:has(> [data-tab-drag-overlay]) .pane iframe { pointer-events: none; }
 [data-preview-motion='true'] > .dropHint {
   transition: inset 110ms ease-out;
   animation: previewEnter 110ms ease-out;
+}
+/* Reuse the drag target on the incoming panes. Animate only its surface so
+   virtual history and PTYs measure their final dimensions from the first frame. */
+[data-quick-split-layout] .pane::after { content: none; border-radius: inherit; }
+[data-quick-split-layout] .dropHint .dropLabel { font-size: 0; padding-top: 30px; }
+.dropHint[data-zone='center'][data-swap] .dropLabel {
+  padding: 4px 12px;
+  font-size: 24px;
+  transform: translateY(-32px);
+}
+[data-quick-split-layout] .dropHint[data-zone='center']:not([data-swap]) .dropLabel,
+[data-quick-split-layout] .dropCancel { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  :global(html:not([data-memory-saver])) [data-quick-split-layout] .pane::after {
+    content: '';
+    visibility: hidden;
+    background: var(--hint-dots), var(--hint-surface);
+    animation: splitArrival 350ms ease-out;
+  }
+}
+@keyframes splitArrival {
+  from { visibility: visible; opacity: .95; transform: scale(.98); }
+  31% { opacity: .8; transform: none; }
+  to { visibility: visible; opacity: 0; }
 }
 @keyframes previewEnter { from { opacity: .2; transform: scale(.98); } }
 

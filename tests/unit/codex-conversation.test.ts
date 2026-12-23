@@ -25,6 +25,64 @@ describe('desktop Codex reading window', () => {
   const prompt = { id: 'input', type: 'userMessage', content: [{ type: 'text', text: 'Same question' }] }
   const answer = { id: 'reply', type: 'agentMessage', phase: 'final_answer', text: 'Final answer' }
 
+  function predictionTurn(status = 'completed') {
+    const { controller, wire, emit, complete } = desktop()
+    controller.state.mode = 'conversation'
+    emit('turn/started', { turn: { id: 'source' } })
+    complete('source', prompt)
+    complete('source', answer)
+    emit('turn/completed', { turn: { id: 'source', status } })
+    const owner = { threadId: 'main', turnId: 'source', controlEpoch: controller.state.controlEpoch, action: 'predict' as const }
+    return { controller, wire, emit, owner, predictions: controller.predictions }
+  }
+
+  it('samples only the completed live turn once, leaving the transcript and draft alone', async () => {
+    const { controller, wire, owner, predictions } = predictionTurn()
+    const before = controller.snapshot()
+    expect(before.codexPredictionTurnId).toBe('source')
+    const call = vi.spyOn(wire, 'call').mockResolvedValue({ sourceTurnId: 'source', text: '  跑一下测试  ' })
+    expect(await predictions.request({ ...owner, threadId: 'foreign' })).toBeNull()
+    expect(await predictions.request({ ...owner, controlEpoch: -1 })).toBeNull()
+    expect(await predictions.request({ ...owner, turnId: 'stale' })).toBeNull()
+    expect(await predictions.request(owner)).toBe('跑一下测试')
+    expect(await predictions.request(owner)).toBeNull()
+    expect(call).toHaveBeenCalledTimes(1)
+    expect(call).toHaveBeenCalledWith('thread/sample', expect.objectContaining({ threadId: 'main', expectedTurnId: 'source', disableMcp: true }))
+    expect(controller.snapshot()).toEqual(before)
+  })
+
+  it.each(['failed', 'interrupted'])('never samples a %s turn', async status => {
+    const { wire, owner, predictions } = predictionTurn(status)
+    const call = vi.spyOn(wire, 'call')
+    expect(await predictions.request(owner)).toBeNull()
+    expect(call).not.toHaveBeenCalled()
+  })
+
+  it.each([null, 'NONE', '/review', '[[ref:abc]]', 'first\nsecond', 'x'.repeat(180)])('ignores unusable predictions (%s)', async text => {
+    const { wire, owner, predictions } = predictionTurn()
+    vi.spyOn(wire, 'call').mockResolvedValue({ sourceTurnId: 'source', text })
+    expect(await predictions.request(owner)).toBeNull()
+  })
+
+  it('drops late output and cancels only the JanusX sample when the user starts typing', async () => {
+    const { wire, emit, owner, predictions } = predictionTurn()
+    const call = vi.spyOn(wire, 'call').mockResolvedValue({ sourceTurnId: 'source', text: 'Late' })
+    const pending = predictions.request(owner)
+    void predictions.request({ ...owner, action: 'cancel' })
+    emit('thread/sample/textDelta', { requestId: 'native' })
+    emit('thread/sample/textDelta', { requestId: 'janusx:42' })
+    expect(await pending).toBeNull()
+    expect(call).toHaveBeenCalledTimes(2)
+    expect(call).toHaveBeenLastCalledWith('thread/sample/cancel', { requestId: 'janusx:42' })
+  })
+
+  it('silently skips unsupported sampling without submitting a fallback turn', async () => {
+    const { wire, predictions, owner } = predictionTurn()
+    const call = vi.spyOn(wire, 'call').mockRejectedValue(Object.assign(new Error('not supported'), { code: -32601 }))
+    expect(await predictions.request(owner)).toBeNull()
+    expect(call).toHaveBeenCalledTimes(1)
+  })
+
   it('preserves async question IDs on the first live echo and never carries them to another thread', () => {
     const publish = vi.fn()
     const controller = new DesktopCodexConversation('desktop', publish)

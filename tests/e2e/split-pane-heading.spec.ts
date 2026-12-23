@@ -138,7 +138,7 @@ test('holding a pane command shows progress below its label and clears on releas
   }
 })
 
-test('dragging a pane title previews a move; Escape cancels and a center drop moves the selected content', async ({ page }) => {
+test('dragging a pane title previews a swap; Escape cancels and a center drop swaps whole panes', async ({ page }) => {
   await page.goto('/pane-tabs.html?docked')
   const panes = page.locator('[data-pane-region="project"] [data-pane-id]')
   const source = panes.first().locator('[data-pane-drag-handle]')
@@ -149,7 +149,7 @@ test('dragging a pane title previews a move; Escape cancels and a center drop mo
     await page.mouse.move(start.x + 12, start.y + start.height / 2)
     await page.mouse.down()
     await page.mouse.move(target.x + target.width / 2, target.y + target.height / 2, { steps: 14 })
-    await expect(page.locator('[data-tab-drag-hint]')).toHaveAttribute('data-zone', 'center')
+    await expect(page.locator('[data-tab-drag-hint]')).toHaveAttribute('data-swap', '')
   }
   await preview()
   await page.keyboard.press('Escape')
@@ -158,7 +158,9 @@ test('dragging a pane title previews a move; Escape cancels and a center drop mo
   await expect(page.locator('[data-tab-drag-clone]')).toHaveCount(0)
   await preview()
   await page.mouse.up()
+  await expect(source).toHaveAttribute('data-pane-drag-handle', 'browser:d')
   await expect(destination.locator('[data-pane-drag-handle]')).toHaveAttribute('data-pane-drag-handle', 'terminal:a')
+  await expect(destination.locator('[data-pane-drag-handle]')).toContainText('+2')
   await expect(panes.locator('[data-tab-strip]')).toHaveCount(0)
   await expect(page.getByRole('menu')).toHaveCount(0)
 })

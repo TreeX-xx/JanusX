@@ -3,6 +3,7 @@ import { discardConversationOutbox } from './conversation-outbox'
 import { discardSideChat, useSideChats } from './conversation-side-chat'
 import { create } from 'zustand'
 import type { Workspace, Terminal, FileNode } from '@/types'
+import { arrangeQuickSplit, buildQuickSplit, quickSplitRows, quickSplitSize, sameQuickSplit, type QuickSplitSize } from '@/lib/quick-split'
 import {
   activatePaneTab,
   addPaneContentToTree,
@@ -44,6 +45,17 @@ type TerminalSnapshot = {
   focusedTabId: string | null
 }
 
+// weave:workbench-overview — only keep layout metadata, never a copy of
+// conversation, terminal or tool state that may change while split.
+type PreviousLayout = Omit<TerminalSnapshot, 'terminals'> & {
+  workspaceId: string
+  appliedTree: WorkspacePaneNode
+  sessionCount: number
+  rows: number
+  size: QuickSplitSize
+  foreign: { terminalId: string; workspaceId: string }[]
+}
+
 interface WorkspaceStore {
   workspaces: Workspace[]
   activeWorkspaceId: string | null
@@ -60,6 +72,11 @@ interface WorkspaceStore {
 
   // 每个工作区的终端快照
   terminalSnapshots: Record<string, TerminalSnapshot>
+  previousLayout: PreviousLayout | null
+  applyQuickSplit: (workspaceId: string, ids: string[], width: number) => boolean
+  resizeQuickSplit: (width: number, size?: QuickSplitSize) => void
+  swapPanes: (targetId: string, sourceId?: string) => void
+  restoreQuickSplit: (workspaceId: string) => boolean
 
   setWorkspaces: (workspaces: Workspace[]) => void
   addWorkspace: (workspace: Workspace) => void
@@ -100,6 +117,25 @@ function createPaneId(prefix = 'pane'): string {
     return `${prefix}-${crypto.randomUUID()}`
   }
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2)}`
+}
+
+export function canRestoreQuickSplit(s: WorkspaceStore): boolean {
+  const saved = s.previousLayout
+  return !!saved && saved.workspaceId === s.activeWorkspaceId && saved.sessionCount === s.terminals.length
+    && sameQuickSplit(s.paneTree, saved.appliedTree)
+    && saved.foreign.every(tab => s.terminalSnapshots[tab.workspaceId]?.terminals.some(t => t.id === tab.terminalId))
+}
+
+// The temporary overview must never become the saved pane tree of a project.
+// Apply a session change to the working layout, so it cannot revive a closed tab.
+function workingLayout(s: WorkspaceStore) {
+  return canRestoreQuickSplit(s) && s.previousLayout ? s.previousLayout : s
+}
+
+// A temporary split fits the existing project column. Its dividers must not
+// increase the minimum width used to size the tool region or pinned dock.
+export function projectSizingTree(s: WorkspaceStore) {
+  return workingLayout(s).paneTree
 }
 
 type TerminalLookupState = {
@@ -235,6 +271,7 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => ({
   fileTreeLoadState: 'idle',
   tabDragInFlight: false,
   terminalSnapshots: {},
+  previousLayout: null,
 
   setWorkspaces: (workspaces) => {
     set({ workspaces })
@@ -260,6 +297,7 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => ({
       return {
         workspaces: s.workspaces.filter((w) => w.id !== id),
         activeWorkspaceId: becomingProjectless ? null : s.activeWorkspaceId,
+        previousLayout: becomingProjectless ? null : s.previousLayout,
         ...(becomingProjectless
           ? {
               terminals: [],
@@ -280,12 +318,13 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => ({
     // 保存当前工作区的终端快照
     const snapshots = { ...s.terminalSnapshots }
     if (s.activeWorkspaceId) {
+      const layout = workingLayout(s)
       snapshots[s.activeWorkspaceId] = sanitizeWorkspaceSnapshot({
         terminals: s.terminals,
-        activeTerminalId: s.activeTerminalId,
-        paneTree: s.paneTree,
-        focusedPaneId: s.focusedPaneId,
-        focusedTabId: s.focusedTabId,
+        activeTerminalId: layout.activeTerminalId,
+        paneTree: layout.paneTree,
+        focusedPaneId: layout.focusedPaneId,
+        focusedTabId: layout.focusedTabId,
       }, s.activeWorkspaceId)
     }
     // 恢复目标工作区的终端快照;文件树属于旧工作区,立即清空避免串台
@@ -295,6 +334,7 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => ({
     const focus = resolvePaneFocus(paneTree, saved?.focusedPaneId ?? null, saved?.focusedTabId ?? null)
     set({
       activeWorkspaceId: id,
+      previousLayout: null,
       fileTree: [],
       fileTreeLoadState: 'idle',
       activeFilePath: null,
@@ -331,13 +371,15 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => ({
         updatedAt: terminal.updatedAt ?? now,
         telemetryStartedAt: terminal.telemetryStartedAt ?? now,
       }
+      const layout = workingLayout(s)
       const result = addTerminalToPaneTree(
-        s.paneTree,
-        paneId ?? s.focusedPaneId,
+        layout.paneTree,
+        paneId ?? layout.focusedPaneId,
         createTerminalPaneContent(nextTerminal.id, nextTerminal.workspaceId),
         createPaneId()
       )
       return {
+        previousLayout: null,
         terminals: [...s.terminals, nextTerminal],
         activeTerminalId: terminal.id,
         paneTree: result.tree,
@@ -370,14 +412,17 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => ({
     set((s) => {
       const terminals = s.terminals.filter((t) => t.id !== id)
       const terminalSnapshots = removeTerminalFromSnapshots(s.terminalSnapshots, id)
-      if (s.activeTerminalId !== id && !findTerminalPane(s.paneTree, id).paneId) {
+      const layout = workingLayout(s)
+      const removedFromOverview = layout !== s && terminals.length !== s.terminals.length
+      if (!removedFromOverview && layout.activeTerminalId !== id && !findTerminalPane(layout.paneTree, id).paneId) {
         return { terminals, terminalSnapshots }
       }
       // Remove only the terminal view; non-terminal pane content such as Janus Chat
       // must survive when the terminal was the last terminal in the workspace.
-      const paneTree = removeTerminalFromPaneTree(s.paneTree, id)
-      const focus = resolvePaneFocus(paneTree, s.focusedPaneId, s.focusedTabId)
+      const paneTree = removeTerminalFromPaneTree(layout.paneTree, id)
+      const focus = resolvePaneFocus(paneTree, layout.focusedPaneId, layout.focusedTabId)
       return {
+        previousLayout: null,
         terminals,
         activeTerminalId: focus.terminalId,
         paneTree,
@@ -579,6 +624,59 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => ({
         activeTerminalId: result.focus.terminalId,
       }
     }),
+  applyQuickSplit: (workspaceId, ids, width) => {
+    const s = get()
+    const selected = new Set(ids)
+    if (s.activeWorkspaceId !== workspaceId || ids.length < 2 || selected.size !== ids.length
+      || s.terminals.length !== ids.length || s.terminals.some(t => t.workspaceId !== workspaceId || !selected.has(t.id))) return false
+    const paneTree = buildQuickSplit(s.paneTree, workspaceId, ids, width, createPaneId)
+    const active = s.activeTerminalId && selected.has(s.activeTerminalId) ? s.activeTerminalId : ids[0]
+    const focus = findTerminalPane(paneTree, active)
+    const foreign = getLeafPanes(s.paneTree).flatMap(leaf => leaf.tabs.flatMap(tab =>
+      tab.type === 'terminal' && tab.workspaceId !== workspaceId ? [tab] : []))
+    set({
+      previousLayout: {
+        workspaceId, paneTree: s.paneTree, focusedPaneId: s.focusedPaneId,
+        focusedTabId: s.focusedTabId, activeTerminalId: s.activeTerminalId,
+        appliedTree: paneTree, sessionCount: ids.length, size: quickSplitSize(ids.length), rows: quickSplitRows(ids.length, width), foreign,
+      },
+      paneTree, focusedPaneId: focus.paneId, focusedTabId: focus.tabId, activeTerminalId: active,
+    })
+    return true
+  },
+  swapPanes: (targetId, sourceId) => {
+    const s = get()
+    const first = findLeafPane(s.paneTree, sourceId ?? s.focusedPaneId)
+    const second = findLeafPane(s.paneTree, targetId)
+    if (!first || !second || first === second || !s.paneTree) return
+    const swap = (node: WorkspacePaneNode): WorkspacePaneNode => {
+      if (node.type === 'leaf') return node === first ? second : node === second ? first : node
+      return { ...node, first: swap(node.first), second: swap(node.second) }
+    }
+    const paneTree = swap(s.paneTree)
+    const focus = resolvePaneFocus(paneTree, second.id, null)
+    const previousLayout = s.previousLayout && canRestoreQuickSplit(s) ? { ...s.previousLayout, appliedTree: paneTree } : null
+    set({ paneTree, previousLayout,
+      focusedPaneId: focus.paneId, focusedTabId: focus.tabId, activeTerminalId: focus.terminalId })
+  },
+  resizeQuickSplit: (width, size) => {
+    const s = get()
+    const saved = s.previousLayout
+    if (!saved || width <= 0) return
+    const nextSize = size ?? saved.size
+    const rows = quickSplitRows(saved.sessionCount, width, nextSize)
+    if ((rows === saved.rows && saved.size === nextSize) || !canRestoreQuickSplit(s)) return
+    // Preserve user-adjusted dividers until the number of rows actually changes.
+    const paneTree = rows === saved.rows ? s.paneTree! : arrangeQuickSplit(getLeafPanes(s.paneTree), rows, createPaneId)
+    set({ paneTree, previousLayout: { ...saved, rows, size: nextSize, appliedTree: paneTree } })
+  },
+  restoreQuickSplit: (workspaceId) => {
+    const s = get()
+    if (workspaceId !== s.activeWorkspaceId || !s.previousLayout || !canRestoreQuickSplit(s)) return false
+    const { paneTree, focusedPaneId, focusedTabId, activeTerminalId } = s.previousLayout
+    set({ paneTree, focusedPaneId, focusedTabId, activeTerminalId, previousLayout: null })
+    return true
+  },
   splitPaneWithTerminal: (terminalId, paneId, edge, ratio = 0.5) =>
     set((s) => {
       if (!findLeafPane(s.paneTree, paneId)) return {}

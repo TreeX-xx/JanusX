@@ -8,6 +8,11 @@ inputs:
   - src/renderer/src/components/ConversationAnswers.tsx
   - src/renderer/src/components/AgentComposer.tsx
   - src/main/terminal/codex-conversation.ts
+  - src/main/terminal/codex-prediction.ts
+  - src/renderer/src/components/useCodexPrediction.ts
+  - src/renderer/src/components/ConversationInput.tsx
+  - tests/e2e/codex-prediction.spec.ts
+  - tests/unit/codex-conversation-cli.test.ts
   - src/shared/conversation-display.ts
   - tests/e2e/conversation-questions.spec.ts
   - src/shared/conversation-capabilities.ts
@@ -32,3 +37,9 @@ inputs:
 提交中与已回答分开显示。命令成功且原请求移除后才标为已回答。拒绝提交时恢复原来的题目和草稿。送达状态未知时禁用重复提交，收起卡片仍显示核实提示。临时记录仅保留在当前视图，切换原生会话时清空。
 
 Codex 异步提问期间继续显示运行状态。允许当前输出完成，保留原生工具调用。原生回答可能晚于接收确认，按原问题标识逐项替换临时内容，同文回答、分批回传和跨轮回传都不会重复显示或互相覆盖。
+
+## Codex 输入预测
+
+在「设置 → 通用」中开启「Codex 输入预测」后，当前可见的 Codex 对话在成功结束一轮且没有草稿、排队消息或待处理请求时，可调用一次 `thread/sample` 生成下一条消息。默认关闭。采样会额外请求当前模型，第三方调用可能消耗额度。旧版协议不支持时跳过，不发起普通回合。
+
+灰字仅供预览，不写入草稿或历史。Tab 将建议填入输入框供编辑，Enter 仍需用户主动发送。Esc、开始输入、切换会话或下一轮开始时丢弃建议。主进程按终端、会话、回合和控制权版本核对归属。拿到采样请求标识后可用 `thread/sample/cancel` 尝试停止生成。

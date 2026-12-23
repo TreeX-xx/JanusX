@@ -26,6 +26,7 @@ interface Strip {
 export function startPaneTabDrag({ root, source, event, onActiveChange, onDrop }: PaneTabDragOptions): () => void {
   const pointerId = event.pointerId
   const contentId = source.dataset.tabId ?? source.dataset.paneDragHandle
+  const titleDrag = source.hasAttribute('data-pane-drag-handle')
   const origin = { x: event.clientX, y: event.clientY }
   let pointer = origin
   let active = false
@@ -106,7 +107,7 @@ export function startPaneTabDrag({ root, source, event, onActiveChange, onDrop }
         spacer: element.querySelector<HTMLElement>('[data-tab-drag-spacer]')!,
         gap: Number.parseFloat(getComputedStyle(element).columnGap) || 0,
       }))
-    const hasDragSource = source.hasAttribute('data-pane-drag-handle') || strips.some(strip => strip.tabs.includes(source))
+    const hasDragSource = titleDrag || strips.some(strip => strip.tabs.includes(source))
     if (!hasDragSource || strips.some(strip => !strip.slot || !strip.spacer)) {
       cleanup()
       return
@@ -133,6 +134,19 @@ export function startPaneTabDrag({ root, source, event, onActiveChange, onDrop }
     clone.setAttribute('data-tab-drag-clone', '')
     clone.setAttribute('aria-hidden', 'true')
     clone.inert = true
+    // Keep the quick split drag indicator inside the project. A full title
+    // could otherwise follow the pointer over the adjacent tools or sidebar.
+    if (source.closest('[data-quick-split-layout]')) {
+      const bounds = root.getBoundingClientRect()
+      overlay.style.clipPath = `inset(${bounds.top}px ${innerWidth - bounds.right}px ${innerHeight - bounds.bottom}px ${bounds.left}px)`
+      const icon = clone.querySelector('svg, img')
+      if (icon) {
+        clone.replaceChildren(icon)
+        clone.style.justifyContent = 'center'
+        width = rect.height
+        grabX = grabY = width / 2
+      }
+    }
     Object.assign(clone.style, {
       position: 'fixed', left: '0', top: '0', width: `${width}px`, height: `${rect.height}px`,
       margin: '0', zIndex: '10000', pointerEvents: 'none', transition: 'none',
@@ -186,8 +200,10 @@ export function startPaneTabDrag({ root, source, event, onActiveChange, onDrop }
     } else {
       const pane = hit?.closest<HTMLElement>('[data-pane-id]')
       if (pane && root.contains(pane) && pane.dataset.onlyTab !== contentId) {
-        const zone = preview.show(pane, pointer.x, pointer.y)
-        target = { paneId: pane.dataset.paneId!, zone }
+        // A title can split a tab off its own pane, but cannot swap with itself.
+        const center = !titleDrag ? 'merge' : pane.contains(source) ? 'none' : 'swap'
+        const zone = preview.show(pane, pointer.x, pointer.y, center)
+        if (zone !== 'center' || center !== 'none') target = { paneId: pane.dataset.paneId!, zone }
       } else preview.clear()
     }
     for (const item of strips) {

@@ -245,9 +245,21 @@
 .turnFilesPreview .turnFileName { font-weight: 600; }
 .turnFilesPreview .turnFileDirectory { direction: rtl; margin-top: 2px; font-size: 11px; }
 .turnFilesPreview p { margin: 0; padding: 6px 0 1px 36px; color: var(--shell-muted); }
-.readingArea:has(> .turnFilesPanel) { container: turn-files / inline-size; }
+/* weave:workbench-conversation-clips */
+.readingArea:has(> .turnFilesPanel, > [data-review-docked]) { container: turn-files / inline-size; }
+.turnFilesPanel, .readingArea > [data-review-docked] {
+  flex: none; width: clamp(300px, 36%, 540px); max-width: 55%;
+}
+@container (max-width: 660px) {
+  .readingArea:has(> [data-review-docked]) { flex-direction: column-reverse; }
+  .readingArea > [data-review-docked] {
+    flex-basis: 36%; min-height: 0; min-width: 100%; max-width: 100%;
+    border-left: none; border-bottom: 1px solid var(--shell-border);
+  }
+}
+.turnFilesPanel[hidden] { display: none; }
 .turnFilesPanel {
-  z-index: 3; display: flex; flex-direction: column; flex: 0 0 clamp(300px, 36%, 540px);
+  z-index: 3; display: flex; flex-direction: column;
   min-width: 0; border-left: 1px solid var(--shell-border); background: var(--shell-canvas);
 }
 /* Turn attachments: weave:workbench-conversation-native-chat */
@@ -265,7 +277,7 @@
 .turnFilesBody { min-height: 0; padding: 8px 12px; overscroll-behavior: contain; }
 .turnFilesBody > .notice:first-child { margin-top: 4px; }
 @container turn-files (max-width: 740px) {
-  .turnFilesPanel { position: absolute; inset: 0 0 0 auto; width: min(400px, 100%); box-shadow: -4px 0 16px var(--shell-border); }
+  .turnFilesPanel:not([data-review-docked]) { position: absolute; inset: 0 0 0 auto; width: min(400px, 100%); max-width: 100%; box-shadow: -4px 0 16px var(--shell-border); }
 }
 .turnFile > summary { display: flex; align-items: center; gap: 8px; padding: 8px 10px; cursor: pointer; list-style: none; font-size: 12px; border-radius: 6px; }
 .turnFile > summary::-webkit-details-marker { display: none; }
@@ -307,11 +319,9 @@
 .modelProviderFilter select { display: block; width: 100%; appearance: none; padding: 4px 24px 4px 7px; border: 0; border-radius: 4px; background: var(--shell-hover); color: var(--shell-text); font: inherit; text-overflow: ellipsis; cursor: pointer; }
 .modelProviderFilter select:focus-visible { outline: 1px solid var(--conversation-focus-ring); outline-offset: 1px; }
 .modelProviderFilter option { background: var(--shell-chrome-raised); color: var(--shell-text); }
-.modelGroupLabel { padding: 9px 8px 4px; color: var(--shell-muted); font-size: 10px; font-weight: 500; overflow-wrap: anywhere; }
 .pickerRefresh { display: inline-flex; align-items: center; gap: 5px; padding: 3px 4px; color: var(--shell-muted); border-radius: 4px; }
 .pickerRefresh:hover:not(:disabled), .pickerRefresh:focus-visible { color: var(--shell-text); background: var(--popover-hover); }
 .pickerRefresh:disabled { opacity: .5; cursor: default; }
-.modelControls .modelProviderTag { max-width: 100px; flex-shrink: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-right: 6px; border-right: 1px solid var(--shell-border); font-size: 10px; }
 .commandList { min-height: 0; padding: 0 6px 6px; }
 .commandList .commandOption { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 38px; padding: 8px; text-align: left; border-radius: 7px; font-size: 12px; }
 .commandOption > span { flex: 1; min-width: 0; }
@@ -416,6 +426,57 @@
 }
 @container (max-width: 799px) {
   .body:has(> [data-side-chat-open]) .conversation { visibility: hidden; }
+}
+
+/* weave:workbench-overview — keep the conversation controls in the pane heading. */
+[data-quick-split-layout] .header { min-height: 28px; padding: 0; gap: 1px; }
+[data-quick-split-layout] .header button { cursor: pointer; width: 24px; height: 24px; }
+/* Keep full controls in tall manual panes. Short panes share the grid's compact composer. */
+@container session-pane (height < 460px) or style(--compact-session: 1) {
+  [data-pane-id] .scroll { scrollbar-gutter: auto; }
+  [data-pane-id] [data-input-navigation] { left: -8px; width: 20px; }
+  [data-pane-id] [data-input-navigation]:not(:hover, :focus-within) { opacity: 0; }
+  [data-pane-id] [data-input-navigation]:is(:hover, :focus-within) { left: 0; }
+  [data-pane-id] .conversation[data-empty=false] .content {
+    width: min(100%, var(--conversation-width));
+    padding: 2px 13px 6px;
+  }
+  [data-pane-id] .userMessage { margin: 4px 0 8px; }
+  [data-pane-id] .user { padding: 6px 10px; }
+  [data-pane-id] .answer { margin-block: 8px 6px; }
+  [data-pane-id] .messageActions { min-height: 22px; margin-top: 2px; }
+  [data-pane-id] .messageActions button { width: 24px; height: 22px; }
+  @media (hover: hover) {
+    [data-pane-id] .answer:not(:hover, :focus-within) .messageActions:not(:has([role=alert])) { opacity: 0; }
+  }
+  [data-pane-id] .conversation[data-empty=true] { padding-block: 8px; }
+  [data-pane-id] .conversation .composer {
+    --composer-radius: 12px;
+    --conversation-input-min-height: 1lh;
+    width: calc(100% - 20px);
+    margin: 6px auto 10px;
+    padding: 5px 6px 6px 10px;
+    background: light-dark(var(--shell-card), #202023);
+    border-color: light-dark(var(--shell-border), #38373d);
+  }
+  [data-pane-id] .conversation .composer:focus-within { border-color: var(--split-accent); }
+  [data-pane-id] .composer [data-conversation-input] { max-height: 6lh; }
+  [data-pane-id] .composer [data-dictation-preview] {
+    min-height: 1lh;
+    max-height: 3lh;
+  }
+  [data-pane-id] .composerActions { margin-top: 4px; }
+  [data-pane-id] .composerActions .submit { width: 28px; height: 28px; }
+  [data-pane-id] .inputHint { display: none; }
+  [data-pane-id] .composer:not(:focus-within) .contextArea {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 4px;
+  }
+  [data-pane-id] .composer:not(:focus-within) .contextArea > :not([data-conversation-input], .composerActions) { grid-column: 1 / -1; }
+  [data-pane-id] .composer:not(:focus-within) .composerActions { margin: 0; }
+  [data-pane-id] .composer:not(:focus-within) .composerActions > :not(.composerSubmit) { display: none; }
 }
 
 .composerBranch:empty { display: none; }

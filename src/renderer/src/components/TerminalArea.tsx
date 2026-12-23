@@ -1,9 +1,10 @@
 import { useReducedMotion } from '@/lib/motion-preference'
-import { ScrollArea } from '@janusx/ui'
+import { Button, ScrollArea } from '@janusx/ui'
 import { memo, useState, useCallback, useEffect, useLayoutEffect, useMemo, useRef, type Dispatch, type SetStateAction, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useShallow } from 'zustand/react/shallow'
-import { ChevronDown, ChevronUp, Ellipsis, Minimize2, PanelsTopLeft, Plus, Puzzle, SquareTerminal, X } from 'lucide-react'
+import { QuickSplitSizes, useQuickSplitContent } from './QuickSplit'
+import { ArrowLeftRight, ChevronDown, ChevronUp, Ellipsis, Maximize, Minimize2, PanelsTopLeft, Plus, Puzzle, SquareTerminal, X } from 'lucide-react'
 import { SuperAgentWorkspace } from './janus/SuperAgentWorkspace'
 import { returnToSuperAgent } from '@/design/open-preview'
 import { findSuperAgentPreviewSplit, SUPERAGENT_PREVIEW_MIN_WIDTH, superAgentPreviewSplitElementId } from '@/lib/superagent-preview-split'
@@ -18,7 +19,7 @@ import { GlobalToolsLayout } from './GlobalToolsLayout'
 import { openSessionLauncher } from '@/lib/session-launcher'
 import { useSessionLauncherRequest } from '@/stores/workbench-navigation'
 import { TerminalSelector } from './TerminalSelector'
-import { useWorkspaceStore } from '@/stores/workspace'
+import { canRestoreQuickSplit, useWorkspaceStore } from '@/stores/workspace'
 import { useWorktreeStore } from '@/stores/worktree'
 import { useAppStore } from '@/stores/app'
 import { useBrowserStore } from '@/stores/browser'
@@ -63,6 +64,7 @@ import {
 } from '@/lib/terminal-file-reference'
 import {
   activePaneTab,
+  findTerminalPane,
   getLeafPanes,
   hasSelectedBlueprint,
   type PaneDropEdge,
@@ -198,6 +200,8 @@ function ResidentToolPane({ location, children }: { location: ToolPaneLocation |
 }
 
 interface PaneTreeViewProps {
+  quickSplit?: boolean
+  deferOffscreen?: boolean
   menuScope: string
   paneHeading?: boolean
   sessionActionsHost?: HTMLDivElement | null
@@ -374,9 +378,11 @@ function SplitPaneNode({ split, onResize, ...props }: PaneTreeViewProps & { spli
     if (!container || !event.currentTarget.hasPointerCapture(event.pointerId)) return
     const rect = container.getBoundingClientRect()
     const dividerSize = isHorizontal ? event.currentTarget.offsetWidth : event.currentTarget.offsetHeight
-    onResize(split.id, isHorizontal
-      ? (event.clientX - rect.left - dividerSize / 2) / (rect.width - dividerSize)
-      : (event.clientY - rect.top - dividerSize / 2) / (rect.height - dividerSize))
+    const offset = isHorizontal ? event.clientX - rect.left : event.clientY - rect.top
+    const length = isHorizontal ? rect.width : rect.height
+    onResize(split.id, props.quickSplit
+      ? (offset + dividerSize / 2) / (length + dividerSize)
+      : (offset - dividerSize / 2) / (length - dividerSize))
   }
 
   const endResize = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -398,7 +404,13 @@ function SplitPaneNode({ split, onResize, ...props }: PaneTreeViewProps & { spli
         }}>{t(selectedSide ? 'conversation.capabilities.returnToChat' : 'conversation.capabilities.openPreview')}</button>
       </div>}
       <div hidden={hideConversation} className={`min-h-0 min-w-0 ${singlePane ? 'flex-1' : ''}`}
-        style={singlePane ? undefined : { flexBasis: `calc((100% - var(--pane-divider-size)) * ${split.ratio})`, flexGrow: 0, flexShrink: 0 }}>
+        style={singlePane ? undefined : {
+          // Include a trailing gutter in each cell, including the last cell of an odd row.
+          flexBasis: props.quickSplit
+            ? `calc((100% + var(--pane-divider-size)) * ${split.ratio} - var(--pane-divider-size))`
+            : `calc((100% - var(--pane-divider-size)) * ${split.ratio})`,
+          flexGrow: 0, flexShrink: 0,
+        }}>
         <PaneTreeView {...props} workspaceVisible={props.workspaceVisible && !hideConversation} node={split.first} onResize={onResize} />
       </div>
       <div className={styles.divider} data-direction={split.direction} style={singlePane ? { display: 'none' } : undefined}>
@@ -904,6 +916,8 @@ const ExtensionTab = memo(function ExtensionTab({ tab, paneId, active, workspace
 
 function LeafPane({
   menuScope,
+  quickSplit,
+  deferOffscreen = false,
   paneHeading = false,
   sessionActionsHost,
   toolsRegion = false,
@@ -936,6 +950,7 @@ function LeafPane({
   const { t } = useI18n('terminal')
   useExtensionViews()
   const [preview] = useState(createPaneDropPreview)
+  const [quickToolbar, setQuickToolbar] = useState<HTMLDivElement | null>(null)
   const [superAgentToolbar, setSuperAgentToolbar] = useState<HTMLDivElement | null>(null)
   /*-- tab 条排序占位：插入位是摘除拖拽 tab 后的数组下标，与 reorderPaneTab 语义一致 --*/
   const [tabInsertIndex, setTabInsertIndex] = useState<number | null>(null)
@@ -946,9 +961,11 @@ function LeafPane({
   const [overflowIds, setOverflowIds] = useState<string[]>([])
   const tabDragInFlight = useWorkspaceStore((state) => state.tabDragInFlight)
   const isFocused = leaf.id === focusedPaneId
+  const content = useQuickSplitContent(deferOffscreen, isFocused)
   const activeTab = activePaneTab(leaf)
   const activeTabId = leaf.activeTabId ?? activeTab?.id ?? null
   const activeTerminal = activeTab?.type === 'terminal' ? terminalsById.get(activeTab.terminalId) ?? null : null
+  const splitStatus = quickSplit && activeTerminal ? getTerminalStatusVisual(activeTerminal.status) : null
   // Sidebar and pane tab ownership are defined in weave:workbench-splits.
   const actionsHost = !paneHeading && activeTerminal ? sessionActionsHost : null
   const menuId = menuScope + '/' + leaf.id
@@ -1105,6 +1122,12 @@ function LeafPane({
     onMoveTabToIndex(draggedId, leaf.id, index)
   }, [computeTabInsertIndex, leaf.id, leaf.tabs, onMoveTabToIndex, onReorderTab, resolveStripDraggedTabId, acceptsNativeDrag, preview])
 
+  // Every session already has a place in the grid. Sidebar drags must use the
+  // actual source pane, which need not be the focused one.
+  const swapSource = useCallback((terminalId: string | null | undefined) =>
+    quickSplit && terminalId ? findTerminalPane(useWorkspaceStore.getState().paneTree, terminalId).paneId : null,
+  [quickSplit])
+
   const handleDragOver = useCallback((event: React.DragEvent<HTMLElement>) => {
     if (hasWorkspaceFileDrag(event.dataTransfer)) return
     if (!acceptsNativeDrag(event)) return
@@ -1117,8 +1140,8 @@ function LeafPane({
     event.preventDefault()
     event.stopPropagation()
     event.dataTransfer.dropEffect = 'move'
-    preview.show(event.currentTarget, event.clientX, event.clientY)
-  }, [acceptsNativeDrag, preview])
+    preview.show(event.currentTarget, event.clientX, event.clientY, swapSource(dragTerminalId) ? 'swap' : 'merge')
+  }, [acceptsNativeDrag, preview, swapSource])
 
   const handleDragLeave = useCallback((event: React.DragEvent<HTMLElement>) => {
     if (hasWorkspaceFileDrag(event.dataTransfer)) return
@@ -1139,13 +1162,15 @@ function LeafPane({
     if (!hasTerminalDrag(event.dataTransfer) && !dragTerminalId && !hasBrowserTabDrag(event.dataTransfer) && !dragBrowserSurfaceId) return
     event.preventDefault()
     event.stopPropagation()
-    const hint = preview.show(event.currentTarget, event.clientX, event.clientY)
-    /*-- center = 合并到本 pane（move 语义）；边缘 = 平分分屏（与预览一致） --*/
+    const sourceId = swapSource(dragTerminalId)
+    const hint = preview.show(event.currentTarget, event.clientX, event.clientY, sourceId ? 'swap' : 'merge')
     const edge: PaneDropEdge | null = hint === 'center' ? null : hint
     const ratio = SPLIT_RATIO_EQUAL
     preview.clear()
     const region = event.currentTarget.closest<HTMLElement>('[data-pane-region]')
-    if (dragBrowserSurfaceId && !dragTerminalId) {
+    if (!edge && sourceId) {
+      useWorkspaceStore.getState().swapPanes(leaf.id, sourceId)
+    } else if (dragBrowserSurfaceId && !dragTerminalId) {
       onBrowserTabDrop(dragBrowserSurfaceId, leaf.id, edge, ratio)
     } else if (dragTerminalId) {
       onTerminalDrop(dragTerminalId, leaf.id, edge, ratio)
@@ -1156,7 +1181,7 @@ function LeafPane({
       const store = toolsRegion ? useGlobalToolsStore : useWorkspaceStore
       animatePaneArrival(region, store.getState().focusedPaneId)
     }
-  }, [leaf.id, onTerminalDrop, onBrowserTabDrop, acceptsNativeDrag, preview, toolsRegion])
+  }, [leaf.id, onTerminalDrop, onBrowserTabDrop, acceptsNativeDrag, preview, toolsRegion, swapSource])
 
   const renderPaneTab = (tab: WorkspacePaneLeaf['tabs'][number]) => (
     <PaneTab key={tab.id} tab={tab} toolTab={toolsRegion}
@@ -1203,13 +1228,14 @@ function LeafPane({
 
   return (
     <section
+      ref={content.ref}
       data-pane-id={leaf.id}
       data-only-tab={leaf.tabs.length === 1 ? leaf.tabs[0].id : undefined}
       data-tool-pane={toolsRegion || undefined}
       className={styles.pane}
       data-focused={isFocused}
       data-split={showFocusChrome}
-      onPointerDownCapture={() => { if (!isFocused) onPaneFocus(leaf.id) }}
+      onPointerDownCapture={e => { if (!isFocused && !(e.target as Element).closest('[data-quick-swap]')) onPaneFocus(leaf.id) }}
       // As the composer gives way Chromium can retarget the drop to this
       // section with only a dragenter before release.
       onDragEnter={handleDragOver}
@@ -1219,6 +1245,24 @@ function LeafPane({
     >
       {filesOnly ? null : paneHeading ? <div className={styles.paneHeading} data-pane-heading="">
         {terminalMenu}
+        {quickSplit && activeTerminal && splitStatus && <>
+          {activeTerminal.conversationEnabled && <div ref={setQuickToolbar} className={styles.quickToolbar} />}
+          <span className={styles.splitStatus} role="img" aria-label={t(splitStatus.labelKey)}>
+            <TerminalStatusLight status={activeTerminal.status} compact />
+          </span>
+          {!isFocused && <ThemedTooltip label={t('common:quickSplit.swap')}>
+            <Button variant="plain" className={styles.maximize} data-quick-swap="" aria-label={t('common:quickSplit.swap')}
+              onClick={() => useWorkspaceStore.getState().swapPanes(leaf.id)}>
+              <ArrowLeftRight size={14} strokeWidth={1.65} aria-hidden="true" />
+            </Button>
+          </ThemedTooltip>}
+          <ThemedTooltip label={t('common:quickSplit.maximize')}>
+            <Button variant="plain" className={styles.maximize} aria-label={t('common:quickSplit.maximize')}
+              onClick={() => { onPaneFocus(leaf.id); onCollapseLayout() }}>
+              <Maximize size={13} strokeWidth={1.65} aria-hidden="true" />
+            </Button>
+          </ThemedTooltip>
+        </>}
       </div> : actionsHost && activeTerminal ? createPortal(
         <HoldToConfirm key={activeTerminal.id} label={t('terminal:tab.endCurrentSession')}
           className={styles.sessionClose} onConfirm={() => onKillTerminal(activeTerminal.id)}>
@@ -1397,9 +1441,10 @@ function LeafPane({
               }}
               aria-hidden={!isActive}
             >
-              {terminal.conversationEnabled ? <AgentSessionPane
+              {!content.ready ? null : terminal.conversationEnabled ? <AgentSessionPane
                 terminalId={terminal.id}
-                compactHistory={leaf.tabs.length > 1}
+                toolbarHost={quickSplit && isActive ? quickToolbar : null}
+                compactHistory={quickSplit || leaf.tabs.length > 1}
                 visible={workspaceVisible && isActive}
                 focused={workspaceVisible && isFocused && isActive}
                 workspaceVisible={workspaceVisible}
@@ -1851,6 +1896,10 @@ export function TerminalArea({ auxiliaryControls = false, visible = true, workbe
           }
           return
         }
+        if (target.zone === 'center' && source.hasAttribute('data-pane-drag-handle')) {
+          useWorkspaceStore.getState().swapPanes(target.paneId, paneId)
+          return
+        }
         if (target.index !== undefined) {
           if (target.paneId === paneId) handleReorderTab(paneId, contentId, target.index)
           else handleMoveTabToIndex(contentId, target.paneId, target.index)
@@ -1907,6 +1956,27 @@ export function TerminalArea({ auxiliaryControls = false, visible = true, workbe
   }, [memorySaver])
 
   const panes = useMemo(() => getLeafPanes(paneTree), [paneTree])
+  const layout = useWorkspaceStore(s => canRestoreQuickSplit(s) ? s.previousLayout : null)
+  const quickRows = layout?.rows ?? 0
+  const quickActive = quickRows > 0
+  const visibleRows = layout?.size === 2 && layout.sessionCount > 2 ? 1 : Math.min(quickRows, 2)
+  useLayoutEffect(() => {
+    if (!quickActive) return
+    const host = terminalAreaRef.current?.querySelector<HTMLElement>('[data-pane-host]')
+    if (!host) return
+    const observer = new ResizeObserver(() => useWorkspaceStore.getState().resizeQuickSplit(host.clientWidth))
+    observer.observe(host)
+    return () => observer.disconnect()
+  }, [quickActive])
+  useLayoutEffect(() => {
+    if (!quickRows) return
+    const grid = terminalAreaRef.current?.querySelector<HTMLElement>('[data-quick-split-layout]')
+    const pane = grid?.querySelector<HTMLElement>('[data-focused="true"]')
+    if (!grid || !pane || grid.scrollHeight <= grid.clientHeight) return
+    const top = pane.offsetTop - grid.scrollTop
+    if (top < 0 || pane.offsetHeight >= grid.clientHeight) grid.scrollTop += top
+    else if (top + pane.offsetHeight > grid.clientHeight) grid.scrollTop += top + pane.offsetHeight - grid.clientHeight
+  }, [layout, quickRows, focusedPaneId])
   const activeTerminal = activeTerminalId ? terminalsById.get(activeTerminalId) ?? null : null
   const footerWorkspace = workspaces.find(workspace => workspace.id === (activeTerminal?.workspaceId ?? activeWorkspaceId))
   // Overlapping the visible pane identities reserves their shared width during a focus change.
@@ -2009,7 +2079,7 @@ export function TerminalArea({ auxiliaryControls = false, visible = true, workbe
         ref={terminalAreaRef}
         className={styles.area}
     >
-      <GlobalToolsLayout hasProject={hasProject} projectTree={paneTree} externalControls={auxiliaryControls}
+      <GlobalToolsLayout hasProject={hasProject} projectTree={layout ? layout.paneTree : paneTree} externalControls={auxiliaryControls}
         tools={(toolsVisible) => <PaneTreeView
           inlineToolsToggle={!auxiliaryControls}
           toolsRegion menuScope="tools" setFilePane={setFilePane} setSuperAgentPane={setSuperAgentPane} node={globalTools.paneTree} workspaceVisible={visible && toolsVisible}
@@ -2034,6 +2104,7 @@ export function TerminalArea({ auxiliaryControls = false, visible = true, workbe
           const workspaceVisible = projectVisible && !(launcherRequest && !launcherRequest.compact) && (activeWorkspaceId === null
             ? surface.workspaceId === GLOBAL_PANE_SCOPE
             : surface.workspaceId === activeWorkspaceId)
+          const quickSplit = quickActive && visible && !launcherRequest && workspaceVisible
           const titlebarHost = visible && workspaceVisible && activeWorkspaceId && !toolsVisible
             && surface.paneTree?.type === 'leaf' && surface.paneTree.tabs.every(tab => tab.type === 'terminal')
             ? sessionActionsHost : null
@@ -2041,14 +2112,18 @@ export function TerminalArea({ auxiliaryControls = false, visible = true, workbe
             <div
               key={surface.workspaceId}
               className="absolute inset-0"
+              data-quick-split-layout={quickSplit ? (layout?.size === 2 ? 'pair' : 'grid') : undefined}
               style={{
                 display: workspaceVisible ? 'block' : 'none',
+                ...(quickSplit ? { '--quick-rows': quickRows, '--quick-visible-rows': visibleRows } : {}),
               }}
               {...(!workspaceVisible ? { inert: '' } : {})}
               aria-hidden={!workspaceVisible}
             >
               <PaneTreeView
                 menuScope={'project:' + surface.workspaceId}
+                quickSplit={quickSplit}
+                deferOffscreen={quickSplit && quickRows > 2}
                 node={surface.paneTree}
                 paneHeading={!!workbench && visible && workspaceVisible && !titlebarHost}
                 sessionActionsHost={titlebarHost}
@@ -2117,6 +2192,7 @@ export function TerminalArea({ auxiliaryControls = false, visible = true, workbe
                   <CodexQuotaIndicator key={activeTerminal.id} id={activeTerminal.id} />}
               </FooterUsagePopoverGroup>}
             </> : <span className="truncate text-[var(--shell-dim)]">{t('terminal:tab.noTelemetryData')}</span>}
+            {quickActive && !launcherRequest && <QuickSplitSizes />}
           </div>
           <section ref={drawerPanelRef} id={getDrawerPanelId()} hidden={!drawerMounted} aria-hidden={!drawerOpen}
             aria-label={t('terminal:tab.runtimeAria')} className={styles.drawerPanel} data-open={drawerOpen}

@@ -821,10 +821,11 @@ export function Sidebar({ layout }: { layout?: WorkspaceSidebarLayout }) {
   }, [closeOverlay])
 
   // Keep manual order above collapsible branches, separate from pane tabs and recent visits.
-  const [sessionOrders, setSessionOrders] = useState(() => new Map<string, string[]>())
+  const localOrder = useState(() => new Map<string, string[]>())
+  const [sessionOrders, setSessionOrders] = layout?.sessionOrder ?? localOrder
   const reorderSessions = useCallback((scope: string, ids: string[]) => {
     setSessionOrders(current => new Map(current).set(scope, ids))
-  }, [])
+  }, [setSessionOrders])
 
   const setDropIntentValue = useCallback((intent: WorkspaceDropIntent | null) => {
     dropIntentRef.current = intent

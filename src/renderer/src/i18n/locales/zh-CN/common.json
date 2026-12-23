@@ -1,4 +1,15 @@
 {
+  "quickSplit": {
+    "reply": "回复 {{agent}}…",
+    "pair": "双屏",
+    "quad": "四格",
+    "six": "六格",
+    "layout": "分屏布局",
+    "swap": "与当前窗格交换",
+    "title": "快速分屏",
+    "restore": "还原分屏前的布局",
+    "maximize": "单独查看"
+  },
   "recentSessions": {
     "viewAll": "查看全部",
     "closed": "已关闭",

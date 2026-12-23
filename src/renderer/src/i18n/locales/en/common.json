@@ -1,4 +1,15 @@
 {
+  "quickSplit": {
+    "reply": "Reply to {{agent}}…",
+    "pair": "Two",
+    "quad": "Four",
+    "six": "Six",
+    "layout": "Split layout",
+    "swap": "Swap with focused pane",
+    "title": "Quick split",
+    "restore": "Restore previous layout",
+    "maximize": "View this session alone"
+  },
   "recentSessions": {
     "viewAll": "View all",
     "closed": "Closed",

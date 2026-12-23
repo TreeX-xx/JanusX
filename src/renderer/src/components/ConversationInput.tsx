@@ -150,8 +150,10 @@ export const ConversationInput = forwardRef<ConversationInputHandle, {
   workspacePath?: string
   engineShortcuts?: boolean
   capabilityShortcuts?: boolean
+  prediction?: string | null
+  dismissPrediction?(): void
   onChange(value: string): void; onKeyDown(event: KeyboardEvent<HTMLDivElement>): void
-} & AriaAttributes>(function ConversationInput({ value, references, disabled, placeholder, label, title, className, role = 'combobox', workspacePath, engineShortcuts = false, capabilityShortcuts = false, onChange, onKeyDown, ...aria }, ref) {
+} & AriaAttributes>(function ConversationInput({ value, references, disabled, placeholder, prediction, dismissPrediction, label, title, className, role = 'combobox', workspacePath, engineShortcuts = false, capabilityShortcuts = false, onChange, onKeyDown, ...aria }, ref) {
   const { t } = useTranslation('terminal')
   const root = useRef<HTMLDivElement>(null)
   const caret = useRef<[number, number]>([value.length, value.length])
@@ -350,10 +352,20 @@ export const ConversationInput = forwardRef<ConversationInputHandle, {
   })
   return <>
     <div {...aria} ref={root} className={`${styles.editor} ${className ?? ''}`} data-conversation-input contentEditable={!disabled} suppressContentEditableWarning
-      role={role} aria-multiline="true" aria-disabled={disabled} aria-label={label} title={title} data-placeholder={placeholder} spellCheck={false}
+      role={role} aria-multiline="true" aria-disabled={disabled} aria-label={label} title={title} data-placeholder={prediction || placeholder} spellCheck={false}
+      data-prediction={prediction ? true : undefined} aria-description={prediction ? t('conversation.predictionHint', { text: prediction }) : aria['aria-description']}
       onInput={publish} onBlur={remember} onKeyUp={remember} onMouseUp={remember}
       onCompositionStart={() => { composing.current = true }} onCompositionEnd={() => { composing.current = false; publish() }}
       onKeyDown={event => {
+        if (prediction && !disabled && !value && event.target === root.current && !event.defaultPrevented &&
+            !event.nativeEvent.isComposing && !composing.current && event.keyCode !== 229 && !event.repeat &&
+            !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey && (event.key === 'Tab' || event.key === 'Escape') &&
+            !read(event.currentTarget)) {
+          event.preventDefault(); event.stopPropagation()
+          dismissPrediction?.()
+          if (event.key === 'Tab') insert(prediction, [], [0, 0])
+          return
+        }
         if (!disabled && !event.nativeEvent.isComposing && !composing.current && event.keyCode !== 229 && (event.key === 'Enter' && event.shiftKey || event.key.toLowerCase() === 'j' && event.ctrlKey && !event.altKey && !event.metaKey)) {
           event.preventDefault(); event.stopPropagation()
           // Native paragraphs create a visible empty line and preserve undo/caret.

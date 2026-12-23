@@ -40,6 +40,11 @@ function filesYaml(lines: string[]): string {
 }
 
 describe('package boundary parser', () => {
+  it('keeps project Weave records out of the desktop package', () => {
+    const yaml = filesYaml(['  - **/*', '  - package.json', ...treeExclusions.filter(line => !line.includes('!.weave'))])
+    expect(() => validateFilePatterns(parseFilesList(yaml))).toThrow(/\.weave/)
+  })
+
   it('accepts blanks and comments without truncating the files sequence', () => {
     const yaml = filesYaml(['  - **/*', '', '  # runtime renderer assets', '  - package.json', ...treeExclusions])
 

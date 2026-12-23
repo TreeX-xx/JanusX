@@ -222,6 +222,7 @@ const terminalAPI: TerminalAPI = {
     ids => ipcRenderer.send(TERMINAL_SEND_CHANNELS.conversationInterest, ids)),
   onCodexQuota: callback => subscribeIpcEvent(TERMINAL_EVENT_CHANNELS.codexQuota, callback),
   codexFigma: (id, threadId, epoch, action) => ipcRenderer.invoke(TERMINAL_INVOKE_CHANNELS.codexFigma, { id, threadId, epoch, action }),
+  codexPrediction: (id, request) => ipcRenderer.invoke(TERMINAL_INVOKE_CHANNELS.codexPrediction, { id, request }),
   readCodexQuota: (id, reason) => ipcRenderer.invoke(TERMINAL_INVOKE_CHANNELS.readCodexQuota, { id, reason }),
   warmup: (request) => ipcRenderer.invoke(TERMINAL_INVOKE_CHANNELS.warmup, request),
   create: (request) => ipcRenderer.invoke(TERMINAL_INVOKE_CHANNELS.create, request),

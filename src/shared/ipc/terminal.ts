@@ -14,11 +14,19 @@ export const TERMINAL_INVOKE_CHANNELS = {
   conversationHistory: 'terminal:conversation-history',
   conversationCommand: 'terminal:conversation-command',
   codexFigma: 'terminal:codex-figma',
+  codexPrediction: 'terminal:codex-prediction',
   readCodexQuota: 'terminal:read-codex-quota',
   sideChat: 'terminal:side-chat',
   inputHistory: 'terminal:input-history',
   saveConversationImage: 'terminal:save-conversation-image',
 } as const
+
+export interface CodexPredictionRequest {
+  threadId: string
+  turnId: string
+  controlEpoch: number
+  action: 'predict' | 'cancel'
+}
 
 export const TERMINAL_SEND_CHANNELS = {
   conversationInterest: 'terminal:conversation-interest',
@@ -179,6 +187,7 @@ export interface TerminalReplayResult {
 
 export interface TerminalAPI {
   codexFigma?(id: string, threadId: string, epoch: number, action: CodexFigmaAction): Promise<CodexFigmaStatus>
+  codexPrediction?(id: string, request: CodexPredictionRequest): Promise<string | null>
   readCodexQuota?(id: string, reason: QuotaReadReason): Promise<void>
   onCodexQuota?(callback: (event: CodexQuotaEvent) => void): () => void
   sideChat?(command: NativeSideChatCommand): Promise<NativeSideChatResult | undefined>

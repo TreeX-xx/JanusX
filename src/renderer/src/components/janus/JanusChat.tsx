@@ -50,6 +50,7 @@ import { ChatContextIndicator } from './ChatContextIndicator'
 import { MemoPanel } from '../memo/MemoPanel'
 import { useMemoStore } from '@/stores/memo'
 import { useIslandStore } from '@/stores/island'
+import { matchesModel, rememberModel, useModelPicker } from '../useModelPicker'
 import { ComposerOptions, ComposerOptionTrigger, composerOptionIndex, type ComposerChoice } from '../ComposerOptions'
 import { useOutsidePress } from '@/hooks/useOutsidePress'
 
@@ -532,7 +533,7 @@ export function JanusChat({
   const [showLatest, setShowLatest] = useState(false)
   const [selectionMenu, setSelectionMenu] = useState<SelectionMenu | null>(null)
   const [menuIndex, setMenuIndex] = useState(0)
-  const [menuSearch, setMenuSearch] = useState(''), [menuProvider, setMenuProvider] = useState('')
+  const [menuSearch, setMenuSearch] = useState('')
   const menuId = useId()
   const modelButtonRef = useRef<HTMLButtonElement>(null)
   const [historyIndex, setHistoryIndex] = useState<number | null>(null)
@@ -642,19 +643,12 @@ export function JanusChat({
     .filter((message) => message.role === 'user')
     .map((message) => message.content)
   const providerOptions = getProviderMenuOptions(modelOptions)
-  const activeProviderModels = activeModel && !contextComposer
-    ? modelOptions.filter((option) => option.providerId === activeModel.providerId)
-    : modelOptions
   const permissionOptions = useMemo<PermissionOption[]>(() => [
     { value: 'per-action', label: t('janus:chat.permission.perAction') },
     { value: 'auto-run', label: t('janus:chat.permission.autoRun') },
     { value: 'plan', label: t('janus:chat.permission.plan') },
   ], [t])
-  const menuProviders = [...new Map(activeProviderModels.map(option => [option.providerId, {id:option.providerId,name:option.providerName}])).values()]
-  const unfilteredMenuOptions = selectionMenu === 'provider' ? providerOptions : activeProviderModels
-  const menuOptions = unfilteredMenuOptions.filter(option =>
-    (!contextComposer || selectionMenu !== 'model' || !menuProvider || option.providerId === menuProvider)
-    && `${option.modelId} ${option.providerName}`.toLowerCase().includes(menuSearch.toLowerCase()))
+  const unfilteredMenuOptions = selectionMenu === 'provider' ? providerOptions : modelOptions
   const workspaceNames = new Map((resourceController?.resources ?? []).map((resource) => [resource.workspaceId, resource.workspaceName]))
   const singleWorkspacePath = resourceController?.resources.length === 1 ? resourceController.resources[0].workspacePath : contextComposer?.workspacePath
   const [messageWorkspacePaths, pendingWorkspacePath] = useMemo(() => {
@@ -986,7 +980,7 @@ export function JanusChat({
 
   const openSelectionMenu = useCallback((menu: SelectionMenu) => {
     if (minimalComposer || (!showModelSelector && menu !== 'permission')) return
-    setMenuSearch(''); setMenuProvider('')
+    setMenuSearch('')
     if (menu === 'permission') {
       const activeIndex = permissionOptions.findIndex((option) => option.value === activeApprovalMode)
       setSelectionMenu(menu)
@@ -994,18 +988,14 @@ export function JanusChat({
       window.requestAnimationFrame(() => composerInput.current?.focus())
       return
     }
-    const options = menu === 'provider'
-      ? getProviderMenuOptions(modelOptions)
-      : activeModel && !contextComposer
-        ? modelOptions.filter((option) => option.providerId === activeModel.providerId)
-        : modelOptions
+    const options = menu === 'provider' ? getProviderMenuOptions(modelOptions) : modelOptions
     const activeIndex = options.findIndex((option) => menu === 'provider'
       ? option.providerId === activeModel?.providerId
       : option.providerId === activeModel?.providerId && option.modelId === activeModel?.modelId)
     setSelectionMenu(menu)
     setMenuIndex(activeIndex >= 0 ? activeIndex : 0)
     window.requestAnimationFrame(() => selectionMenuRef.current?.querySelector('input')?.focus())
-  }, [activeApprovalMode, activeModel, minimalComposer, modelOptions, permissionOptions, showModelSelector, composerInput, contextComposer])
+  }, [activeApprovalMode, activeModel, minimalComposer, modelOptions, permissionOptions, showModelSelector, composerInput])
 
   const selectMenuOption = useCallback((option: ChatModelOption | { value: AgentApprovalMode; label: string }) => {
     if (selectionMenu === 'permission') {
@@ -1019,10 +1009,14 @@ export function JanusChat({
       const providerModel = modelOptions.find((candidate) =>
         candidate.providerId === modelOption.providerId && candidate.isProviderDefault)
         ?? modelOptions.find((candidate) => candidate.providerId === modelOption.providerId)
-      if (providerModel) onSelectModel(providerModel.providerId, providerModel.modelId)
+      if (providerModel) {
+        onSelectModel(providerModel.providerId, providerModel.modelId)
+        rememberModel('janus', JSON.stringify([providerModel.providerId, providerModel.modelId]))
+      }
     } else {
       const modelOption = option as ChatModelOption
       onSelectModel(modelOption.providerId, modelOption.modelId)
+      rememberModel('janus', JSON.stringify([modelOption.providerId, modelOption.modelId]))
     }
     setSelectionMenu(null)
     window.requestAnimationFrame(() => composerInput.current?.focus())
@@ -1034,13 +1028,32 @@ export function JanusChat({
     else composerInput.current?.focus()
   }, [selectionMenu, composerInput])
 
+  const menuChoices: ComposerChoice[] = selectionMenu === 'permission'
+    ? permissionOptions.map(option => ({ id: option.value, label: option.label, description: '', selected: activeApprovalMode === option.value, run: () => selectMenuOption(option) }))
+    : selectionMenu ? unfilteredMenuOptions.map(option => ({
+      id: JSON.stringify([option.providerId, option.modelId]),
+      label: selectionMenu === 'provider' ? option.providerName : option.modelId,
+      description: selectionMenu === 'provider' ? option.modelId : '',
+      title: selectionMenu === 'model' ? option.modelId : undefined,
+      provider: selectionMenu === 'model' ? { id: option.providerId, name: option.providerName } : undefined,
+      selected: activeModel?.providerId === option.providerId && (selectionMenu === 'provider' || activeModel.modelId === option.modelId),
+      run: () => selectMenuOption(option),
+    })) : []
+  const modelPicker = useModelPicker('janus', selectionMenu === 'model' ? menuChoices : [], menuSearch, selectionMenu === 'model')
+  const composerChoices = selectionMenu === 'model' ? modelPicker.options
+    : selectionMenu === 'provider' ? menuChoices.filter(option => matchesModel(option, menuSearch)) : menuChoices
+  const selectedRow = composerChoices.findIndex(choice => choice.selected)
+  useEffect(() => {
+    if (selectionMenu === 'model') setMenuIndex(menuSearch ? 0 : Math.max(0, selectedRow))
+  }, [selectionMenu, menuSearch, modelPicker.value, selectedRow])
+
   const handleMenuKey = useCallback((key: string): boolean => {
     if (!selectionMenu) return false
     if (key === 'Escape' || contextComposer && key === 'Tab') {
       closeSelectionMenu()
       return true
     }
-    const optionsLength = selectionMenu === 'permission' ? permissionOptions.length : menuOptions.length
+    const optionsLength = composerChoices.length
     const navigationKey = !contextComposer && key === 'ArrowRight' ? 'ArrowDown' : !contextComposer && key === 'ArrowLeft' ? 'ArrowUp' : key
     const nextIndex = composerOptionIndex(navigationKey, menuIndex, optionsLength)
     if (nextIndex !== undefined) {
@@ -1049,20 +1062,11 @@ export function JanusChat({
     }
     if (key === 'Enter') {
       const index = Math.min(menuIndex, optionsLength - 1)
-      const option = selectionMenu === 'permission' ? permissionOptions[index] : menuOptions[index]
-      if (option) selectMenuOption(option)
+      composerChoices[index]?.run()
       return true
     }
     return false
-  }, [menuIndex, menuOptions, permissionOptions, selectMenuOption, selectionMenu, closeSelectionMenu, contextComposer])
-
-  const composerChoices: ComposerChoice[] = selectionMenu === 'permission'
-    ? permissionOptions.map(option => ({id:option.value,label:option.label,description:'',selected:activeApprovalMode===option.value,run:()=>selectMenuOption(option)}))
-    : menuOptions.map(option => ({id:JSON.stringify([option.providerId,option.modelId]),
-      label: selectionMenu === 'provider' ? option.providerName : option.modelId,
-      description: selectionMenu === 'provider' ? option.modelId : contextComposer ? '' : option.providerName,
-      provider:contextComposer && selectionMenu==='model'?{id:option.providerId,name:option.providerName}:undefined,
-      selected:activeModel?.providerId===option.providerId && (selectionMenu==='provider'||activeModel.modelId===option.modelId),run:()=>selectMenuOption(option)}))
+  }, [menuIndex, composerChoices, selectionMenu, closeSelectionMenu, contextComposer])
 
   const replaceInput = useCallback((value: string) => {
     setInput(value)
@@ -1980,6 +1984,7 @@ export function JanusChat({
             onClick={() => selectionMenu === 'model' ? closeSelectionMenu() : openSelectionMenu('model')}
             title={t('janus:chat.model.menuShortcutTitle')}
           >
+            {activeModel?.providerName && <small title={activeModel.providerName}>{activeModel.providerName}</small>}
             <span>{activeModelLabel}</span><ChevronDown size={12} aria-hidden="true" />
           </ComposerOptionTrigger>}
           {!contextComposer && <div className="janus-chat-status-actions">
@@ -2036,8 +2041,8 @@ export function JanusChat({
               if(next && (!contextComposer || next==='model')){event.preventDefault();event.stopPropagation();openSelectionMenu(next);return}
               if(handleMenuKey(event.key)){event.preventDefault();event.stopPropagation()}
             }}
-            search={selectionMenu !== 'permission'?{value:menuSearch,onChange:value=>{setMenuSearch(value);setMenuIndex(0)},label:t('terminal:conversation.searchOptions')}:undefined}
-            providers={contextComposer && selectionMenu==='model' && menuProviders.length > 0?{label:t('terminal:conversation.modelProvider'),allLabel:t('terminal:conversation.allProviders'),value:menuProvider,options:menuProviders,onChange:value=>{setMenuProvider(value);setMenuIndex(0)}}:undefined}
+            search={selectionMenu !== 'permission'?{value:menuSearch,onChange:value=>{setMenuSearch(value);setMenuIndex(0)},label:t('terminal:conversation.searchOptions'),placeholder:t('terminal:conversation.searchModels')}:undefined}
+            models={selectionMenu === 'model' ? modelPicker : undefined}
             emptyMessage={selectionMenu === 'provider'
               ? t(unfilteredMenuOptions.length ? 'janus:chat.model.noMatchingProviders' : 'janus:chat.model.noProviders')
               : t(unfilteredMenuOptions.length ? 'model:empty.noResultsTitle' : 'model:empty.emptyTitle')}

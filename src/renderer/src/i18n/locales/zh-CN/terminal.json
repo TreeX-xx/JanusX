@@ -94,6 +94,23 @@
     "blocked": "Codex 已确认当前账号的订阅额度受限。",
     "nextReset": "下一个已用尽的额度窗口将于 {{time}} 重置。"
   },
+  "clips": {
+    "title": "对照",
+    "pin": "贴到右侧",
+    "hint": "按住 Alt / Option 点击段落，直接贴到右侧",
+    "drop": "松开贴到右侧",
+    "remove": "移除片段",
+    "sort": "拖动排序，或用上下键移动",
+    "locate": "定位原文",
+    "context": "上下文",
+    "back": "返回对照",
+    "hide": "收起对照",
+    "show": "打开对照",
+    "float": "浮动显示",
+    "dock": "停靠到右侧",
+    "resize": "调整对照宽度",
+    "files": "文件改动"
+  },
   "sideChat": {
     "title": "侧聊",
     "waitingReply": "等待回复…",
@@ -817,6 +834,12 @@
     "searchOptions": "搜索选项",
     "searchModels": "搜索模型或供应商",
     "modelProvider": "供应商",
+    "allModels": "全部模型",
+    "favoriteModels": "我的收藏",
+    "recentModels": "最近使用",
+    "otherModels": "其他",
+    "addFavoriteModel": "添加收藏",
+    "removeFavoriteModel": "取消收藏",
     "allProviders": "全部供应商",
     "refreshModels": "刷新模型",
     "commandKeys": "↑↓ 选择 · Enter 应用 · Esc 关闭",
@@ -871,6 +894,7 @@
       "ultra": "超限"
     },
     "inputHint": "Enter 发送 · Ctrl+J / Shift+Enter 换行",
+    "predictionHint": "{{text}} · Tab 采纳，Esc 忽略",
     "stop": "停止回复",
     "send": "发送",
     "toolAction": {

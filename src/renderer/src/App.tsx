@@ -12,7 +12,7 @@ import {
 } from 'react'
 import { useConversationWallpaper } from '@/stores/conversation-wallpaper'
 import { surfaceTransparency, useAppStore } from '@/stores/app'
-import { useWorkspaceStore } from '@/stores/workspace'
+import { projectSizingTree, useWorkspaceStore } from '@/stores/workspace'
 import { useThemeStore } from '@/stores/theme'
 import { useI18n } from '@/i18n/useI18n'
 import { useRightToolStore } from '@/stores/right-tools'
@@ -148,7 +148,7 @@ export default function App() {
   const hasFilePreview = useGlobalToolsStore(s => !!findPaneContent(s.paneTree, 'file-preview').paneId)
   const blueprintSelected = useGlobalToolsStore(s => hasSelectedBlueprint(s.paneTree))
   const toolsCollapsed = useGlobalToolsStore(s => s.collapsed)
-  const projectTree = useWorkspaceStore(s => s.paneTree)
+  const projectTree = useWorkspaceStore(projectSizingTree)
   const [rightDockResizing, setRightDockResizing] = useState(false)
   const { gridRef: appGridRef, layout: rightDockLayout } = useWorkspaceDockLayout(sidebar.docked, sidebar.compact, {
     panelCollapsed: panelCollapsed || detailOpen, pinned, inspectorWidth,

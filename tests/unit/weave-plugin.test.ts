@@ -12,6 +12,7 @@ import { openWorkflowChat } from '../../src/main/plugins/workflow-chat'
 import { PluginMcpClients } from '../../src/main/plugins/mcp-clients'
 import { projectWorkflowLaunch, workflowCliArgs, workflowReadTools, workflowTools, type McpLaunch } from '../../src/main/plugins/session-mcp'
 import { workflowWorkerStart } from '../../src/main/janus/superagent/workflow-mcp'
+import { ProjectWorkflowKnowledge } from '../../src/main/janus/superagent/project-workflow-knowledge'
 import { packagePlugin } from '../../scripts/plugins/package-plugin.mjs'
 
 it('installs a signed market package, connects chat and terminals through the real launcher, pins running clients and rolls back', async () => {
@@ -100,9 +101,33 @@ it('installs a signed market package, connects chat and terminals through the re
     await note('weave_init', { previewId: preview.previewId })
     const owner = (await note('weave_list')).items[0].ref
     const page = await note('weave_get', { ref: owner })
+    let optedIn = true
+    const source = new ProjectWorkflowKnowledge(async id => id === 'project' ? workspace : undefined, async () => optedIn,
+      async project => await service.projectMcpCommand(id, project) ? launch : undefined)
+    const ref = 'weave:' + owner
+    expect(await source.search('project', '', new AbortController().signal)).toContainEqual(expect.objectContaining({ ref }))
+    const pinned = await source.resolve('project', [ref])
+    expect(pinned).toMatchObject([{ ref, version: page.hash, text: page.text }])
+    const coordinator = (await source.open('project', signal))!
+    controllers.push(coordinator)
+    expect(coordinator.tools.map(row => row.name).sort()).toEqual([...workflowReadTools].sort())
+    expect(coordinator.tools.every(row => row.coordinatorAccess === 'read')).toBe(true)
+    await expect(source.resolve('other-project', [ref])).rejects.toThrow('Weave')
+    const missing = ref + '-removed'
+    await expect(source.resolve('project', [missing])).rejects.toThrow(missing)
     const proposal = await note('weave_write', { path: page.path, expectedHash: page.hash, text: page.text + 'Deploy after checks pass.\n' })
     await note('weave_write', { path: page.path, previewId: proposal.previewId })
     expect(await readFile(join(workspace, '.weave/module.md'), 'utf8')).toContain('Deploy after checks pass.')
+    const updated = await source.resolve('project', [ref])
+    expect(updated[0].version).not.toBe(pinned[0].version)
+    expect(updated[0].text).toContain('Deploy after checks pass.')
+    expect(pinned[0].text).not.toContain('Deploy after checks pass.')
+    optedIn = false
+    await expect(source.authorize('project', pinned[0].workspacePath)).rejects.toThrow('revoked')
+    await expect(source.resolve('project', [ref])).rejects.toThrow('Weave')
+    await expect(source.resolve('project', [])).resolves.toEqual([])
+    const get = coordinator.tools.find(row => row.name === 'weave_get')!
+    expect((await get.execute({ name: 'weave_get', id: 'revoked', arguments: { ref: owner } }, signal)).isError).toBe(true)
 
     const read = (chat: typeof old, resource: string) => chat.tools.find(tool => tool.name === 'weave_read')!.execute({ id: 'read', name: 'weave_read', arguments: { resource } }, signal)
     expect((await read(old, 'engineeringX')).content).toContain('Use this checklist during implementation')

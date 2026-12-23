@@ -91,3 +91,18 @@
 .panel .back { display: grid; place-items: center; inline-size: 23px; block-size: 23px; padding: 0; }
 .panel .action { padding: 5px 7px; font-size: 11px; white-space: nowrap; }
 .panel :is(.back, .action):hover { background: color-mix(in srgb, var(--shell-text) 8%, transparent); color: var(--shell-text); }
+
+.panel[data-model-layout] {
+  container: model-menu / inline-size;
+  inline-size: min(100%, 380px);
+  max-block-size: min(460px, var(--suggestion-space, 460px));
+}
+.panel[data-model-layout=wide] { inline-size: min(100%, 560px); }
+.panel[data-model-layout] .row, .panel[data-model-layout] .option { min-block-size: 34px; }
+.panel[data-model-layout] .option { padding: 4px 7px; font-size: 12px; }
+.panel[data-model-layout] .row:has([data-active=true]) { background: var(--popover-hover); }
+.panel[data-model-layout] .row:has([aria-selected=true]):not(:has([data-active=true])) { background: transparent; }
+.panel[data-model-layout] .list { flex: 1; min-inline-size: 0; }
+.panel[data-model-layout] .header { min-block-size: 30px; }
+.panel[data-model-layout]:not([data-composer-suggestions]) .header { display: none; }
+.panel[data-model-layout]:not([data-composer-suggestions]) > label:first-of-type { padding-block: 11px; }

@@ -1,5 +1,5 @@
 import { ScrollArea } from '@janusx/ui'
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowDown, ArrowLeft, ChevronDown, ChevronUp, History, LoaderCircle } from 'lucide-react'
 import type { ConversationEngine } from '../../../shared/conversation-display'
@@ -11,7 +11,7 @@ import { conversationHistoryRows, type HistoryRow } from '../lib/conversation-hi
 import { ConversationHistoryRow } from './ConversationHistoryRow'
 import { HistoryItemText, HistoryTextPositions, type HistoryTextPosition } from './chat/HistoryItemText'
 import { ConversationPlanPanel } from './ConversationPlanPanel'
-import { ConversationFileChanges, ConversationFileChangesPanel, useTurnFilesPanel } from './ConversationFileChanges'
+import { ConversationFileChanges, ConversationFileChangesPanel, type ReviewPanelProps, type useTurnFilesPanel } from './ConversationFileChanges'
 import { conversationFileChanges } from '../../../shared/conversation-file-changes'
 import turnStyles from './AgentSessionPane.module.css'
 import styles from './ConversationHistoryBrowser.module.css'
@@ -26,7 +26,8 @@ export interface ConversationHistoryBookmark {
 }
 
 /** Explicit history entry and bounded pages: weave:workbench-long-session */
-export const ConversationHistoryBrowser = memo(function ConversationHistoryBrowser({ terminalId, threadId, engine, workspacePath, bookmark, openFile, close }: {
+export const ConversationHistoryBrowser = memo(function ConversationHistoryBrowser({ terminalId, threadId, engine, workspacePath, bookmark, openFile, close, filePanel, review, children }: {
+  filePanel: ReturnType<typeof useTurnFilesPanel>; review: ReviewPanelProps; children: ReactNode
   terminalId: string; threadId: string; engine: ConversationEngine; workspacePath?: string; bookmark: ConversationHistoryBookmark; openFile(path: string): Promise<void>; close(): void
 }) {
   const { t } = useTranslation('terminal')
@@ -40,10 +41,13 @@ export const ConversationHistoryBrowser = memo(function ConversationHistoryBrows
     const seen = new Set<string>()
     return pages.flatMap(page => page.value.items).filter(item => !seen.has(item.id) && !!seen.add(item.id))
   }, [pages])
-  const filePanel = useTurnFilesPanel()
   const selectedTurn = filePanel.selection?.turnId
   const changesByTurn = useMemo(() => conversationFileChanges(items), [items])
   const selectedChanges = selectedTurn ? changesByTurn.get(selectedTurn) : undefined
+  const selectFiles = filePanel.select
+  useLayoutEffect(() => {
+    if (selectedTurn && (selected || !selectedChanges)) selectFiles(null)
+  }, [selectedTurn, selectedChanges, selected, selectFiles])
   const plansByTurn = useMemo(() => new Map(pages.flatMap(page => page.value.plans ?? []).map(plan => [plan.turnId, plan])), [pages])
   const { positions, disclosures } = bookmark
   const { rows, rowForItem } = useMemo(() => conversationHistoryRows(items, engine, disclosures), [items, engine, disclosures])
@@ -217,9 +221,10 @@ export const ConversationHistoryBrowser = memo(function ConversationHistoryBrows
       </div></ScrollArea>
       {!selected && !loading && !pinned && <ConversationNavigation items={inputs} inputByRow={inputByRow}
         scrollRef={scroll} navigationRef={navigationRef} following={following} />}
-      {!selected && selectedTurn && selectedChanges && <ConversationFileChangesPanel key={selectedTurn} panel={filePanel} turnId={selectedTurn}
+      {!selected && selectedTurn && selectedChanges && <ConversationFileChangesPanel key={selectedTurn} panel={filePanel} turnId={selectedTurn} {...review}
         files={selectedChanges.files} incomplete={selectedChanges.incomplete || partialTurn(selectedTurn)}
         openFile={openFile} />}
+      {children}
     </div>
     {selected && body && (body.previousOffset !== null || body.nextOffset !== null) && <nav className={styles.pagination} aria-label={t('conversation.fullContent')}><button type="button" disabled={loading || body.previousOffset === null} onClick={() => void loadText(selected, body.previousOffset!, body.version)}>{t('conversation.previousContent')}</button>
       <span>{t('conversation.contentRange', { start: body.total ? body.offset + 1 : 0, end: body.offset + body.text.length, total: body.total })}</span>

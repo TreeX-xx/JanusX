@@ -2,6 +2,7 @@ import { extensionRegistry } from '@/extensions/registry'
 import { FILES_VIEW, GIT_VIEW, getLeafPanes } from '@/lib/workspace-pane'
 import { useAppStore } from '@/stores/app'
 import { useGlobalToolsStore } from '@/stores/global-tools'
+import { useRightToolStore } from '@/stores/right-tools'
 import { useWorkspaceStore } from '@/stores/workspace'
 import type { FileNode, Terminal } from '@/types'
 
@@ -23,6 +24,13 @@ export function installWorkbenchLoad() {
   }] })
   Object.assign(window, { workbenchLoad: {
     renders: () => renders,
+    openInspector() {
+      extensionRegistry.register({ id: 'fixture.inspector', views: [{
+        id: 'panel', title: 'Inspector', location: 'right', scope: 'application',
+        component: () => <input aria-label="Inspector draft" />,
+      }] })
+      useRightToolStore.getState().openTool('extension:fixture.inspector/panel')
+    },
     seed(sessions: number, tools: number, files: number) {
       const store = useWorkspaceStore.getState()
       const project = store.workspaces.find(row => row.id === store.activeWorkspaceId)!

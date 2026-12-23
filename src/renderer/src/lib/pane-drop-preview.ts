@@ -52,15 +52,21 @@ export function createPaneDropPreview() {
     zone = undefined
   }
 
-  function show(target: HTMLElement, x: number, y: number): PaneDropHint {
+  function show(target: HTMLElement, x: number, y: number, center: 'merge' | 'swap' | 'none' = 'merge'): PaneDropHint {
     if (active?.pane !== target) clear()
     const next = getPaneDropHint(target, x, y, zone)
-    if (zone === next) return next
+    if (next === 'center' && center === 'none') {
+      clear()
+      return next
+    }
+    const swap = center === 'swap' && next === 'center'
+    if (zone === next && active?.hint.hasAttribute('data-swap') === swap) return next
     active ??= mountPreview(target)
     zone = next
     target.dataset.panePreview = next
     active.hint.dataset.zone = next
-    active.label.textContent = i18n.t(`terminal:tab.drop.${next}`)
+    active.hint.toggleAttribute('data-swap', swap)
+    active.label.textContent = swap ? '⇄' : i18n.t(`terminal:tab.drop.${next}`)
     return next
   }
 

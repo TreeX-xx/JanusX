@@ -164,6 +164,8 @@
       "saveError": "Could not save mobile remote settings. Please try again."
     },
     "session": {
+      "predictions": "Codex input predictions",
+      "predictionsHelp": "Preview a suggested next message in the empty composer after a reply. Press Tab to accept or Esc to dismiss. Each prediction makes an extra request to the current model and may count toward your usage.",
       "section": "Session startup",
       "label": "Default view for new sessions",
       "help": "Choose which view opens first. Supported sessions always include terminal and conversation views; switch at any time. Existing sessions keep their current view.",

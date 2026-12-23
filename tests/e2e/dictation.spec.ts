@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import type { DictationUpdate } from '../../src/shared/ipc/dictation'
+import { installDictation } from './fixtures/dictation'
 
 type FixtureWindow = Window & {
   delayDictation?: boolean
@@ -8,25 +9,6 @@ type FixtureWindow = Window & {
   finishInstall(): void
   finishDictation(state: DictationUpdate['state'], text: string): void
   codexFixture: { calls: { sends: string[] } }
-}
-
-async function installDictation(page: Page) {
-  await page.evaluate(() => {
-    const listeners = new Set<(event: DictationUpdate) => void>()
-    const commands: string[] = []
-    window.electron.dictation = {
-      onUpdate(listener) { listeners.add(listener); return () => listeners.delete(listener) },
-      command({ id, action }) {
-        commands.push(action)
-        const send = (state: DictationUpdate['state'], text: string) => listeners.forEach(cb => cb({ id, state, text }))
-        if (action === 'stop') Object.assign(window, { finishDictation: send })
-        if ((window as FixtureWindow).delayDictation) return
-        if (action === 'start') { send('recording', ''); send('preview', '正在听写') }
-        if (action === 'stop') send('final', '语音输入')
-      },
-    }
-    Object.assign(window, { dictationCommands: commands })
-  })
 }
 
 async function openCodex(page: Page) {

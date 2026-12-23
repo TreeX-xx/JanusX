@@ -17,6 +17,37 @@ const { AgentHookConfigManager } = await import('../../src/main/notifications/ag
 
 const bin = process.env.JANUSX_TEST_CODEX_BIN
 
+it.skipIf(!bin)('samples a Codex prediction on the native TUI connection without adding a turn', async () => {
+  const f = await hookCliFixture()
+  const controller = new DesktopCodexConversation('prediction', () => {})
+  let terminal: pty.IPty | undefined
+  try {
+    await writeFile(join(f.env.CODEX_HOME!, 'config.toml'), [
+      'model="probe"', 'model_provider="local"', 'check_for_update_on_startup=false',
+      '[model_providers.local]', 'name="Local fixture"', 'base_url=' + JSON.stringify(f.url + '/v1'),
+      'wire_api="responses"', 'requires_openai_auth=false',
+      '[projects.' + JSON.stringify(f.cwd) + ']', 'trust_level="trusted"',
+    ].join('\n'))
+    const launch = await controller.start({ command: bin!, args: [], cwd: f.cwd, env: f.env })
+    terminal = pty.spawn(launch.command, launch.args, { cwd: f.cwd, env: { ...f.env, ...launch.env }, cols: 120, rows: 35 })
+    terminal.onData(data => { if (data.includes('\x1b[6n')) terminal?.write('\x1b[1;1R') })
+    await expect.poll(() => controller.state.connection, { timeout: 15000 }).toBe('ready')
+    const { controlEpoch, threadId } = await controller.command({ type: 'mode', mode: 'conversation' })
+    await controller.command({ type: 'send', commandId: 'first', text: 'CHECK_PREDICTION', controlEpoch })
+    await expect.poll(() => controller.snapshot().codexPredictionTurnId, { timeout: 10000 }).toBeTruthy()
+    const before = controller.snapshot()
+    const text = await controller.predictions.request({ action: 'predict', threadId: threadId!, turnId: before.codexPredictionTurnId!, controlEpoch })
+    expect(text).toBe('OK')
+    expect(controller.snapshot().items).toEqual(before.items)
+    expect(f.responseRequests.filter(({ input }) => input.includes('CHECK_PREDICTION') && input.includes('next message'))).toHaveLength(1)
+  } finally {
+    terminal?.kill()
+    await controller.dispose()
+    await f.close()
+    await rm(f.root, { recursive: true, force: true, maxRetries: 3 })
+  }
+}, 45000)
+
 it.skipIf(!bin)('resumes the saved thread in the remote TUI and reads its earlier turn', async () => {
   const f = await hookCliFixture()
   const controller = new DesktopCodexConversation('resume', () => {})

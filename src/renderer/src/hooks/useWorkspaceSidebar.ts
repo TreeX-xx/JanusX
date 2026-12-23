@@ -17,6 +17,8 @@ function subscribeToWidth(update: () => void) {
 }
 
 export function useWorkspaceSidebar() {
+  // Share manual session ordering with the titlebar even when the rail is folded.
+  const sessionOrder = useState(() => new Map<string, string[]>())
   const narrow = useSyncExternalStore(subscribeToWidth, isNarrow)
   const collapsed = useAppStore(s => s.sidebarCollapsed)
   const [overlay, setOverlay] = useState(false)
@@ -47,6 +49,7 @@ export function useWorkspaceSidebar() {
     if (!floating) return
     const outside = (event: globalThis.PointerEvent) => {
       // React capture also sees menus portalled out of the sidebar's DOM subtree.
+      if (event.target instanceof Element && event.target.closest('[data-quick-split], [data-quick-size]')) return
       if (insidePress.current !== event && !triggerRef.current?.contains(event.target as Node)) closeOverlay()
     }
     const escape = (event: KeyboardEvent) => {
@@ -88,7 +91,7 @@ export function useWorkspaceSidebar() {
   }
 
   return {
-    docked, narrow, visible, floating, collapsed, compact: !narrow && collapsed, closeOverlay,
+    docked, narrow, visible, floating, collapsed, compact: !narrow && collapsed, closeOverlay, sessionOrder,
     triggerProps: {
       ref: triggerRef,
       onClick: toggle,

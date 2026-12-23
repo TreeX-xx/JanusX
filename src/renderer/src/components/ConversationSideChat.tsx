@@ -1,10 +1,10 @@
 import { DictationButton } from './DictationButton'
-import { ScrollArea } from '@janusx/ui'
+import { Button, ScrollArea } from '@janusx/ui'
 import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { ThemedTooltip } from './ui/ThemedTooltip'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
-import { ArrowUp, ChevronDown, CornerDownLeft, LoaderCircle, MessageSquareText, MessagesSquare, PanelRightClose, Quote, Square, X } from 'lucide-react'
+import { ArrowUp, ChevronDown, CornerDownLeft, LoaderCircle, MessageSquareText, MessagesSquare, PanelRightClose, PanelRightOpen, Quote, Square, X } from 'lucide-react'
 import type { ConversationSnapshot } from '../../../shared/conversation-display'
 import { askSideChat, editSideChat, openSideChat, sameSideChatOwner, sideChatContextId, stopSideChat, useSideChats, type SideChatOwner, type SideChatSource } from '../stores/conversation-side-chat'
 import { ConversationInput, moveInputHistory, type ConversationInputHandle } from './ConversationInput'
@@ -25,7 +25,8 @@ function Source({ source }: { source: SideChatSource }) {
   </details><p className={styles.excerpt}>{source.text}</p></div>
 }
 
-export function ConversationSideChat({ owner, snapshot, workspacePath, visible, focused, header, main, input, canReturn, returnToMain }: {
+export function ConversationSideChat({ owner, snapshot, workspacePath, visible, focused, header, main, input, canReturn, returnToMain, pinSelection }: {
+  pinSelection: () => void
   owner: SideChatOwner; snapshot: ConversationSnapshot; visible: boolean; focused: boolean; header: HTMLElement
   workspacePath?: string
   main: RefObject<HTMLDivElement>; input: RefObject<ConversationInputHandle>; canReturn: boolean; returnToMain: (text: string) => boolean
@@ -36,7 +37,8 @@ export function ConversationSideChat({ owner, snapshot, workspacePath, visible, 
     const entry = state.chats[owner.terminalId]
     return entry && sameSideChatOwner(owner, entry.owner) ? entry : undefined
   })
-  const open = !!chat?.open && visible
+  const allowChat = snapshot.engine !== 'agy'
+  const open = allowChat && !!chat?.open && visible
   const panelMotion = useAnimatedOpen(open, 180)
   const [candidate, setCandidate] = useState<ReturnType<typeof selectedSideChatSource>>()
   const [returnError, setReturnError] = useState(false)
@@ -127,15 +129,21 @@ export function ConversationSideChat({ owner, snapshot, workspacePath, visible, 
     else setReturnError(true)
   }
   if (!visible) return null
+  const canPin = candidate?.canPin
   return <>
-    {createPortal(<ThemedTooltip label={t(open ? 'sideChat.close' : 'sideChat.open')} placement="bottom">
+    {allowChat && createPortal(<ThemedTooltip label={t(open ? 'sideChat.close' : 'sideChat.open')} placement="bottom">
       <button type="button" ref={launcher} aria-label={t('sideChat.title')} aria-expanded={open} aria-controls={open ? id : undefined}
-        onMouseDown={e => e.preventDefault()} onClick={() => open ? close() : show(candidate?.source)}>
+        onMouseDown={e => e.preventDefault()} onClick={() => open ? close() : show(candidate?.source.text.trim() ? candidate.source : undefined)}>
         <MessagesSquare aria-hidden="true" />
       </button>
     </ThemedTooltip>, header)}
-    {candidate && <button type="button" className={styles.askSelection} style={{ left: candidate.left, top: candidate.top }}
-      onMouseDown={e => e.preventDefault()} onClick={() => show(candidate.source)}><MessageSquareText size={14} />{t('sideChat.askSelection')}</button>}
+    {candidate && (allowChat || canPin) && <div className={styles.askSelection} role="group"
+      style={{ left: candidate.left, top: candidate.top }} onMouseDown={e => e.preventDefault()}>
+      {allowChat && candidate.source.text.trim() && <button type="button" onClick={() => show(candidate.source)}><MessageSquareText size={14} />{t('sideChat.askSelection')}</button>}
+      {canPin && <Button variant="plain" title={t('clips.hint')} onClick={() => { pinSelection(); setCandidate(undefined) }}>
+        <PanelRightOpen size={14} />{t('clips.pin')}
+      </Button>}
+    </div>}
     {panelMotion.rendered && chat && <aside id={id} className={styles.panel} data-side-chat-open={open ? '' : undefined}
       data-visible={open && panelMotion.visible} aria-hidden={!open} {...(!open ? { inert: '' } : {})} aria-label={t('sideChat.title')}
       onKeyDown={e => { if (e.key === 'Escape' && !e.nativeEvent.isComposing && e.keyCode !== 229) { e.preventDefault(); e.stopPropagation(); close() } }}>
