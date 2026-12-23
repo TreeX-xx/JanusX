@@ -5,10 +5,11 @@ import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { createDesktopTestEnv, seedIntroducedLearning } from './desktop-test-env'
+import { BROWSER_CLIENTS } from '../../src/shared/ipc/control'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 
-const entry = resolve(process.env.JANUSX_E2E_ENTRY || 'artifacts/build-check/main/index.js')
+const entry = resolve(process.env.JANUSX_E2E_ENTRY || 'out/main/index.js')
 
 test('terminal browser registration shares native MCP files, controls real tabs and revokes removed clients', async () => {
   test.setTimeout(150000)
@@ -16,7 +17,7 @@ test('terminal browser registration shares native MCP files, controls real tabs 
   const profile = join(root, 'profile'), workspace = join(root, 'workspace')
   await mkdir(join(profile, 'janusx'), { recursive: true }); await mkdir(workspace)
   await writeFile(join(profile, 'janusx/config.json'), JSON.stringify({ agentApprovalMode: 'auto-run', language: 'en' }))
-  const env = { ...createDesktopTestEnv(root), JANUSX_OFFICECLI_BINARY: join(root, 'absent-officecli') } as NodeJS.ProcessEnv
+  const env = { ...createDesktopTestEnv(root), JANUSX_DEV_BUILD_ROOT: dirname(dirname(entry)), JANUSX_OFFICECLI_BINARY: join(root, 'absent-officecli') } as NodeJS.ProcessEnv
   env.CODEX_HOME = join(root, 'home', '.codex')
   env.XDG_CONFIG_HOME = join(root, 'home', '.config')
   env.CLAUDE_CONFIG_DIR = join(root, 'home', '.claude')
@@ -31,11 +32,11 @@ test('terminal browser registration shares native MCP files, controls real tabs 
   try {
     const page = await application.firstWindow()
     await seedIntroducedLearning(page); await page.reload()
-    await page.getByTitle('Settings', { exact: true }).click()
+    await page.getByRole('button', { name: 'Settings', exact: true }).click()
     await page.locator('[data-tab="browser-control"]').click()
     const panel = page.locator('[data-browser-terminal-settings]')
-    await expect(panel.locator('[data-browser-client]')).toHaveCount(6)
-    for (const id of ['claude', 'codex', 'opencode', 'janus', 'pi', 'dsh']) {
+    await expect(panel.locator('[data-browser-client]')).toHaveCount(BROWSER_CLIENTS.length)
+    for (const id of BROWSER_CLIENTS) {
       const row = panel.locator(`[data-browser-client="${id}"]`)
       await row.getByRole('button', { name: 'Register', exact: true }).click()
       await expect(row).toContainText('Configured')
@@ -58,8 +59,9 @@ test('terminal browser registration shares native MCP files, controls real tabs 
     transport.stderr?.on('data', () => {})
     await client.connect(transport)
     expect((await client.listTools()).tools.map(tool => tool.name)).toContain('new_page')
-    // Close the covering settings modal before host automation displays its native surface.
-    await page.getByRole('dialog', { name: 'Browser control', exact: true }).getByRole('button', { name: 'Close', exact: true }).click()
+    // Return to the workbench before showing the native browser surface.
+    await page.locator('[data-settings-trigger]').click()
+    await expect(page.locator('[data-workbench-settings]')).toBeHidden()
     const created = await client.callTool({ name: 'new_page', arguments: { url } })
     expect(created.isError).not.toBe(true)
     const block = created.content as Array<{ type: string; text: string }>
@@ -71,7 +73,7 @@ test('terminal browser registration shares native MCP files, controls real tabs 
     expect(snapshot.isError).not.toBe(true)
     expect(JSON.stringify(snapshot)).toContain('Browser connected')
     await page.reload()
-    await page.getByTitle('Settings', { exact: true }).click()
+    await page.getByRole('button', { name: 'Settings', exact: true }).click()
     await page.locator('[data-tab="browser-control"]').click()
     const row = panel.locator('[data-browser-client="codex"]')
     await row.getByRole('button', { name: 'Remove', exact: true }).click()
@@ -152,12 +154,12 @@ test('browser chat tools adapt native tabs, isolate targets, stop control and pe
   const origin = `http://127.0.0.1:${(server.address() as { port: number }).port}`
   let application: ElectronApplication | undefined
   try {
-    application = await electron.launch({ args: [entry, `--user-data-dir=${profile}`], env: { ...createDesktopTestEnv(root), JANUSX_OFFICECLI_BINARY: join(root, 'absent-officecli') } })
+    application = await electron.launch({ args: [entry, `--user-data-dir=${profile}`], env: { ...createDesktopTestEnv(root), JANUSX_DEV_BUILD_ROOT: dirname(dirname(entry)), JANUSX_OFFICECLI_BINARY: join(root, 'absent-officecli') } })
     const app = application
     const page = await app.firstWindow()
     await page.waitForLoadState('domcontentloaded')
     await seedIntroducedLearning(page); await page.reload()
-    await page.getByTitle('Settings', { exact: true }).click()
+    await page.getByRole('button', { name: 'Settings', exact: true }).click()
     await page.locator('[data-tab="browser-control"]').click()
     await expect(page.locator('[data-control-runtime]')).toHaveText('Runtime ready', { timeout: 20000 })
     await page.screenshot({ path: test.info().outputPath('browser-settings-dark-en.png') })
@@ -169,7 +171,8 @@ test('browser chat tools adapt native tabs, isolate targets, stop control and pe
     await expect(page.getByRole('status')).toHaveText('Settings saved')
     await page.getByRole('button', { name: 'Check driver version', exact: true }).click()
     await expect(page.getByRole('status')).toContainText('Cua Driver is unavailable')
-    await page.getByRole('dialog', { name: 'Computer control', exact: true }).getByRole('button', { name: 'Close', exact: true }).click()
+    await page.locator('[data-settings-trigger]').click()
+    await expect(page.locator('[data-workbench-settings]')).toBeHidden()
 
     const names = await attach(app, 'one', 'one', workspace)
     expect(names).toContain('browser_new_page')
@@ -224,7 +227,7 @@ test('browser chat tools adapt native tabs, isolate targets, stop control and pe
 
     await page.evaluate(async () => { await window.electron.system.setLanguage('zh-CN'); await window.electron.theme.update('planche') })
     await page.reload()
-    await page.getByTitle('设置', { exact: true }).click()
+    await page.getByRole('button', { name: '设置', exact: true }).click()
     await page.locator('[data-tab="browser-control"]').click()
     await expect(page.getByLabel('允许 AI 控制内置浏览器', { exact: true })).not.toBeChecked()
     await expect(page.getByLabel('单次操作超时', { exact: true })).toHaveValue('9')

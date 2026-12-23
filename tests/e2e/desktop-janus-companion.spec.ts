@@ -84,11 +84,12 @@ test('appearance settings dress the live titlebar and restore its backplate afte
     page = await app.firstWindow()
     await expect(figure()).toHaveAttribute('data-outfit', 'asuka')
     await page.emulateMedia({ reducedMotion: 'reduce' })
-    await island().hover()
+    await island().focus()
     const rear = figure().locator('.janus-outfit-rear')
     await expect(rear).toHaveCSS('transition-duration', '0s')
     await expect(rear).toHaveCSS('opacity', '1')
     await expect(rear.locator('path').first()).toHaveCSS('fill', custom)
+    await island().blur()
     await page.mouse.move(95, 500)
     await expect(rear).toHaveCSS('opacity', '0')
     await island().dblclick()
@@ -168,7 +169,7 @@ test('Janus receives the open Git patch by drag or quick ask and keeps its title
     await page.waitForFunction(() => Boolean(window.electron?.workspace))
     await page.evaluate(async ({ project, baseURL }) => {
       await window.electron.system.setLanguage('zh-CN')
-      await window.electron.theme.update('white')
+      await window.electron.theme.updatePreferences({ theme: 'white', followSystemTheme: false, memorySaver: false })
       await window.electron.workspace.create({ name: 'workspace-kit', path: project })
       const saved = await window.electron.llm.saveTerminalProvider('janus', { id: 'openai-compatible', name: 'Local fixture',
         authType: 'api-key' as never, enabled: true, apiKey: 'fixture-key', baseURL, modelId: 'fixture-model', models: ['fixture-model'],
@@ -180,9 +181,9 @@ test('Janus receives the open Git patch by drag or quick ask and keeps its title
     await page.locator('.workspace-sidebar .ws').filter({ hasText: 'workspace-kit' }).click()
     const face = page.locator('.janus-island[data-stage="collapsed"]')
     const figure = face.locator('.janus-companion')
-    await page.locator('.workbench-dock-trigger').click()
-    await page.locator('#right-tool-rail-git').click()
-    await page.getByRole('button', { name: path, exact: true }).dblclick()
+    await page.locator('button[data-id="tool-menu"]').click()
+    await page.locator('[role="menuitem"][data-id="git"]').click()
+    await page.getByRole('button', { name: path, exact: true }).click()
     const reader = page.getByTestId('git-diff-detail')
     const handoff = reader.getByRole('button', { name: '递给 Janus' })
     await expect(handoff).toBeEnabled()
@@ -203,7 +204,6 @@ test('Janus receives the open Git patch by drag or quick ask and keeps its title
     expect(anchor.height).toBe(44)
     expect(anchor.x).toBe((await page.locator('.workbench-titlebar-end').boundingBox())!.x)
     expect(anchor.x + anchor.width).toBeLessThan((await page.locator('.workbench-titlebar-tools').boundingBox())!.x)
-    const wordmark = page.locator('[data-settings-trigger] [role="img"]')
     const mark = figure.locator('.janus-companion-mark')
     const pane = (await mark.locator('.janus-companion-pane').boundingBox())!
     const run = (await page.locator('.workbench-titlebar-tools [data-id=run-project]').boundingBox())!
@@ -212,11 +212,19 @@ test('Janus receives the open Git patch by drag or quick ask and keeps its title
     for (const theme of ['white', 'planche', 'dark'] as const) {
       await page.evaluate(value => window.electron.theme.update(value), theme)
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
-      const brandAccent = await wordmark.evaluate(el => getComputedStyle(el, '::after').backgroundColor)
+      // The wordmark has its own color. The active companion uses the shell accent.
+      const shellAccent = await page.evaluate(() => {
+        const probe = document.createElement('span')
+        probe.style.color = 'var(--shell-accent)'
+        document.body.append(probe)
+        const color = getComputedStyle(probe).color
+        probe.remove()
+        return color
+      })
       await page.mouse.move(anchor.x + anchor.width / 2, anchor.y + anchor.height + 8)
-      await expect(mark.locator('.janus-companion-accent')).toHaveCSS('fill', brandAccent)
+      await expect(mark.locator('.janus-companion-accent')).toHaveCSS('fill', shellAccent)
       await page.mouse.move(95, 500)
-      await expect(mark.locator('.janus-companion-accent')).not.toHaveCSS('fill', brandAccent)
+      await expect(mark.locator('.janus-companion-accent')).not.toHaveCSS('fill', shellAccent)
       await page.screenshot({ animations: 'disabled', path: info.outputPath(theme === 'white' ? '01-idle.png' : `idle-${theme}.png`) })
     }
     const gazeY = () => figure.locator('.janus-companion-gaze').evaluate(el => new DOMMatrixReadOnly(getComputedStyle(el).transform).f)
