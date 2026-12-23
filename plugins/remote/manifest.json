@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "official.remote",
+  "name": "Remote",
+  "version": "0.2.0",
+  "description": "Browse Windows files and manage Windows or WSL Docker over SSH. Share a folder with the current Codex session and review each change.",
+  "engines": { "pluginApi": "^1.0.0" },
+  "capabilities": {
+    "required": ["runtime.native", "views.workspace", "commands.openView", "menus.toolbox", "context.project"],
+    "optional": []
+  },
+  "permissions": [{ "name": "runtime.native" }, { "name": "workspace.context.read" }, { "name": "ui.views.open" }],
+  "native": { "entry": "dist/service.cjs", "dataVersion": 1, "methods": ["remote.panel"] },
+  "contributes": {
+    "views": [{ "id": "inspector", "title": "Remote", "entry": "dist/ui/index.html", "location": "workspace", "scope": "project", "instancePolicy": "single", "icon": "list" }],
+    "commands": [{ "id": "open", "title": "Remote", "action": { "type": "openView", "view": "inspector" } }],
+    "menus": [{ "location": "toolbox", "command": "open", "when": "projectOpen" }]
+  }
+}

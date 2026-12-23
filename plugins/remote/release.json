@@ -1,0 +1,7 @@
+{
+  "publisher": "JanusX",
+  "firstRelease": "0.2.0",
+  "host": ">=0.9.14 <1.0.0",
+  "platforms": ["win32-x64"],
+  "url": "https://github.com/TreeX-xx/JanusX-Plugins/releases/download/remote-v0.2.0/official.remote-0.2.0.jxp"
+}
