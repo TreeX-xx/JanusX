@@ -1,4 +1,4 @@
-// Note: migration-chain validation — see .agents/notes/blueprint/module-responsibilities.md
+// migration-chain validation — see weave:blueprint-documents
 import { createHash } from 'node:crypto'
 import { mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'

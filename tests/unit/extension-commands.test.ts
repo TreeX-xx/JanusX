@@ -58,13 +58,18 @@ describe('commands independent of view positions and menu entries', () => {
     const source = new ExtensionRegistry()
     const registry = new ExtensionCommandRegistry(source)
     source.register(manifestContribution(manifest, () => () => null))
-    const [entry] = registry.getToolboxMenus(true)
-    expect(entry.view).toMatchObject({ location: 'workspace', scope: 'project', frame: 'plugin', rebindContext: true })
+    const entries = registry.getToolboxMenus(true)
+    expect(entries.map(e => e.commandId).sort()).toEqual(['command:official.blueprint/open-blueprint', 'command:official.blueprint/open-blueprint-plus'])
+    for (const { view } of entries) expect(view).toMatchObject({ location: 'workspace', scope: 'project', frame: 'plugin', rebindContext: true })
     expect(registry.getToolboxMenus(false)).toEqual([])
     for (const title of ['蓝图', 'Blueprint']) {
-      source.setViewTitle(manifest.id, 'blueprint', launcher.id, title)
-      expect(registry.getToolboxMenus(true)).toMatchObject([{ id: entry.id, view: { title, activationId: entry.view.activationId } }])
-      expect(registry.getSnapshot().commands.find(command => command.id === entry.commandId)?.title).toBe(title)
+      for (const entry of entries) {
+        const plus = entry.commandId.endsWith('-plus')
+        const localized = title + (plus ? ' Plus' : '')
+        source.setViewTitle(manifest.id, plus ? 'blueprint-plus' : 'blueprint', plus ? 'open-blueprint-plus' : launcher.id, localized)
+        expect(registry.getToolboxMenus(true).find(e => e.id === entry.id)?.view).toMatchObject({ title: localized, activationId: entry.view.activationId })
+        expect(registry.getSnapshot().commands.find(command => command.id === entry.commandId)?.title).toBe(localized)
+      }
     }
     registry.dispose()
   })

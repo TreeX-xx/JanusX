@@ -1,5 +1,5 @@
 // Disposable native ConPTY + Chromium/xterm probe. No real accounts or sessions.
-// Note: .agents/notes/terminal/terminal-scrollback-navigation.md
+// weave:terminal-scroll
 import { chromium } from '@playwright/test'
 import assert from 'node:assert/strict'
 import pty from 'node-pty'

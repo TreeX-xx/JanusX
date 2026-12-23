@@ -20,7 +20,7 @@ const inflightLoads = new Map<string, Promise<string | null>>()
 const assetSubscribers = new Map<() => void, readonly string[]>()
 let unsubscribeFileChanges: (() => void) | undefined
 
-// Note: workspace events invalidate preview assets — .agents/notes/workbench/files/markdown-preview-local-assets.md
+// workspace events invalidate preview assets — weave:workbench-files-markdown
 function watchAssetChanges(): void {
   if (unsubscribeFileChanges || typeof window === 'undefined') return
   unsubscribeFileChanges = window.electron?.fileTree?.onChanged?.(({ workspacePath, changedFilePath }) => {

@@ -36,9 +36,9 @@ export function SessionEmptyState({ search, archived, counts, onClear, onBrowse 
   </div>
 }
 
-export function SessionTurnsEmpty({ compact, children }: { compact?: boolean; children?: ReactNode }) {
+export function SessionTurnsEmpty({ children }: { children?: ReactNode }) {
   const { t } = useI18n('terminal')
-  return <div className={styles.turnsEmpty} data-compact={compact || undefined}>
+  return <div className={styles.turnsEmpty}>
     <span className={styles.emptyThread} aria-hidden="true"><i /><i /></span>
     <p role="status">{t('agentSession.noTurns')}</p>
     {children}

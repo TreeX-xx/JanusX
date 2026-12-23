@@ -1,13 +1,16 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { createHash } from 'node:crypto'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { parse, stringify } from 'yaml'
-import { parsePublishArgs, publishWin, releaseFiles, stageWin } from '../../scripts/publish-win.mjs'
+import { parsePublishArgs, publishDesktop, publishWin, releaseFiles, stageMac, stageWin } from '../../scripts/publish-win.mjs'
 
 const roots: string[] = []
 afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }) })
+function asset(name: string, bytes: Buffer) {
+  return { name, state: 'uploaded', size: bytes.length, digest: `sha256:${createHash('sha256').update(bytes).digest('hex')}` }
+}
 function fixture(version = '1.0.0') {
   const root = mkdtempSync(join(tmpdir(), 'janusx-publish-test-')); roots.push(root)
   writeFileSync(join(root, 'package.json'), JSON.stringify({ version }))
@@ -20,7 +23,26 @@ function fixture(version = '1.0.0') {
   const sha512 = createHash('sha512').update(bytes).digest('base64')
   writeFileSync(join(directory, version.includes('-') ? 'beta.yml' : 'latest.yml'), stringify({ version, path: setup, sha512, files: [{ url: setup, sha512, size: bytes.length }] }))
   const release = releaseFiles(root)
-  const assets: Array<{ name: string; size: number; digest: string }> = release.files.map((file: string) => ({ name: basename(file), size: readFileSync(file).length, digest: `sha256:${createHash('sha256').update(readFileSync(file)).digest('hex')}` }))
+  const zip = `JanusX-${version}-arm64-mac.zip`, dmg = `JanusX-${version}-arm64.dmg`
+  const files = [zip, dmg].map(url => {
+    const bytes = Buffer.from(url)
+    writeFileSync(join(directory, url), bytes)
+    writeFileSync(join(directory, url + '.blockmap'), 'map')
+    return { url, size: bytes.length, sha512: createHash('sha512').update(bytes).digest('base64') }
+  })
+  const macManifest = version.includes('-') ? 'beta-mac.yml' : 'latest-mac.yml'
+  writeFileSync(join(directory, macManifest), stringify({ version, path: zip, sha512: files[0].sha512, files }))
+  const macNames = [dmg, zip, zip + '.blockmap', dmg + '.blockmap', macManifest]
+  const content = new Map<string, Buffer>()
+  for (const [platform, names] of [['win', release.names], ['mac', macNames]] as const) {
+    const lines = names.map((name: string) => {
+      const bytes = readFileSync(join(directory, name))
+      content.set(name, bytes)
+      return createHash('sha256').update(bytes).digest('hex') + '  ' + name + '\n'
+    })
+    content.set(`SHA256SUMS-${platform}.txt`, Buffer.from(lines.join('')))
+  }
+  const assets = [...content].map(([name, bytes]) => asset(name, bytes))
   const state = {
     remote: { tag_name: release.tag, draft: true, prerelease: version.includes('-'), assets: [...assets] } as { tag_name: string; draft: boolean; prerelease: boolean; assets: typeof assets } | null,
     dirty: '', tagSha: 'commit', runtimeFailure: false, uploadFailure: false, authFailure: false,
@@ -39,18 +61,23 @@ function fixture(version = '1.0.0') {
     if (args[1] === 'create') state.remote = { tag_name: release.tag, draft: true, prerelease: version.includes('-'), assets: [] }
     if (args[1] === 'upload') {
       for (const file of args.slice(3, args.indexOf('--repo'))) {
-        state.remote!.assets.push(assets.find(asset => asset.name === basename(file))!)
+        const bytes = readFileSync(file)
+        content.set(basename(file), bytes)
+        state.remote!.assets.push(asset(basename(file), bytes))
         if (state.uploadFailure) throw new Error('upload failed')
       }
     }
     if (args[1] === 'download') {
-      const name = args[args.indexOf('--pattern') + 1]
-      writeFileSync(join(args[args.indexOf('--dir') + 1], name), readFileSync(join(directory, name)))
+      args.forEach((value, index) => {
+        if (value !== '--pattern') return
+        const name = args[index + 1]
+        writeFileSync(join(args[args.indexOf('--dir') + 1], name), content.get(name)!)
+      })
     }
     if (args[1] === 'edit') state.remote!.draft = false
     return ''
   }
-  return { root, directory, setup, release, assets, run, calls, state,
+  return { root, directory, setup, release, assets, run, calls, state, zip, dmg, macManifest, macNames, content,
     actions: () => calls.filter(call => call.command === 'gh' && call.args[0] === 'release').map(call => call.args[1]) }
 }
 
@@ -60,7 +87,7 @@ describe('Windows draft staging and explicit publication', () => {
     stageWin(f.root, f.run)
     stageWin(f.root, f.run)
     expect(f.calls.filter(call => call.command === process.execPath)).toHaveLength(1)
-    writeFileSync(f.release.files[2], 'new portable')
+    writeFileSync(f.release.files[1], 'new portable')
     f.state.remote!.assets = []
     stageWin(f.root, f.run)
     expect(f.calls.filter(call => call.command === process.execPath)).toHaveLength(2)
@@ -87,7 +114,7 @@ describe('Windows draft staging and explicit publication', () => {
     const f = fixture()
     expect(() => stageWin(f.root, (command: string, args: string[]) => {
       const result = f.run(command, args)
-      if (command === process.execPath) writeFileSync(f.release.files[2], 'changed portable')
+      if (command === process.execPath) writeFileSync(f.release.files[1], 'changed portable')
       return result
     })).toThrow('Artifacts changed')
     expect(f.actions()).toEqual([])
@@ -99,7 +126,7 @@ describe('Windows draft staging and explicit publication', () => {
     expect(f.state.remote!.assets).toHaveLength(1)
     f.state.uploadFailure = false
     stageWin(f.root, f.run)
-    expect(f.state.remote!.assets).toHaveLength(4)
+    expect(f.state.remote!.assets).toHaveLength(5)
     expect(f.actions()).toEqual(['create', 'upload', 'upload'])
     expect(f.calls.filter(call => call.args[1] === 'upload')[1].args).not.toContain(f.release.files[0])
     expect(f.calls.every(call => !call.args.includes('--clobber'))).toBe(true)
@@ -205,12 +232,137 @@ describe('Windows draft staging and explicit publication', () => {
     expect(() => stageWin(f.root, f.run, { outputDirectory: join(f.root, 'missing') })).toThrow('Release artifact missing')
     expect(f.calls).toEqual([])
   })
-  it.each([['--replace-existing'], ['--release-dir'], ['--stage', '--check'], ['--unknown']])('rejects invalid CLI options %j', (...args) => {
+  it.each([['--replace-existing'], ['--release-dir'], ['--stage', '--check'], ['--unknown'], ['--mac'], ['--mac-dir'], ['--check', '--mac-dir', 'other']])('rejects invalid CLI options %j', (...args) => {
     expect(() => parsePublishArgs(args)).toThrow()
   })
 })
 
+describe('Desktop release completeness', () => {
+  it.each(['1.0.0', '1.0.0-beta.1'])('stages both platforms in either order and publishes %s once', version => {
+    for (const [first, second] of [[stageWin, stageMac], [stageMac, stageWin]]) {
+      const f = fixture(version)
+      f.state.remote = null
+      first(f.root, f.run)
+      expect(() => publishWin(f.root, f.run)).toThrow('Remote artifact missing')
+      expect(f.state.remote!.draft).toBe(true)
+      second(f.root, f.run)
+      expect(f.state.remote!.assets).toHaveLength(11)
+      expect(f.state.remote!.assets).toEqual(expect.arrayContaining(f.assets))
+      expect(f.actions()).toEqual(['create', 'upload', 'upload'])
+      publishDesktop(f.root, f.run)
+      expect(f.actions()).toEqual(['create', 'upload', 'upload', 'edit'])
+      expect(f.state.remote!.draft).toBe(false)
+      expect(() => publishDesktop(f.root, f.run)).toThrow('unpublished draft')
+    }
+  })
+  it('rejects every partial combination, including each missing manifest, before any publish action', () => {
+    const f = fixture()
+    for (const missing of f.assets) {
+      f.state.remote!.assets = f.assets.filter(item => item !== missing)
+      expect(() => publishDesktop(f.root, f.run)).toThrow(`Remote artifact missing: ${missing.name}`)
+    }
+    expect(f.actions()).toEqual([])
+  })
+  it('refuses an unfinished upload, duplicate or altered remote asset', () => {
+    const f = fixture()
+    const zip = f.assets.find(a => a.name === f.zip)!
+    zip.state = 'starter'
+    expect(() => publishWin(f.root, f.run)).toThrow('not fully uploaded')
+    zip.state = 'uploaded'
+    f.state.remote!.assets.push(zip)
+    expect(() => publishWin(f.root, f.run)).toThrow('Duplicate')
+    f.state.remote!.assets.pop()
+    zip.digest = `sha256:${'f'.repeat(64)}`
+    expect(() => publishWin(f.root, f.run)).toThrow('Remote artifact differs')
+    expect(f.actions()).toEqual([])
+  })
+  it.each(['version', 'path', 'architecture', 'extra', 'size', 'digest', 'zip', 'dmg'])('rejects wrong Mac %s before staging', problem => {
+    const f = fixture(), file = join(f.directory, f.macManifest)
+    const manifest = parse(readFileSync(file, 'utf8'))
+    if (problem === 'version') manifest.version = '0.9.0'
+    if (problem === 'path') manifest.path = f.dmg
+    if (problem === 'architecture') manifest.files[0].url = f.zip.replace('arm64', 'x64')
+    if (problem === 'extra') manifest.files.push(manifest.files[0])
+    if (problem === 'size') manifest.files[1].size++
+    if (problem === 'digest') manifest.sha512 = 'wrong'
+    if (problem === 'zip' || problem === 'dmg') writeFileSync(join(f.directory, f[problem]), 'changed')
+    writeFileSync(file, stringify(manifest))
+    expect(() => stageMac(f.root, f.run)).toThrow(/does not match/)
+    expect(f.calls).toEqual([])
+  })
+  it('does not stage an invalid signed Mac archive and resumes an interrupted Mac upload', () => {
+    const f = fixture()
+    f.state.remote = null
+    f.state.runtimeFailure = true
+    expect(() => stageMac(f.root, f.run)).toThrow('smoke failed')
+    expect(f.actions()).toEqual([])
+    expect(f.calls.find(call => call.command === process.execPath)!.args[0]).toContain('check-mac-release.mjs')
+    f.state.runtimeFailure = false
+    f.state.uploadFailure = true
+    expect(() => stageMac(f.root, f.run)).toThrow('upload failed')
+    f.state.uploadFailure = false
+    stageMac(f.root, f.run)
+    expect(f.state.remote!.assets).toHaveLength(6)
+    expect(f.state.remote!.draft).toBe(true)
+    expect(f.actions()).toEqual(['create', 'upload', 'upload'])
+  })
+  it('checks the staged Mac artifacts when the publisher has only the Windows files', () => {
+    const f = fixture()
+    for (const name of f.macNames) rmSync(join(f.directory, name))
+    publishDesktop(f.root, f.run)
+    expect(f.actions()).toEqual(['download', 'edit'])
+    const args = f.calls.find(call => call.args[1] === 'download')!.args
+    expect(existsSync(args[args.indexOf('--dir') + 1])).toBe(false)
+    expect(f.macNames.every(name => args.includes(name))).toBe(true)
+  })
+  it('will not publish a damaged Mac ZIP downloaded from a draft', () => {
+    const f = fixture()
+    for (const name of f.macNames) rmSync(join(f.directory, name))
+    f.content.set(f.zip, Buffer.from('invalid'))
+    expect(() => publishDesktop(f.root, f.run)).toThrow('hash and size')
+    expect(f.actions()).toEqual(['download'])
+    expect(f.state.remote!.draft).toBe(true)
+  })
+  it('checks a separate local Mac candidate and refuses to silently replace missing files', () => {
+    const f = fixture()
+    const macDirectory = join(f.root, 'separate')
+    mkdirSync(macDirectory)
+    expect(() => publishDesktop(f.root, f.run, { macDirectory })).toThrow('Release artifact missing')
+    for (const name of f.macNames) renameSync(join(f.directory, name), join(macDirectory, name))
+    publishDesktop(f.root, f.run, { macDirectory })
+    expect(f.actions()).toEqual(['edit'])
+  })
+  it('rechecks the draft immediately before publication', () => {
+    const f = fixture()
+    let reads = 0
+    expect(() => publishDesktop(f.root, (command: string, args: string[]) => {
+      if (args[0] === 'api' && args[1].includes('/releases?') && ++reads === 2) {
+        f.state.remote!.assets[0].digest = 'changed'
+      }
+      return f.run(command, args)
+    })).toThrow('draft changed')
+    expect(f.actions()).toEqual([])
+  })
+  it('stops if two machines created drafts for the same tag', () => {
+    const f = fixture()
+    const run = (command: string, args: string[]) => args[0] === 'api' && args[1].includes('/releases?')
+      ? JSON.stringify([[f.state.remote], [f.state.remote]]) : f.run(command, args)
+    expect(() => stageMac(f.root, run)).toThrow('Multiple releases')
+    expect(() => publishWin(f.root, run)).toThrow('Multiple releases')
+    expect(f.actions()).toEqual([])
+  })
+})
+
 describe('Release trigger boundaries', () => {
+  it('keeps package commands private and both public entry points on the same gate', () => {
+    const { scripts } = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'))
+    const { publish } = parse(readFileSync(new URL('../../electron-builder.yml', import.meta.url), 'utf8'))
+    expect(publish.releaseType).toBe('draft')
+    expect(publish.channel).toBe('${channel}')
+    for (const cmd of ['package:win:build', 'package:mac', 'package:linux']) expect(scripts[cmd]).toContain('--publish never')
+    expect(scripts['stage:mac']).toContain('--stage --mac')
+    expect(scripts['publish:win']).toBe(scripts['publish:desktop'])
+  })
   const workflow = (name: string) => parse(readFileSync(new URL(`../../.github/workflows/${name}.yml`, import.meta.url), 'utf8'))
   it('only permits manual read-only artifact builds', () => {
     const release = workflow('release-win')

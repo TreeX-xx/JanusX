@@ -1,4 +1,4 @@
-// Note: .agents/notes/agent/superagent/superagent-interface.md
+// weave:agent-superagent-work-items
 import { Button } from '@janusx/ui'
 import { Check, ChevronRight, Inbox } from 'lucide-react'
 import { useState } from 'react'

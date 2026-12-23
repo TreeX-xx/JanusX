@@ -6,7 +6,7 @@ test('loads only the tool or settings tab selected by pointer or keyboard', asyn
     const match = new URL(request.url()).pathname.match(/\/(FileExplorerTool|GitPanel|RepositoryPanel|AutomationPanel|LlmConfigModal|UsageStatsPanel|TerminalManagerPanel)\.tsx$/)
     if (match) requested.add(match[1])
   })
-  await page.goto('/onboarding.html?existing')
+  await page.goto('/onboarding.html?existing&repository')
   const trigger = page.locator('.workbench-dock-trigger')
   await expect(trigger).toBeVisible()
   await page.evaluate(() => new Promise<void>(resolve => requestIdleCallback(() => requestIdleCallback(() => resolve()))))

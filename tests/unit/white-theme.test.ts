@@ -5,6 +5,7 @@ import { BUILT_IN_THEME_IDS } from '../../src/shared/ipc/theme'
 import { defineTheme, getThemeDefinition, listThemeDefinitions, removeTheme } from '../../src/shared/theme/registry'
 import { renderThemeCss } from '../../src/shared/theme/css-codegen'
 import { createTerminalColorQueryResponder } from '../../src/shared/terminalColorQuery'
+import { DEFAULT_CONVERSATION_FONT_SIZE } from '../../src/renderer/src/stores/conversation-preferences'
 import { applyThemeToDocument } from '../../src/renderer/src/services/theme'
 import { useBrowserOcclusionStore } from '../../src/renderer/src/stores/browser-occlusion'
 import { pluginThemeSchema } from '../../packages/plugin-sdk/src/themes'
@@ -27,8 +28,8 @@ describe('white theme', () => {
     expect(theme.base).toBe('light')
     expect(theme.tokens['shell-canvas']).toBe('#ffffff')
     expect(theme.xterm.background).toBe(theme.tokens['shell-canvas'])
-    expect(theme.monaco.colors['editor.background']).toBe(theme.xterm.background)
-    expect(theme.monaco.base).toBe('vs')
+    expect(theme.editor['editor.background']).toBe(theme.xterm.background)
+    expect(theme.editor['editor.foreground']).toBe(theme.xterm.foreground)
     expect(getThemeDefinition(undefined).id).toBe('dark')
   })
 
@@ -86,7 +87,7 @@ describe('white theme', () => {
     applyThemeToDocument('unknown')
     expect(root.dataset.theme).toBe('dark')
     expect(root.style.colorScheme).toBe('dark')
-    expect(values).toEqual(new Map([['--unrelated', 'keep']]))
+    expect(values).toEqual(new Map([['--unrelated', 'keep'], ['--conversation-font-size', DEFAULT_CONVERSATION_FONT_SIZE + 'px']]))
   })
 
   it('allows authorized plugin palettes to inherit white', () => {

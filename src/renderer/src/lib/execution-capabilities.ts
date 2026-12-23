@@ -1,4 +1,4 @@
-// Note: .agents/notes/desktop/platform-runtime-boundaries.md
+// weave:desktop-platforms
 // Preload's OS describes the local execution target only. Remote targets never borrow it.
 import { runtimeCapability, type RuntimeFeature } from '../../../shared/runtime/capabilities'
 import { parseRuntimeResource } from '../../../shared/workspace-runtime'

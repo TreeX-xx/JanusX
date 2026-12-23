@@ -52,9 +52,9 @@ async function main() {
     ? api.verifyPluginCatalog(await readJson(catalogPath), pinnedTrust.keys, 0, Date.now(), true)
     : undefined
 
-  // WorkflowX ships from JanusX-Plugins as soon as its compatible desktop is public.
+  // Weave ships from JanusX-Plugins as soon as its compatible desktop is public.
   const names = releasePlugin ? [releasePlugin] : ['automations', 'repository', 'blueprint', 'cpa', 'design', 'docker', 'roundtable', 'superagent', 'personal-profile', 'figma', 'feishu', 'feishu-docs', 'mermaid', 'notion',
-    ...(!releaseTag ? ['workflowx'] : []),
+    ...(!releaseTag ? ['weave'] : []),
     ...(macPlatforms.includes('darwin-arm64') ? ['build-apple-apps'] : [])]
   const plugins = await Promise.all(names.map(async name => {
     const directory = join(repository, 'plugins', name)
@@ -62,8 +62,9 @@ async function main() {
     const metadata = await readJson(join(directory, 'release.json'))
     const filename = `${manifest.id}-${manifest.version}.jxp`
     const targets = name === 'build-apple-apps' ? ['darwin-arm64'] : macPlatforms
+    // The Weave integration is in the development host before its release version is bumped.
     if (!official) return { directory, manifest, metadata: {
-      ...metadata, ...(['personal-profile', 'figma'].includes(name) ? { host: '=' + hostVersion } : {}),
+      ...metadata, ...(['personal-profile', 'figma', 'blueprint', 'superagent', 'weave'].includes(name) ? { host: '=' + hostVersion } : {}),
       publisher: 'Local macOS test build', platforms: targets, url: `https://local.invalid/${filename}`,
     } }
 

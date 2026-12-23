@@ -1,8 +1,8 @@
 import { directoryEntries } from '../platform/directory-entries'
-// Note: .agents/notes/plugins/plugin-contract-v1.md — bounded, non-following reads and snapshots.
+// weave:plugins-sdk — bounded, non-following reads and snapshots.
 import { constants } from 'node:fs'
 import * as nodeFiles from 'node:fs/promises'
-import { resolve, join, relative, sep, isAbsolute } from 'node:path'
+import { resolve, join, relative, sep, isAbsolute, dirname, basename } from 'node:path'
 import { createHash } from 'node:crypto'
 import { parsePluginManifest, PluginError, validatePluginPath, isSensitivePluginPath, type PluginManifest } from '@janusx/plugin-sdk'
 
@@ -16,7 +16,7 @@ export function configurePluginFileSystem(files: Pick<typeof nodeFiles, 'lstat' 
 const fail = (code: ConstructorParameters<typeof PluginError>[0], message: string): never => { throw new PluginError(code, message) }
 const outside = (root: string, path: string) => { const part = relative(root, path); return isAbsolute(part) || part === '..' || part.startsWith(`..${sep}`) }
 
-// Note: .agents/notes/plugins/plugin-contract-v1.md — bounded, nonrecursive directory metadata only.
+// weave:plugins-sdk — bounded, nonrecursive directory metadata only.
 export async function listPluginDirectory(root: string, path: string, limit: number, valid: () => void, protectedDirectories: string[] = []) {
   if (path !== '.') validatePluginPath(path)
   if (isSensitivePluginPath(path)) fail('SENSITIVE_PATH_DENIED', 'Sensitive directories are unavailable.')
@@ -64,6 +64,19 @@ export async function listPluginDirectory(root: string, path: string, limit: num
 
 export async function readPluginFile(root: string, path: string, limit: number): Promise<Buffer> {
   validatePluginPath(path)
+  return readRegularFile(root, path, limit)
+}
+
+// An editor path is an OS path. Names such as "C# notes.txt" and "100%.md"
+// are legal there, even though plugin resource identifiers disallow them.
+export async function readEditorBaseline(path: string, limit: number): Promise<Buffer> {
+  const absolute = resolve(path)
+  const canonical = await realpath(absolute)
+  if (relative(absolute, canonical) !== '') fail('RESOURCE_CHANGED', 'Document path changed.')
+  return readRegularFile(dirname(canonical), basename(canonical), limit)
+}
+
+async function readRegularFile(root: string, path: string, limit: number): Promise<Buffer> {
   const canonical = await realpath(root)
   if (canonical !== resolve(root)) fail('RESOURCE_CHANGED', 'Resource root changed.')
   const target = resolve(canonical, path)

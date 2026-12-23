@@ -21,12 +21,13 @@ import { TerminalPresetIcon } from './ui/TerminalPresetIcon'
 import { WorktreeSelect } from './WorktreeSelect'
 import { TerminalInstallBadge } from './ui/TerminalInstallBadge'
 import { LearningButton } from './onboarding/LearningButton'
+import { useOnboardingStore } from '@/stores/onboarding'
 import { useSuperAgentEnabled } from '@/lib/superagent-plugin'
 import { openSuperAgent } from '@/lib/superagent-navigation'
 import { JanusIcon } from './ui/JanusIcon'
 import styles from './TerminalSelector.module.css'
 
-// Note: .agents/notes/workbench/requirements/session-launcher-placement.md
+// weave:workbench-new-session
 let lastEngine = 'codex'
 let lastView: { preference: ConversationDisplayMode; mode: ConversationDisplayMode } | undefined
 
@@ -44,7 +45,8 @@ export function TerminalSelector({ compact = false }: { compact?: boolean }) {
   const settings = useShellProfilesStore(s => s.settings)
   const initialView = useConversationPreferences(s => s.initialView)
   const superAgent = useSuperAgentEnabled()
-  const [choice, setChoice] = useState(lastEngine)
+  const learning = useOnboardingStore(s => s.view === 'tour' && (s.record.intro.step === 'terminal' || s.record.intro.step === 'split'))
+  const [choice, setChoice] = useState<string>()
   const [modeChoice, setMode] = useState<ConversationDisplayMode | undefined>(lastView?.preference === initialView ? lastView.mode : undefined)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -58,7 +60,10 @@ export function TerminalSelector({ compact = false }: { compact?: boolean }) {
     ...shells.map(entry => ({ value: 'shell:' + entry.id, label: entry.name, icon: <TerminalPresetIcon preset="shell" /> })),
     ...(superAgent && !paneId ? [{ value: 'superagent', label: 'Janus SuperAgent', icon: <JanusIcon /> }] : []),
   ]
-  const engine = engineOptions.find(option => option.value === choice) ?? engineOptions[0]
+  // Practice in the real launcher, without changing the user's usual engine or view.
+  const practiceShell = learning && (shells.find(entry => entry.isDefault) ?? shells[0])
+  const preferred = choice ?? (practiceShell ? 'shell:' + practiceShell.id : lastEngine)
+  const engine = engineOptions.find(option => option.value === preferred) ?? engineOptions[0]
   const preset: TerminalPreset = engine && cli.some(item => item === engine.value) ? engine.value as TerminalPreset : 'shell'
   const supportsChat = executionCapability('conversation', preset, cwd).status === 'available'
   const mode = supportsChat ? modeChoice ?? initialView : 'terminal'
@@ -118,7 +123,10 @@ export function TerminalSelector({ compact = false }: { compact?: boolean }) {
     }
     try {
       if (engine.value === 'superagent') {
-        if (reveal()) { openSuperAgent(); lastEngine = engine.value }
+        if (reveal()) {
+          openSuperAgent()
+          if (!learning) lastEngine = engine.value
+        }
         return
       }
       const result = await launchTerminalPreset({
@@ -127,8 +135,10 @@ export function TerminalSelector({ compact = false }: { compact?: boolean }) {
         revealTerminal: reveal,
       })
       if (result?.ok) {
-        lastEngine = engine.value
-        if (supportsChat) lastView = { preference: initialView, mode }
+        if (!learning) {
+          lastEngine = engine.value
+          if (supportsChat) lastView = { preference: initialView, mode }
+        }
       } else if (result) setError(result.error)
     } catch (err) { setError(err instanceof Error ? err.message : t('common:navigation.launchError')) }
     finally { locked.current = false; setBusy(false) }
@@ -141,7 +151,7 @@ export function TerminalSelector({ compact = false }: { compact?: boolean }) {
       <div className={styles.heading}><h1 id={headingId}>{t(workspace ? 'common:navigation.newSession' : 'common:emptyWorkspace.title')}</h1>
         {compact && <button type="button" aria-label={t('common:action.close')} onClick={() => dismiss(true)}><X size={14} /></button>}
       </div>
-      {workspace ? <form onSubmit={event => { event.preventDefault(); void launch() }}>
+      {workspace ? <form data-onboarding="launcher" onSubmit={event => { event.preventDefault(); void launch() }}>
         <div className={styles.scope}>
           <div className={styles.field}>{compact && <span>{t('common:workspace.label')}</span>}
           <Select dropdownBoundary="[data-launcher-boundary]" appearance={compact ? 'chip' : 'inline'} className={styles.chip} dropdownClassName="workbench-option-list" role="combobox"

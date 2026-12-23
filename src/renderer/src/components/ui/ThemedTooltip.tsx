@@ -32,7 +32,7 @@ interface TipGeometry {
 /**
  * 主题化悬浮提示：一键配置机制——底座吃语义令牌，纸面走 :global 加法层。
  * 锚点 `display: contents`，不改变原布局；浮层挂 body portal，
- * Note: .agents/notes/workbench/right-dock.md — non-blocking tooltip behavior.
+ * weave:workbench-sidebar — non-blocking tooltip behavior.
  * 按实测尺寸翻转、避让窗口边缘；按下/点击/滚动/resize/Esc 关闭。
  * `variant="panel"` 渲染左对齐的结构化内容（标签列+数值列）。
  */

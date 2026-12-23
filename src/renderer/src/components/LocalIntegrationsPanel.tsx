@@ -1,5 +1,5 @@
 import { isExternalWorkspaceRuntime } from '../../../shared/workspace-runtime'
-// Note: .agents/notes/workbench/local-skills-mcp.md
+// weave:workbench-skills-mcp
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { BookOpen, ChevronRight, CircleCheck, FileCode2, FolderOpen, Monitor, Plus, RefreshCw, Search, Server, Trash2, X } from 'lucide-react'
 import { ScrollArea, Button, Input, InputGroup } from '@janusx/ui'

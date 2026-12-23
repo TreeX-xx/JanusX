@@ -7,7 +7,7 @@ import { emptyLlmConfig, LLM_TERMINAL_CONSUMERS, normalizeLlmConfigDocument, typ
 import { channelModel } from '../../shared/llm-configuration'
 export type { LlmTerminalConsumer } from './config-document'
 export { LLM_TERMINAL_CONSUMERS } from './config-document'
-// Note: shared channels and independent Agent bindings — .agents/notes/terminal/terminal-provider-collections.md
+// shared channels and independent Agent bindings — weave:terminal-cli-providers
 export class LlmConfigStore {
   private configPath: string
   private config: LlmConfig | null = null

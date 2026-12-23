@@ -20,7 +20,7 @@ import ProjectLaunchAssistant from './ProjectLaunchAssistant'
 import { useI18n } from '@/i18n/useI18n'
 import styles from './ProjectSettings.module.css'
 
-// The advanced tab must not pull Monaco into the application's startup graph.
+// The advanced tab must not pull CodeMirror into the application's startup graph.
 const JsonEditor = lazy(() => import('./ProjectConfigForm/JsonEditor'))
 
 interface ProjectSettingsProps {
@@ -50,6 +50,7 @@ export function ProjectSettings({
   const [schemas, setSchemas] = useState<ProjectTypeSchema[]>([])
   const [activeView, setActiveView] = useState<ConfigView>(candidateConfig ? 'diff' : 'quick')
   const draftKey = JSON.stringify([workspaceId, projectPath])
+  const editedJson = useRef<{ config: LaunchConfig; text: string } | null>(null)
   const [invalidJson, setInvalidJson] = useState<string | null>(null)
   const [showChat, setShowChat] = useState(false)
   const [loadAttempt, setLoadAttempt] = useState(0)
@@ -257,6 +258,7 @@ export function ProjectSettings({
       const parsed = JSON.parse(jsonString) as LaunchConfig
       if (!Array.isArray(parsed?.configurations)) throw new Error(t('editor:config.noConfig'))
       setInvalidJson(null)
+      editedJson.current = { config: parsed, text: jsonString }
       setConfig(parsed)
       setUnsavedChanges(true)
       setError(null)
@@ -522,7 +524,7 @@ export function ProjectSettings({
         <ScrollArea className={styles.formContainer}>
           {activeView === 'advanced' ? (
             <Suspense fallback={<div role="status">{t('editor:config.loading')}</div>}>
-              <JsonEditor value={invalidJson ?? JSON.stringify(config, null, 2)} onChange={handleJsonChange} />
+              <JsonEditor value={invalidJson ?? (editedJson.current?.config === config ? editedJson.current.text : JSON.stringify(config, null, 2))} onChange={handleJsonChange} />
             </Suspense>
           ) : activeView === 'diff' ? (
             <div aria-label="Project configuration changes">

@@ -4,7 +4,7 @@ import { realpathSync } from 'node:fs'
 import { availableParallelism, tmpdir } from 'node:os'
 import { browserTestFiles, integrationTestFiles } from './tests/helpers/test-suites'
 
-// Note: canonical temp paths and test groups — see .agents/notes/desktop/release/reproducible-verification.md
+// canonical temp paths and test groups — see weave:desktop-release-build-inputs
 // https://github.com/libuv/libuv/issues/5010: watcher events expand 8.3 names,
 // but affected libuv versions compare them against the unexpanded directory.
 // Set these before workers start so real filesystem tests use long paths too.
@@ -62,7 +62,7 @@ export default defineConfig({
     // 至少保留可归因的用例级错误，而不是只有一句 `Channel closed`。
     dangerouslyIgnoreUnhandledErrors: false,
     // CI runner 比本地慢，15s 会让"对全仓语料做真实投影"这类用例轮流撞天花板
-    // （workflowx-v2 语料可达、note-repair 整套替换都曾在 CI 上以 15.0s 超时）。
+    // （旧版 v2 语料可达、note-repair 整套替换都曾在 CI 上以 15.0s 超时）。
     // 放宽到 60s：通过中的用例不受影响，只有真正挂死的用例才等更久。
     testTimeout: 60000,
     hookTimeout: 60000,

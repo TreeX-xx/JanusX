@@ -1,4 +1,4 @@
-// Note: .agents/notes/workbench/browser/requirements/element-picker-ai-edit.md
+// weave:workbench-browser-picker
 import type { NativeImage, Rectangle, WebContents } from 'electron'
 import { setTimeout as delay } from 'node:timers/promises'
 import { randomUUID } from 'node:crypto'

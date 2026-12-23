@@ -1,4 +1,4 @@
-// Note: maintenance-to-harness translation table lives here — see .agents/notes/blueprint/maintenance/maintenance-harness-apply-s6.md
+// maintenance-to-harness translation table lives here — see weave:blueprint-maintenance-proposal
 /**
  * @file Maintenance -> harness operation bridge (S6-c slice 2a, pure)
  * @description Translates BlueprintMaintenance operations into harness

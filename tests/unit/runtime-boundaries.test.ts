@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { assessRuntimeBoundaries, checkRuntimeBoundaries, inspectRuntimeSource, summarizeFindings } from '../../scripts/check-runtime-boundaries.mjs'
 
-// Note: .agents/notes/desktop/platform-runtime-boundaries.md
+// weave:desktop-platforms
 const path = 'src/main/terminal/manager.ts'
 const empty = { schema: 1, entries: [] }
 const sourceMap = (source: string, file = path) => new Map([[file, source]])

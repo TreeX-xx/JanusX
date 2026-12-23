@@ -1,4 +1,4 @@
-// Note: agentX owns command execution; Janus owns its process surface — see .agents/notes/blueprint/agentx-harness-inheritance.md
+// agentX owns command execution; Janus owns its process surface — see weave:blueprint-documents-legacy-reader
 import { isAbsolute, relative, resolve, sep } from 'node:path'
 import { createCommandRunTool, type JobStartInput } from '@janus-agent/node-hosts'
 import { commandLogReadTool, type ToolRegistry } from '@janus-agent/agent-core'

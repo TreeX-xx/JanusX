@@ -120,6 +120,17 @@ describe('KnowledgeObservationService', () => {
     expect(fileContent).toContain('"retentionClass":"evidence"')
   })
 
+  it('prefers the last appended observation when timestamps tie, before applying the limit', async () => {
+    const createdAt = '2024-01-01T00:00:00.001Z'
+    await writeShard([
+      makeObs({ id: 'first', createdAt }),
+      makeObs({ id: 'second', createdAt }),
+      makeObs({ id: 'older', createdAt: '2024-01-01T00:00:00.000Z' }),
+    ])
+    const latest = await knowledgeObservationService.list({ limit: 2 })
+    expect(latest.map(item => item.id)).toEqual(['second', 'first'])
+  })
+
   it('lists global observations and supports workspace scoped filtering', async () => {
     const anotherWorkspacePath = await mkdtemp(join(tmpdir(), 'janusx-other-observations-'))
     await knowledgeObservationService.capture({

@@ -1,11 +1,17 @@
+import { FileText, PanelRightOpen } from 'lucide-react'
+import { focusWorkspaceFront } from '@/lib/global-tool-entry'
+import { warmupEditorRuntime } from '@/lib/editor-warmup'
 import { openFileForReading } from '@/lib/file-utils'
 import './conversation-output.css'
+import { InteractiveHtml } from './InteractiveHtml'
+import { InlinePreview } from './InlinePreview'
+import { previewFence } from './inline-preview'
 import { Fragment, memo, useContext, useMemo, useRef, useState, type MutableRefObject, type UIEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import ReactMarkdown, { defaultUrlTransform } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import type { Nodes, Root } from 'mdast'
-import { MARKDOWN_COMPONENTS, ResolvedMarkdownImage } from '@/components/viewers/markdown-components'
+import { MARKDOWN_COMPONENTS, READING_COMPONENTS, ResolvedMarkdownImage } from '@/components/viewers/markdown-components'
 import { MarkdownAssetContext } from '@/components/viewers/local-asset'
 import { useConversationImagePreview } from '../ConversationImagePreview'
 import { ConversationImageCopy } from '../ConversationImageCopy'
@@ -27,18 +33,32 @@ function containsImage(node: Nodes): boolean {
   return node.type === 'image' || node.type === 'imageReference' || ('children' in node && node.children.some(containsImage))
 }
 
-function remarkConversationPreviews(references: Map<number, ConversationReferenceKind>) {
+function remarkConversationPreviews(references: Map<number, ConversationReferenceKind>, reply?: string, streaming?: boolean, workspacePath?: string) {
   return (tree: Root) => {
     function visit(node: Nodes, inLink = false, standalone = false) {
+      if (reply && node.type === 'code') {
+        const fence = previewFence(node, reply)
+        if (fence && (fence.ready || streaming)) {
+          node.data = { ...node.data, hProperties: { dataPreviewKind: fence.ready ? fence.kind : 'pending' } }
+        }
+      }
       const link = node.type === 'link' || node.type === 'linkReference'
       if (link) {
         const kind = references.get(node.position?.start.offset ?? -1)
         if (kind === 'preview' || (!kind && standalone && !containsImage(node))) {
-          node.data = { ...node.data, hProperties: { ...node.data?.hProperties, dataConversationArtifact: true } }
+          node.data = { ...node.data, hProperties: { ...node.data?.hProperties, dataConversationArtifact: true, dataInteractiveReply: !!reply } }
         }
       }
       if (inLink && (node.type === 'image' || node.type === 'imageReference')) {
         node.data = { ...node.data, hProperties: { ...node.data?.hProperties, dataLinkedConversationImage: true } }
+      }
+      // A trailing full stop from a later streaming chunk belongs to the standalone
+      // card. Keep punctuation in prose, source citations and non-HTML links intact.
+      if (reply && node.type === 'paragraph' && node.children.length > 1) {
+        const first = node.children[0]
+        if (first.type === 'link' && !containsImage(first) && references.get(first.position?.start.offset ?? -1) !== 'source'
+          && node.children.slice(1).every(child => child.type === 'break' || (child.type === 'text' && /^[\s.,;:!?，。；：！？、…]*$/u.test(child.value)))
+          && /\.html?$/i.test(previewFile(first.url, workspacePath) ?? '')) node.children.length = 1
       }
       if ('children' in node) node.children.forEach(child => visit(child, inLink || link, node.type === 'paragraph' && node.children.length === 1))
     }
@@ -84,7 +104,17 @@ const CHAT_COMPONENTS: typeof MARKDOWN_COMPONENTS = {
     const { workspacePath } = useContext(MarkdownAssetContext)
     const { t } = useTranslation('common')
     const [error, setError] = useState('')
-    const artifact = href && node?.properties.dataConversationArtifact ? previewFile(href, workspacePath) : undefined
+    const file = href ? previewFile(href, workspacePath) : undefined
+    const artifact = node?.properties.dataConversationArtifact ? file : undefined
+    const filename = file?.split(/[\\/]/).pop()
+    const caption = typeof children === 'string' && children.startsWith(t('action.openPreview') + ' · ')
+      ? children.slice(t('action.openPreview').length + 3) : filename
+    const prepare = () => {
+      try {
+        const target = conversationLink(href ?? '', workspacePath)
+        if (target && 'filePath' in target) void warmupEditorRuntime(target.filePath)
+      } catch { /* Opening the link reports an invalid target. */ }
+    }
     const open = async () => {
       try {
         const target = conversationLink(href ?? '', workspacePath)
@@ -92,20 +122,34 @@ const CHAT_COMPONENTS: typeof MARKDOWN_COMPONENTS = {
         if ('url' in target) await window.electron.file.openPreviewLink(target.url)
         else {
           const { filePath } = target
+          void warmupEditorRuntime(filePath)
           // Only host paths can be revealed in the system file manager.
           const info = workspacePath?.startsWith('janusx-workspace://') ? undefined : await window.electron.file.stat(filePath)
           const result = info?.isFile === false
             ? await window.electron.file.reveal(filePath)
             : await openFileForReading(filePath, workspacePath)
           if (result?.error) throw new Error(result.error)
+          if (artifact && result?.success) focusWorkspaceFront()
         }
         setError('')
       } catch (error) { setError(String(error)) }
     }
-    return <><a href={href} title={title ?? artifact} className={artifact ? 'conversation-artifact-link' : href?.startsWith('file:') ? 'conversation-file-link' : undefined} style={{ overflowWrap: 'break-word' }}
+    if (href && file && filename && /\.html?$/i.test(filename)) {
+      return <InteractiveHtml key={JSON.stringify([workspacePath, file])} path={file} workspacePath={workspacePath} title={caption || filename}
+        link={node?.properties.dataInteractiveReply ? undefined : { href, title, children }} />
+    }
+    return <><a href={href} title={title ?? artifact} data-preview-card={artifact ? 'document' : undefined}
+      aria-label={artifact ? filename + ' ' + t('action.openPreview') : undefined} className={artifact ? 'conversation-artifact-link' : href?.startsWith('file:') ? 'conversation-file-link' : undefined} style={{ overflowWrap: 'break-word' }}
+      onPointerEnter={prepare} onFocus={prepare}
       onClick={event => { event.preventDefault(); void open() }}
       onAuxClick={event => { event.preventDefault(); if (event.button === 1) void open() }}>
-      {artifact ? <><span>{artifact.split(/[\\/]/).pop()}</span><span>{t('action.openPreview')}</span></> : children}
+      {artifact ? <>
+        <span className="artifact-icon" aria-hidden="true"><FileText size={21} /></span>
+        <span className="artifact-caption"><strong>{caption}</strong>
+          <span>{caption !== filename ? filename : filename?.split('.').pop()?.toUpperCase()}</span>
+        </span>
+        <span className="artifact-open">{t('action.openPreview')}<PanelRightOpen size={15} aria-hidden="true" /></span>
+      </> : children}
     </a>
       {error && <span role="alert">{error}</span>}</>
   },
@@ -113,30 +157,37 @@ const CHAT_COMPONENTS: typeof MARKDOWN_COMPONENTS = {
 
 // Both conversation surfaces share typography, code, links and asset handling.
 const CONVERSATION_COMPONENTS: typeof MARKDOWN_COMPONENTS = {
-  ...CHAT_COMPONENTS,
-  h1: ({ children }) => <h1>{children}</h1>,
-  h2: ({ children }) => <h2>{children}</h2>,
-  h3: ({ children }) => <h3>{children}</h3>,
-  h4: ({ children }) => <h4>{children}</h4>,
-  p: ({ children }) => <p>{children}</p>,
-  ul: ({ children }) => <ul>{children}</ul>,
-  ol: ({ children, start }) => <ol start={start}>{children}</ol>,
-  blockquote: ({ children }) => <blockquote>{children}</blockquote>,
+  ...READING_COMPONENTS,
+  a: CHAT_COMPONENTS.a,
+  img: CHAT_COMPONENTS.img,
+  pre: function ReplyCode({ node, children }) {
+    const { t } = useTranslation('terminal')
+    const code = node?.children[0]
+    const kind = code?.type === 'element' && code.properties.dataPreviewKind
+    if (kind === 'pending') return <div role="status">{t('inline.loading')}</div>
+    const text = code?.type === 'element' && code.children[0]
+    const CodeBlock = MARKDOWN_COMPONENTS.pre!
+    const original = <CodeBlock>{children}</CodeBlock>
+    if ((kind !== 'mermaid' && kind !== 'chart' && kind !== 'html') || !text || text.type !== 'text') return original
+    const source = text.value.replace(/\n$/, '')
+    return <InlinePreview key={kind + source} kind={kind} source={source}>{original}</InlinePreview>
+  },
 }
 
-const MarkdownBlock = memo(function MarkdownBlock({ source, streaming, variant, previewLabel }: {
-  source: string; streaming: boolean; variant?: 'conversation'; previewLabel: string
+const MarkdownBlock = memo(function MarkdownBlock({ source, streaming, variant, previewLabel, reply }: {
+  source: string; streaming: boolean; variant?: 'conversation'; previewLabel: string; reply?: boolean
 }) {
   const references = new Map<number, ConversationReferenceKind>()
+  const { workspacePath } = useContext(MarkdownAssetContext)
   const markdown = conversationCitationMarkdown(source, streaming, previewLabel, references)
   return <ReactMarkdown
-    remarkPlugins={[remarkGfm, [remarkConversationPreviews, references]]}
+    remarkPlugins={[remarkGfm, [remarkConversationPreviews, references, reply ? markdown : undefined, streaming, workspacePath]]}
     urlTransform={(url, key) => /^(?:file:\/\/|[a-z]:[\\/])/i.test(url) || (key === 'href' && /^[^:/]+\.[^/:]+:\d+(?::\d+)?$/.test(url)) ? url : defaultUrlTransform(url)}
     components={variant === 'conversation' ? CONVERSATION_COMPONENTS : CHAT_COMPONENTS}
   >{markdown}</ReactMarkdown>
 })
 
-export const MarkdownContent = memo(function MarkdownContent({ content, variant, workspacePath, streaming = false }: { content: string; variant?: 'conversation'; workspacePath?: string; streaming?: boolean }) {
+export const MarkdownContent = memo(function MarkdownContent({ content, variant, workspacePath, streaming = false, reply }: { content: string; reply?: boolean; variant?: 'conversation'; workspacePath?: string; streaming?: boolean }) {
   const context = useContext(MarkdownAssetContext)
   const assetContext = useMemo(() => workspacePath ? { workspacePath } : context, [workspacePath, context])
   const { t } = useTranslation('common')
@@ -145,7 +196,7 @@ export const MarkdownContent = memo(function MarkdownContent({ content, variant,
   return <MarkdownAssetContext.Provider value={assetContext}>
     <div className={`markdown-preview chat-markdown${variant === 'conversation' ? ' conversation-markdown' : ''}`}>
       {blocks.map((source, index) => <Fragment key={index}>
-        {index > 0 && '\n'}<MarkdownBlock source={source} variant={variant} previewLabel={t('action.openPreview')}
+        {index > 0 && '\n'}<MarkdownBlock source={source} variant={variant} reply={reply} previewLabel={t('action.openPreview')}
           streaming={streaming && index === blocks.length - 1} />
       </Fragment>)}
     </div>
@@ -155,7 +206,7 @@ export const MarkdownContent = memo(function MarkdownContent({ content, variant,
 export function StreamingText({ content, workspacePath }: { content: string; workspacePath?: string }) {
   return (
     <div className="janus-chat-streaming-text">
-      <MarkdownContent content={content} variant="conversation" workspacePath={workspacePath} streaming />
+      <MarkdownContent reply content={content} variant="conversation" workspacePath={workspacePath} streaming />
       <span className="janus-chat-streaming-cursor" aria-hidden="true" />
     </div>
   )

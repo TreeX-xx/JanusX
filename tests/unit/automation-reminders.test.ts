@@ -23,6 +23,47 @@ async function fixture() {
   cleanups.push(() => service.stop())
   return { service, ports, dir, now }
 }
+it('restores one shared poller and stops it when the last scheduled card is removed', async () => {
+  const { dir, ports, service: manual } = await fixture()
+  const service = new AutomationService(dir, ports)
+  const scheduled = vi.spyOn(globalThis, 'setInterval')
+  const cleared = vi.spyOn(globalThis, 'clearInterval')
+  try {
+    const saved = await manual.save({ ...reminderTemplate('Existing'), enabled: true })
+    expect(scheduled).not.toHaveBeenCalled()
+    await manual.stop()
+    await service.initialize()
+    expect(scheduled).toHaveBeenCalledTimes(1)
+    const reminder = await service.save({ ...reminderTemplate('Wake'), enabled: true })
+    expect(scheduled).toHaveBeenCalledTimes(1)
+    const card = service.listCards().find(item => item.id === saved.cardId)!
+    await service.removeCard(card.id, card.revision)
+    expect(cleared).not.toHaveBeenCalled()
+    const lastCard = service.listCards().find(item => item.id === reminder.cardId)!
+    await service.removeCard(lastCard.id, lastCard.revision)
+    expect(cleared).toHaveBeenCalledWith(scheduled.mock.results[0].value)
+  } finally { await service.stop(); scheduled.mockRestore(); cleared.mockRestore() }
+})
+it('runs the polling interval only while an enabled schedule exists', async () => {
+  const { dir, ports } = await fixture()
+  const service = new AutomationService(dir, ports)
+  const scheduled = vi.spyOn(globalThis, 'setInterval')
+  const cleared = vi.spyOn(globalThis, 'clearInterval')
+  try {
+    await service.initialize()
+    await service.save({ ...reminderTemplate('On demand'), enabled: true, schedule: 'manual' })
+    expect(scheduled).not.toHaveBeenCalled()
+    const reminder = await service.save({ ...reminderTemplate('Wake'), enabled: true })
+    expect(scheduled).toHaveBeenCalledTimes(1)
+    const disabled = await service.save({ ...service.input(reminder), enabled: false }, reminder.id, reminder.revision)
+    expect(cleared).toHaveBeenCalledWith(scheduled.mock.results[0].value)
+    const enabled = await service.save({ ...service.input(disabled), enabled: true }, disabled.id, disabled.revision)
+    expect(scheduled).toHaveBeenCalledTimes(2)
+    await service.remove(enabled.id, enabled.revision)
+    expect(cleared).toHaveBeenCalledWith(scheduled.mock.results[1].value)
+  } finally { await service.stop(); scheduled.mockRestore(); cleared.mockRestore() }
+})
+
 it('validates independent reminders and rejects unsupported configurations', () => {
   const input = reminderTemplate('检查一下手机')
   expect(automationInputSchema.parse(input).workspaceId).toBe('')

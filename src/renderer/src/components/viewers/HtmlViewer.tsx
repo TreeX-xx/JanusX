@@ -1,7 +1,7 @@
 import { saveFileViewState } from '@/lib/file-view-state'
 import { useState, useCallback, useRef, useEffect } from 'react'
 import { PreviewModeToggle, type PreviewMode } from './PreviewModeToggle'
-import { MonacoViewer } from './MonacoViewer'
+import { CodeEditor } from './CodeEditor'
 import { ViewerToolbar } from './ViewerToolbar'
 import type { PickedElement } from '../../../../shared/element-picker'
 import { HtmlPreviewFrame } from './HtmlPreviewFrame'
@@ -96,7 +96,7 @@ export function HtmlViewer({ previewMode, useDocumentDirectory, content, origina
       </ViewerToolbar>
       <div className="flex min-h-0 flex-1 overflow-hidden">
         {showEditor && <div aria-label={t('editor:previewMode.code')} className="min-w-0 overflow-hidden" style={{ width: isSplit ? splitRatio + '%' : '100%' }}>
-          <MonacoViewer content={content} language="html" originalContent={originalContent} modelPath={modelPath}
+          <CodeEditor content={content} language="html" originalContent={originalContent} modelPath={modelPath}
             onChange={onChange} onEditorMount={onEditorMount} sourceRange={picked?.content === content ? picked : undefined} />
         </div>}
         {isSplit && <div className="viewer-divider shrink-0 h-full" style={{ width: 3, cursor: 'col-resize', background: 'var(--shell-border-soft)' }} onMouseDown={handleDividerMouseDown} />}

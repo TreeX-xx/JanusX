@@ -34,7 +34,46 @@ test('expanded sidebar scales with the workbench and floats below 1100px', async
   await page.locator('[aria-controls="workspace-sidebar-content"]').click()
   await expect(panel).not.toHaveAttribute('inert', '')
   await expect(panel).toHaveCSS('width', '198px')
+  await expect(panel).toHaveCSS('border-radius', '10px')
   await expect(slot).toHaveCSS('width', '0px')
+})
+
+test('the sidebar fades into the workspace along its left edge and both corners', async ({ page }) => {
+  await page.goto('/onboarding.html?existing&theme=dark')
+  const shell = page.locator('.workbench-shell')
+  const slot = (await page.locator('.workbench-sidebar-slot').boundingBox())!
+  const edge = slot.x + slot.width
+  // A contrasting backdrop makes any gap between the two material layers visible.
+  await shell.evaluate(node => {
+    node.style.background = 'magenta'
+    node.style.setProperty('--workbench-material', 'teal')
+  })
+  for (const glass of [false, true]) {
+    await shell.evaluate((node, glass) => {
+      document.documentElement.dataset.sidebarMaterial = 'native'
+      node.toggleAttribute('data-sidebar-glass', glass)
+      node.style.setProperty('--sidebar-transparency', glass ? '50%' : '0%')
+    }, glass)
+    const strip = await page.screenshot({ clip: { x: edge - 8, y: 0, width: 16, height: page.viewportSize()!.height } })
+    const pixels = await page.evaluate(async png => {
+      const image = new Image()
+      image.src = 'data:image/png;base64,' + png
+      await image.decode()
+      const ctx = new OffscreenCanvas(image.width, image.height).getContext('2d')!
+      ctx.drawImage(image, 0, 0)
+      // Teal has more green than the dark canvas or the magenta backdrop.
+      const green = (x: number, y: number) => ctx.getImageData(x, y, 1, 1).data[1]
+      return [3, image.height - 4, 30].map(y => {
+        const edge = y === 30 ? 8 : 12
+        return [green(0, y), green(edge - 3, y), green(edge - 1, y), green(15, y)]
+      })
+    }, strip.toString('base64'))
+    for (const [sidebar, inner, outer, canvas] of pixels) {
+      expect(sidebar).toBeGreaterThan(inner)
+      expect(inner).toBeGreaterThan(outer)
+      expect(outer).toBeGreaterThan(canvas)
+    }
+  }
 })
 
 test('collapsed project children leave the tab order and the sidebar toggle retains focus', async ({ page }) => {
@@ -98,12 +137,7 @@ test('wide folding moves the material edge and retains working controls and the 
   await expect(page.getByRole('tooltip')).toHaveText('会话历史')
   await history.click()
   await expect(history).toHaveAttribute('aria-current', 'page')
-  await panel.locator('[data-id="tool-menu"]').click()
-  const menu = page.getByRole('menu')
-  await expect(menu).toBeVisible()
-  const rail = (await panel.boundingBox())!
-  expect((await menu.boundingBox())!.x).toBeCloseTo(rail.x + rail.width + 6, 0)
-  await page.keyboard.press('Escape')
+  await expect(panel.locator('[data-id="tool-menu"]')).toHaveCount(0)
   await panel.locator('[data-settings-trigger]').click()
   await expect(panel.locator('[data-settings-trigger]')).toHaveAttribute('aria-current', 'page')
   await expect(panel).toHaveAttribute('data-compact', 'true')

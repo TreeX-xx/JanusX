@@ -1,14 +1,14 @@
-// Notes: .agents/notes/workbench/appearance/settings-layout.md and .agents/notes/agent/superagent/superagent-interface.md
+// Notes: weave:workbench-appearance-settings and weave:agent-superagent-work-items
 import { useEffect, useState } from 'react'
 import { Button, Input, SettingsFooter, SettingsLoading, SettingsRow, SettingsSection, SettingsSurface, settingsStyles as styles } from '@janusx/ui'
 import type { JsonValue } from '@janusx/plugin-sdk'
-import { WorkflowXSettings } from './WorkflowXSettings'
+import { WeaveSettings } from './WeaveSettings'
 import { WorkerProfile, type Profile } from './WorkerProfile'
 
 export type Backend = 'codex' | 'claude'
 export type SettingsCall = (method: string, input?: JsonValue) => Promise<JsonValue>
 const backends: Backend[] = ['codex', 'claude']
-type Policy = { defaultBackend: Backend; enabled: Backend[]; workflowx?: boolean }
+type Policy = { defaultBackend: Backend; enabled: Backend[]; weave?: boolean }
 type Settings = Policy & { profiles: Record<Backend, Profile>; idle: number; capacity: number | null }
 type Props = { call: SettingsCall; zh: boolean }
 
@@ -37,7 +37,7 @@ export function WorkerSettings({ call, zh }: Props) {
 function Editor({ initial, call, zh }: Props & { initial: Settings }) {
   const [saved, setSaved] = useState(initial)
   const [profiles, setProfiles] = useState(initial.profiles)
-  const [policy, setPolicy] = useState<Policy>({ defaultBackend: initial.defaultBackend, enabled: initial.enabled, workflowx: initial.workflowx })
+  const [policy, setPolicy] = useState<Policy>({ defaultBackend: initial.defaultBackend, enabled: initial.enabled, weave: initial.weave })
   const [idle, setIdle] = useState(String(initial.idle))
   const [capacity, setCapacity] = useState(String(initial.capacity ?? ''))
   const [status, setStatus] = useState<'idle' | 'saving' | 'saved'>('idle')
@@ -53,7 +53,7 @@ function Editor({ initial, call, zh }: Props & { initial: Settings }) {
 
   useEffect(() => {
     if (busy || error) return
-    const workflowChanged = policy.workflowx !== saved.workflowx
+    const workflowChanged = policy.weave !== saved.weave
     const policyChanged = workflowChanged || policy.defaultBackend !== saved.defaultBackend
       || backends.some(id => policy.enabled.includes(id) !== saved.enabled.includes(id))
     const changedProfiles = backends.filter(id => profiles[id].model !== saved.profiles[id].model || profiles[id].effort !== saved.profiles[id].effort)
@@ -73,7 +73,7 @@ function Editor({ initial, call, zh }: Props & { initial: Settings }) {
         }
         if (policyChanged) {
           const update = { defaultBackend: policy.defaultBackend, enabled: policy.enabled,
-            ...(workflowChanged && policy.workflowx !== undefined ? { workflowx: policy.workflowx } : {}) }
+            ...(workflowChanged && policy.weave !== undefined ? { weave: policy.weave } : {}) }
           await call('settings.save', update)
           confirmed = { ...confirmed, ...update }
         }
@@ -117,8 +117,8 @@ function Editor({ initial, call, zh }: Props & { initial: Settings }) {
           edited()
         }} />)}
     </SettingsSection>
-    {initial.workflowx !== undefined && <WorkflowXSettings call={call} zh={zh} checked={policy.workflowx === true}
-      onChange={workflowx => { setPolicy({ ...policy, workflowx }); edited() }} />}
+    {initial.weave !== undefined && <WeaveSettings call={call} zh={zh} checked={policy.weave === true}
+      onChange={weave => { setPolicy({ ...policy, weave }); edited() }} />}
     <SettingsSection className="worker-scheduling" heading={text('Worker scheduling', 'Worker 调度')}>
       <SettingsRow><div className={styles.label}>
         <label className={styles.labelText} htmlFor="worker-capacity">{text('Concurrency limit', '并发上限')}</label>

@@ -1,13 +1,14 @@
-// Note: .agents/notes/blueprint/requirements/blueprint-performance.md
+// weave:blueprint-performance
 import { execFileSync } from 'node:child_process'
 import { cp, mkdir, mkdtemp, readFile, readdir, rename, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { _electron as electron } from '@playwright/test'
+import { createLegacyBlueprintFixture } from '../plugins/legacy-blueprint-fixture.mjs'
 import { prepareBlueprintDevelopment } from '../plugins/blueprint-dev.mjs'
 
 const [action, output, input, repetitions = '5'] = process.argv.slice(2)
 if (!output || !['build', 'sample', 'compare'].includes(action) || (action !== 'build' && !input)) {
-  throw new Error('Use build <new-build-directory>, sample <build-directory> <JanusX-fixture-directory> [trials], or compare <baseline-timings.json> <candidate-timings.json>.')
+  throw new Error('Use build <new-build-directory>, sample <build-directory> <--fixture|legacy-project-directory> [trials], or compare <baseline-timings.json> <candidate-timings.json>.')
 }
 const directory = resolve(output)
 const node = (args, env = process.env) => execFileSync(process.execPath, args, { env, stdio: 'pipe', maxBuffer: 32 * 1024 * 1024 })
@@ -42,8 +43,11 @@ if (action === 'compare') {
     for (let i = 0; i < count; i++) {
       const trial = await mkdtemp(join(results, 'trial-'))
       const project = join(trial, 'project')
-      await mkdir(join(project, '.agents'), { recursive: true })
-      for (const asset of ['notes', 'harness.json']) await cp(join(resolve(input), '.agents', asset), join(project, '.agents', asset), { recursive: true })
+      if (input === '--fixture') await createLegacyBlueprintFixture(project, 360)
+      else {
+        await mkdir(join(project, '.agents'), { recursive: true })
+        for (const asset of ['notes', 'harness.json']) await cp(join(resolve(input), '.agents', asset), join(project, '.agents', asset), { recursive: true })
+      }
       const git = args => execFileSync('git', args, { cwd: project, encoding: 'utf8' }).trim()
       git(['init', '--quiet', '--initial-branch=bench']); git(['add', '.agents'])
       git(['-c', 'user.name=Benchmark', '-c', 'user.email=benchmark@localhost', 'commit', '--quiet', '-m', 'Frozen Notes'])

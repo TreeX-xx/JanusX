@@ -1,4 +1,4 @@
-// Note: .agents/notes/plugins/design/requirements/design-plugin-live-preview.md
+// weave:plugins-design-design-preview
 import { app, BrowserWindow, type NativeImage } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'

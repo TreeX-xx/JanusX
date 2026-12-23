@@ -1,4 +1,4 @@
-// Note: timed-out reads cannot commit observations — see .agents/notes/blueprint/navigation/note-updates-and-suggestion-navigation.md
+// timed-out reads cannot commit observations — see weave:blueprint-navigation-reading
 export const BLUEPRINT_READ_TIMEOUT_MS = 12_000
 
 export function abortableRead<T>(read: Promise<T>, signal?: AbortSignal): Promise<T> {

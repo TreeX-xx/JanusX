@@ -1,4 +1,4 @@
-// Note: maintenance proposals land on project graphs here — see .agents/notes/blueprint/maintenance/maintenance-harness-apply-s6.md
+// maintenance proposals land on project graphs here — see weave:blueprint-maintenance-proposal
 /**
  * @file Maintenance -> harness apply wiring (S6-c slice 2b)
  * @description Consumes the pure translator from maintenance-bridge and lands
@@ -166,7 +166,7 @@ export interface PreparedMaintenanceSelection {
   bundleId: string
 }
 
-// Note: preview and application consume the same translated bytes — see .agents/notes/blueprint/maintenance/blueprint-maintenance-approval-gap.md
+// preview and application consume the same translated bytes — see weave:blueprint-maintenance-proposal
 export async function prepareMaintenanceSelection(
   service: HarnessNoteService,
   req: HarnessSelectionRequest,

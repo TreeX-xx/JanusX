@@ -65,7 +65,7 @@ export async function getRuntimeTelemetrySnapshot(
       : readOpenCodeBootstrapTelemetry(cwd)
   }
   // Note: janus/pi use native history + declared config for numeric telemetry —
-  // see .agents/notes/terminal/usage/janus-pi-context-recognition.md
+  // see weave:terminal-usage-context
   if (preset === 'janus') {
     return sessionId
       ? scanJanusHistory(cwd, startedAt, sessionId)
@@ -77,7 +77,7 @@ export async function getRuntimeTelemetrySnapshot(
       : readPiBootstrapTelemetry(cwd)
   }
   // Note: dsh supplies only the declared model without an exact session id — see
-  // .agents/notes/terminal/cli/dsh-terminal-integration.md (history binding).
+  // weave:terminal-cli-dsh (history binding).
   // The corpus scanner accounts requests independently of terminal context.
   if (preset === 'dsh') {
     return sessionId
@@ -523,7 +523,7 @@ function pathsEqual(a: string, b: string): boolean {
   return sameRuntimePath(a, b)
 }
 
-// Note: Windows backslash vs provider forward-slash directory spellings must compare equal — see .agents/notes/terminal/usage/claude-opencode-context-telemetry.md
+// Windows backslash vs provider forward-slash directory spellings must compare equal — see weave:terminal-usage-context
 function normalizePath(value?: string): string {
   if (!value) return ''
   return (runtimePathFlavor(value) === 'windows' ? value.replace(/\\/g, '/') : value).replace(/\/+$/g, '') || '/'

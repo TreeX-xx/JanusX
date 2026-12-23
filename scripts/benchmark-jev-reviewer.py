@@ -1,5 +1,5 @@
 """TypeSafe Jev adapter for the frozen local evidence benchmark; dry-run by default.
-Note: see .agents/notes/knowledge/requirements/unified-memory-laya-primary.md
+see weave:knowledge
 """
 import argparse
 import json

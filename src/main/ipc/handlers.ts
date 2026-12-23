@@ -1,6 +1,6 @@
 import { isExternalWorkspaceRuntime } from '../../shared/workspace-runtime'
 import { randomUUID } from 'node:crypto'
-// Note: .agents/notes/workspace/workspace-state-storage.md
+// weave:workspace-storage
 import { workspaceIo } from '@janus-agent/agent-core'
 import { listSidebarWorkspaces, projectWorkspace, validateRuntime, runtimeRequest } from '../workspace/runtime'
 import { workspaceFileIpc } from '../workspace/runtime-ipc'
@@ -218,7 +218,7 @@ function emitWorkspaceFsChange(
       watcherTimers.delete(workspacePath)
       const changedFilePath = watcherChangedPaths.get(workspacePath) ?? null
       watcherChangedPaths.delete(workspacePath)
-      // Note: standalone editor windows share the file-tree change channel so double-click editors auto-refresh — see .agents/notes/workbench/files/standalone-editor-auto-refresh.md
+      // standalone editor windows share the file-tree change channel so double-click editors auto-refresh — see weave:workbench-files-windows
       const targets = new Set<BrowserWindow>()
       for (const window of watcherWindows.get(workspacePath) ?? []) targets.add(window)
       for (const window of getWorkspaceAllowedWindows()) {

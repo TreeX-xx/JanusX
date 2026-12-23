@@ -1,6 +1,6 @@
 import { syncTerminalScrollbar } from './terminal-scrollbar-sync'
 
-// Note: .agents/notes/terminal/terminal-scrollback-navigation.md
+// weave:terminal-scroll
 export type TerminalScrollIntentKind = 'followOutput' | 'pinnedViewport'
 
 interface TerminalBufferState {

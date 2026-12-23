@@ -297,7 +297,7 @@ it.each(['config', 'environment', 'named provider'])('reads only the active roll
   const emit = adapter.onQuota = vi.fn()
   wire.quotaCwd = directory
   if (mode === 'environment') wire.quotaLaunch = quotaLaunchRoute({ OPENAI_BASE_URL: base })
-  wire.call = f.rpc
+  wire.call = async (method: string) => method === 'thread/read' ? { thread: { id: 'main', path } } : f.rpc(method)
   const sample = (used: number, limitId = 'codex') => JSON.stringify({ type: 'event_msg', timestamp: new Date().toISOString(), payload: {
     type: 'token_count', rate_limits: { limit_id: limitId, primary: { used_percent: used, window_minutes: 10080, resets_at: start / 1000 + 86400 },
       secondary: { used_percent: 100, window_minutes: 0, resets_at: 0 } },
@@ -307,7 +307,7 @@ it.each(['config', 'environment', 'named provider'])('reads only the active roll
   wire.attach({ id: 'main', modelProvider: provider, path, turns: [] })
   await adapter.readQuota('visible')
   const latest = () => emit.mock.lastCall?.[0].quota
-  expect(latest()).toMatchObject({ source: 'session', primary: { used: 23, minutes: 10080, updatedAt: start }, secondary: null, blocked: false })
+  expect(latest()).toMatchObject({ source: 'session', primary: { used: 23, minutes: 10080, updatedAt: start }, secondary: null, blocked: false, unavailable: false })
   expect(await readReportedQuota(path, 'unrelated', 0)).toBeNull()
   wire.receive({ method: 'account/rateLimits/updated', params: { rateLimits: { primary: win(99, 300) } } })
   expect(latest()?.primary?.used).toBe(23)
@@ -326,6 +326,83 @@ it.each(['config', 'environment', 'named provider'])('reads only the active roll
   expect(latest()).toBeNull()
   expect(f.rpc.mock.calls.map(([method]) => method)).not.toContain('account/read')
   expect(f.getQuota).not.toHaveBeenCalled()
+})
+
+async function paginatedQuota() {
+  const f = fixture()
+  f.settings.config.openai_base_url = 'http://127.0.0.1:3425/v1'
+  const cwd = await mkdtemp(join(tmpdir(), 'janusx-quota-pages-'))
+  onTestFinished(() => rm(cwd, { recursive: true, force: true }))
+  const id = '11111111-1111-4111-8111-111111111111'
+  const page = '22222222-2222-4222-8222-222222222222'
+  const root = join(cwd, `rollout-date-${id}.jsonl`)
+  const head = join(cwd, `rollout-date-${id}_${page}.jsonl`)
+  const header = (owner: string) => JSON.stringify({ type: 'session_meta', payload: {
+    id: owner, session_id: owner, history_mode: 'paginated', cwd,
+  } }) + '\n'
+  const sample = (used: number, time: number) => JSON.stringify({
+    type: 'event_msg', timestamp: new Date(time).toISOString(), payload: { type: 'token_count',
+      rate_limits: { limit_id: 'codex', primary: { used_percent: used, window_minutes: 10080 } } },
+  }) + '\n'
+  await writeFile(root, header(id) + sample(54, start))
+  await writeFile(head, header(id) + sample(56, start + 1000))
+  const adapter = new DesktopCodexConversation('proxy', () => adapter.syncQuotaThread())
+  onTestFinished(() => adapter.dispose())
+  const wire = adapter as any
+  const emit = adapter.onQuota = vi.fn()
+  const readThread = vi.fn<(params: CodexRpc) => Promise<CodexRpc>>(async () => ({ thread: { id, path: root } }))
+  wire.quotaCwd = cwd
+  wire.call = (method: string, params: CodexRpc) => method === 'thread/read' ? readThread(params) : f.rpc(method)
+  wire.attach({ id, modelProvider: 'openai', path: root, turns: [] })
+  const latest = () => emit.mock.lastCall?.[0].quota
+  return { adapter, wire, emit, latest, readThread, id, page, root, head, header, sample, f }
+}
+
+it.each(['manual', 'visible'] as const)('follows a new page of the same live thread on %s refresh', async reason => {
+  const { adapter, wire, emit, latest, readThread, id, head, f } = await paginatedQuota()
+  await adapter.readQuota('visible')
+  expect(latest()?.primary.used).toBe(54)
+  readThread.mockResolvedValue({ thread: { id, path: head } })
+  vi.setSystemTime(start + 1000)
+  if (reason === 'visible') {
+    wire.receive({ method: 'thread/tokenUsage/updated', params: { threadId: id } })
+    await vi.advanceTimersByTimeAsync(500)
+    expect(emit.mock.lastCall?.[0].recheck).toBe(true)
+  }
+  await adapter.readQuota(reason)
+  expect(latest()).toMatchObject({ source: 'session', primary: { used: 56 }, updatedAt: start + 1000, unavailable: false })
+  expect(readThread).toHaveBeenLastCalledWith({ threadId: id, includeTurns: false })
+  expect(f.getQuota).not.toHaveBeenCalled()
+})
+
+it('checks the thread and native header of a reported page before reading its quota', async () => {
+  const { id, page, head, header, sample } = await paginatedQuota()
+  expect((await readReportedQuota(head, id, 0))?.primary?.used).toBe(56)
+  expect(await readReportedQuota(head, page, 0)).toBeNull()
+  expect(await readReportedQuota(head, id, start + 2000)).toBeNull()
+  await writeFile(head, header(page) + sample(99, start))
+  expect(await readReportedQuota(head, id, 0)).toBeNull()
+})
+
+it('keeps the latest verified page when reads finish out of order and a later lookup fails', async () => {
+  const { adapter, latest, readThread, id, head, root } = await paginatedQuota()
+  let finish!: () => void
+  readThread.mockImplementationOnce(() => new Promise(resolve => {
+    finish = () => resolve({ thread: { id, path: root } })
+  }))
+  const delayed = adapter.readQuota('visible')
+  await vi.waitFor(() => expect(readThread).toHaveBeenCalled())
+  readThread.mockResolvedValueOnce({ thread: { id, path: head } })
+  await adapter.readQuota('manual')
+  finish()
+  await delayed
+  expect(latest()?.primary.used).toBe(56)
+  readThread.mockRejectedValueOnce(new Error('temporarily offline'))
+  await adapter.readQuota('manual')
+  expect(latest()).toMatchObject({ primary: { used: 56 }, unavailable: true })
+  readThread.mockResolvedValueOnce({ thread: { id: 'other', path: root } })
+  await adapter.readQuota('manual')
+  expect(latest()).toBeNull()
 })
 
 it('discards a pending local report after a route change and never treats a remote relay as loopback', async () => {

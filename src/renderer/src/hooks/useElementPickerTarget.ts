@@ -1,4 +1,4 @@
-// Note: .agents/notes/workbench/browser/requirements/element-picker-ai-edit.md
+// weave:workbench-browser-picker
 import { useCallback, useLayoutEffect, useRef } from 'react'
 import {
   referenceToken,

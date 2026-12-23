@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { getPaneDropHint, midpointInsertIndex, paneDropHintLabel, SPLIT_RATIO_EQUAL } from '../../src/renderer/src/lib/pane-drop-hint'
+import { getPaneDropHint, midpointInsertIndex, SPLIT_RATIO_EQUAL } from '../../src/renderer/src/lib/pane-drop-hint'
 
 function fakeElement(width: number, height: number, left = 0, top = 0): HTMLElement {
   return {
@@ -51,12 +51,13 @@ describe('getPaneDropHint', () => {
     expect(getPaneDropHint(small, 70, 80)).toBe('bottom')
   })
 
-  it('labels each hint', () => {
-    expect(paneDropHintLabel('left')).toBe('左右分屏')
-    expect(paneDropHintLabel('right')).toBe('左右分屏')
-    expect(paneDropHintLabel('top')).toBe('上下分屏')
-    expect(paneDropHintLabel('bottom')).toBe('上下分屏')
-    expect(paneDropHintLabel('center')).toBe('合并到此面板')
+  it('keeps a dragged edge stable until the pointer clears the boundary', () => {
+    expect(getPaneDropHint(pane, 203, 210, 'left')).toBe('left')
+    expect(getPaneDropHint(pane, 205, 210, 'left')).toBe('center')
+    expect(getPaneDropHint(pane, 191, 210, 'center')).toBe('center')
+    expect(getPaneDropHint(pane, 187, 210, 'center')).toBe('left')
+    expect(getPaneDropHint(pane, 350, 36, 'top')).toBe('center')
+    expect(getPaneDropHint(fakeElement(160, 120), 80, 60, 'bottom')).toBe('center')
   })
 
   it('uses a fixed equal split ratio for edge drops (preview equals result)', () => {

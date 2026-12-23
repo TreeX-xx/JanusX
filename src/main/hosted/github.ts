@@ -1,5 +1,5 @@
 // Note: hosted platform abstraction with GitHub over gh CLI — see
-// .agents/notes/plugins/repository/hosted-github-reviews.md
+// weave:plugins-repository-github
 import type {
   FailedCheckLog,
   HostedCapability,

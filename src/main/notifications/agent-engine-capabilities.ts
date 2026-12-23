@@ -1,8 +1,8 @@
 // Note: engine differences live here as data, never in branches (config-table
 // pattern) — see
-// .agents/notes/sessions/records/session-engine-capabilities.md
+// weave:sessions-records-registry
 // Note: external transcript backfill reads provider session stores — see
-// .agents/notes/sessions/records/external-session-backfill.md
+// weave:sessions-records-history
 import { homedir } from 'node:os'
 import { providerPathContext, resolveProviderPaths } from '../external-cli/provider-paths'
 import type { AgentHookSource } from './agent-hook-types'

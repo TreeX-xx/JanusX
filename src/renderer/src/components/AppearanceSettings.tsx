@@ -3,6 +3,7 @@ import { SettingsRow, SettingsSection } from '@janusx/ui'
 import { useEffect, useState } from 'react'
 import { UI_ZOOM_LEVELS, type AppearancePreferences } from '../../../shared/ipc/theme'
 import { useI18n } from '@/i18n/useI18n'
+import { CONVERSATION_FONT_SIZES, DEFAULT_CONVERSATION_FONT_SIZE, useConversationPreferences } from '@/stores/conversation-preferences'
 import { useThemeStore } from '@/stores/theme'
 import { AnswerEmphasisSettings } from './AnswerEmphasisSettings'
 import { SidebarToolsSettings } from './SidebarToolsSettings'
@@ -16,6 +17,8 @@ import styles from './AppSettingsModal.module.css'
 export function AppearanceSettings() {
   const { t } = useI18n('settings')
   const { preferences, loaded, load, savePreferences } = useThemeStore()
+  const fontSize = useConversationPreferences(state => state.fontSize)
+  const setFontSize = useConversationPreferences(state => state.setFontSize)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<'display' | 'janus' | null>(null)
   const disabled = !loaded || saving
@@ -79,6 +82,18 @@ export function AppearanceSettings() {
     <SidebarToolsSettings />
     <SettingsSection heading={t('general.section.workspaceAppearance')}>
       <WorkspaceBackgroundSettings />
+      <SettingsRow className={styles.generalRow}>
+        <div className={styles.generalLabelCol}>
+          <h4 className={styles.generalLabel}>{t('general.conversationFont.label')}</h4>
+          <div className={styles.generalHelp}>{t('general.conversationFont.help')}</div>
+        </div>
+        <div className={styles.generalControlCol}>
+          <Select value={String(fontSize)} ariaLabel={t('general.conversationFont.label')} className={styles.generalSelect} disabled={disabled}
+            options={CONVERSATION_FONT_SIZES.map(size => ({ value: String(size), label: size === DEFAULT_CONVERSATION_FONT_SIZE
+              ? t('general.conversationFont.default', { size }) : size + ' px' }))}
+            onChange={value => setFontSize(Number(value))} />
+        </div>
+      </SettingsRow>
       <AnswerEmphasisSettings disabled={disabled} />
     </SettingsSection>
   </>

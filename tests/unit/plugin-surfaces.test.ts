@@ -11,6 +11,7 @@ import { useIslandStore } from '../../src/renderer/src/stores/island'
 import { useWorkspaceStore } from '../../src/renderer/src/stores/workspace'
 import { useRightToolStore } from '../../src/renderer/src/stores/right-tools'
 import { openExtensionView } from '../../src/renderer/src/extensions/workbench'
+import { pluginBounds } from '../../src/renderer/src/extensions/plugin-bounds'
 import { useExperimentalStore } from '../../src/renderer/src/stores/experimental'
 import type { PluginHostSnapshot } from '../../src/shared/ipc/plugins'
 
@@ -19,6 +20,25 @@ const manifest = () => parsePluginManifest(readFileSync('packages/plugin-sdk/tem
 afterEach(() => { useAppStore.setState({ activeWorkbench: null, returnWorkbench: null }); useIslandStore.setState({ stage: 'collapsed', pluginViewRequest: null }); vi.restoreAllMocks() })
 
 describe('P3 contribution policy and rendering', () => {
+  it('clips only the bottom left workspace pane, following the rail and footer radius', () => {
+    const box = (left: number, bottom: number) => ({
+      getBoundingClientRect: () => ({ left, bottom, top: bottom - 360, width: 450, height: 360 }),
+    }) as HTMLElement
+    const main = box(262.5, 899), pane = box(262.6, 899)
+    const style = { borderBottomLeftRadius: '16px' }
+    vi.stubGlobal('getComputedStyle', () => style)
+    try {
+      expect(pluginBounds(pane, main)).toEqual({ x: 262.6, y: 539, width: 450, height: 360, bottomLeftRadius: 16 })
+      expect(pluginBounds(box(714, 899), main).bottomLeftRadius).toBeUndefined()
+      expect(pluginBounds(box(262.5, 524), main).bottomLeftRadius).toBeUndefined()
+      expect(pluginBounds(pane, null).bottomLeftRadius).toBeUndefined()
+      style.borderBottomLeftRadius = '0px'
+      expect(pluginBounds(pane, main).bottomLeftRadius).toBeUndefined()
+      style.borderBottomLeftRadius = '12px'
+      expect(pluginBounds(pane, main).bottomLeftRadius).toBe(12)
+    } finally { vi.unstubAllGlobals() }
+  })
+
   it('requires an explicit capability for a plugin frame and rejects it outside workbench views', () => {
     const value = manifest()
     value.contributes.views.find(view => view.id === 'desk')!.frame = 'plugin'

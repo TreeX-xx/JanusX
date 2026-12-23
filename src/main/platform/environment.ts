@@ -1,4 +1,4 @@
-// Note: .agents/notes/desktop/platform-runtime-boundaries.md
+// weave:desktop-platforms
 import { createHash } from 'node:crypto'
 import { posix, win32 } from 'node:path'
 import { runtimePathKey } from '../../shared/runtime/path-identity'

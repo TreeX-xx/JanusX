@@ -1,4 +1,4 @@
-// Note: bounded hook-free attribution — see .agents/notes/terminal/usage/usage-telemetry-hook-decoupling.md
+// bounded hook-free attribution — see weave:terminal-usage-ledger
 import { open, stat } from 'node:fs/promises'
 import { sourceVersion } from './source-version'
 

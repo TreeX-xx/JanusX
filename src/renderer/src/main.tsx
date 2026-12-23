@@ -1,3 +1,4 @@
+import { watchPreviewAnchors } from './lib/preview-anchors'
 import { WindowControls } from './components/WindowControls'
 import { MainWindowResize } from './components/MainWindowResize'
 import React, { lazy, Suspense, type ErrorInfo, type ReactNode } from 'react'
@@ -31,7 +32,10 @@ const StandaloneBrowser = lazy(() =>
 installElectronApiFallback()
 
 /*-- browser 事件订阅：主窗口与独立浏览器窗口共用此入口，各窗口各自订阅一份 --*/
-if (!new URLSearchParams(window.location.search).has('janusPet')) initBrowserEventSubscriptions()
+const isWindowPreview = new URLSearchParams(window.location.search).has('windowPreview')
+const WindowPreview = lazy(() => import('./components/WindowPreview'))
+if (!isWindowPreview && !new URLSearchParams(window.location.search).has('janusPet')) initBrowserEventSubscriptions()
+if (isWindowPreview) document.documentElement.classList.add('window-preview')
 
 /*-- i18n：异步初始化，语言探测 + 资源加载完成后 React 树挂载，避免首屏 fallback 闪烁 --*/
 const i18nReady = initI18n()
@@ -42,7 +46,8 @@ const isJanusPet = searchParams.get('janusPet') === '1'
 const DesktopPet = lazy(() => import('./components/janus/JanusDesktopPet'))
 const isDesktopToast = searchParams.get('desktopToast') === '1'
 const isBrowserWindow = searchParams.get('browserWindow') === '1'
-if (!isEditorWindow && !isJanusPet && !isDesktopToast && !isBrowserWindow) {
+if (!isWindowPreview && !isEditorWindow && !isJanusPet && !isDesktopToast && !isBrowserWindow) {
+  if (window.electron.windowPreview) watchPreviewAnchors(window.electron.windowPreview)
   void import('./hooks/useElementPickerTarget').then(({ subscribeElementDelivery }) => subscribeElementDelivery())
   void i18nReady.then(initializePluginRuntime)
   window.electron.plugins?.onOpenBrowser?.(url => { void useGlobalToolsStore.getState().openBrowser(url) })
@@ -136,7 +141,7 @@ const rootContent = isEditorWindow ? (
   </EditorWindowErrorBoundary>
 ) : (
   <Suspense fallback={null}>
-    {isJanusPet ? <DesktopPet /> : isDesktopToast ? <DesktopToastApp /> : isBrowserWindow ? <StandaloneBrowser /> : <><App /><MainWindowResize /></>}
+    {isWindowPreview ? <WindowPreview /> : isJanusPet ? <DesktopPet /> : isDesktopToast ? <DesktopToastApp /> : isBrowserWindow ? <StandaloneBrowser /> : <><App /><MainWindowResize /></>}
   </Suspense>
 )
 
@@ -144,7 +149,7 @@ const renderRoot = () => {
   ReactDOM.createRoot(document.getElementById('root')!).render(
     <React.StrictMode>
       {rootContent}
-      {!isEditorWindow && !isJanusPet && !isDesktopToast && !isBrowserWindow && <PluginNotifications />}
+      {!isWindowPreview && !isEditorWindow && !isJanusPet && !isDesktopToast && !isBrowserWindow && <PluginNotifications />}
     </React.StrictMode>,
   )
 }
@@ -154,7 +159,7 @@ const renderRoot = () => {
 if (isDesktopToast) {
   renderRoot()
 } else {
-  // Note: .agents/notes/workbench/appearance/standalone-editor-initial-theme.md
+  // weave:workbench-appearance-theme
   // Every opaque app surface must use its persisted theme on first render.
   const themeReady = useThemeStore.getState().load()
   void Promise.all([i18nReady, themeReady]).then(renderRoot)

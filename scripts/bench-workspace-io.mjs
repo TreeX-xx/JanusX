@@ -1,4 +1,4 @@
-// Note: .agents/notes/workspace/workspace-data-contract-baseline.md
+// weave:workspace-storage
 // Isolated, reproducible before/after probe; never touches a user's workspace data.
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'

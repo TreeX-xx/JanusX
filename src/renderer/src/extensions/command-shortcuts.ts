@@ -5,7 +5,7 @@ import { useWorkspaceStore } from '@/stores/workspace'
 import { focusWorkspaceFront } from '@/lib/global-tool-entry'
 
 export function isPluginShortcutInput(target: EventTarget | null): boolean {
-  return target instanceof Element && Boolean(target.closest('input,textarea,select,[contenteditable]:not([contenteditable="false"]),[role="textbox"],.monaco-editor,.xterm,iframe,webview'))
+  return target instanceof Element && Boolean(target.closest('input,textarea,select,[contenteditable]:not([contenteditable="false"]),[role="textbox"],.cm-editor,.xterm,iframe,webview'))
 }
 
 export function installExtensionShortcuts(target: Window, registry: ExtensionCommandRegistry = extensionCommands): () => void {

@@ -70,7 +70,7 @@ function SidebarTransparencySetting({ frosted }: { frosted: boolean }) {
   </SettingsRow>
 }
 
-// Note: .agents/notes/workbench/appearance/settings-layout.md
+// weave:workbench-appearance-settings
 export function WorkspaceBackgroundSettings() {
   const { t } = useI18n('settings')
   const { url, fileName, ready, saving, load, save } = useConversationWallpaper()

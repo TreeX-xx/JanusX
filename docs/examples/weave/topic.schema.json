@@ -1,0 +1,110 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$comment": "Topic Markdown 的 YAML 文件头。关联关系、路径和章节由脉络在工作树内核对。",
+  "title": "脉络主题",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id"],
+  "properties": {
+    "id": { "$ref": "#/definitions/key" },
+    "role": {
+      "enum": ["idea", "requirement", "module", "decision"],
+      "description": "主题的主要用途。省略时按普通知识展示，不从标题、文件名或验收条件猜测。"
+    },
+    "state": { "enum": ["draft", "confirmed", "retired"], "default": "draft" },
+    "progress": {
+      "type": "object", "additionalProperties": false, "required": ["stage", "summary"],
+      "description": "需求的实际交付进度，独立于确认状态和验收证据。省略时按草稿或已确认显示。",
+      "properties": {
+        "stage": { "enum": ["active", "done", "paused", "cancelled"] },
+        "summary": { "allOf": [{ "$ref": "#/definitions/text" }, { "maxLength": 160 }] }
+      }
+    },
+    "sources": {
+      "type": "array",
+      "description": "原件位于所属模块的 assets/ 内，可跨模块引用同一版本。路径相对项目根。",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "allOf": [
+          { "$ref": "#/definitions/reference" },
+          { "properties": { "path": { "pattern": "^\\.weave/(?:[^/]+/)*assets/" } } }
+        ]
+      }
+    },
+    "rules": { "$ref": "#/definitions/ids", "description": "适用于整个主题的共用规则。" },
+    "needs": { "$ref": "#/definitions/ids", "description": "明确的工作前置条件，不能从引用推断。" },
+    "dependsOn": { "$ref": "#/definitions/ids", "description": "当前模块依赖的模块标识。只用于架构图。" },
+    "inputs": { "$ref": "#/definitions/paths", "description": "所有条件共同依赖的实现、测试或配置文件。" },
+    "checks": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": { "$ref": "#/definitions/key" },
+      "additionalProperties": { "$ref": "#/definitions/check" }
+    }
+  },
+  "if": { "required": ["role"], "properties": { "role": { "const": "idea" } } },
+  "then": {
+    "description": "想法默认是草稿。明确采纳后在原处转为需求，再维护工作依赖和验收条件。",
+    "properties": { "state": { "enum": ["draft", "retired"] }, "needs": false, "checks": false }
+  },
+  "dependencies": {
+    "progress": { "required": ["role"], "properties": { "role": { "const": "requirement" } } },
+    "dependsOn": { "required": ["role"], "properties": { "role": { "const": "module" } } }
+  },
+  "definitions": {
+    "key": { "type": "string", "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$" },
+    "text": { "type": "string", "pattern": "\\S" },
+    "path": {
+      "type": "string",
+      "description": "相对项目根的路径。按权限解析并检查实际边界。",
+      "pattern": "^(?!/)(?!.*(?:^|/)\\.{1,2}(?:/|$))[^/:\\\\\\x00-\\x1f]+(?:/[^/:\\\\\\x00-\\x1f]+)*$"
+    },
+    "ids": {
+      "type": "array", "minItems": 1, "uniqueItems": true,
+      "items": { "$ref": "#/definitions/key" }
+    },
+    "paths": {
+      "type": "array", "minItems": 1, "uniqueItems": true,
+      "items": { "$ref": "#/definitions/path" }
+    },
+    "digest": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "reference": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "sha256"],
+      "properties": {
+        "path": { "$ref": "#/definitions/path" },
+        "at": { "$ref": "#/definitions/text", "description": "原件中的段落、页码或报告用例键。" },
+        "sha256": { "$ref": "#/definitions/digest" }
+      }
+    },
+    "check": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["expect"],
+      "properties": {
+        "expect": { "$ref": "#/definitions/text" },
+        "rules": { "$ref": "#/definitions/ids", "description": "仅本条件额外引用的规则。" },
+        "inputs": { "$ref": "#/definitions/paths", "description": "仅本条件额外依赖的文件。" },
+        "proof": { "$ref": "#/definitions/proof" }
+      }
+    },
+    "proof": {
+      "type": "object",
+      "description": "最后一次实际检查的依据。有可引用报告时只保存定位信息。",
+      "additionalProperties": false,
+      "required": ["basis"],
+      "properties": {
+        "basis": { "$ref": "#/definitions/digest", "description": "检查执行时由工具计算的输入摘要。" },
+        "report": { "allOf": [{ "$ref": "#/definitions/reference" }, { "required": ["at"] }] },
+        "method": { "$ref": "#/definitions/text" },
+        "result": { "enum": ["pass", "fail"] }
+      },
+      "oneOf": [
+        { "required": ["report"], "not": { "anyOf": [{ "required": ["method"] }, { "required": ["result"] }] } },
+        { "required": ["method", "result"], "not": { "required": ["report"] } }
+      ]
+    }
+  }
+}

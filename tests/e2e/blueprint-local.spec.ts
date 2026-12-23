@@ -1,12 +1,32 @@
+import { createLegacyBlueprintFixture } from '../../scripts/plugins/legacy-blueprint-fixture.mjs'
 import { developerPackageButton } from '../../scripts/plugins/desktop-development.mjs'
-import { test, expect, electron, type ElectronApplication } from './fixtures/desktop-test'
+import { test, expect, electron, visibleDesktopStep, type ElectronApplication } from './fixtures/desktop-test'
 import { execFileSync } from 'node:child_process'
+import { once } from 'node:events'
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { join, resolve, sep } from 'node:path'
-import { prepareBlueprintDevelopment } from '../../scripts/plugins/blueprint-dev.mjs'
+import { prepareBlueprintDevelopment, prepareBlueprintPair } from '../../scripts/plugins/blueprint-dev.mjs'
 import { createDesktopTestEnv, seedIntroducedLearning } from './desktop-test-env'
 import { SUPPORTED_HARNESS_PROFILE } from '@janus-agent/harness-node'
 import { randomUUID } from 'node:crypto'
+import { CODEX_CONVERSATION_CAPABILITIES, type ConversationSnapshot } from '../../src/shared/conversation-display'
+import { TERMINAL_EVENT_CHANNELS, type TerminalCreatedEvent } from '../../src/shared/ipc/terminal'
+import { AUTOMATIONS_CHANNELS } from '../../src/shared/ipc/automations'
+
+async function closeTestDesktop(app: ElectronApplication) {
+  if (process.platform !== 'darwin') return app.close()
+  // Closing the last Mac window keeps JanusX running. Crashpad can retain the test stderr after exit.
+  const child = app.process()
+  if (child.exitCode === null && child.signalCode === null) {
+    const exited = once(child, 'exit')
+    const timer = setTimeout(() => child.kill('SIGKILL'), 10_000)
+    try {
+      await app.evaluate(({ app }) => { setImmediate(() => app.quit()) }).catch(() => {})
+      await exited
+    } finally { clearTimeout(timer) }
+  }
+  child.stdout?.destroy(); child.stderr?.destroy()
+}
 
 test('keeps the Blueprint header and native page across worktrees and workspaces, and discovers missing Notes without a backend error', async () => {
   test.setTimeout(180_000)
@@ -34,6 +54,7 @@ test('keeps the Blueprint header and native page across worktrees and workspaces
     const { ELECTRON_RUN_AS_NODE: _node, NODE_OPTIONS: _options, ...env } = createDesktopTestEnv(directory)
     app = await electron.launch({ args: [resolve('scripts/plugins/blueprint-dev-entry.mjs'), `--user-data-dir=${build.profile}`], env: { ...env, JANUSX_BLUEPRINT_LOCAL_DIRECTORY: directory } })
     const page = await app.firstWindow()
+    app.context().setDefaultTimeout(15_000)
     await page.locator('.workspace-sidebar').waitFor()
     await page.evaluate(() => (window as any).electron.system.setLanguage('en')); await seedIntroducedLearning(page)
     const workspace = await page.evaluate(path => (window as any).electron.workspace.create({ name: 'Scope project', path }), project)
@@ -87,9 +108,11 @@ test('keeps the Blueprint header and native page across worktrees and workspaces
     await expect(editorCode).toBeVisible()
     const themeDefault = await editorCode.evaluate(element => getComputedStyle(element).color)
     const reader = plugin.locator('.bp-note-reader .markdown-preview')
+    // The reader hides the duplicated document title but preserves its anchor.
+    await expect(reader.locator('h1').first()).toHaveClass('bp-note-title-anchor')
+    await expect(reader.locator('h1').first()).toHaveCSS('clip-path', 'inset(50%)')
     for (const [selector, properties] of [
-      ['h1', ['font-family', 'font-size', 'font-weight', 'line-height', 'border-bottom-width']],
-      ['h2', ['font-weight', 'margin-bottom', 'padding-bottom']],
+      ['h2', ['font-family', 'font-size', 'font-weight', 'line-height', 'border-bottom-width', 'margin-bottom', 'padding-bottom']],
       ['p', ['font-family', 'font-size', 'line-height', 'margin-bottom']],
       ['li', ['font-family', 'line-height', 'margin-bottom']],
       ['blockquote', ['border-left-width', 'padding-left']],
@@ -240,14 +263,13 @@ test('keeps the Blueprint header and native page across worktrees and workspaces
     await expect(terminal).toHaveAttribute('aria-current', 'true')
   } finally {
     if (app) {
-      const child = app.process(), timer = setTimeout(() => child.kill('SIGKILL'), 5000)
-      try { await app.close() } finally { clearTimeout(timer) }
+      await closeTestDesktop(app)
     }
     if (process.env.JANUS_BLUEPRINT_KEEP_ARTIFACTS !== '1') await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })
   }
 })
 
-test('local signed build installs disabled, opens in the full desktop and visualizes project Notes without WorkflowX', async ({}, testInfo) => {
+test('local signed build installs disabled, opens in the full desktop and visualizes project Notes without Weave', async ({}, testInfo) => {
   test.setTimeout(180_000)
   const cache = resolve('.cache')
   await mkdir(cache, { recursive: true })
@@ -260,9 +282,9 @@ test('local signed build installs disabled, opens in the full desktop and visual
     execFileSync(process.execPath, ['node_modules/electron-vite/bin/electron-vite.js', 'build', '--config',
       'scripts/plugins/blueprint-dev.config.ts', '--outDir', build.appDirectory], { env: compileEnv, windowsHide: true, stdio: 'pipe', maxBuffer: 32 * 1024 * 1024 })
     const project = join(directory, 'project')
-    await mkdir(join(project, '.agents/notes'), { recursive: true })
-    await cp(resolve('.agents/notes'), join(project, '.agents/notes'), { recursive: true })
-    await cp(resolve('.agents/harness.json'), join(project, '.agents/harness.json'))
+    await createLegacyBlueprintFixture(project)
+    const projectDescription = (await readFile(join(project, '.agents/notes/module.md'), 'utf8')).split('## Responsibility')[1].trim().split('\n')[0]
+    expect(projectDescription.length).toBeGreaterThan(10)
     // Two real Git worktrees share Note identities but contain different saved text.
     execFileSync('git', ['init', '--initial-branch=blueprint-main'], { cwd: project, windowsHide: true, stdio: 'pipe' })
     execFileSync('git', ['add', '.agents'], { cwd: project, windowsHide: true, stdio: 'pipe' })
@@ -276,6 +298,7 @@ test('local signed build installs disabled, opens in the full desktop and visual
     app = await electron.launch({ args: [resolve('scripts/plugins/blueprint-dev-entry.mjs'), `--user-data-dir=${build.profile}`],
       env: { ...env, JANUSX_BLUEPRINT_LOCAL_DIRECTORY: directory } })
     const page = await app.firstWindow()
+    app.context().setDefaultTimeout(15_000)
     await page.locator('.workspace-sidebar').waitFor()
     await page.evaluate(() => (window as any).electron.system.setLanguage('en'))
     await seedIntroducedLearning(page)
@@ -348,7 +371,7 @@ test('local signed build installs disabled, opens in the full desktop and visual
     await expect(page.getByRole('tab', { name: 'Blueprint', exact: true })).toHaveAttribute('aria-selected', 'true')
     plugin = await guest()
     await expect(plugin.getByRole('heading', { name: 'JanusX', level: 2, exact: true })).toBeVisible({ timeout: 30_000 })
-    await expect(plugin.locator('.markdown-preview')).toContainText('桌面工作区', { timeout: 30_000 })
+    await expect(plugin.locator('.markdown-preview')).toContainText(projectDescription, { timeout: 30_000 })
     await plugin.getByRole('button', { name: 'Switch worktree', exact: true }).click()
     await plugin.getByRole('option', { name: /blueprint-feature/ }).click()
     await expect(plugin.getByRole('heading', { name: 'Worktree fixture', level: 2, exact: true })).toBeVisible({ timeout: 30_000 })
@@ -361,7 +384,7 @@ test('local signed build installs disabled, opens in the full desktop and visual
     expect(plugin.isClosed()).toBe(false)
     await expect(plugin.locator('.markdown-preview')).not.toContainText('Worktree-specific saved content.')
     await expect(plugin.locator('.bp-note-review__content')).toBeHidden()
-    await plugin.getByRole('tab', { name: 'Related Notes', exact: true }).click()
+    await plugin.getByRole('tab', { name: /^Related( Notes)?$/ }).click()
     const relation = plugin.locator('.bp-note-relation-card').filter({ has: plugin.locator('.bp-reader-card__toggle:enabled') }).first()
     await relation.getByRole('button', { name: /^Preview Note/ }).click()
     await expect(relation.locator('.markdown-preview')).toBeVisible()
@@ -437,9 +460,9 @@ test('local signed build installs disabled, opens in the full desktop and visual
     const settingsGuest = app.context().pages().find(candidate => candidate.url().startsWith('janusx-plugin:') && candidate !== plugin)!
     await expect(settingsGuest.getByRole('heading', { name: 'Blueprint settings', exact: true })).toBeVisible()
     await expect(settingsGuest.getByLabel('Commits per check', { exact: true })).toHaveValue('9')
-    await settingsGuest.getByRole('button', { name: 'View WorkflowX in the marketplace' }).click()
+    await settingsGuest.getByRole('button', { name: 'View Weave in the marketplace' }).click()
     await expect(page.getByRole('tab', { name: 'Discover plugins', exact: true })).toHaveAttribute('aria-selected', 'true')
-    await expect(page.getByRole('searchbox', { name: 'Search plugins, features or publishers…' })).toHaveValue('official.workflowx')
+    await expect(page.getByRole('searchbox', { name: 'Search plugins, features or publishers…' })).toHaveValue('official.weave')
     await page.locator('[data-settings-trigger]').click()
     await expect(plugin.getByRole('heading', { name: 'JanusX', level: 2, exact: true })).toBeVisible()
     await expect(plugin.locator('.bp-node-card').first()).toBeVisible()
@@ -450,7 +473,7 @@ test('local signed build installs disabled, opens in the full desktop and visual
     await plugin.getByRole('searchbox', { name: 'Search Notes', exact: true }).fill('JanusX')
     await plugin.locator('.bp-browser-results').getByRole('button', { name: 'JanusX Module', exact: true }).click()
     await expect(plugin.getByRole('heading', { name: 'JanusX', level: 2, exact: true })).toBeVisible()
-    await expect(plugin.locator('.markdown-preview')).toContainText('桌面工作区')
+    await expect(plugin.locator('.markdown-preview')).toContainText(projectDescription)
     await expect(plugin.locator('main > .error')).toHaveCount(0)
     await plugin.getByRole('searchbox', { name: 'Search Notes', exact: true }).fill('')
     await page.screenshot({ path: testInfo.outputPath('repository-blueprint-desktop.png') })
@@ -459,11 +482,11 @@ test('local signed build installs disabled, opens in the full desktop and visual
     await plugin.keyboard.press('Escape')
     await expect.poll(() => plugin.isClosed()).toBe(true)
     await expect(workbench).toHaveCount(0)
-    await app.close(); app = undefined
+    await closeTestDesktop(app); app = undefined
     const registry = JSON.parse(await readFile(join(build.profile, 'janusx/plugins/registry.json'), 'utf8'))
     expect(registry.plugins[0].enabled).toBe(true)
     expect(registry.plugins[0].manifest.native.mcp).toBeUndefined()
-    expect(registry.plugins.some((record: { manifest: { id: string } }) => record.manifest.id === 'official.workflowx')).toBe(false)
+    expect(registry.plugins.some((record: { manifest: { id: string } }) => record.manifest.id === 'official.weave')).toBe(false)
   } catch (cause) {
     if (app) {
       console.log('Blueprint host diagnostics:', await (await app.firstWindow()).evaluate(async () => {
@@ -487,8 +510,266 @@ test('local signed build installs disabled, opens in the full desktop and visual
     }
     throw cause
   } finally {
-    if (app) await app.close().catch(() => app!.process().kill())
+    if (app) await closeTestDesktop(app)
     if (!resolve(directory).startsWith(cache + sep)) throw new Error('Local test cleanup escaped the cache directory.')
     await rm(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
+  }
+})
+
+test('opens Blueprint Plus through the toolbox and initializes only the selected worktree', async () => {
+  test.setTimeout(120_000)
+  const directory = await mkdtemp(join(resolve('.cache'), 'blueprint-pair-'))
+  let app: ElectronApplication | undefined
+  try {
+    execFileSync(process.execPath, ['plugins/blueprint/build.mjs'], { windowsHide: true, stdio: 'pipe' })
+    execFileSync(process.execPath, ['plugins/weave/build.mjs'], { windowsHide: true, stdio: 'pipe' })
+    const build = await prepareBlueprintPair(process.cwd(), directory)
+    execFileSync(process.execPath, ['node_modules/electron-vite/bin/electron-vite.js', 'build', '--config',
+      'scripts/plugins/blueprint-dev.config.ts', '--outDir', build.appDirectory], { env: { ...process.env, JANUSX_BLUEPRINT_LOCAL_DIRECTORY: directory }, windowsHide: true, stdio: 'pipe', maxBuffer: 32 * 1024 * 1024 })
+    const project = join(directory, 'main'), empty = join(directory, 'empty')
+    await mkdir(project)
+    const git = (args: string[]) => execFileSync('git', args, { cwd: project, windowsHide: true, stdio: 'pipe' })
+    git(['init', '--initial-branch=blueprint-main'])
+    git(['-c', 'user.name=Scope fixture', '-c', 'user.email=scope@fixture.invalid', 'commit', '--allow-empty', '-m', 'Fixture'])
+    git(['worktree', 'add', '-b', 'blueprint-empty', empty])
+    const { ELECTRON_RUN_AS_NODE: _node, NODE_OPTIONS: _options, ...env } = createDesktopTestEnv(directory)
+    app = await electron.launch({ args: [resolve('scripts/plugins/blueprint-dev-entry.mjs'), '--user-data-dir=' + build.profile],
+      env: { ...env, JANUSX_LOCAL_PLUGIN_DIRECTORY: directory } })
+    const page = await app.firstWindow()
+    page.setDefaultTimeout(15_000)
+    await page.locator('.workspace-sidebar').waitFor()
+    await page.evaluate(() => (window as any).electron.system.setLanguage('zh-CN')); await seedIntroducedLearning(page)
+    const workspace = await page.evaluate(path => (window as any).electron.workspace.create({ name: 'Scope project', path }), project)
+    await page.reload(); await page.getByText('Scope project', { exact: true }).filter({ visible: true }).first().click()
+    const tools = page.locator('[data-pane-region="tools"]'), menuButton = page.locator('button[data-id="tool-menu"]')
+    const installed = await page.evaluate(() => (window as any).electron.plugins.request({ type: 'list' }))
+    for (const id of [build.id, build.weave.id]) {
+      expect(installed.data.plugins).toContainEqual(expect.objectContaining({ manifest: expect.objectContaining({ id }), enabled: false }))
+    }
+    expect(await page.evaluate(({ id, projects }) => (window as any).electron.plugins.request({ type: 'enable', id, projects }),
+      { id: build.id, projects: [workspace.id] })).toMatchObject({ ok: true })
+    // Use the same signed pair and Vite trust configuration as dev:blueprint.
+    await cp(resolve('docs/examples/weave/project'), project, { recursive: true })
+    expect(await page.evaluate(({ id, projects }) => (window as any).electron.plugins.request({ type: 'enable', id, projects }),
+      { id: build.weave.id, projects: [workspace.id] })).toMatchObject({ ok: true })
+    await menuButton.click()
+    await page.getByRole('menuitem', { name: '蓝图 Plus', exact: true }).click()
+    await expect(tools.getByRole('tab', { name: '蓝图 Plus', exact: true })).toHaveAttribute('aria-selected', 'true')
+    const plusPage = () => app!.context().pages().find(p => p.url().startsWith('janusx-plugin:'))
+    await expect.poll(() => !!plusPage()).toBe(true)
+    const plus = plusPage()!; plus.setDefaultTimeout(15_000)
+    await expect(plus.getByRole('heading', { name: '模块总览' })).toBeVisible()
+    await expect(plus.locator('.wv-rows').getByText('弱网自动重连')).toBeVisible()
+    const moduleCard = plus.locator('.react-flow__node .wv-card').first()
+    await moduleCard.locator('header strong').hover()
+    await expect(moduleCard).toHaveAttribute('data-related', 'origin')
+    expect(await moduleCard.evaluate(el => [...new Set([el, ...el.querySelectorAll('button, strong, span, svg')].map(
+      node => getComputedStyle(node).cursor,
+    ))])).toEqual(['default'])
+    const sidebar = page.locator('[aria-controls="workspace-sidebar-content"]')
+    const corner = () => plus.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--jx-workspace-corner'))
+    await expect.poll(corner).toBe('16px')
+    await sidebar.click()
+    await expect.poll(corner).toBe('')
+    await sidebar.click()
+    await expect.poll(corner).toBe('16px')
+    await plus.getByRole('button', { name: '切换工作树' }).click()
+    await plus.getByRole('option', { name: /blueprint-empty/ }).click()
+    await plus.getByRole('button', { name: '初始化脉络' }).click()
+    await plus.getByRole('button', { name: '预览更改' }).click()
+    await expect(plus.locator('.wv-editor')).toContainText('.weave/module.md')
+    await plus.getByRole('button', { name: '确认写入' }).click()
+    await expect(plus.locator('.wv-reading h2')).toHaveText('Scope project')
+    expect(await readFile(join(empty, '.weave/module.md'), 'utf8')).toContain('# Scope project')
+    await plus.getByRole('button', { name: '切换工作树' }).click()
+    await plus.getByRole('option', { name: /blueprint-main/ }).click()
+    await expect(plus.locator('.wv-rows').getByText('弱网自动重连')).toBeVisible()
+    await expect(readFile(join(project, '.weave/module.md'))).rejects.toMatchObject({ code: 'ENOENT' })
+    await plus.screenshot({ path: 'artifacts/plugins/blueprint-plus-local.png' })
+
+    // Opening the launcher puts Plus on the right. A detached WebContentsView
+    // still has a live DOM, so check the window's actual child during the drag.
+    await page.getByRole('button', { name: '新建会话', exact: true }).click()
+    const layout = page.locator('[data-global-tools-layout]')
+    const divider = layout.locator(':scope > [role="separator"]')
+    await expect(divider).toBeVisible()
+    await expect(layout).toHaveAttribute('data-moving', 'false')
+    const nativeWidth = () => app!.evaluate(({ BrowserWindow, WebContentsView }) =>
+      BrowserWindow.getAllWindows().flatMap(win => win.contentView.children)
+        .find(view => view instanceof WebContentsView && view.webContents.getURL().startsWith('janusx-plugin:'))?.getBounds().width ?? 0)
+    await expect.poll(nativeWidth).toBeGreaterThan(0)
+    const initialWidth = await nativeWidth()
+    const frozen = tools.locator('[data-plugin-frozen]')
+    const toggle = page.locator('[data-tools-toggle]')
+    await toggle.click()
+    await expect(tools).toBeHidden()
+    await toggle.click()
+    await expect(divider).toBeVisible()
+    await expect.poll(nativeWidth).toBe(initialWidth)
+    await expect(frozen).toHaveCount(0)
+    const island = page.locator('.janus-island-shell')
+    const host = await app.browserWindow(page)
+    await host.evaluate((win, channel) => win.webContents.send(channel, {
+      id: 'sample-run', definitionId: 'sample-reminder', state: 'succeeded', startedAt: new Date().toISOString(),
+      snapshot: { name: '蓝图提醒', tasks: [{ kind: 'notification' }] }, message: '检查模块总览',
+    }), AUTOMATIONS_CHANNELS.completed)
+    await expect(island).toHaveAttribute('data-speaking', 'true')
+    await expect.poll(nativeWidth).toBe(0)
+    await expect(frozen).toBeVisible()
+    const reminderFrame = await frozen.elementHandle()
+    await island.locator('.janus-speak-read').click()
+    await expect(island).toHaveAttribute('data-notif', 'true')
+    expect(await reminderFrame!.evaluate(image => image.isConnected)).toBe(true)
+    await page.keyboard.press('Escape')
+    await expect.poll(nativeWidth).toBe(initialWidth)
+    await expect(frozen).toHaveCount(0)
+    await page.locator('.janus-island').click()
+    await expect(frozen).toBeVisible()
+    await island.getByRole('button', { name: '通知中心', exact: true }).click()
+    await expect(island).toHaveAttribute('data-notif', 'true')
+    await expect.poll(nativeWidth).toBe(0)
+    await expect(frozen).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect.poll(nativeWidth).toBe(initialWidth)
+    await expect(frozen).toHaveCount(0)
+    await page.locator('.janus-island').dblclick()
+    await expect(island).toHaveAttribute('data-stage', 'expanded')
+    await expect.poll(nativeWidth).toBe(0)
+    await expect(frozen).toBeVisible()
+    await expect(frozen).toHaveCSS('pointer-events', 'none')
+    // A successfully decoded but uniformly black capture is still a regression.
+    expect(await frozen.evaluate((image: HTMLImageElement) => {
+      const canvas = document.createElement('canvas')
+      const context = canvas.getContext('2d')!
+      context.drawImage(image, 0, 0, canvas.width, canvas.height)
+      const pixels = context.getImageData(0, 0, canvas.width, canvas.height)
+      return new Set(new Uint32Array(pixels.data.buffer)).size
+    })).toBeGreaterThan(16)
+    await page.keyboard.press('Escape')
+    await expect(island).toHaveAttribute('data-stage', 'collapsed')
+    await expect.poll(nativeWidth).toBe(initialWidth)
+    await expect(frozen).toHaveCount(0)
+    // Dismiss without waiting for the capture/paint handoff.
+    await page.locator('.janus-island').press('Enter')
+    await expect(page.locator('#janus-quick-ask')).toHaveAttribute('data-open', 'true')
+    await page.keyboard.press('Escape')
+    await expect(page.locator('#janus-quick-ask')).toHaveAttribute('data-open', 'false')
+    await expect(plus.locator('.wv-rows').getByText('弱网自动重连')).toBeVisible()
+    const box = (await divider.boundingBox())!
+    const x = box.x + box.width / 2, y = box.y + box.height / 2
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(x - 80, y, { steps: 8 })
+    await expect.poll(nativeWidth).toBeGreaterThan(initialWidth + 40)
+    await page.mouse.up()
+    expect(await nativeWidth()).toBeGreaterThan(initialWidth + 40)
+
+    // Exercise the real composer and native Plus view without launching a CLI.
+    const id = randomUUID()
+    const terminal: TerminalCreatedEvent = {
+      id, workspaceId: workspace.id, cwd: project, preset: 'codex', shell: '', pid: 42, conversationEnabled: true, initialView: 'conversation',
+    }
+    await host.evaluate((win, { channel, terminal }) => win.webContents.send(channel, terminal), { channel: TERMINAL_EVENT_CHANNELS.created, terminal })
+    await page.locator(`[data-sidebar-terminal="${id}"]`).click()
+    const session = page.locator(`[data-agent-session="${id}"]`)
+    await expect(session).toBeVisible()
+    const snapshot: ConversationSnapshot = {
+      id, engine: 'codex', capabilities: CODEX_CONVERSATION_CAPABILITIES, revision: 1, mode: 'conversation', controlEpoch: 0,
+      connection: 'ready', threadId: id, turnId: null, submitting: false, items: [], approvals: [], needsTerminal: false, truncated: false,
+      model: 'fixture', effort: 'medium', modelsLoading: false, settingsUpdating: false, models: [{
+        model: 'fixture', displayName: 'Fixture', description: '', defaultEffort: 'medium', efforts: [{ effort: 'medium', description: '' }],
+      }],
+    }
+    await host.evaluate((win, { channel, snapshot }) => win.webContents.send(channel, snapshot), { channel: TERMINAL_EVENT_CHANNELS.conversation, snapshot })
+    const effort = session.getByRole('button', { name: '选择推理强度' })
+    await expect(effort).toBeEnabled()
+    const input = session.getByRole('combobox', { name: /Codex/ })
+    await input.fill('手机断网后撤销授权，还能重连吗？ #推')
+    await expect(page.getByRole('option', { name: /推演/ })).toBeVisible()
+    await input.press('Tab')
+    await expect(input.locator('[data-capability=scenario]')).toBeVisible()
+    await expect(input).toContainText('手机断网后撤销授权')
+    await input.fill('保留这条草稿')
+    await expect.poll(nativeWidth).toBeGreaterThan(0)
+    // Sample both directions. A blank first paint on restore is invisible to
+    // checks that only look at the final width of the native child.
+    const splitWidth = await nativeWidth()
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    const openWidth = await tools.evaluate(region => region.getBoundingClientRect().width)
+    const slide = async (reverse = false) => {
+      const frames = await tools.evaluate(async (region, { width, reverse }) => {
+        const button = document.querySelector<HTMLButtonElement>('[data-tools-toggle]')!
+        button.click()
+        const samples: boolean[] = []
+        do {
+          await new Promise(requestAnimationFrame)
+          const current = region.getBoundingClientRect().width
+          if (current > 1 && current < width - 1) {
+            const frame = region.querySelector<HTMLImageElement>('[data-plugin-frozen]')
+            samples.push(!!frame?.naturalWidth && Math.abs(frame.getBoundingClientRect().width - width) < 1
+              && getComputedStyle(frame).visibility === 'visible')
+            if (reverse && current > width / 2) {
+              reverse = false
+              button.click()
+            }
+          }
+        } while (region.closest('[data-global-tools-layout]')?.getAttribute('data-moving') === 'true')
+        return samples
+      }, { width: openWidth, reverse })
+      expect(frames.length).toBeGreaterThan(0)
+      expect(frames).not.toContain(false)
+    }
+    await slide()
+    await expect(tools).toBeHidden()
+    await expect.poll(nativeWidth).toBe(0)
+    await expect(frozen).toHaveCount(0)
+    await slide(true)
+    await expect(tools).toBeHidden()
+    await expect.poll(nativeWidth).toBe(0)
+    await slide()
+    await expect.poll(nativeWidth).toBe(splitWidth)
+    await expect(frozen).toHaveCount(0)
+    // Reverse while the guest capture is still pending.
+    await toggle.evaluate(async (button: HTMLButtonElement) => {
+      button.click()
+      await Promise.resolve()
+      button.click()
+    })
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    await expect(layout).toHaveAttribute('data-moving', 'false')
+    await expect.poll(nativeWidth).toBe(splitWidth)
+    await expect(frozen).toHaveCount(0)
+    await expect(input).toHaveText('保留这条草稿')
+    await effort.click()
+    await expect(session.locator('[data-panel="effort"]')).toBeVisible()
+    expect(await nativeWidth()).toBeGreaterThan(0)
+    await visibleDesktopStep('Focusing Plus dismisses the picker without clearing the draft', async () => {
+      // Playwright emulates focus in both pages. Let Electron move it between native views.
+      await host.evaluate(win => { win.focus(); win.webContents.focus() })
+      const cdp = await page.context().newCDPSession(page)
+      await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: false })
+      await expect(effort).toHaveAttribute('aria-expanded', 'true')
+      await app!.evaluate(({ webContents }, url) => webContents.getAllWebContents().find(view => view.getURL() === url)!.focus(), plus.url())
+      await expect(effort).toHaveAttribute('aria-expanded', 'false')
+      await expect(input).toHaveText('保留这条草稿')
+    })
+    await plus.getByRole('button', { name: '推演', exact: true }).click()
+    await plus.getByRole('button', { name: '发起推演', exact: true }).click()
+    const handoff = page.getByRole('dialog', { name: '审阅终端任务' })
+    await expect(handoff.getByLabel('任务草稿')).toHaveValue(/^#推演/)
+    await expect(handoff.getByRole('option')).toHaveCount(2)
+    await handoff.getByRole('button', { name: '取消', exact: true }).click()
+    await expect(input).toHaveText('保留这条草稿')
+    await plus.getByRole('button', { name: '切换工作树' }).click()
+    await expect(plus.getByRole('option', { name: /blueprint-empty/ })).toBeVisible()
+  } catch (error) {
+    for (const page of app?.context().pages() ?? []) if (page.url().startsWith('janusx-plugin:')) {
+      console.log(await page.locator('body').innerText().catch(() => 'closed'))
+    }
+    console.log(String(error))
+    throw error
+  } finally {
+    if (app) await closeTestDesktop(app)
+    await rm(directory, { recursive: true, force: true, maxRetries: 5 })
   }
 })

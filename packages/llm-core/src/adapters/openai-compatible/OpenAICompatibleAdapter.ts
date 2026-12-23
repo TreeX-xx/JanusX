@@ -77,7 +77,7 @@ export class OpenAICompatibleAdapter implements ProviderExtension {
 
       // 创建语言模型
       // SDK v3 defaults to Responses. Generic relays still require Chat Completions.
-      // Note: .agents/notes/terminal/terminal-provider-collections.md
+      // weave:terminal-cli-providers
       const model = (settings.extra?.protocol === 'responses' ? openai.responses(modelId) : openai.chat(modelId)) as unknown as LanguageModelV1
 
       return withAiSdkV1StreamCompatibility(model)

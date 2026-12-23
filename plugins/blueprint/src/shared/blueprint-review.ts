@@ -1,4 +1,4 @@
-// Note: current suggestions and Note lifecycle — see .agents/notes/blueprint/review/suggestions/module.md
+// current suggestions and Note lifecycle — see weave:blueprint-review-suggestions
 import { z } from 'zod'
 
 export const reviewPathSchema = z.string().min(1).refine(path =>

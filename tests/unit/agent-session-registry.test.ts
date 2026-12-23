@@ -145,6 +145,58 @@ describe('agent session registry', () => {
     expect(seeded.sessions).toEqual([])
   })
 
+  it('shows one recent conversation across repeated native restores without changing history', async () => {
+    const dir = await userDataDir()
+    const registry = track(new AgentSessionRegistry(dir))
+    const native = { providerSessionId: 'thread', transcriptPath: '/history/thread.jsonl' }
+    const original = registry.createSession({ ...createInput('original'), ...native })
+    registry.noteProviderTitle('original', 'thread', 'Original title')
+    registry.notePrompt('original', 'Same question')
+    registry.recordTurnEnd('original', 'done', 'first-checkpoint', 'First answer')
+    registry.detachTerminal('original')
+    const restore = (terminalId: string, id: string) => registry.createSession({
+      ...createInput(terminalId), ...native, historyFrom: id, continuedFrom: id,
+    })
+    const first = restore('first', original.id)
+    registry.detachTerminal('first')
+    const second = restore('second', first.id)
+    const query = { workspaceIds: ['ws-1'], terminalIds: ['second'], historicalTerminalIds: ['first'],
+      sessionIds: [original.id, first.id, second.id], hiddenSessionIds: [] }
+    const recent = registry.recentSessions(query)
+    expect(recent.sessions).toMatchObject([{ id: second.id, title: 'Original title', checkpointCount: 0 }])
+    expect(recent.sessionAliases).toMatchObject({ [original.id]: second.id, [first.id]: second.id })
+    expect(recent.bindings.second).toBe(second.id)
+    registry.detachTerminal('second')
+    await registry.flush()
+    const reopened = track(new AgentSessionRegistry(dir))
+    await reopened.load()
+    const cold = { ...query, terminalIds: [], historicalTerminalIds: [], sessionIds: [] }
+    expect(reopened.recentSessions(cold).sessions.map(row => row.id)).toEqual([second.id])
+    expect(reopened.recentSessions({ ...cold, hiddenSessionIds: [original.id] }).sessions).toEqual([])
+    expect(reopened.listSessions()).toHaveLength(3)
+    expect(reopened.getSession(original.id)?.turns[0].checkpointId).toBe('first-checkpoint')
+  })
+
+  it('deduplicates before filling recent slots and keeps forks and same-name conversations separate', async () => {
+    const registry = track(new AgentSessionRegistry(await userDataDir()))
+    const native = { providerSessionId: 'native', transcriptPath: '/native.jsonl' }
+    const source = registry.createSession({ ...createInput('source'), providerSessionId: native.providerSessionId })
+    registry.notePrompt('source', 'Same question')
+    const restores = Array.from({ length: 5 }, (_, index) => registry.createSession({
+      ...createInput('resume-' + index), ...native, historyFrom: source.id, continuedFrom: source.id,
+    }))
+    const others = [
+      { providerSessionId: 'fork', continuedFrom: source.id },
+      { providerSessionId: 'independent' },
+      { ...native, continuedFrom: source.id, transcriptPath: '/other.jsonl' },
+    ].map((input, index) => registry.createSession({ ...createInput('other-' + index), historyFrom: source.id, ...input }))
+    const query = { workspaceIds: ['ws-1'], terminalIds: ['resume-0'], historicalTerminalIds: [],
+      sessionIds: [], hiddenSessionIds: [] }
+    const ids = (terminalIds: string[]) => registry.recentSessions({ ...query, terminalIds }).sessions.map(row => row.id)
+    expect(ids([]).sort()).toEqual([...others, restores[4]].map(row => row.id).sort())
+    expect(ids(['resume-0']).sort()).toEqual([...others, restores[0]].map(row => row.id).sort())
+  })
+
   it('keeps identical provider IDs separate across local, WSL and SSH sources', async () => {
     const registry = track(new AgentSessionRegistry(await userDataDir()))
     const input = { engine: 'claude', providerSessionId: 'same-provider', transcriptPath: '/history.jsonl', firstPrompt: 'question', turnCount: 1 }

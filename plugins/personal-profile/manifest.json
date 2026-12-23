@@ -3,7 +3,7 @@
   "id": "official.personal-profile",
   "name": "个人画像",
   "description": "管理个人资料、审核记忆，并选择 Janus 在对话中可以使用的记忆。",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "engines": {
     "pluginApi": "^1.0.0"
   },

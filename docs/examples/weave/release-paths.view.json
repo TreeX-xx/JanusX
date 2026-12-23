@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "id": "release-paths",
+  "title": "安装包与签名插件分别如何发布？",
+  "kind": "scene",
+  "steps": [
+    {"id":"package","label":"桌面安装包","source":{"topic":"desktop-release","section":"structure"}},
+    {"id":"plugin","label":"签名插件","source":{"topic":"plugins","section":"structure"}}
+  ],
+  "nodes": [
+    {"id":"input","x":4,"y":50,"icon":"file","field":"title","source":{"topic":"desktop-release-build-inputs"}},
+    {"id":"package","icon":"module","x":50,"y":50,"source":{"topic":"desktop-release-packaged-deps"},"when":["package"]},
+    {"id":"plugin","icon":"check","x":50,"y":50,"source":{"topic":"plugins","section":"structure"},"when":["plugin"],"tone":"violet"},
+    {"id":"download","icon":"module","x":96,"y":50,"source":{"topic":"desktop-release-download"},"tone":"green"}
+  ],
+  "edges": [
+    {"from":"input","to":"package"},
+    {"from":"package","to":"download","style":"flow","tone":"green"},
+    {"from":"input","to":"plugin"},
+    {"from":"plugin","to":"download","style":"flow","tone":"violet"}
+  ]
+}

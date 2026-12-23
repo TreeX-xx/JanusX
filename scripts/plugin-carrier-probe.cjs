@@ -1,5 +1,5 @@
 // Historical iframe experiment, superseded by the native carrier in src/main/plugins/runtime.ts.
-// Note: .agents/notes/plugins/plugin-contract-v1.md — run with Electron, never the user's application profile.
+// weave:plugins-sdk — run with Electron, never the user's application profile.
 const { app, BrowserWindow, protocol, session } = require('electron')
 const { mkdirSync, writeFileSync } = require('node:fs')
 const { resolve } = require('node:path')

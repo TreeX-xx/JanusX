@@ -51,11 +51,11 @@ for (const theme of ['dark', 'planche', 'white']) {
         await provider.click()
         await frame.getByRole('option', { name: 'Local provider', exact: true }).click()
         await expect(provider).toContainText('Local provider')
-        const workflow = frame.getByRole('group', { name: 'WorkflowX', exact: true })
-        const open = workflow.getByRole('button', { name: 'View WorkflowX in the marketplace' })
+        const workflow = frame.getByRole('group', { name: 'Weave', exact: true })
+        const open = workflow.getByRole('button', { name: 'View Weave in the marketplace' })
         await expect(open).toHaveCSS('color', await workflow.getByRole('heading').evaluate(node => getComputedStyle(node).color))
         await open.click()
-        await expect.poll(() => page.evaluate(() => (window as unknown as { settingsCalls: Array<{ method: string }> }).settingsCalls.filter(call => call.method === 'workflowx.open').length)).toBe(1)
+        await expect.poll(() => page.evaluate(() => (window as unknown as { settingsCalls: Array<{ method: string }> }).settingsCalls.filter(call => call.method === 'weave.open').length)).toBe(1)
       } else if (plugin === 'cpa') {
         const mode = frame.getByRole('combobox')
         await mode.click()
@@ -102,20 +102,20 @@ for (const theme of ['dark', 'planche', 'white']) {
 }
 
 for (const [state, label] of [
-  ['available', 'View WorkflowX in the marketplace'],
-  ['installed', 'Manage WorkflowX'],
-  ['enabled', 'Open WorkflowX settings'],
+  ['available', 'View Weave in the marketplace'],
+  ['installed', 'Manage Weave'],
+  ['enabled', 'Open Weave settings'],
 ]) {
-  test(`SuperAgent links to WorkflowX when its plugin state is ${state}`, async ({ page }) => {
-    await page.goto(`/settings-plugins.html?plugin=superagent&workflowx=${state}`)
+  test(`SuperAgent links to Weave when its plugin state is ${state}`, async ({ page }) => {
+    await page.goto(`/settings-plugins.html?plugin=superagent&weave=${state}`)
     const frame = page.frameLocator('iframe')
-    const toggle = frame.getByLabel('Use WorkflowX by default for Workers')
+    const toggle = frame.getByLabel('Use Weave by default for Workers')
     await frame.getByRole('button', { name: label }).click()
     const calls = () => page.evaluate(() => (window as unknown as { settingsCalls: { method: string; input?: unknown }[] }).settingsCalls)
-    await expect.poll(async () => (await calls()).filter(row => row.method === 'workflowx.open').length).toBe(1)
+    await expect.poll(async () => (await calls()).filter(row => row.method === 'weave.open').length).toBe(1)
     if (state === 'enabled') {
       await toggle.check()
-      await expect.poll(async () => (await calls()).find(row => row.method === 'settings.save')?.input).toMatchObject({ workflowx: true })
+      await expect.poll(async () => (await calls()).find(row => row.method === 'settings.save')?.input).toMatchObject({ weave: true })
     } else {
       await expect(toggle).toBeDisabled()
       expect((await calls()).some(row => row.method === 'settings.save')).toBe(false)

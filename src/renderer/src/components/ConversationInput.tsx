@@ -1,5 +1,6 @@
 import { openFileForReading } from '@/lib/file-utils'
 import { forwardRef, useImperativeHandle, useLayoutEffect, useRef, useState, type KeyboardEvent, type AriaAttributes } from 'react'
+import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { referenceToken, conversationPrompt, type ConversationReference } from '../../../shared/conversation-context'
 import { capabilityToken, displayCapabilityText, type ConversationCapability } from '../../../shared/conversation-capabilities'
@@ -11,7 +12,7 @@ import { EXTERNAL_CLI_TOOL_ICONS } from '../lib/cli-tool-icons'
 import type { InputHistoryCursor } from '../stores/conversation-input-history'
 import { revealInputCaret } from '../lib/conversation-input'
 
-// Inline reference editing contract: .agents/notes/workbench/conversation/terminal-dialog-dual-mode.md
+// Inline reference editing contract: weave:workbench-conversation-native-chat
 
 export interface ConversationInputHandle {
   element: HTMLDivElement | null
@@ -36,13 +37,13 @@ export function moveInputHistory(event: KeyboardEvent, input: ConversationInputH
     (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') || !input.isHistoryBoundary(event.key)) return false
   const text = cursor.move(event.key, draft, input.selectionStart, input.selectionEnd, history())
   if (text === undefined) return false
-  event.preventDefault(); event.stopPropagation(); setDraft(text); dismiss?.(text)
-  requestAnimationFrame(() => {
-    if (input.isConnected) {
-      const position = event.key === 'ArrowUp' ? 0 : text.length
-      input.setSelectionRange(position, position)
-    }
-  })
+  event.preventDefault(); event.stopPropagation()
+  // Restore the draft and caret together, before a subsequent End or Select All.
+  flushSync(() => { setDraft(text); dismiss?.(text) })
+  if (input.isConnected && document.activeElement === input.element) {
+    const position = event.key === 'ArrowUp' ? 0 : text.length
+    input.setSelectionRange(position, position)
+  }
   return true
 }
 
@@ -149,8 +150,10 @@ export const ConversationInput = forwardRef<ConversationInputHandle, {
   workspacePath?: string
   engineShortcuts?: boolean
   capabilityShortcuts?: boolean
+  prediction?: string | null
+  dismissPrediction?(): void
   onChange(value: string): void; onKeyDown(event: KeyboardEvent<HTMLDivElement>): void
-} & AriaAttributes>(function ConversationInput({ value, references, disabled, placeholder, label, title, className, role = 'combobox', workspacePath, engineShortcuts = false, capabilityShortcuts = false, onChange, onKeyDown, ...aria }, ref) {
+} & AriaAttributes>(function ConversationInput({ value, references, disabled, placeholder, prediction, dismissPrediction, label, title, className, role = 'combobox', workspacePath, engineShortcuts = false, capabilityShortcuts = false, onChange, onKeyDown, ...aria }, ref) {
   const { t } = useTranslation('terminal')
   const root = useRef<HTMLDivElement>(null)
   const caret = useRef<[number, number]>([value.length, value.length])
@@ -171,9 +174,9 @@ export const ConversationInput = forwardRef<ConversationInputHandle, {
   const remember = () => { if (root.current) caret.current = offsets(root.current) ?? caret.current }
   const fragment = (text: string, refs = latest.current.references) => {
     const result = document.createElement('div')
-    for (const part of text.split(/(\[\[ref:[^\]]+\]\]|\[\[engine:(?:codex|claude)\]\]|\[\[capability:(?:design|figma|automations)\]\])/g)) {
+    for (const part of text.split(/(\[\[ref:[^\]]+\]\]|\[\[engine:(?:codex|claude)\]\]|\[\[capability:(?:design|figma|automations|scenario)\]\])/g)) {
       const backend = engineShortcuts ? /^\[\[engine:(codex|claude)\]\]$/.exec(part)?.[1] as 'codex' | 'claude' | undefined : undefined
-      const capability = capabilityShortcuts && /^\[\[capability:(design|figma|automations)\]\]$/.exec(part)?.[1]
+      const capability = capabilityShortcuts && /^\[\[capability:(design|figma|automations|scenario)\]\]$/.exec(part)?.[1]
       const reference = backend ? { id: part, name: backend === 'claude' ? '#Claude Code' : '#Codex', path: backend, kind: 'engine' as const }
         : capability ? { id: part, name: '#' + t(`conversation.capabilities.${capability}`), path: capability, kind: 'capability' as const }
           : refs.find(item => referenceToken(item) === part)
@@ -349,10 +352,20 @@ export const ConversationInput = forwardRef<ConversationInputHandle, {
   })
   return <>
     <div {...aria} ref={root} className={`${styles.editor} ${className ?? ''}`} data-conversation-input contentEditable={!disabled} suppressContentEditableWarning
-      role={role} aria-multiline="true" aria-disabled={disabled} aria-label={label} title={title} data-placeholder={placeholder} spellCheck={false}
+      role={role} aria-multiline="true" aria-disabled={disabled} aria-label={label} title={title} data-placeholder={prediction || placeholder} spellCheck={false}
+      data-prediction={prediction ? true : undefined} aria-description={prediction ? t('conversation.predictionHint', { text: prediction }) : aria['aria-description']}
       onInput={publish} onBlur={remember} onKeyUp={remember} onMouseUp={remember}
       onCompositionStart={() => { composing.current = true }} onCompositionEnd={() => { composing.current = false; publish() }}
       onKeyDown={event => {
+        if (prediction && !disabled && !value && event.target === root.current && !event.defaultPrevented &&
+            !event.nativeEvent.isComposing && !composing.current && event.keyCode !== 229 && !event.repeat &&
+            !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey && (event.key === 'Tab' || event.key === 'Escape') &&
+            !read(event.currentTarget)) {
+          event.preventDefault(); event.stopPropagation()
+          dismissPrediction?.()
+          if (event.key === 'Tab') insert(prediction, [], [0, 0])
+          return
+        }
         if (!disabled && !event.nativeEvent.isComposing && !composing.current && event.keyCode !== 229 && (event.key === 'Enter' && event.shiftKey || event.key.toLowerCase() === 'j' && event.ctrlKey && !event.altKey && !event.metaKey)) {
           event.preventDefault(); event.stopPropagation()
           // Native paragraphs create a visible empty line and preserve undo/caret.

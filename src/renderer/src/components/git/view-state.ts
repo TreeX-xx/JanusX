@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react'
 import type { GitHistoryScope } from '../../../../shared/ipc/git'
 
 export interface GitViewState {
-  tab: 'changes' | 'history'
+  tab: 'changes' | 'turn' | 'history'
   fileMode: 'tree' | 'list'
   fileSearch: string
   collapsed: Record<string, boolean>
@@ -20,7 +20,7 @@ const scopes = new Map<string, GitViewState>()
 export const getGitViewState = (scope: string) => scopes.get(scope)
 export function useGitViewState(scope: string) {
   const [state, setState] = useState<GitViewState>(() => scopes.get(scope) ?? {
-    tab: 'changes', fileMode: 'tree', fileSearch: '', collapsed: {}, subject: '', description: '', descriptionOpen: false,
+    tab: 'changes', fileMode: 'list', fileSearch: '', collapsed: {}, subject: '', description: '', descriptionOpen: false,
     historyScope: 'all', historySearch: '', selectedCommit: null, selectedFile: null, changesScroll: 0, historyScroll: 0,
   })
   if (!scopes.has(scope)) scopes.set(scope, state)

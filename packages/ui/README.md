@@ -32,7 +32,7 @@ Controls inherit the semantic palette, including `--shell-canvas`, `--shell-text
 
 Use `<ScrollArea>` from `@janusx/ui` for scrollable content. Its root is the native scroll owner and receives the ref, events and ARIA attributes. Both axes scroll on overflow by default. Set `axis="x"` or `axis="y"` to restrict scrolling. Use `axis="layout"` when a media query or the current view chooses which element scrolls. Keep the original semantic element, such as `as="pre"` for code output or `as="dialog"` for a native modal. Use `as="nav"` for navigation and `<SettingsSurface scrollable>` for a settings page. This marks the scroll owner for the desktop's plugin settings stylesheet. Existing native scroll containers, including textareas, inherit the same scrollbar automatically.
 
-For a Monaco editor, use `<MonacoScrollArea>{scrollbar => <Editor options={{ scrollbar }} />}</MonacoScrollArea>`. The adapter supplies the same options to a DiffEditor and tracks the resolved theme dimensions.
+CodeMirror uses native scrolling. Its editor and split diff view inherit the scrollbar style from the surrounding theme.
 
 For a tab strip that scrolls without a visible thumb, pass `scrollbar="hidden"`. A component can override the inherited `--jx-scrollbar-size`, `--jx-scrollbar-inset` and the track, thumb, engaged, hover and active colors with its own CSS variables. Pass `scrollbar="custom"` only when a subtree draws its own scroll controls.
 

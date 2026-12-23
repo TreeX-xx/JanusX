@@ -1,4 +1,4 @@
-// Note: immediate settings persistence — see .agents/notes/blueprint/review/note-content-review.md
+// immediate settings persistence — see weave:blueprint-review-review-scope
 import { readFile } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import { blueprintReviewSettingsSchema, DEFAULT_BLUEPRINT_REVIEW_SETTINGS, type BlueprintReviewSettings } from '../../../shared/blueprint-review-settings'

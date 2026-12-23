@@ -1,4 +1,4 @@
-// Note: .agents/notes/workbench/conversation/conversation-tool-shortcuts.md
+// weave:workbench-conversation-actions
 import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { designFileExtensions } from '../../shared/design/targets'

@@ -1,8 +1,8 @@
 // Note: transcript detail reads plus provider resume commands back the
 // windowed session reading — see
-// .agents/notes/sessions/records/session-resume-detail.md
+// weave:sessions-records-resume
 // Conversation titles and recent discussion preview:
-// .agents/notes/sessions/records/session-content-truth-kernel.md
+// weave:sessions-records-content
 import type { ConversationDisplayMode } from '../conversation-display'
 
 export const SESSION_CHANNELS = {
@@ -127,6 +127,8 @@ export interface RecentSessionQuery {
 export interface RecentSessionResult {
   sessions: AgentSessionSummary[]
   bindings: Record<string, string>
+  /** Previous local record IDs mapped to the current row for the same native conversation. */
+  sessionAliases?: Record<string, string>
 }
 
 /**

@@ -1,4 +1,4 @@
-// Note: .agents/notes/sessions/threads/persistent-task-threads.md
+// weave:sessions-threads-threads
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { assertAssetPath } from '@janus-agent/harness-node'

@@ -1,4 +1,4 @@
-// Note: .agents/notes/desktop/platform-runtime-boundaries.md
+// weave:desktop-platforms
 import { cliKnownBinDirs } from '../external-cli/search-paths'
 import { getExternalCliTool } from '../external-cli/tool-registry'
 import { resolveCommand, inspectCommandFile } from './command-resolver'

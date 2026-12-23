@@ -299,7 +299,12 @@ it('surfaces a saved question in conversation decisions and removes it after a d
       const previousDetail = api.workDetail
       api.snapshot = async () => ({ ...snapshot, reports: [report] })
       api.workDetail = async (scope: string, id: string) => ({ ...await previousDetail(scope, id), reports: id === work.id ? [report] : [] })
-      api.continueWorker = async (value: any) => { w.calls.push(['continue', value]); work.questionResponses = [{ reportId: report.id, inputId: 'answer' }]; w.listeners.record({ workspaceId: 'workspace' }) }
+      api.continueWorker = async (value: any) => {
+        w.calls.push(['continue', value])
+        if (w.calls.filter((row: any) => row[0] === 'continue').length === 1) throw new Error('Temporary disconnect')
+        work.questionResponses = [{ reportId: report.id, inputId: 'answer' }]
+        w.listeners.record({ workspaceId: 'workspace' })
+      }
       w.residents.find((row: any) => row.workId === work.id).phase = 'idle'
       w.listeners.record({ workspaceId: 'workspace' })
     })
@@ -309,9 +314,94 @@ it('surfaces a saved question in conversation decisions and removes it after a d
     await mkdir(reportArtifacts, { recursive: true })
     await question.screenshot({ path: `${reportArtifacts}/question-in-conversation.png` })
     await question.getByRole('button', { name: 'Read earlier context and continue' }).click()
+    await question.getByRole('alert').waitFor()
+    expect(await question.getByRole('textbox').inputValue()).not.toBe('')
+    await question.getByRole('button', { name: 'Retry answer' }).click()
     await question.waitFor({ state: 'detached' })
     const calls = await page.evaluate(() => (window as any).calls.filter((row: any) => row[0] === 'continue'))
+    expect(calls).toHaveLength(2)
+    expect(calls[0][1]).toEqual(calls[1][1])
     expect(calls[0][1]).toMatchObject({ workId: 'work-1', replyToReportId: 'question-report' })
+  } finally { await page.close() }
+})
+it('shows replaced answers as history on the original work and reads the old text only on expansion', async () => {
+  const page = await browser.newPage({ viewport: { width: 800, height: 700 } })
+  try {
+    await page.route('http://127.0.0.1/', route => route.fulfill({ contentType: 'text/html', body: '<div id="root"></div>' }))
+    await page.goto('http://127.0.0.1/'); await page.addStyleTag({ content: css }); await page.addScriptTag({ content: script })
+    await expandWorkerDetails(page)
+    await page.evaluate(() => {
+      const w = window as any, api = w.electron.superAgent, original = api.workDetail, read = api.readResource
+      w.oldReads = 0
+      api.workDetail = async (...args: any[]) => {
+        const detail = await original(...args)
+        if (detail.work.id !== 'work-1') return detail
+        const ids = ['earlier', 'newest']
+        return { ...detail, work: { ...detail.work, questionResponses: ids.map(inputId => ({ inputId, reportId: inputId + '-report' })) },
+          inputs: [...detail.inputs, ...ids.map(id => ({ id, workspaceId: 'workspace', resourceId: id + '-body',
+            answerTo: { workId: 'work-1', replacesInputId: id === 'newest' ? 'earlier' : undefined } }))],
+          deliveries: [...detail.deliveries, { inputId: 'newest', status: 'delivered' }] }
+      }
+      api.readResource = async (scope: string, id: string) => {
+        if (id !== 'earlier-body') return read(scope, id)
+        w.oldReads++
+        return { text: 'Previous viewport was 480px' }
+      }
+      w.listeners.record({ workspaceId: 'workspace' })
+    })
+    const history = page.locator('[data-work-id="work-1"] [data-worker-answers]').first()
+    await history.waitFor()
+    expect(await page.evaluate(() => (window as any).oldReads)).toBe(0)
+    await history.getByText('Replaced requirement 1 · View original').click()
+    await history.getByText('Previous viewport was 480px').waitFor()
+    expect(await page.evaluate(() => (window as any).oldReads)).toBe(1)
+  } finally { await page.close() }
+})
+it('offers only downstream checks, shares by explicit selection and preserves recipients on retry', async () => {
+  const page = await browser.newPage({ viewport: { width: 360, height: 640 } })
+  try {
+    await page.route('http://127.0.0.1/', route => route.fulfill({ contentType: 'text/html', body: '<div id="root"></div>' }))
+    await page.goto('http://127.0.0.1/'); await page.addStyleTag({ content: css }); await page.addScriptTag({ content: script })
+    await page.evaluate(() => {
+      const w = window as any
+      w.continueError = 'Temporary disconnect'
+      w.mountQuestion({ nodes: [
+        { key: 'a', workId: 'work-1', role: 'develop', dependencies: [] },
+        { key: 'b', workId: 'work-2', role: 'other', dependencies: ['a'] },
+        { key: 'c', workId: 'work-3', title: 'Keyboard', role: 'test', dependencies: ['b'] },
+        { key: 'd', workId: 'work-4', title: 'Mobile', role: 'test', dependencies: ['a'] },
+        { key: 'e', workId: 'work-5', title: 'Other branch', role: 'test', dependencies: [] },
+      ] }, [{ id: 'previous-answer', answerTo: { workId: 'work-1', shareWithWorkIds: ['work-3'] } }])
+    })
+    const card = page.locator('[data-worker-question]')
+    await card.waitFor()
+    const boxes = card.getByRole('checkbox')
+    expect(await boxes.count()).toBe(2)
+    expect(await boxes.evaluateAll(rows => rows.every(row => !(row as HTMLInputElement).checked))).toBe(true)
+    await card.getByRole('textbox').fill('Keep keyboard focus visible')
+    const keyboard = card.getByRole('checkbox', { name: /Share with verification.*Keyboard/ })
+    await keyboard.check()
+    const replace = card.getByRole('checkbox', { name: /Replace the last requirement/ })
+    expect(await replace.isChecked()).toBe(false)
+    await replace.check()
+    const mobile = card.getByRole('checkbox', { name: /Share with verification.*Mobile/ })
+    await mobile.check()
+    expect(await replace.count()).toBe(0)
+    await mobile.uncheck()
+    expect(await replace.isChecked()).toBe(false)
+    await replace.check()
+    expect(await card.getByRole('button', { name: 'Read earlier context and continue' }).count()).toBe(0)
+    expect(await card.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true)
+    await card.getByRole('button', { name: 'Answer and continue' }).click()
+    await card.getByRole('alert').waitFor()
+    expect(await keyboard.isDisabled()).toBe(true)
+    await page.evaluate(() => { (window as any).continueError = '' })
+    await card.getByRole('button', { name: 'Retry answer' }).click()
+    const calls = await page.evaluate(() => (window as any).calls.filter((row: any) => row[0] === 'continue'))
+    expect(calls).toHaveLength(2)
+    expect(calls[0][1]).toEqual(calls[1][1])
+    expect(calls[0][1]).toMatchObject({ shareWithWorkIds: ['work-3'], replacesInputId: 'previous-answer',
+      text: 'Keep keyboard focus visible', replyToReportId: 'question-report' })
   } finally { await page.close() }
 })
 it('answers a legacy question with a stable retry identity and bilingual recovery controls', async () => {
@@ -331,6 +421,7 @@ it('answers a legacy question with a stable retry identity and bilingual recover
     expect(calls).toHaveLength(2)
     expect(calls[0][1]).toEqual(calls[1][1])
     expect(calls[0][1]).toMatchObject({ replyToReportId: 'question-report', workId: 'work-1', text: 'The left input navigation markers' })
+    expect(calls[0][1]).not.toHaveProperty('shareWithWorkIds')
     await page.evaluate(() => (window as any).changeLanguage('zh-CN'))
     await card.getByText('等待补充信息', { exact: true }).waitFor()
     await mkdir(reportArtifacts, { recursive: true })
@@ -372,8 +463,8 @@ it('shows concise conversation results and separates evidence from original sour
       const style = getComputedStyle(el)
       return { size: style.fontSize, weight: style.fontWeight, border: style.borderTopWidth, background: style.backgroundColor }
     })
-    expect(hierarchy.size).toBe('12px'); expect(hierarchy.weight).toBe('700'); expect(hierarchy.border).toBe('1px')
-    expect(hierarchy.background).not.toBe('rgba(0, 0, 0, 0)')
+    expect(hierarchy.size).toBe('13px'); expect(hierarchy.weight).toBe('600'); expect(hierarchy.border).toBe('0px')
+    expect(hierarchy.background).toBe('rgba(0, 0, 0, 0)')
     expect(await card.locator('h2').evaluate(el => getComputedStyle(el).fontSize)).toBe('13px')
     expect(await dialog.getByText('Not run', { exact: true }).count()).toBe(1)
     expect(await dialog.getByText('Failed', { exact: true }).count()).toBe(1)
@@ -390,7 +481,7 @@ it('shows concise conversation results and separates evidence from original sour
     expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
     await dialog.screenshot({ path: `${reportArtifacts}/structured-report-mobile.png` })
     await page.keyboard.press('Escape')
-    expect(await card.getByRole('button', { name: '查看汇报' }).count()).toBeGreaterThanOrEqual(0)
+    expect(await card.getByRole('button', { name: '收起报告' }).count()).toBe(1)
   } finally { await page.close() }
 })
 it('uses common compact cards for workflow children and standalone Workers, with scoped parent controls', async () => {
@@ -459,9 +550,18 @@ beforeAll(async () => {
     import {SuperAgentWork,SuperAgentWorkHeader,SuperAgentWorkProvider,SuperAgentDecisions,SuperAgentWorkflowPlans} from './src/renderer/src/components/janus/SuperAgentWork'
     import {usePluginSnapshot} from './src/renderer/src/extensions/plugin-snapshot'
     usePluginSnapshot.setState({plugins:[{manifest:{id:'official.superagent'},source:{kind:'official'},enabled:true,state:'active',projectScope:'all'}]})
-    import {WorkerReportMessage,SuperAgentReportFallback} from './src/renderer/src/components/janus/WorkerReportCard'
+    import {WorkerReportMessage} from './src/renderer/src/components/janus/WorkerReportCard'
     import {WorkerQuestionCard} from './src/renderer/src/components/janus/WorkerQuestionCard'
-    window.mountQuestion=()=>{document.getElementById('root').style.display='none';const target=document.createElement('div');target.id='question-fixture';target.style.cssText='max-width:600px;padding:20px;margin:auto';document.body.append(target);createRoot(target).render(<WorkerQuestionCard title='Input navigation' report={{id:'question-report',workId:'work-1',workspaceId:'workspace',resourceId:'report-body',summary:'Which input markers should be centered?',kind:'question'}} conversationId='chat' refresh={async()=>{window.calls.push(['refresh'])}}/>)}
+    window.mountQuestion=(workflow,priorAnswers)=>{
+      document.getElementById('root').style.display='none'
+      const target=document.createElement('div')
+      target.id='question-fixture'
+      target.style.cssText='max-width:600px;padding:20px;margin:auto'
+      document.body.append(target)
+      createRoot(target).render(<WorkerQuestionCard workflow={workflow} priorAnswers={priorAnswers} title='Input navigation'
+        report={{id:'question-report',workId:'work-1',workspaceId:'workspace',resourceId:'report-body',summary:'Which input markers should be centered?',kind:'question'}}
+        conversationId='chat' refresh={async()=>{window.calls.push(['refresh'])}}/>)
+    }
     import {WorkerSettings} from './plugins/superagent/src/WorkerSettings'
     import './plugins/superagent/src/settings.css'
     import {useTranslation} from 'react-i18next'
@@ -473,7 +573,7 @@ beforeAll(async () => {
           const [policy,codex,claude,idle,queue] = await Promise.all([api.workerPolicy(),api.workerDefaults('codex'),api.workerDefaults('claude'),api.workerIdleTimeoutMinutes(),api.schedule('workspace')])
           return {...policy, profiles:{codex,claude}, idle, capacity:queue.maxConcurrentWorkers}
         }
-        case 'workflowx.status': return 'enabled'
+        case 'weave.status': return 'enabled'
         case 'settings.models': return (await api.workerModels(value)).map(row => row.model)
         case 'settings.model': return api.updateWorkerDefaults(value)
         case 'settings.save': return api.updateWorkerPolicy(value)
@@ -507,7 +607,7 @@ beforeAll(async () => {
       workerModels:async backend=>{window.calls.push(['worker-models',backend]);if(window.catalogError)throw new Error('offline');return (backend==='codex'?['native','alternate','codex-model']:['opus']).map(model=>({model,displayName:model,efforts:[],defaultEffort:null}))},
       workerDefaults:async backend=>{if(window.deferDefaults)await(window.defaultsGate??=new Promise(resolve=>window.resolveDefaults=resolve));const active=window.defaultSettings||{terminal:'codex',model:null,effort:null};return !backend||backend===active.terminal?active:window.defaultProfiles?.[backend]||{terminal:backend,model:null,effort:null}},
       workerIdleTimeoutMinutes:async()=>window.idleMinutes??30,
-      workerPolicy:async()=>window.workerPolicy??{defaultBackend:'codex',enabled:['codex','claude'],workflowx:false},
+      workerPolicy:async()=>window.workerPolicy??{defaultBackend:'codex',enabled:['codex','claude'],weave: false},
       updateWorkerPolicy:async value=>{window.workerPolicy={...window.workerPolicy,...value};return value},
       updateWorkerIdleTimeoutMinutes:async value=>{if(window.idleError)throw new Error(window.idleError);window.idleMinutes=value;return value},
       updateWorkerDefaults:async value=>{window.calls.push(['defaults',value]);if(window.settingsError)throw new Error(window.settingsError);window.defaultSettings=value;(window.defaultProfiles||={})[value.terminal]=value;return value},
@@ -550,11 +650,11 @@ beforeAll(async () => {
       window.residents.push(row);window.listeners.worker?.(row)
     }
     function App(){const[draft,setDraft]=useState(''),[visible,setVisible]=useState(true);return <div style={{padding:16,maxWidth:760}}>
-      <button onClick={()=>setVisible(value=>!value)}>Toggle panel</button>{visible&&<SuperAgentWorkProvider><SuperAgentWorkHeader/><SuperAgentWorkflowPlans conversationId="chat-a"/><SuperAgentWork conversationId="chat-a"/><div data-conversation-reports><SuperAgentReportFallback/></div><SuperAgentDecisions conversationId="chat-a"/></SuperAgentWorkProvider>}<textarea aria-label="Draft" value={draft} onChange={e=>setDraft(e.target.value)}/></div>}
+      <button onClick={()=>setVisible(value=>!value)}>Toggle panel</button>{visible&&<SuperAgentWorkProvider><SuperAgentWorkHeader/><SuperAgentWorkflowPlans conversationId="chat-a"/><SuperAgentWork conversationId="chat-a"/><SuperAgentDecisions conversationId="chat-a"/></SuperAgentWorkProvider>}<textarea aria-label="Draft" value={draft} onChange={e=>setDraft(e.target.value)}/></div>}
     window.changeLanguage=language=>i18n.changeLanguage(language)
     i18n.use(initReactI18next).init({lng:'en',resources:{en:{janus,terminal,settings},'zh-CN':{janus:zhJanus,terminal:zhTerminal,settings:zhSettings}},interpolation:{escapeValue:false}}).then(()=>createRoot(document.getElementById('root')).render(<App/>))
   ` }, bundle: true, write: false, outfile: 'superagent-ui.js', loader: { '.svg': 'dataurl' }, jsx: 'automatic', format: 'iife', define: { 'process.env.NODE_ENV': '"test"' }, plugins: [{ name: 'isolated-workspace', setup(builder) {
-    builder.onLoad({ filter: /[/\\]lib[/\\]monaco-runtime\.ts$/ }, () => ({ contents: 'export const configureMonacoRuntime = () => {}; export const initializeMonacoRuntime = async () => ({})', loader: 'ts' }))
+    builder.onLoad({ filter: /[/\\]lib[/\\]editor-warmup\.ts$/ }, () => ({ contents: 'export function warmupEditorRuntime() {}' }))
     builder.onLoad({ filter: /[/\\]stores[/\\]workspace\.ts$/ }, () => ({ contents: "import {useSyncExternalStore} from 'react';let state={activeWorkspaceId:'workspace',workspaces:[{id:'workspace',name:'Fixture project',path:'/fixture'}]};const listeners=new Set();window.replaceWorkspace=id=>{state={activeWorkspaceId:id,workspaces:[{id,name:id,path:'/'+id}]};listeners.forEach(fn=>fn())};export const findTerminalInState=()=>undefined;export const useWorkspaceStore=selector=>selector(useSyncExternalStore(fn=>{listeners.add(fn);return()=>listeners.delete(fn)},()=>state))", loader: 'ts' }))
     builder.onLoad({ filter: /[/\\]i18n[/\\]index\.ts$/ }, () => ({ contents: "import i18n from 'i18next';export default i18n;export const changeLanguage=()=>{}", loader: 'ts' }))
   } }] })
@@ -874,6 +974,57 @@ it('uses neutral native approval cards and loaded Codex icons in all three theme
   } finally { await page.close() }
 })
 
+it('keeps native approval reasons visible and wraps the exact command even outside the work list', async () => {
+  const page = await browser.newPage({ viewport: { width: 380, height: 900 } })
+  const controller = new CodexConversation('approval-preview', () => {})
+  const wire = controller as any
+  const command = "node --input-type=module <<'EOF'\n" + "const server = '/tmp/weave.cjs'\n"
+    + "await call('weave_get', '" + 'topic'.repeat(60) + "')\nEOF"
+  const params = { threadId: 'main', turnId: 'current' }
+  try {
+    wire.attach({ id: 'main', turns: [] })
+    wire.receive({ method: 'turn/started', params: { ...params, turn: { id: 'current' } } })
+    wire.receive({ method: 'item/started', params: { ...params, item: { id: 'cmd', type: 'commandExecution', command, status: 'inProgress' } } })
+    wire.receive({ id: 0, method: 'item/commandExecution/requestApproval',
+      params: { ...params, itemId: 'cmd', command, cwd: '/fixture/work', reason: 'Run outside the sandbox' } })
+    await page.route('http://127.0.0.1/', route => route.fulfill({ contentType: 'text/html', body: '<div id="root"></div>' }))
+    await page.goto('http://127.0.0.1/'); await page.addStyleTag({ content: css }); await page.addScriptTag({ content: script })
+    await page.locator('[data-work-id="work-0"]').first().waitFor()
+    await page.evaluate(snapshot => {
+      const w = window as any, worker = w.residents[0]
+      worker.conversation = { ...snapshot, connection: 'ready' }
+      w.listeners.worker(worker)
+    }, controller.snapshot())
+    const card = page.locator('[data-presentation="decisions"][data-work-id="work-0"] [data-pet-request]')
+    await card.getByText('Run outside the sandbox').waitFor()
+    expect(await card.innerText()).toContain('/fixture/work')
+    expect(await card.innerText()).toContain('Weave topic')
+    expect(await card.locator('pre').isVisible()).toBe(false)
+    await card.locator('summary').click()
+    expect(await card.locator('pre').textContent()).toBe(command)
+    // The embedded tile does not inherit the outer work list's pre or button styles.
+    expect(await card.evaluate(element => {
+      const probe = element.cloneNode(true) as HTMLElement
+      probe.style.width = '260px'
+      document.body.append(probe)
+      const fits = [probe, probe.querySelector('pre')!].every(el => el.clientWidth > 0 && el.scrollWidth <= el.clientWidth)
+      probe.remove()
+      return fits
+    })).toBe(true)
+    await card.getByRole('button', { name: 'Allow for this session' }).click()
+    await page.waitForFunction(() => (window as any).calls.some(([kind, value]: any[]) =>
+      kind === 'control' && value.requestId === 0 && value.decision === 'acceptForSession'))
+    const unmatched = '/fixture/work\n' + command + '\nAdditional permissions'
+    await page.evaluate(description => {
+      const w = window as any, worker = w.residents[0]
+      worker.conversation.approvals = [{ id: 1, itemId: 'other', kind: 'command', description }]
+      w.listeners.worker(worker)
+    }, unmatched)
+    await expect.poll(() => card.locator('pre').textContent()).toBe(unmatched)
+    expect(await card.locator('details').count()).toBe(0)
+  } finally { await controller.dispose(); await page.close() }
+})
+
 it('shows Claude binary permissions in both languages, targeting only the selected live request', async () => {
   const page = await browser.newPage()
   try {
@@ -1051,7 +1202,7 @@ it('shows live commands collapsed, shows the actual dispatched prompt on expand,
     await page.evaluate(() => {
       const w = window as any, worker = w.residents.find((row: any) => row.workId === 'work-1')
       worker.conversation.connection = 'ready'; worker.conversation.turnId = 'current'
-      worker.conversation.items.push({ id: 'reply', type: 'agentMessage', turnId: 'current', status: 'inProgress', text: 'LATEST REPLY\n'.repeat(40) })
+      worker.conversation.items.push({ id: 'reply', type: 'agentMessage', turnId: 'current', status: 'inProgress', text: '**LATEST REPLY**\n\n'.repeat(40) })
       worker.conversation.items.push({ id: 'command', type: 'commandExecution', turnId: 'current', status: 'inProgress', text: 'npm test\n' + 'Running 1 test\n'.repeat(40) })
       w.listeners.worker(worker)
     })
@@ -1065,7 +1216,7 @@ it('shows live commands collapsed, shows the actual dispatched prompt on expand,
     expect(await command.evaluate(el => el.closest('[aria-hidden]')?.getBoundingClientRect().height)).toBe(0)
     await outputToggle.click(); await commandToggle.click()
     await expect.poll(async () => (await command.boundingBox())!.height).toBe(220)
-    expect(await reply.innerText()).toContain('LATEST REPLY')
+    expect(await reply.locator('.conversation-markdown strong').first().innerText()).toBe('LATEST REPLY')
     expect(await reply.innerText()).not.toContain('npm test')
     expect(await command.innerText()).not.toContain('LATEST REPLY')
     for (const [panel, height] of [[reply, 112], [command, 220]] as const) {
@@ -1210,11 +1361,14 @@ it('centers the shared report reader from sidebar and output messages despite th
             return difference
           })).toBe(0)
           await trigger.focus(); await page.keyboard.press('Enter')
-        } else await trigger.click()
-        expect(await page.getByRole('dialog').count()).toBe(0)
-        // A closing reader may still be painting its exit; only the active one is interactive.
-        await page.locator('[data-report-reveal][aria-hidden=false] [data-worker-report-drawer]').waitFor()
-        await page.getByRole('button', { name: 'Enlarge report' }).click()
+          expect(await trigger.getAttribute('aria-haspopup')).toBe('dialog')
+          expect(await page.locator('[data-report-reveal][aria-hidden=false]').count()).toBe(0)
+        } else {
+          await trigger.click()
+          expect(await page.getByRole('dialog').count()).toBe(0)
+          await page.locator('[data-report-reveal][aria-hidden=false] [data-worker-report-drawer]').waitFor()
+          await page.getByRole('button', { name: 'Enlarge report' }).click()
+        }
         const dialog = page.getByRole('dialog'); await dialog.waitFor()
         if (source === 'sidebar') await dialog.getByText('Persisted Worker result', { exact: true }).waitFor()
         else { await dialog.getByRole('button', { name: 'View original report', exact: true }).click(); expect(await dialog.locator('pre').innerText()).toContain('EXACT_END') }
@@ -1559,6 +1713,7 @@ it('shows occupancy without sidebar editing, configures capacity in Settings, an
     await page.getByText('Persisted Worker result', { exact: true }).waitFor()
     await page.getByRole('button', { name: 'Close report' }).click()
     await page.getByRole('radio', { name: 'Yes', exact: true }).check()
+    await page.locator('form').getByRole('button', { name: 'Next', exact: true }).click()
     await page.getByRole('textbox', { name: /Your note/ }).fill('custom answer')
     await page.locator('form').getByRole('button', { name: 'Submit answer', exact: true }).click()
     await page.waitForFunction(() => (window as any).calls.some((row: any) => row[0] === 'control' && row[1].type === 'answer'))
@@ -1632,10 +1787,10 @@ it('selects Claude and Codex defaults independently without changing live Worker
     await page.getByRole('option', { name: 'opus', exact: true }).click()
     await codex.getByRole('combobox', { name: 'Default model', exact: true }).click()
     await page.getByRole('option', { name: 'codex-model', exact: true }).click()
-    const workflow = panel.getByRole('checkbox', { name: 'Use WorkflowX by default for Workers' })
+    const workflow = panel.getByRole('checkbox', { name: 'Use Weave by default for Workers' })
     expect(await workflow.isChecked()).toBe(false)
     await workflow.check()
-    await page.waitForFunction(() => (window as any).workerPolicy?.workflowx === true)
+    await page.waitForFunction(() => (window as any).workerPolicy?.weave === true)
     await page.waitForFunction(() => (window as any).defaultProfiles?.claude.model === 'opus' && (window as any).defaultProfiles?.codex.model === 'codex-model')
     expect(await codex.getByRole('button', { name: 'Default', exact: true }).getAttribute('aria-pressed')).toBe('true')
     await claude.getByRole('checkbox').uncheck()
@@ -1690,8 +1845,8 @@ it('opens the exact report from each workflow round and the current upstream han
     await original.getByRole('button', { name: 'View report' }).click()
     const report = page.locator('[data-worker-report-body]')
     await report.getByText('Full report for first-body').waitFor()
-    await page.locator('[data-worker-report-drawer]').press('Escape')
-    await page.locator('[data-worker-report-drawer]').waitFor({ state: 'hidden' })
+    await page.getByRole('dialog').press('Escape')
+    await page.getByRole('dialog').waitFor({ state: 'hidden' })
     const tester = flow.locator('[data-work-id="work-2"]')
     await tester.locator('button[aria-expanded]').first().click()
     await tester.getByText('Upstream handoff').locator('..').getByRole('button', { name: 'View report' }).click()

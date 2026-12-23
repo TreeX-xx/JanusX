@@ -1,4 +1,4 @@
-// Note: .agents/notes/plugins/design/requirements/design-plugin-live-preview.md
+// weave:plugins-design-design-preview
 import { randomBytes, randomUUID } from 'node:crypto'
 import { readFile, readdir, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'

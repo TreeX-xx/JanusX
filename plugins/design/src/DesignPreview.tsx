@@ -1,7 +1,8 @@
-import { Button, Input } from '@janusx/ui'
-import { designApi, editElement, elementEditMode, usePanel } from './client'
+import { Button } from '@janusx/ui'
+import { designApi } from './client'
+import { CommentList, DesignComments } from './DesignComments'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ArrowUpRight, Scan } from 'lucide-react'
+import { ArrowUpRight, Scan, ScanSearch } from 'lucide-react'
 import { useThemeStore } from './client'
 import { useI18n } from './client'
 import { setDesignSession, useDesignSessions, type DesignElement } from './client'
@@ -22,7 +23,6 @@ export function DesignPreview({ url, owner, source, lease, designing, visible, d
   retry: () => void; attach: (target: DesignElement) => void; attachLabel?: string
 }) {
   const { t, currentLanguage } = useI18n()
-  const editable = usePanel(state => state.context?.canEditElement)
   const theme = useThemeStore(s => s.theme)
   const externalDocument = isProjectPage(source) || isHtmlDesign(source) || isStandalone(source)
   // Adding an export can cause Vite to reload immediately after a choice.
@@ -131,7 +131,7 @@ export function DesignPreview({ url, owner, source, lease, designing, visible, d
     setSelection(null)
     const timer = window.setTimeout(() => { if (live) setStatus('error') }, 5000)
     port1.onmessage = event => {
-      if (!live) return
+      if (!live || event.data?.type === 'anchors' || event.data?.type === 'unavailable') return
       window.clearTimeout(timer)
       if (event.data !== null && !isDesignElement(event.data)) { setStatus('error'); setSelection(null); return }
       const element = event.data as DesignElement | null
@@ -169,15 +169,11 @@ export function DesignPreview({ url, owner, source, lease, designing, visible, d
         {exports.names.map(name => <option key={name}>{name}</option>)}
       </select></label>}
     <div className={styles.stage} data-designing={designing || !!viewport || undefined}>
-      {(designing || viewport) && <div className={styles.artboardCaption}>
-        {viewport ? <><small>{viewport.width} × {viewport.height}</small>
-          <Button variant="plain" className={styles.precisePick} type="button" onClick={() => setDesignSession(owner, { viewport: undefined })}>
-            {t('common:design.fitPanel')}
-          </Button></> : size.width > 0 && <small>{size.width} × {size.height}</small>}
-        {designing && <button className={styles.precisePick} type="button" aria-pressed={precise} disabled={disconnected || status !== 'ready'}
-          title={t('common:design.preciseHint')} onClick={() => setPrecise(value => !value)}>
-          <Scan aria-hidden="true" />{t('common:design.precisePick')}
-        </button>}
+      {viewport && <div className={styles.artboardCaption}>
+        <small>{viewport.width} × {viewport.height} · {Math.round(scale * 100)}%</small>
+        <Button variant="plain" className={styles.precisePick} type="button" onClick={() => setDesignSession(owner, { viewport: undefined })}>
+          {t('common:design.fitPanel')}
+        </Button>
       </div>}
       {documentFailed && <div data-preview-error="" role="alert" className={styles.status}>{t('common:design.pageUnavailable')}
         <button onClick={retry}>{t('common:design.retry')}</button></div>}
@@ -188,51 +184,26 @@ export function DesignPreview({ url, owner, source, lease, designing, visible, d
           style={viewport ? { width: viewport.width, height: viewport.height, transform: 'translate(-50%, -50%) scale(' + scale + ')' } : undefined}
           src={initialUrl} sandbox="allow-scripts allow-same-origin allow-forms"
           onLoad={() => { restoreExport.current = true; setStatus('loading'); setSelection(null); setDocumentId(id => id + 1) }} />
+        {active && status === 'ready' && frame.current && inspector.current && <DesignComments
+          owner={owner} source={source} lease={lease} selection={selection} port={inspector.current} frame={frame.current} />}
       </div>
     </div>
     {designing && <div className={styles.inspectBar}>
-      <Scan aria-hidden="true" />
+      <button className={styles.precisePick} type="button" aria-pressed={precise} disabled={disconnected || status !== 'ready'}
+        aria-label={t('common:design.precisePick')} title={t('common:design.preciseHint')} onClick={() => setPrecise(value => !value)}>
+        {precise ? <ScanSearch aria-hidden="true" /> : <Scan aria-hidden="true" />}<span>{t('common:design.precisePick')}</span>
+      </button>
       <span className={styles.inspectTarget} role="status" title={selection?.selector}>
         {status === 'error' ? t('common:design.inspectError') : selection
           ? <><code>{selection.tag}</code> {selection.label || selection.selector}</>
           : precise ? t('common:design.preciseHint') : t('common:design.inspectHint')}
       </span>
+      {!viewport && size.width > 0 && <small className={styles.dimensions}>{size.width} × {size.height}</small>}
+      {active && status === 'ready' && inspector.current && <CommentList owner={owner} source={source} port={inspector.current} />}
       {status === 'error'
         ? <button className={styles.secondary} onClick={() => setAttempt(n => n + 1)}>{t('common:design.retry')}</button>
         : attachLabel && <button className={styles.secondary} disabled={!selection || status !== 'ready'}
           onClick={() => { if (selection) attach(selection) }}>{attachLabel}<ArrowUpRight /></button>}
     </div>}
-    {editable && designing && status === 'ready' && selection && <ElementEdit key={selection.selector}
-      lease={lease} target={selection} />}
   </>
-}
-
-function ElementEdit({ lease, target }: { lease: string; target: DesignElement }) {
-  const { t } = useI18n()
-  const [mode, setMode] = useState<'draft' | 'send'>()
-  const [request, setRequest] = useState('')
-  const [status, setStatus] = useState<'idle' | 'busy' | 'success' | 'error'>('idle')
-  useEffect(() => {
-    let live = true
-    elementEditMode(lease).then(value => { if (live) setMode(value) }).catch(() => { if (live) setStatus('error') })
-    return () => { live = false }
-  }, [lease, status === 'error'])
-  async function submit() {
-    if (!mode || !request.trim() || status === 'busy') return
-    setStatus('busy')
-    try {
-      await editElement(lease, target, request, mode)
-      setRequest('')
-      setStatus('success')
-    } catch { setStatus('error') }
-  }
-  return <form className={styles.saveForm} onSubmit={event => { event.preventDefault(); void submit() }}>
-    <Input aria-label={t('common:design.editElement')} placeholder={t('common:design.editElement')} value={request}
-      maxLength={2000} disabled={status === 'busy'} onChange={event => { setRequest(event.target.value); setStatus('idle') }} />
-    <Button type="submit" variant="primary" size="small" disabled={!mode || !request.trim() || status === 'busy'}>
-      {t(mode === 'draft' ? 'common:design.pasteEdit' : 'common:design.sendEdit')}
-    </Button>
-    {status === 'success' && <small role="status">{t(mode === 'draft' ? 'common:design.editPasted' : 'common:design.editQueued')}</small>}
-    {status === 'error' && <small role="alert">{t('common:design.editFailed')}</small>}
-  </form>
 }

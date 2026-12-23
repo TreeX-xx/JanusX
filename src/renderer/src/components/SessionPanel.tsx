@@ -1,41 +1,45 @@
 import { Button, ScrollArea } from '@janusx/ui'
-import { SessionSnippet } from './SessionExcerpt'
-import { HistorySourcesButton } from './HistorySourcesButton'
-import { SessionContinueDialog } from './SessionContinueDialog'
-import { SessionCopyButton } from './SessionCopyButton'
-import { memo, useState, useEffect, useLayoutEffect, useCallback, useId, useMemo, useRef } from 'react'
-import { createPortal } from 'react-dom'
-import { BookOpen, ChevronDown } from 'lucide-react'
-import { useSessionStore, type AgentSessionDetail, type AgentSessionSummary } from '@/stores/session'
-import { useWorkspaceStore } from '@/stores/workspace'
-import { EMPTY_WORKTREE_LIST, useWorktreeStore } from '@/stores/worktree'
-import { useI18n } from '@/i18n/useI18n'
+import { Search, X } from 'lucide-react'
+import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { SupportedLanguage } from '@/i18n/config'
-import { ThemedTooltip } from '@/components/ui/ThemedTooltip'
-import { buildProviderResumeCommand, canOfferSessionResume } from '../../../shared/ipc/session'
-import { TerminalPresetIcon } from './ui/TerminalPresetIcon'
-import { sessionEnginePreset } from '@/lib/session-engine-preset'
-import { useWorkbenchNavigation } from '@/stores/workbench-navigation'
-import { openWorkspaceSession } from '@/lib/select-workspace-terminal'
-import { mergeTranscriptTurns } from '@/lib/session-turn-merge'
+import { useI18n } from '@/i18n/useI18n'
 import { EXTERNAL_SESSION_SYNC_MS, startExternalSessionSync } from '@/lib/external-session-sync'
+import { sessionEnginePreset } from '@/lib/session-engine-preset'
+import { sessionRecentKey, useRecentSessions } from '@/stores/recent-sessions'
+import { useSessionStore, type AgentSessionSummary } from '@/stores/session'
+import { useWorkbenchNavigation } from '@/stores/workbench-navigation'
+import { useWorkspaceStore } from '@/stores/workspace'
+import { useWorktreeStore } from '@/stores/worktree'
+import { getTerminalPresetMeta } from '../../../shared/terminalLaunch'
+import { HistorySourcesButton } from './HistorySourcesButton'
+import { RecentSessionReader } from './RecentSessionReader'
+import { SessionSnippet } from './SessionExcerpt'
+import { SessionEmptyState, SessionListSkeleton } from './SessionHistoryState'
+import { ThemedTooltip } from './ui/ThemedTooltip'
+import { TerminalPresetIcon } from './ui/TerminalPresetIcon'
 import styles from './SessionPanel.module.css'
-import { SessionEmptyState, SessionListSkeleton, SessionTurnsEmpty } from './SessionHistoryState'
-
-type Scope = 'workspace' | 'project' | 'all' | 'archived'
-
-/** L2 first-prompt cap: longer prompts clamp to this many lines until expanded. */
-const PROMPT_CLAMP_LINES = 4
-/** Prompts above this budget get the expand-to-full affordance. */
-const PROMPT_CLAMP_CHARS = 160
-const CARD_LOAD_THRESHOLD_PX = 120
 
 const SCOPE_KEYS = {
-  workspace: 'terminal:agentSession.scopeWorkspace',
-  project: 'terminal:agentSession.scopeProject',
-  all: 'terminal:agentSession.scopeAll',
-  archived: 'terminal:agentSession.scopeArchived',
+  all: 'agentSession.scopeAll',
+  project: 'agentSession.currentProject',
+  archived: 'agentSession.scopeArchived',
 } as const
+type Scope = keyof typeof SCOPE_KEYS
+const SPLIT_WIDTH = 760
+const LOAD_THRESHOLD = 120
+
+// Compare local calendar dates, including days on either side of a DST change.
+function dayNumber(date: Date) {
+  return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000
+}
+
+function groupFor(timestamp: string, today: number) {
+  const age = today - dayNumber(new Date(timestamp))
+  if (age <= 0) return 'agentSession.today'
+  if (age === 1) return 'agentSession.yesterday'
+  if (age < 7) return 'agentSession.pastWeek'
+  return 'agentSession.earlier'
+}
 
 const shortDates = {
   'zh-CN': new Intl.DateTimeFormat('zh-CN', { month: 'short', day: 'numeric' }),
@@ -53,20 +57,11 @@ function formatDate(iso: string, t: (k: string, opt?: Record<string, unknown>) =
   return Number.isFinite(d.getTime()) ? shortDates[language].format(d) : ''
 }
 
-const CARD_BORDER_SOFT = '1px solid var(--shell-border-soft)'
-
-// Note: transcript-only session reading and native continuation — see
-// .agents/notes/sessions/records/module.md
-
-/** Provider resume command; null when the record has no native identity. */
-function buildResumeCommand(session: AgentSessionSummary): string | null {
-  return buildProviderResumeCommand(session.engine, session.providerSessionId, session.transcriptPath)
-}
-
-export function SessionPanel({ active = true, initialScope = 'workspace', onOpenTerminal }: {
+// One selection owns the reader. See weave:sessions-records-history
+// and weave:sessions-records.
+export function SessionPanel({ active = true, initialScope = 'project' }: {
   active?: boolean
-  initialScope?: 'workspace' | 'all'
-  onOpenTerminal?: (terminalId: string) => void
+  initialScope?: 'project' | 'all'
 }) {
   const { t } = useI18n('terminal')
   const sessions = useSessionStore((s) => s.sessions)
@@ -80,62 +75,16 @@ export function SessionPanel({ active = true, initialScope = 'workspace', onOpen
   const scopeKey = useSessionStore((s) => s.scopeKey)
   const fetchSessions = useSessionStore((s) => s.fetchSessions)
   const subscribeToEvents = useSessionStore((s) => s.subscribeToEvents)
-  const clearWorkspaceScope = useSessionStore((s) => s.clearWorkspaceScope)
   const activeWorkspaceId = useWorkspaceStore((s) => s.activeWorkspaceId)
   const workspaces = useWorkspaceStore((s) => s.workspaces)
   const activeWorkspace = workspaces.find((w) => w.id === activeWorkspaceId)
-  // AC-10: card scope follows the active worktree path, not the workspace root.
-  const worktrees = useWorktreeStore((s) => (activeWorkspaceId ? (s.worktreesByWorkspace[activeWorkspaceId] ?? EMPTY_WORKTREE_LIST) : EMPTY_WORKTREE_LIST))
-  const activeWorktreePath = useWorktreeStore((s) => (activeWorkspaceId ? (s.activePaths[activeWorkspaceId] ?? null) : null))
-  const scopePath = activeWorktreePath ?? activeWorkspace?.path ?? null
-  const activeWorktree = worktrees.find((w) => w.path === scopePath) ?? null
-  const setUiForPath = useWorktreeStore((s) => s.setUiForPath)
-  // Single card expansion subscribes to uiByPath so toggles re-render.
-  const pathExpandedId = useWorktreeStore((s) =>
-    scopePath ? (s.uiByPath[scopePath]?.expandedSessionId ?? null) : null,
-  )
-  const [globalExpandedId, setGlobalExpandedId] = useState<string | null>(null)
-  const expandedId = scopePath ? pathExpandedId : globalExpandedId
-  const [scope, setScope] = useState<Scope>(initialScope)
-  const expectedScopeKey = scope === 'all' || scope === 'archived' ? scope
-    : scopePath ? `cwd:${scopePath}` : activeWorkspaceId ? `ws:${activeWorkspaceId}` : null
-  const [continueTarget, setContinueTarget] = useState<AgentSessionSummary | null>(null)
+  const worktree = useWorktreeStore(s => activeWorkspaceId ? s.activePaths[activeWorkspaceId] : null)
+  const scopePath = worktree ?? activeWorkspace?.path
+  const [chosenScope, setScope] = useState<Scope>(initialScope)
+  const scope = chosenScope === 'project' && !scopePath && !activeWorkspaceId ? 'all' : chosenScope
+  const expectedScopeKey = scope !== 'project' ? scope : scopePath ? `cwd:${scopePath}` : `ws:${activeWorkspaceId}`
   const [sourceError, setSourceError] = useState('')
   const [sourcesChecked, setSourcesChecked] = useState(false)
-  // Hooks can bind identity after the dialog opens. Explain the live record,
-  // rather than keeping a stale no-id snapshot while main will resume it.
-  const continueSource = continueTarget
-    ? sessions.find((session) => session.id === continueTarget.id) ?? continueTarget : null
-  const detailButton = useRef<HTMLButtonElement | null>(null)
-  const reader = useWorkbenchNavigation(state => state.sessionReader)
-  useLayoutEffect(() => {
-    if (!reader && detailButton.current) {
-      detailButton.current.focus({ preventScroll: true })
-      detailButton.current = null
-    }
-  }, [reader])
-
-  const handleReadDetail = useCallback(async (session: AgentSessionSummary, button: HTMLButtonElement, preview?: Promise<AgentSessionDetail | null>) => {
-    const navigation = useWorkbenchNavigation.getState()
-    const candidates = () => {
-      const current = useWorkspaceStore.getState()
-      return current.activeWorkspaceId === session.workspaceId ? current.terminals : current.terminalSnapshots[session.workspaceId]?.terminals ?? []
-    }
-    detailButton.current = button
-    const terminals = candidates()
-    if (!session.archived && terminals.length) {
-      const result = await window.electron.session.recent({
-        workspaceIds: [session.workspaceId], terminalIds: terminals.map(item => item.id),
-        historicalTerminalIds: [], sessionIds: [], hiddenSessionIds: [],
-      }).catch(() => null)
-      if (!button.isConnected || detailButton.current !== button || navigation !== useWorkbenchNavigation.getState()) return
-      const matches = candidates().filter(item => result?.bindings[item.id] === session.id)
-      const terminal = matches.find(item => item.id === useWorkspaceStore.getState().activeTerminalId) ?? matches.at(-1)
-      openWorkspaceSession(session, terminal, preview)
-      return
-    }
-    openWorkspaceSession(session, undefined, preview)
-  }, [])
   const [query, setQuery] = useState('')
   const search = query.trim().toLowerCase()
   const filter = useMemo(() => ({
@@ -143,31 +92,89 @@ export function SessionPanel({ active = true, initialScope = 'workspace', onOpen
       : scopePath ? { cwd: scopePath } : { workspaceId: activeWorkspaceId ?? undefined }),
     ...(search ? { search } : {}),
   }), [scope, scopePath, activeWorkspaceId, search])
+  const panelRef = useRef<HTMLDivElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
   const searchRef = useRef<HTMLInputElement>(null)
+  const [wide, setWide] = useState(false)
+  const [opened, setOpened] = useState(false)
+  const [hideList, setHideList] = useState(false)
+  const selection = useWorktreeStore(s => s.uiByPath[expectedScopeKey]?.selectedSessionId)
+  const [searchSelection, setSearchSelection] = useState<string>()
   const current = scopeKey === expectedScopeKey && (lastFilter?.search ?? '') === search
   const checkingSources = !sourcesChecked && counts?.all === 0 && counts.archived === 0 && !error
-  const pending = expectedScopeKey !== null && (!current || loading || checkingSources)
-  const visible = current && expectedScopeKey !== null ? sessions : []
+  const pending = !current || loading || checkingSources
+  const visible = pending ? [] : sessions
+  const selected = visible.find(item => item.id === (search ? searchSelection : selection)) ?? visible[0]
+  const showReader = !!selected && (wide || opened)
+  const single = !wide || hideList
+  const today = dayNumber(new Date())
 
-  // Note: open-card live refresh follows the same session:event — debounced
-  // so session update bursts reload the timeline once — see
-  // .agents/notes/sessions/records/session-timeline-v5.md
-  const [timelineTick, setTimelineTick] = useState(0)
+  useLayoutEffect(() => {
+    const panel = panelRef.current!
+    const resize = () => {
+      if (panel.clientWidth) setWide(panel.clientWidth >= SPLIT_WIDTH)
+    }
+    resize()
+    const observer = new ResizeObserver(resize)
+    observer.observe(panel)
+    return () => observer.disconnect()
+  }, [])
+
+  const select = useCallback((item: AgentSessionSummary) => {
+    if (search) setSearchSelection(item.id)
+    else useWorktreeStore.getState().setUiForPath(expectedScopeKey, { selectedSessionId: item.id })
+    if (!item.archived) useRecentSessions.getState().visit(sessionRecentKey(item.id), true)
+    setOpened(true)
+  }, [expectedScopeKey, search])
+
+  const focusSelection = useCallback(() => {
+    const button = listRef.current?.querySelector<HTMLButtonElement>('[aria-current]')
+    button?.focus({ preventScroll: true })
+    button?.scrollIntoView({ block: 'nearest' })
+  }, [])
+  const backToList = useCallback(() => {
+    setHideList(false)
+    setOpened(false)
+    requestAnimationFrame(focusSelection)
+  }, [focusSelection])
+
+  // The window back button and the history entry both return to the list first.
+  const listHidden = showReader && single
+  useLayoutEffect(() => {
+    if (!active || !listHidden) return
+    useWorkbenchNavigation.setState({ returnToSessionList: backToList })
+    return () => useWorkbenchNavigation.setState({ returnToSessionList: null })
+  }, [active, listHidden, backToList])
+
+  useLayoutEffect(() => {
+    setOpened(false)
+    setHideList(false)
+    setSearchSelection(undefined)
+    if (listRef.current) listRef.current.scrollTop = 0
+  }, [expectedScopeKey, search])
+
+  // A restored result can be below the fold after clearing a search.
+  const selectedId = selected?.id
+  useLayoutEffect(() => {
+    if (selectedId && !listHidden) listRef.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' })
+  }, [selectedId, listHidden])
+
+  // Keep the first visible selection stable when a background update reorders the list.
+  useLayoutEffect(() => {
+    if (!selected || !wide || search || selection === selected.id) return
+    useWorktreeStore.getState().setUiForPath(expectedScopeKey, { selectedSessionId: selected.id })
+  }, [expectedScopeKey, selected, selection, wide, search])
 
   // Read a fresh or cached first page before paint when the selected scope changes.
-  // See .agents/notes/sessions/records/session-open-stall.md
+  // See weave:sessions-records-history
   useLayoutEffect(() => {
     if (!active) return
-    setContinueTarget(null)
-    if (listRef.current) listRef.current.scrollTop = 0
-    if (expectedScopeKey === null) { clearWorkspaceScope(); return }
     void fetchSessions(filter, { silent: true, maxAgeMs: EXTERNAL_SESSION_SYNC_MS, firstPage: true })
     const timer = setTimeout(() => {
       void fetchSessions(filter, { silent: true, maxAgeMs: EXTERNAL_SESSION_SYNC_MS })
     }, EXTERNAL_SESSION_SYNC_MS)
     return () => clearTimeout(timer)
-  }, [active, fetchSessions, clearWorkspaceScope, expectedScopeKey, filter])
+  }, [active, fetchSessions, filter])
 
   const activeRef = useRef(active)
   useEffect(() => { activeRef.current = active }, [active])
@@ -194,105 +201,93 @@ export function SessionPanel({ active = true, initialScope = 'workspace', onOpen
     return () => { mounted = false; stop() }
   }, [])
 
-  const handleToggle = useCallback((sessionId: string) => {
-    if (!scopePath) {
-      setGlobalExpandedId(id => id === sessionId ? null : sessionId)
-      return
-    }
-    const current = useWorktreeStore.getState().uiByPath[scopePath]?.expandedSessionId ?? null
-    setUiForPath(scopePath, { expandedSessionId: current === sessionId ? null : sessionId })
-  }, [scopePath, setUiForPath])
-
   useEffect(() => active ? subscribeToEvents() : undefined, [active, subscribeToEvents])
 
-  useEffect(() => {
-    if (!active) return
-    let timer: ReturnType<typeof setTimeout> | null = null
-    const unsubscribe = window.electron.session.onEvent(() => {
-      if (timer) clearTimeout(timer)
-      timer = setTimeout(() => setTimelineTick((tick) => tick + 1), 600)
-    })
-    return () => {
-      if (timer) clearTimeout(timer)
-      unsubscribe()
-    }
-  }, [active])
-
+  const clearSearch = () => { setQuery(''); searchRef.current?.focus() }
+  const emptyState = !visible.length && !error && !sourceError &&
+    <SessionEmptyState search={Boolean(search)} archived={scope === 'archived'} counts={counts}
+      onClear={clearSearch} onBrowse={archived => setScope(archived ? 'archived' : 'all')} />
   return (
-    <div className={`flex flex-col h-full overflow-hidden ${styles.panelGround}`}>
-      <div className={styles.toolbar}>
-        <div className={styles.searchRow}>
-          <input
-            ref={searchRef}
-            className={styles.searchInput}
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder={t('terminal:agentSession.searchPlaceholder')}
-            aria-label={t('terminal:agentSession.searchPlaceholder')}
-          />
-          <HistorySourcesButton compact />
+    <div className={styles.browser} ref={panelRef} data-single={single || undefined}
+      data-workspace-transition={pending ? 'waiting' : 'idle'} aria-busy={pending}>
+      <div className={styles.sidebar} hidden={listHidden}>
+        <div className={styles.toolbar}>
+          <div className={styles.listHeading}>
+            <h1>{t('common:navigation.history')}</h1>
+            {current && !pending && <span>{total}</span>}
+            <HistorySourcesButton compact />
+          </div>
+          <div className={styles.searchField}>
+            <Search size={14} aria-hidden="true" />
+            <input ref={searchRef} value={query} onChange={event => setQuery(event.target.value)}
+              onKeyDown={event => {
+                if (event.nativeEvent.isComposing) return
+                if (event.key === 'Escape') clearSearch()
+                if (event.key === 'ArrowDown' || event.key === 'Enter') {
+                  event.preventDefault()
+                  if (event.key === 'Enter' && selected) select(selected)
+                  focusSelection()
+                }
+              }}
+              placeholder={t('agentSession.searchPlaceholder')} aria-label={t('agentSession.searchPlaceholder')} />
+            {query && visible.length > 0 && <Button type="button" variant="plain" onClick={clearSearch} aria-label={t('agentSession.clearSearch')}>
+              <X size={13} aria-hidden="true" />
+            </Button>}
+          </div>
+          <div className={styles.scopes}>
+            {(Object.keys(SCOPE_KEYS) as Scope[]).map(key => (
+              <ThemedTooltip key={key} label={key === 'project' ? scopePath : undefined}>
+                <Button variant="plain" type="button" aria-current={scope === key ? 'page' : undefined}
+                  disabled={key === 'project' && !scopePath && !activeWorkspaceId}
+                  onClick={() => setScope(key)}>
+                  {t(SCOPE_KEYS[key])}
+                </Button>
+              </ThemedTooltip>
+            ))}
+          </div>
         </div>
-        <div className={styles.scopeFilters}>
-          {(Object.keys(SCOPE_KEYS) as Scope[]).map((key) => (
-            <button
-              key={key}
-              className={styles.scopeTab}
-              aria-current={scope === key ? 'page' : undefined}
-              onClick={() => setScope(key)}
-            >
-              {t(SCOPE_KEYS[key])}
-            </button>
-          ))}
-          {scope !== 'all' && activeWorktree && (
-            <ThemedTooltip label={activeWorktree.path}>
-            <span className={styles.scopeContext}>
-              {activeWorktree.branch ?? activeWorktree.path}
-            </span>
-            </ThemedTooltip>
-          )}
-        </div>
-      </div>
-
-      <div className={styles.historyBody} data-workspace-transition={pending ? 'waiting' : 'idle'} aria-busy={pending}>
         <ScrollArea ref={listRef} className={styles.sessionList} data-refresh-content={active ? 'ready' : 'inactive'}
+          onKeyDown={event => {
+            if (!selected || !['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return
+            event.preventDefault()
+            const focused = (event.target as HTMLElement).closest<HTMLElement>('[data-session-id]')
+            if (!focused) return
+            const index = visible.findIndex(item => item.id === focused.dataset.sessionId)
+            const next = event.key === 'Home' ? 0 : event.key === 'End' ? visible.length - 1
+              : index + (event.key === 'ArrowDown' ? 1 : -1)
+            if (!visible[next]) return
+            const button = listRef.current?.querySelectorAll<HTMLButtonElement>('[data-session-id]')[next]
+            button?.focus()
+            if (wide) select(visible[next])
+          }}
           onScroll={event => {
             const list = event.currentTarget
             if (active && !pending && !error && list.scrollTop > 0
-              && list.scrollHeight - list.scrollTop - list.clientHeight <= CARD_LOAD_THRESHOLD_PX) void fetchNextPage()
+              && list.scrollHeight - list.scrollTop - list.clientHeight <= LOAD_THRESHOLD) void fetchNextPage()
           }}>
-          {current && error && !continueSource && <div className={styles.listError} role="alert">{error}
-            <Button variant="plain" className={styles.sessionAction} onClick={() => void fetchSessions(filter)}>{t('common:action.retry')}</Button>
+          {current && error && <div className={styles.listError} role="alert">{error}
+            <Button variant="plain" onClick={() => void fetchSessions(filter)}>{t('common:action.retry')}</Button>
           </div>}
           {sourceError && <div role="alert" className={styles.listError}>{sourceError}</div>}
-          {pending ? <SessionListSkeleton /> : !visible.length && !error && !sourceError
-            ? <SessionEmptyState search={Boolean(search)} archived={scope === 'archived'} counts={counts}
-                onClear={() => { setQuery(''); searchRef.current?.focus() }}
-                onBrowse={archived => setScope(archived ? 'archived' : 'all')} />
-            : null}
-          {!pending && visible.map((session) => (
-            <SessionCard
-              key={session.id}
-              session={session}
-              expanded={expandedId === session.id}
-              timelineTick={expandedId === session.id ? timelineTick : 0}
-              onToggle={handleToggle}
-              onContinue={setContinueTarget}
-              onDetail={handleReadDetail}
-              onOpenTerminal={onOpenTerminal}
-            />
-          ))}
-          {!pending && visible.length > 0 && visible.length < total &&
+          {pending ? <SessionListSkeleton /> : !wide && emptyState}
+          {visible.map((session, index) => {
+            const group = groupFor(session.updatedAt, today)
+            return <Fragment key={session.id}>
+              {(!index || group !== groupFor(visible[index - 1].updatedAt, today)) && <h2 className={styles.group}>{t(group)}</h2>}
+              <SessionRow session={session} selected={session === selected} onSelect={select} />
+            </Fragment>
+          })}
+          {visible.length > 0 && visible.length < total &&
             <Button variant="plain" type="button" className={styles.moreSessions} disabled={loadingMore} onClick={() => void fetchNextPage()}>
               {t(loadingMore ? 'agentSession.loading' : 'agentSession.loadMore')}
             </Button>}
         </ScrollArea>
       </div>
-
-      {continueSource && createPortal(
-        <SessionContinueDialog key={continueSource.id} session={continueSource}
-          onClose={() => setContinueTarget(null)} onOpenTerminal={onOpenTerminal} />,
-        document.body,
-      )}
+      {showReader && <RecentSessionReader key={selected.id} destination={{ session: selected, lastTurnOnly: false }}
+        history={{ single, backToList, hideList: () => setHideList(true) }} />}
+      {!selected && wide && <div className={styles.placeholder}>
+        {pending ? <div aria-hidden="true"><SessionListSkeleton compact /></div> : emptyState}
+      </div>}
     </div>
   )
 }
@@ -304,303 +299,33 @@ function statusLabel(status: AgentSessionSummary['status'], t: (k: string) => st
   return t('terminal:agentSession.statusInterrupted')
 }
 
-function turnKindLabel(kind: string, t: (k: string) => string): string {
-  if (kind === 'done') return t('terminal:agentSession.statusDone')
-  if (kind === 'failed') return t('terminal:agentSession.statusFailed')
-  return t('terminal:agentSession.statusInterrupted')
-}
-
-function baseNameOf(path: string): string {
-  return path.split(/[/\\]/).filter(Boolean).at(-1) ?? path
-}
-
-const SessionCard = memo(function SessionCard({
-  session,
-  expanded,
-  timelineTick,
-  onToggle,
-  onContinue,
-  onOpenTerminal,
-  onDetail,
-}: {
+const SessionRow = memo(function SessionRow({ session, selected, onSelect }: {
   session: AgentSessionSummary
-  expanded: boolean
-  timelineTick: number
-  onToggle: (sessionId: string) => void
-  onOpenTerminal?: (terminalId: string) => void
-  onContinue: (session: AgentSessionSummary) => void
-  onDetail: (session: AgentSessionSummary, button: HTMLButtonElement, preview?: Promise<AgentSessionDetail | null>) => void
+  selected: boolean
+  onSelect: (session: AgentSessionSummary) => void
 }) {
   const { t, currentLanguage } = useI18n('terminal')
-  const [detail, setDetail] = useState<AgentSessionDetail | null>(null)
-  const [detailLoading, setDetailLoading] = useState(true)
-  const bodyId = useId()
-  const [resuming, setResuming] = useState(false)
-  const [resending, setResending] = useState(false)
-  // L2 first-prompt display cap (AC-10): clamped until the reader asks for full text.
-  const [promptFull, setPromptFull] = useState(false)
-  const runContinue = useSessionStore((s) => s.continueSession)
-  // Do not build every collapsed card's controls and prompt sheets at startup.
-  // Retain a visited body so closing and reversing still animate continuously.
-  const [visited, setVisited] = useState(expanded)
-  const previewRequest = useRef<{
-    version: string
-    promise: Promise<AgentSessionDetail | null>
-  } | null>(null)
-  const previewVersion = JSON.stringify([
-    session.id, session.updatedAt, session.turnCount, session.status,
-    session.transcriptPath, timelineTick,
-  ])
-
-  useEffect(() => {
-    if (!expanded) return
-    setVisited(true)
-    let alive = true
-    // Reuse both pending and completed reads on rapid close/reopen. A changed
-    // summary or live-event tick invalidates this one-entry, per-card cache.
-    if (previewRequest.current?.version !== previewVersion) {
-      const request = {
-        version: previewVersion,
-        promise: window.electron.session.get(session.id).catch(() => null),
-      }
-      previewRequest.current = request
-      void request.promise.then((fetched) => {
-        if (!fetched && previewRequest.current === request) previewRequest.current = null
-      })
-    }
-    setDetailLoading(true)
-    void previewRequest.current.promise.then((fetched) => {
-      if (!alive) return
-      if (fetched) setDetail(fetched)
-      setDetailLoading(false)
-    })
-    return () => {
-      alive = false
-    }
-  }, [expanded, session.id, previewVersion])
-
-  const recentTurns = useMemo(() => {
-    const turns = detail?.turns ?? []
-    const ledgerTime = turns.at(-1)?.endedAt ?? ''
-    return detail?.transcriptPreview && (detail.transcriptUpdatedAt ?? '') >= ledgerTime
-      ? mergeTranscriptTurns([], detail.transcriptPreview, {
-        createdAt: detail.createdAt, updatedAt: detail.transcriptUpdatedAt ?? detail.updatedAt,
-      }) : turns.slice(-2)
-  }, [detail])
-  const resumeCommand = useMemo(() => buildResumeCommand(session), [session])
-  const iconPreset = sessionEnginePreset(session.engine)
-
-  // Note: expand motion retains visited bodies and animates grid rows; the
-  // closed body is inert — see .agents/notes/sessions/records/session-card-surface.md
-  // Note: compact list identity and optional prompt preview — see
-  // .agents/notes/sessions/records/session-card-surface.md
-
+  const preset = sessionEnginePreset(session.engine)
+  const engine = preset === 'shell' ? session.engine : getTerminalPresetMeta(preset).label
+  const title = session.title || engine
+  const preview = session.conversationPreview
+  const status = session.archived ? t('agentSession.archived') : statusLabel(session.status, t)
+  const turns = t('agentSession.turns', { count: session.turnCount })
   return (
-    <div
-      className={styles.cardSurface}
-      data-session-id={session.id}
-      data-expanded={expanded}
-    >
-      <div className={styles.cardHeading}>
-        <Button variant="plain" type="button" className={styles.cardHeader} aria-expanded={expanded} aria-controls={bodyId}
-          aria-label={expanded ? t('agentSession.collapse') : t('agentSession.expand')}
-          aria-description={session.title || session.engine}
-          onClick={() => onToggle(session.id)}>
-          <TerminalPresetIcon preset={iconPreset} alt={session.engine} style={{ width: 16, height: 16, flexShrink: 0 }} />
-          <span className={styles.cardTitle}>{session.title || session.engine}</span>
-          <ChevronDown className={styles.foldIcon} size={14} aria-hidden="true" />
-        </Button>
-        <Button variant="plain" type="button" className={styles.readAction} aria-haspopup="dialog"
-          aria-description={session.title || session.engine}
-          onClick={event => void onDetail(session, event.currentTarget, previewRequest.current?.version === previewVersion ? previewRequest.current.promise : undefined)}>
-          <BookOpen size={14} strokeWidth={1.6} aria-hidden="true" /><span>{t('agentSession.viewDetail')}</span>
-        </Button>
-      </div>
-      {session.conversationPreview && <div className={styles.promptPreview}>
-        <SessionSnippet text={session.conversationPreview} />
-      </div>}
-      <div className={styles.sessionMeta}>
-        <span style={{ textTransform: 'capitalize' }}>{session.engine}</span>
-        {session.external && <span>{t('agentSession.external')}</span>}
-        {session.identityConflict && <span title={t('agentSession.identityConflictHint')}>{t('agentSession.identityConflict')}</span>}
-        <span>{t('agentSession.turns', { count: session.turnCount })}</span>
-        <span>{session.archived ? t('agentSession.archived') : statusLabel(session.status, t)}</span>
+    <ThemedTooltip label={title}>
+      <Button variant="plain" type="button" className={styles.row} data-session-id={session.id}
+        aria-current={selected || undefined} tabIndex={selected ? 0 : -1}
+        aria-label={title} aria-description={[engine, status, turns, preview, session.cwd].filter(Boolean).join(' · ')}
+        onClick={() => onSelect(session)}>
+        <TerminalPresetIcon preset={preset} style={{ width: 15, height: 15 }} />
+        <span className={styles.rowTitle}>{title}</span>
         <time dateTime={session.updatedAt}>{formatDate(session.updatedAt, t, currentLanguage)}</time>
-      </div>
-
-      <div id={bodyId} className={styles.expand} data-open={expanded}>
-        <div className={styles.expandInner} {...(!expanded ? { inert: '' } : {})}>
-          {(expanded || visited) && <div style={{ marginTop: 10, paddingTop: 10, borderTop: CARD_BORDER_SOFT }}>
-            <div style={{ fontFamily: "'SF Mono', monospace", fontSize: 10, color: 'var(--shell-muted)', lineHeight: 1.8 }}>
-              <div>…/{baseNameOf(session.cwd)}{session.branch ? ` · ${session.branch}` : ''}</div>
-            </div>
-            {session.firstPrompt && (
-              <div className={styles.sheet} style={{ marginTop: 8, padding: '9px 10px' }}>
-                <div className="flex items-center" style={{ gap: 8, fontFamily: "'SF Mono', monospace", fontSize: 9.5, color: 'var(--shell-dim)', marginBottom: 6 }}>
-                  <span>{t('terminal:agentSession.firstPrompt')}</span>
-                  <span style={{ marginLeft: 'auto' }}>
-                    <SessionCopyButton text={session.firstPrompt} />
-                  </span>
-                </div>
-                <div
-                  style={{
-                    fontSize: 12,
-                    lineHeight: 1.6,
-                    color: 'var(--shell-text)',
-                    wordBreak: 'break-all',
-                    whiteSpace: 'pre-wrap',
-                    ...(session.firstPrompt.length > PROMPT_CLAMP_CHARS && !promptFull
-                      ? { display: '-webkit-box', WebkitLineClamp: PROMPT_CLAMP_LINES, WebkitBoxOrient: 'vertical' as const, overflow: 'hidden' }
-                      : {}),
-                  }}
-                >
-                  {session.firstPrompt}
-                </div>
-                {session.firstPrompt.length > PROMPT_CLAMP_CHARS && (
-                  <button
-                    type="button"
-                    onClick={() => setPromptFull((open) => !open)}
-                    className={styles.cardAction}
-                    style={{
-                      marginTop: 4,
-                      padding: 0,
-                      border: 0,
-                      background: 'transparent',
-                      color: 'var(--shell-text)',
-                      fontSize: 10,
-                      fontFamily: "'SF Mono', monospace",
-                      cursor: 'pointer',
-                    }}
-                  >
-                    {promptFull ? t('terminal:agentSession.collapse') : t('terminal:agentSession.expand')}
-                  </button>
-                )}
-              </div>
-            )}
-            <div className={styles.sheet} style={{ marginTop: 8, display: 'flex', flexDirection: 'column', padding: '2px 10px' }}>
-              <div style={{ fontFamily: "'SF Mono', monospace", fontSize: 9.5, color: 'var(--shell-dim)', padding: '8px 0 0' }}>
-                {t('terminal:agentSession.recentTurns')}
-              </div>
-              {!detail ? (
-                <div className={styles.inlineStatus}>{detailLoading ? <SessionListSkeleton compact /> : t('agentSession.unavailable')}</div>
-              ) : recentTurns.length === 0 ? (
-                <SessionTurnsEmpty compact />
-              ) : (
-                recentTurns.map((turn, index) => {
-                  const question = turn.prompt
-                  return (
-                    <div key={turn.id} style={{ padding: '8px 0', borderTop: '1px solid var(--shell-border-soft)' }}>
-                      <div className="flex items-center" style={{ gap: 6, fontFamily: "'SF Mono', monospace", fontSize: 9.5, color: 'var(--shell-dim)', marginBottom: 4 }}>
-                        <span>{t('agentSession.turnLabel', { count: Math.max(0, session.turnCount - recentTurns.length) + index + 1 })} · {formatDate(turn.startedAt, t, currentLanguage)}</span>
-                        <span style={{ color: turn.kind === 'done' ? 'var(--shell-muted)' : 'var(--shell-diff-del)', border: '1px solid var(--shell-border)', borderRadius: 3, padding: '0 5px' }}>
-                          {turnKindLabel(turn.kind, t)}
-                        </span>
-                      </div>
-                      {question && (
-                        <div style={{ fontSize: 11.5, lineHeight: 1.6, color: 'var(--shell-text)', wordBreak: 'break-all', whiteSpace: 'pre-wrap', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
-                          {question}
-                        </div>
-                      )}
-                      {turn.excerpt && (
-                        <div className={styles.answerSnippet}>
-                          <SessionSnippet text={turn.excerpt} />
-                        </div>
-                      )}
-                    </div>
-                  )
-                })
-              )}
-            </div>
-            <div className={styles.sessionActions}>
-              {session.archived && !canOfferSessionResume(session) ? null : (
-                <>
-                  {canOfferSessionResume(session) && (
-                    resumeCommand ? (
-                      <button
-                        onClick={() => {
-                          if (resuming) return
-                          setResuming(true)
-                          void runContinue(session.id, undefined, 'resume').then(result => { if ('terminalId' in result) onOpenTerminal?.(result.terminalId) }).finally(() => setResuming(false))
-                        }}
-                        disabled={resuming}
-                        className={`${styles.sessionAction} ${styles.resumeAction}`}
-                        aria-busy={resuming}
-                      >
-                        {t('terminal:agentSession.resume')}
-                      </button>
-                    ) : (
-                      <ThemedTooltip label={t('terminal:agentSession.resumeUnavailable')}>
-                      <button
-                        disabled
-                        className={`${styles.sessionAction} ${styles.resumeAction}`}
-                      >
-                        {t('terminal:agentSession.resume')}
-                      </button>
-                      </ThemedTooltip>
-                    )
-                  )}
-                  {!session.archived && <button
-                    onClick={() => onContinue(session)}
-                    className={styles.sessionAction}
-                  >
-                    {t('terminal:agentSession.continue')}
-                  </button>}
-                </>
-              )}
-            </div>
-            {detail?.pendingHandoff && (
-              <div
-                style={{
-                  marginTop: 8, padding: '7px 9px',
-                  border: '1px dashed var(--shell-border)', borderRadius: 4, lineHeight: 1.6,
-                }}
-              >
-                <div style={{ fontSize: 10.5, color: 'var(--shell-dim)' }}>
-                  {detail.pendingHandoffState === 'failed'
-                    ? t('terminal:agentSession.handoffFailed')
-                    : t('terminal:agentSession.handoffUnconfirmed')}
-                </div>
-                <button
-                  onClick={() => {
-                    if (resending) return
-                    setResending(true)
-                    void window.electron.session
-                      .resendHandoff(session.id)
-                      .finally(() => setResending(false))
-                  }}
-                  disabled={resending}
-                  className="rounded cursor-pointer"
-                  style={{
-                    marginTop: 6, height: 22, padding: '0 12px', fontSize: 10,
-                    border: '1px solid var(--control-border)', background: 'transparent',
-                    color: 'var(--shell-text)', opacity: resending ? 0.6 : 1,
-                  }}
-                >
-                  {t('terminal:agentSession.handoffResend')}
-                </button>
-              </div>
-            )}
-            <div style={{ fontSize: 10, color: 'var(--shell-dim)', marginTop: 7, lineHeight: 1.6 }}>
-              {t('terminal:agentSession.detailHint', { count: session.turnCount })}
-            </div>
-            {session.archived && (
-              <div
-                style={{
-                  fontSize: 10.5, color: 'var(--shell-dim)', marginTop: 8, padding: '7px 9px',
-                  border: '1px dashed var(--shell-border)', borderRadius: 4, lineHeight: 1.6,
-                }}
-              >
-                {t('terminal:agentSession.archivedHint')}
-              </div>
-            )}
-            {session.external === true && !session.archived && (
-              <div style={{ fontSize: 10, color: 'var(--shell-dim)', marginTop: 6, lineHeight: 1.6 }}>
-                {t('terminal:agentSession.externalHint')}
-              </div>
-            )}
-          </div>}
-        </div>
-      </div>
-    </div>
+        <span className={styles.preview}>
+          {session.identityConflict && <span>{t('agentSession.identityConflict')} · </span>}
+          {session.status !== 'done' && !session.archived && <span>{status} · </span>}
+          {preview ? <SessionSnippet text={preview} /> : [turns, session.branch || session.cwd].filter(Boolean).join(' · ')}
+        </span>
+      </Button>
+    </ThemedTooltip>
   )
 })

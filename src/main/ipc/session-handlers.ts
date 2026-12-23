@@ -21,7 +21,7 @@ import { parseRuntimeResource } from '../../shared/workspace-runtime'
 // hundreds of transcript files for ~60s. Overlapping passes redo the same
 // work and emit duplicate event bursts, so concurrent callers share one
 // in-flight pass instead of starting their own.
-// See .agents/notes/sessions/records/session-flicker-storm.md
+// See weave:sessions-records-history
 let scanInFlight: Promise<ExternalScanSummary> | null = null
 
 export async function refreshExternalSessionSources(): Promise<void> {

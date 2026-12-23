@@ -3,7 +3,7 @@ import { ChevronUp, ChevronDown } from 'lucide-react'
 import { focusTerminal, scrollTerminalPage, subscribeTerminalNavigation, terminalViewportState } from '@/lib/terminal-navigation'
 import { useI18n } from '@/i18n/useI18n'
 
-// Note: .agents/notes/terminal/terminal-scrollback-navigation.md
+// weave:terminal-scroll
 export function TerminalScrollControls({ terminalId, focused }: { terminalId: string; focused: boolean }) {
   const { t } = useI18n('terminal')
   const viewport = useSyncExternalStore(subscribeTerminalNavigation, () => terminalViewportState(terminalId))

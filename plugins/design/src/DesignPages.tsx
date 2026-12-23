@@ -1,4 +1,4 @@
-// Note: .agents/notes/plugins/design/requirements/design-plugin-live-preview.md
+// weave:plugins-design-design-preview
 import { Button, Input } from '@janusx/ui'
 import { Check, FolderOpen, Pencil, Plus, Unlink } from 'lucide-react'
 import { useState } from 'react'

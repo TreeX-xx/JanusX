@@ -24,6 +24,22 @@ export function inspectDesign(port, previous, signal) {
   let pickPoint = null
   let pointerUp = null
   let animation = 0
+  let anchors = []
+  let lastLayout = ''
+
+  function resolve(target) {
+    if (!target?.selector) return null
+    let node
+    try { node = document.querySelector(target.selector) } catch { return null }
+    return node && node.localName === target.tag && describe(node).label === target.label ? node : null
+  }
+  function anchor(node) {
+    if (!node?.isConnected || !node.getClientRects().length) return null
+    const { top, bottom, left, right } = node.getBoundingClientRect()
+    const { innerWidth: w, innerHeight: h } = window
+    if (!w || !h || right < 0 || left > w || bottom < 0 || top > h) return null
+    return { x: Math.min(right / w, 1), y: Math.max(top / h, 0), bottom: Math.min(bottom / h, 1) }
+  }
 
   function paint(box, node) {
     if (!node?.isConnected) { box.style.display = 'none'; return }
@@ -46,10 +62,22 @@ export function inspectDesign(port, previous, signal) {
     selectionDirty = false
     paint(selectedBox, selected)
     paint(hoverBox, hovered === selected ? null : hovered)
+    if (!selected && !anchors.length && lastLayout === 'empty') return
+    const layout = { type: 'anchors', selected: anchor(selected), pins: anchors.map(anchor) }
+    const encoded = !selected && !anchors.length ? 'empty' : JSON.stringify(layout)
+    if (lastLayout !== encoded) { lastLayout = encoded; port.postMessage(layout) }
   }
   function schedule() { if (!animation) animation = requestAnimationFrame(draw) }
   const resize = new ResizeObserver(schedule)
-  const changes = new MutationObserver(() => { selectionDirty = true; schedule() })
+  const pinResize = new ResizeObserver(schedule)
+  let targets = []
+  function refreshPins() {
+    pinResize.disconnect()
+    anchors = targets.map(resolve)
+    for (const node of anchors) if (node) pinResize.observe(node)
+    schedule()
+  }
+  const changes = new MutationObserver(() => { selectionDirty = true; refreshPins() })
   changes.observe(document.body, { childList: true, characterData: true, subtree: true,
     attributeFilter: ['id', 'aria-label', 'title', 'alt', 'hidden', 'aria-hidden', 'contenteditable'] })
   function label(node) {
@@ -155,6 +183,18 @@ export function inspectDesign(port, previous, signal) {
   window.addEventListener('keyup', e => { if (e.key !== 'Tab') block(e) }, options)
   function viewportChanged() { pickPoint = null; hovered = null; schedule() }
   port.addEventListener('message', ({ data }) => {
+    if (data?.type === 'watch' && Array.isArray(data.targets)) {
+      targets = data.targets.slice(0, 20)
+      lastLayout = ''
+      refreshPins()
+      return
+    }
+    if (data?.type === 'reveal') {
+      const node = resolve(targets[data.index])
+      if (node) { node.scrollIntoView({ block: 'nearest' }); select(node) }
+      else { refreshPins(); port.postMessage({ type: 'unavailable' }) }
+      return
+    }
     if (data !== 'precise' && data !== 'control') return
     precise = data === 'precise'
     embedded.textContent = precise ? embeddedRules + iconRules : embeddedRules
@@ -165,15 +205,12 @@ export function inspectDesign(port, previous, signal) {
   signal.addEventListener('abort', () => {
     changes.disconnect()
     resize.disconnect()
+    pinResize.disconnect()
     cancelAnimationFrame(animation)
     selectedBox.remove()
     hoverBox.remove()
     embedded.remove()
   }, { once: true })
 
-  let restored = null
-  if (previous?.selector) {
-    try { restored = document.querySelector(previous.selector) } catch { /* An edited component can invalidate its selector. */ }
-  }
-  select(restored && restored.localName === previous.tag && describe(restored).label === previous.label ? restored : null)
+  select(resolve(previous))
 }

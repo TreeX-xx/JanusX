@@ -1,4 +1,4 @@
-// Note: session supervision through one gateway, never the machine — see .agents/notes/remote/remote-control.md
+// session supervision through one gateway, never the machine — see weave:remote-gateway
 import { createHash } from 'node:crypto'
 import type { CompanionActionTokens } from './action-token'
 import type { CompanionAuditStore } from './audit-store'

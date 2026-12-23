@@ -52,7 +52,7 @@ function legacyEdition(state: RoundtableState) {
 }
 
 /** Only an authored edition or an existing conclusion is publishable. Source records stay in the journal.
- * Note: .agents/notes/agent/roundtable/ideas/roundtable-discussion-mode.md */
+ * weave:agent-roundtable */
 export function projectRoundtableMinutes(state: RoundtableState): (RoundtableMinutesDocument & { roundNumber: number }) | null {
   const edition = authoredEdition(state) ?? legacyEdition(state)
   if (!edition) return null

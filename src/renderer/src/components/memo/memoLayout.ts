@@ -33,7 +33,7 @@ export interface MemoIslandLayout {
 const INLINE_FILES_MIN_WIDTH = 430
 
 /** The dock owns the chat frame. Only place the memo around its visible bounds.
- * Note: .agents/notes/knowledge/memo/user-todo-janus.md */
+ * weave:knowledge-memo */
 export function layoutMemoIslands({ main, viewportHeight, previousMode, allowStacked = true }: {
   main: MemoPanelBox
   viewportHeight: number

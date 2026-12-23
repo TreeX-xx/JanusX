@@ -257,7 +257,7 @@ export async function getLog(cwd: string, maxCount = 50) {
   })
 }
 
-// Note: .agents/notes/workspace/git-workbench.md — graph pages use real parents
+// weave:workspace-git — graph pages use real parents
 // and refuse to append across a changed set of refs.
 export async function getHistory(cwd: string, query: GitHistoryQuery): Promise<GitHistoryPage> {
   if (!query || !['current', 'all'].includes(query.scope)) throw new Error('Invalid history scope')
@@ -318,7 +318,7 @@ export async function getChangeDiff(cwd: string, path: string, staged: boolean) 
   return runBoundedGit(cwd, args, CHANGE_PREVIEW_BYTES, undefined, file.status === '??')
 }
 
-// Note: .agents/notes/workspace/git-workbench.md — each row reads its own Git layer.
+// weave:workspace-git — each row reads its own Git layer.
 export async function getChangeSource(cwd: string, path: string, staged: boolean): Promise<GitChangeSource> {
   const file = await getChangedFile(cwd, path, staged)
   const version = file.status === 'UU' ? 'worktree'

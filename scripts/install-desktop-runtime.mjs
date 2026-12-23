@@ -1,4 +1,4 @@
-// Note: development runtime setup — see .agents/notes/desktop/release/reproducible-verification.md
+// development runtime setup — see weave:desktop-release-build-inputs
 import { execFileSync } from 'node:child_process'
 import { chmodSync, existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'

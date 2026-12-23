@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Note: .agents/notes/workbench/browser/browser-control.md
+// weave:workbench-browser-control
 import { Server } from '@modelcontextprotocol/sdk/server/index.js'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js'

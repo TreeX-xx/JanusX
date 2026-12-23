@@ -1,4 +1,4 @@
-// Note: automatic capacity first, manual fallback after refresh — see .agents/notes/agent/models/model-registry.md
+// automatic capacity first, manual fallback after refresh — see weave:agent-models-registry
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useI18n } from '@/i18n/useI18n'
 import { getChatModelBudget, refreshModelCatalog } from '@/services/llm'

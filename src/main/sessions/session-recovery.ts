@@ -1,5 +1,5 @@
 // Note: provider identity and store preflight for native session recovery — see
-// .agents/notes/sessions/records/session-resume-detail.md
+// weave:sessions-records-resume
 import { access, readdir, stat } from 'node:fs/promises'
 import { constants } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'

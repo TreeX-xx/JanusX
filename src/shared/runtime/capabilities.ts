@@ -1,4 +1,4 @@
-// Note: .agents/notes/desktop/platform-runtime-boundaries.md
+// weave:desktop-platforms
 import { supportsConversation } from '@janus-agent/janus-agent/superagent/contracts/conversation-display'
 import type { RuntimeIdentity } from './contracts'
 

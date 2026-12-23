@@ -1,7 +1,7 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { randomBytes } from 'node:crypto'
 import { readFile, realpath, stat } from 'node:fs/promises'
-import { extname, isAbsolute, relative, resolve, sep, posix } from 'node:path'
+import { dirname, extname, isAbsolute, relative, resolve, sep, posix } from 'node:path'
 import type { FilePreviewLease, HtmlPreviewRequest, HtmlPreviewLease } from '../../shared/ipc/workspace'
 import { resolveRuntimeResource, runtimeRequest } from '../workspace/runtime'
 import type { ExternalWorkspaceRuntime } from '../../shared/workspace-runtime'
@@ -20,7 +20,10 @@ const MIME: Record<string, string> = {
 
 export type LocalModuleReader = (root: string, parts: string[], observe: (file: string) => void) => Promise<string | Buffer | { location: string }>
 
-interface Entry { modules?: LocalModuleReader; owner: number; root: string; document: string; content?: string; onRead?: (file: string) => void; runtime?: ExternalWorkspaceRuntime }
+// weave:agent-html-preview — message frames read a bounded document from disk, never an editor draft.
+const CHAT_HTML_LIMIT = 5 * 1024 * 1024
+
+interface Entry { conversation?: boolean; modules?: LocalModuleReader; owner: number; root: string; document: string; content?: string; onRead?: (file: string) => void; runtime?: ExternalWorkspaceRuntime }
 interface VideoEntry { owner: number; video: WebmSource; controller: AbortController }
 
 function isInside(root: string, file: string): boolean {
@@ -62,6 +65,7 @@ export class HtmlPreviewServer {
   }
 
   async open(owner: number, request: HtmlPreviewRequest): Promise<HtmlPreviewLease> {
+    if (request?.conversation === true) return this.openDocument(owner, request)
     if (typeof request?.content !== 'string') throw new Error('Invalid HTML preview request')
     if (Buffer.byteLength(request.content) > MAX_BYTES) throw new Error('HTML preview exceeds 64 MiB')
     return this.openDocument(owner, request, request.content)
@@ -87,6 +91,7 @@ export class HtmlPreviewServer {
   private async openDocument(owner: number, request: Omit<HtmlPreviewRequest, 'content'>, content?: string, onRead?: (file: string) => void, modules?: LocalModuleReader): Promise<HtmlPreviewLease> {
     if (typeof request.workspacePath !== 'string' || typeof request.documentPath !== 'string') throw new Error('Invalid HTML preview path')
     const remote = await resolveRuntimeResource(request.workspacePath)
+    const conversation = request.conversation === true
     let root: string, document: string
     if (remote) {
       const file = await resolveRuntimeResource(request.documentPath)
@@ -94,25 +99,30 @@ export class HtmlPreviewServer {
       root = remote.path; document = file.path
       const path = posix.relative(root, document)
       if (!path || path === '..' || path.startsWith('../')) throw new Error('Preview document is outside the workspace')
-      const info = await runtimeRequest<{ isFile: boolean }>(remote.runtime, 'fs.stat', { root, path })
+      const info = await runtimeRequest<{ isFile: boolean; size: number }>(remote.runtime, 'fs.stat', { root, path })
       if (!info.isFile) throw new Error('Preview requires a file')
+      if (conversation && info.size > CHAT_HTML_LIMIT) throw new Error('Conversation HTML exceeds 5 MiB')
     } else {
       ;[root, document] = await Promise.all([realpath(resolve(request.workspacePath)), realpath(resolve(request.documentPath))])
       if (!isInside(root, document)) throw new OutsidePreviewWorkspace()
-      if (!(await stat(root)).isDirectory() || !(await stat(document)).isFile()) throw new Error('Preview requires a file')
+      const info = await stat(document)
+      if (!(await stat(root)).isDirectory() || !info.isFile()) throw new Error('Preview requires a file')
+      if (conversation && info.size > CHAT_HTML_LIMIT) throw new Error('Conversation HTML exceeds 5 MiB')
     }
     if (![ '.html', '.htm' ].includes(extname(document).toLowerCase())) throw new Error('Preview requires an HTML document')
     if ([...this.entries.values()].filter(entry => entry.owner === owner).length >= 32) throw new Error('Too many HTML previews')
+    // Narrow the resource root after authorization, including for .cache/visualize exports.
+    if (conversation) root = remote ? posix.dirname(document) : dirname(document)
     const origin = await this.start()
     const id = randomBytes(24).toString('hex')
-    this.entries.set(id, { owner, root, document, content, onRead, modules, runtime: remote?.runtime })
+    this.entries.set(id, { owner, conversation, root, document, content, onRead, modules, runtime: remote?.runtime })
     const path = (remote ? posix.relative(root, document).split('/') : relative(root, document).split(sep)).map(encodeURIComponent).join('/')
     return { id, url: `${origin}/${id}/${path}` }
   }
 
   update(owner: number, id: string, content: string): void {
     const entry = this.entries.get(id)
-    if (!entry || entry.owner !== owner || 'video' in entry) throw new Error('HTML preview is unavailable')
+    if (!entry || entry.owner !== owner || 'video' in entry || entry.conversation) throw new Error('HTML preview is unavailable')
     if (typeof content !== 'string' || Buffer.byteLength(content) > MAX_BYTES) throw new Error('Invalid HTML preview content')
     entry.content = content
   }
@@ -180,6 +190,10 @@ export class HtmlPreviewServer {
       if (!entry.runtime && !isInside(entry.root, file)) { response.writeHead(403).end(); return }
       const mime = MIME[extname(file).toLowerCase()]
       if (!mime) { response.writeHead(415).end(); return }
+      if (entry.conversation && file !== entry.document && !/^(?:image\/|font\/|text\/(?:css|javascript))/.test(mime)) {
+        response.writeHead(403).end(); return
+      }
+      const limit = entry.conversation ? CHAT_HTML_LIMIT : MAX_BYTES
       if (!entry.runtime && mime === 'video/webm') {
         const video = await openLocalWebm(file)
         try {
@@ -195,22 +209,33 @@ export class HtmlPreviewServer {
       if (entry.runtime) {
         const path = posix.relative(entry.root, file)
         const info = await runtimeRequest<{ isFile: boolean; size: number }>(entry.runtime, 'fs.stat', { root: entry.root, path })
-        if (!info.isFile || info.size > MAX_BYTES) { response.writeHead(413).end(); return }
+        if (!info.isFile || info.size > limit) { response.writeHead(413).end(); return }
         body = file === entry.document && entry.content !== undefined ? Buffer.from(entry.content) : Buffer.from((await runtimeRequest<{ base64: string }>(entry.runtime, 'fs.binary', { root: entry.root, path })).base64, 'base64')
       } else {
         const info = await stat(file)
-        if (!info.isFile() || info.size > MAX_BYTES) { response.writeHead(413).end(); return }
+        if (!info.isFile() || info.size > limit) { response.writeHead(413).end(); return }
         body = file === entry.document && entry.content !== undefined ? Buffer.from(entry.content) : await readFile(file)
       }
-      if (body.length > MAX_BYTES) { response.writeHead(413).end(); return }
+      if (body.length > limit) { response.writeHead(413).end(); return }
       if (!entry.runtime && this.entries.get(id) === entry) entry.onRead?.(file)
       if (mime === 'video/webm') {
         await serveWebm(request, response, { data: body, size: body.length })
         return
       }
+      // Restrict scripts and assets to this lease. The outer chat frame also confines navigation.
+      const base = this.origin + '/' + id + '/'
+      const policy = [
+        "sandbox allow-scripts", "default-src 'none'", "base-uri 'none'", "form-action 'none'",
+        "script-src 'unsafe-inline' " + base, "style-src 'unsafe-inline' " + base,
+        "img-src data: blob: " + base, "font-src data: " + base, "frame-src about:",
+      ].join('; ')
       response.writeHead(200, {
+        ...(entry.conversation && {
+          'Content-Security-Policy': policy,
+          'X-DNS-Prefetch-Control': 'off',
+        }),
         'Content-Type': mime, 'Content-Length': body.length, 'Cache-Control': 'no-store',
-        'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin',
+        'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': entry.conversation ? 'no-referrer' : 'same-origin',
       })
       response.end(request.method === 'HEAD' ? undefined : body)
     } catch {

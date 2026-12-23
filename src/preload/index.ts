@@ -1,3 +1,5 @@
+import { WINDOW_PREVIEW, type WindowPreviewAPI } from '../shared/ipc/window-preview'
+import { DICTATION, type DictationAPI } from '../shared/ipc/dictation'
 import { PICKER_CHANNELS, type ElementPickerAPI } from '../shared/element-picker'
 import { PET, type JanusPetAPI, type PetCommand } from '../shared/ipc/janus-pet'
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
@@ -183,8 +185,8 @@ function subscribeIpcEvent<T>(channel: string, callback: (event: T) => void): ()
   return () => ipcRenderer.removeListener(channel, handler)
 }
 
-// Route in the isolated world before contextBridge clones a transcript or PTY
-// buffer for each pane. Unscoped subscribers continue to receive every event.
+// Route in the isolated world before contextBridge clones a transcript, PTY
+// buffer or usage update for each pane. Unscoped subscribers receive every event.
 function terminalEvents<T extends { id: string }>(channel: string, changed?: (ids: Array<string | null>) => void) {
   const subscribers = new Set<{ id: string | null; callback: (event: T) => void }>()
   let off: (() => void) | undefined
@@ -220,6 +222,7 @@ const terminalAPI: TerminalAPI = {
     ids => ipcRenderer.send(TERMINAL_SEND_CHANNELS.conversationInterest, ids)),
   onCodexQuota: callback => subscribeIpcEvent(TERMINAL_EVENT_CHANNELS.codexQuota, callback),
   codexFigma: (id, threadId, epoch, action) => ipcRenderer.invoke(TERMINAL_INVOKE_CHANNELS.codexFigma, { id, threadId, epoch, action }),
+  codexPrediction: (id, request) => ipcRenderer.invoke(TERMINAL_INVOKE_CHANNELS.codexPrediction, { id, request }),
   readCodexQuota: (id, reason) => ipcRenderer.invoke(TERMINAL_INVOKE_CHANNELS.readCodexQuota, { id, reason }),
   warmup: (request) => ipcRenderer.invoke(TERMINAL_INVOKE_CHANNELS.warmup, request),
   create: (request) => ipcRenderer.invoke(TERMINAL_INVOKE_CHANNELS.create, request),
@@ -233,7 +236,7 @@ const terminalAPI: TerminalAPI = {
   onFocus: (callback) => subscribeIpcEvent(TERMINAL_EVENT_CHANNELS.focus, callback),
   onCreated: (callback) => subscribeIpcEvent(TERMINAL_EVENT_CHANNELS.created, callback),
   onStatus: (callback) => subscribeIpcEvent(TERMINAL_EVENT_CHANNELS.status, callback),
-  onTelemetry: (callback) => subscribeIpcEvent(TERMINAL_EVENT_CHANNELS.telemetry, callback),
+  onTelemetry: terminalEvents(TERMINAL_EVENT_CHANNELS.telemetry),
   onTurnChanges: (callback) => subscribeIpcEvent(TERMINAL_EVENT_CHANNELS.turnChanges, callback),
 }
 
@@ -597,9 +600,14 @@ const superAgentAPI: SuperAgentAPI = {
   onScheduleChanged: callback => subscribeIpcEvent(SUPERAGENT_CHANNELS.scheduleChanged, callback),
   projectWorkflows: workspaceId => ipcRenderer.invoke(SUPERAGENT_CHANNELS.projectWorkflows, workspaceId),
   projectWorkflow: (workspaceId, id, version) => ipcRenderer.invoke(SUPERAGENT_CHANNELS.projectWorkflow, workspaceId, id, version),
+  saveProjectWorkflow: input => ipcRenderer.invoke(SUPERAGENT_CHANNELS.saveProjectWorkflow, input),
+  deleteProjectWorkflow: input => ipcRenderer.invoke(SUPERAGENT_CHANNELS.deleteProjectWorkflow, input),
+  projectWorkflowTopics: (workspaceId, query) => ipcRenderer.invoke(SUPERAGENT_CHANNELS.projectWorkflowTopics, workspaceId, query),
+  projectWorkflowSources: (workspaceId, refs) => ipcRenderer.invoke(SUPERAGENT_CHANNELS.projectWorkflowSources, workspaceId, refs),
   onProjectWorkflowsChanged: callback => subscribeIpcEvent(SUPERAGENT_CHANNELS.projectWorkflowsChanged, callback),
   workflows: workspaceId => ipcRenderer.invoke(SUPERAGENT_CHANNELS.workflows, workspaceId),
   controlWorkflow: control => ipcRenderer.invoke(SUPERAGENT_CHANNELS.controlWorkflow, control),
+  decideWorkflow: selection => ipcRenderer.invoke(SUPERAGENT_CHANNELS.decideWorkflow, selection),
   onWorkflowsChanged: callback => subscribeIpcEvent(SUPERAGENT_CHANNELS.workflowsChanged, callback),
 }
 
@@ -846,7 +854,27 @@ const pluginAPI: PluginHostAPI = {
   onEvent: callback => subscribeIpcEvent(PLUGIN_CHANNELS.event, callback),
 }
 
+const platform = process.platform
+const windowsDictation = platform === 'win32' && process.arch === 'x64'
 contextBridge.exposeInMainWorld('electron', {
+  windowPreview: platform === 'darwin' && Number(process.getSystemVersion?.().split('.')[0]) >= 14 ? {
+    open: owner => ipcRenderer.send(WINDOW_PREVIEW.open, owner),
+    onOwners: listener => subscribeIpcEvent(WINDOW_PREVIEW.owners, listener),
+    layout: anchors => ipcRenderer.send(WINDOW_PREVIEW.layout, anchors),
+    act: action => ipcRenderer.send(WINDOW_PREVIEW.action, action),
+    onChange: listener => subscribeIpcEvent(WINDOW_PREVIEW.changed, listener),
+    list: request => ipcRenderer.invoke(WINDOW_PREVIEW.list, request),
+    frame: (session, id, pid) => ipcRenderer.invoke(WINDOW_PREVIEW.frame, session, id, pid),
+    stop: session => ipcRenderer.send(WINDOW_PREVIEW.stop, session),
+  } satisfies WindowPreviewAPI : undefined,
+  dictation: platform === 'darwin' || windowsDictation ? {
+    component: windowsDictation ? {
+      manage: action => ipcRenderer.invoke(DICTATION.component, action),
+      onProgress: listener => subscribeIpcEvent(DICTATION.progress, listener),
+    } : undefined,
+    command: command => ipcRenderer.send(DICTATION.command, command),
+    onUpdate: listener => subscribeIpcEvent(DICTATION.update, listener),
+  } satisfies DictationAPI : undefined,
   controls: {
     clients: kind => ipcRenderer.invoke(CONTROL_CHANNELS.clients, kind),
     changeClient: (input, kind) => ipcRenderer.invoke(CONTROL_CHANNELS.changeClient, input, kind),
@@ -904,9 +932,9 @@ contextBridge.exposeInMainWorld('electron', {
     dismiss: () => ipcRenderer.invoke(WORKSPACE_STORAGE_CHANNELS.dismiss),
   } satisfies WorkspaceStorageAPI,
   /*-- 同步暴露平台与 Windows build 号，供渲染端构造 xterm windowsPty 用 --*/
-  platform: process.platform,
+  platform,
   windowsBuild:
-    process.platform === 'win32' ? Number(process.getSystemVersion?.().split('.')[2]) || undefined : undefined,
+    platform === 'win32' ? Number(process.getSystemVersion?.().split('.')[2]) || undefined : undefined,
 
   /*-- Janus 人格 prompt 单一来源：主进程 Analyzer 与渲染层 JanusChat 共用 --*/
   janusPersona: JANUS_PERSONA,

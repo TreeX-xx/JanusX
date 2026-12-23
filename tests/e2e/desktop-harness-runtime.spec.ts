@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path'
 import { SUPPORTED_HARNESS_PROFILE } from '@janus-agent/harness-node'
 import { createDesktopTestEnv } from './desktop-test-env'
 
-// Note: .agents/notes/blueprint/workflowx-v2-adoption.md
+// weave:blueprint-documents-legacy-reader
 test('the desktop reads existing Task documents and transcripts without exposing the retired runner or scanner', async () => {
   const root = await mkdtemp(join(tmpdir(), 'janusx-task-history-'))
   const workspace = join(root, 'workspace')

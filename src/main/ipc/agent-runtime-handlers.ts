@@ -32,7 +32,7 @@ export function registerAgentRuntimeHandlers(windowGetter: () => BrowserWindow |
   if (registered) return
   registerWorkspaceTools(workspaceAgentRuntime.registry)
   registerNoteTools(workspaceAgentRuntime.registry, harnessNoteService)
-  // Note: optional domain tools arrive through configured MCP or plugin capabilities — see .agents/notes/blueprint/blueprint-official-plugin.md
+  // optional domain tools arrive through configured MCP or plugin capabilities — see weave:blueprint-install
   registerProjectTools(workspaceAgentRuntime.registry)
   registerGitTools(workspaceAgentRuntime.registry)
   registerCommandTools(workspaceAgentRuntime.registry)

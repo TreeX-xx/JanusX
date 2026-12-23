@@ -4,7 +4,9 @@ import { useBrowserStore } from '@/stores/browser'
 import { useI18n } from '@/i18n/useI18n'
 import { extensionRegistry } from '@/extensions/registry'
 import { providerLabel } from '@/lib/terminal-labels'
-import type { PaneContent, WorkspacePaneLeaf } from '@/lib/workspace-pane'
+import { useGitStore, normalizeGitCwd } from '@/stores/git'
+import { getActiveScopePath } from '@/features/workspace/actions'
+import { FILES_VIEW, GIT_VIEW, type PaneContent, type WorkspacePaneLeaf } from '@/lib/workspace-pane'
 import type { Terminal } from '@/types'
 import { pluginViewIcons } from '@/extensions/plugin-icons'
 import { JanusIcon } from './ui/JanusIcon'
@@ -27,6 +29,14 @@ function BrowserContentLabel({ surfaceId, isActive }: { surfaceId: string; isAct
   )
 }
 
+function GitTabCount() {
+  const status = useGitStore(s => s.status)
+  const cwd = useGitStore(s => s.statusCwd)
+  const scope = getActiveScopePath()
+  if (!status?.changes.length || !scope || cwd !== normalizeGitCwd(scope)) return null
+  return <span className={styles.gitCount}>{new Set(status.changes.map(file => file.path)).size}</span>
+}
+
 export function PaneContentLabel({ tab, terminal, isActive, toolTab = false }: { tab: PaneContent; terminal?: Terminal; isActive: boolean; toolTab?: boolean }) {
   const { t } = useI18n('terminal')
   if (tab.type === 'file-preview') return <><FileText size={13} aria-hidden="true" /><span className="truncate">{t('editor:fileEditor.previewTab')}</span></>
@@ -34,6 +44,11 @@ export function PaneContentLabel({ tab, terminal, isActive, toolTab = false }: {
   if (tab.type === 'extension') {
     const view = extensionRegistry.getView(tab.viewId)
     const Icon = view?.icon
+    if (tab.viewId === FILES_VIEW || tab.viewId === GIT_VIEW) return <>
+      {Icon && <Icon size={14} aria-hidden="true" />}
+      <span className="truncate">{t(tab.viewId === FILES_VIEW ? 'common:rightTool.tool.files.title' : 'common:rightTool.tool.git.title')}</span>
+      {tab.viewId === GIT_VIEW && <GitTabCount />}
+    </>
     return <>{Icon && <Icon size={13} aria-hidden="true" />}<span className="min-w-0 flex-1 truncate">{view?.title ?? tab.viewId}</span></>
   }
   return <>

@@ -1,4 +1,4 @@
-// Note: models emit calls while the shell executes supervised — see .agents/notes/agent/llm-tool-runtime.md
+// models emit calls while the shell executes supervised — see weave:agent-runtime
 /**
  * @file JanusX shell-owned agent assembly (stays in the shell permanently).
  * @description All agent logic lives in `@janus-agent/agent-core`; this module

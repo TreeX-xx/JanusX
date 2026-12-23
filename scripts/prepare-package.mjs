@@ -1,5 +1,5 @@
 // Refresh materialized sibling packages using npm's own publication file list.
-// Note: entry — see .agents/notes/terminal/command-error-self-heal-parity.md
+// entry — see weave:terminal-command-errors
 import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'

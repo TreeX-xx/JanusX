@@ -12,8 +12,9 @@ it.each([null, '{', JSON.stringify({ started: true, agentMode: 'superagent', wor
     const load = async () => (await import('../../src/renderer/src/stores/superagent-ui')).useSuperAgentUIStore.getState()
     const state = await load()
     expect(state).toMatchObject({ started: false, restoreTab: false })
-    if (initial?.includes('390')) expect(state.workersWidth).toBe(390)
+    expect(state).not.toHaveProperty('workersWidth')
     state.start()
+    expect(JSON.parse(saved!)).not.toHaveProperty('workersWidth')
     vi.resetModules()
     expect(await load()).toMatchObject({ started: true, restoreTab: true })
   },

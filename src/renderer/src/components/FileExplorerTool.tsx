@@ -1,8 +1,7 @@
-import { useRightToolStore } from '@/stores/right-tools'
 import { openFileForReading } from '@/lib/file-utils'
-import { ScrollArea } from '@janusx/ui'
+import { Button, ScrollArea } from '@janusx/ui'
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
-import { ExternalLink } from 'lucide-react'
+import { ExternalLink, GitBranch, ListCollapse, Search } from 'lucide-react'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { useWorktreeStore } from '@/stores/worktree'
 import {
@@ -24,12 +23,12 @@ import {
   type FileTreeOperationResult,
   type PendingFileTreeDelete,
 } from '@/features/workspace/file-tree'
-import { useGitStore } from '@/stores/git'
+import { normalizeGitCwd, useGitStore } from '@/stores/git'
 import { closeEditorFilesUnderPath, remapEditorPaths } from '@/stores/editor'
 import type { FileNode, GitFileChange } from '@/types'
 import { warmupEditorRuntime } from '@/lib/editor-warmup'
 import { PromptDialog } from '@/components/common/PromptDialog'
-import { FileTreeItem } from '@/components/file-tree/FileTreeItem'
+import { MemoizedFileTreeItem, type DirectoryChangeSummary } from '@/components/file-tree/FileTreeItem'
 import { WorkspaceTransition } from '@/components/shared/WorkspaceTransition'
 import { useI18n } from '@/i18n/useI18n'
 import styles from '@/components/file-tree/file-tree.module.css'
@@ -80,7 +79,6 @@ export function FileExplorerTool({ active = true }: { active?: boolean }) {
   const worktreeActivePath = useWorktreeStore((s) =>
     activeWorkspaceId ? (s.activePaths[activeWorkspaceId] ?? null) : null,
   )
-  const gitStatus = useGitStore((s) => s.status)
   const [contextMenu, setContextMenu] = useState<FileTreeContextMenuState | null>(null)
   const [pendingDelete, setPendingDelete] = useState<PendingFileTreeDelete | null>(null)
   const [namingDialog, setNamingDialog] = useState<NamingDialogState | null>(null)
@@ -93,8 +91,9 @@ export function FileExplorerTool({ active = true }: { active?: boolean }) {
     () => workspaces.find((workspace) => workspace.id === activeWorkspaceId)?.path ?? null,
     [activeWorkspaceId, workspaces],
   )
-  // Note: file tree follows the active worktree scope, not the workspace root — see .agents/notes/workspace/worktrees/worktree-sidebar-scoping.md
+  // file tree follows the active worktree scope, not the workspace root — see weave:workspace-worktrees-scope
   const activeScopePath = worktreeActivePath ?? activeWorkspacePath
+  const gitStatus = useGitStore(s => activeScopePath && s.statusCwd === normalizeGitCwd(activeScopePath) ? s.status : null)
   const fileTreeViewportRef = useRef<HTMLDivElement>(null)
   const fileChangeMap = useMemo(() => {
     const map = new Map<string, GitFileChange>()
@@ -109,28 +108,16 @@ export function FileExplorerTool({ active = true }: { active?: boolean }) {
   }, [gitStatus])
 
   const changedDirs = useMemo(() => {
-    const dirs = new Map<string, { additions: boolean; deletions: boolean }>()
+    const dirs = new Map<string, DirectoryChangeSummary>()
     for (const [path, change] of fileChangeMap) {
-      const hasKnownCounts = change.additions !== null || change.deletions !== null
-      const hasLineChanges = (change.additions ?? 0) > 0 || (change.deletions ?? 0) > 0
-      const additions = (change.additions ?? 0) > 0
-        || change.status === 'A'
-        || change.status === '??'
-        || change.status === 'R'
-        || (!hasLineChanges && change.status === 'M')
-        || (!hasKnownCounts && change.status !== 'D')
-      const deletions = (change.deletions ?? 0) > 0
-        || change.status === 'D'
-        || change.status === 'R'
-        || (!hasLineChanges && change.status === 'M')
-        || (!hasKnownCounts && change.status !== 'A' && change.status !== '??')
-
+      const added = (change.additions ?? 0) > 0 || change.status === 'A' || change.status === '??'
+      const deleted = (change.deletions ?? 0) > 0 || change.status === 'D'
       for (let dir = getParentPath(path.replace(/\/+$/, '')); dir; dir = getParentPath(dir)) {
-        const current = dirs.get(dir)
-        dirs.set(dir, {
-          additions: current?.additions === true || additions,
-          deletions: current?.deletions === true || deletions,
-        })
+        const summary = dirs.get(dir) ?? { count: 0, additions: false, deletions: false }
+        summary.count++
+        summary.additions ||= added
+        summary.deletions ||= deleted
+        dirs.set(dir, summary)
       }
     }
     return dirs
@@ -142,6 +129,12 @@ export function FileExplorerTool({ active = true }: { active?: boolean }) {
     [fileTree, trimmedQuery],
   )
   const visibleTree = filtered ? filtered.nodes : fileTree
+  // All roots share the search expansion. Copying this set once per root
+  // retains a quadratic number of entries for broad directory matches.
+  const visibleExpandedPaths = useMemo(
+    () => filtered ? new Set([...expandedPaths, ...filtered.expandedDirs]) : expandedPaths,
+    [expandedPaths, filtered],
+  )
 
   const loadingDirectoryPaths = useMemo(() => {
     const paths = new Set<string>()
@@ -184,7 +177,7 @@ export function FileExplorerTool({ active = true }: { active?: boolean }) {
         })
       }
     }
-  }, [])
+  }, [t])
 
   const retryFileTreeLoad = useCallback(() => {
     if (!activeScopePath) return
@@ -223,19 +216,13 @@ export function FileExplorerTool({ active = true }: { active?: boolean }) {
 
   // 搜索时按需加载有限个未展开目录,让嵌套匹配逐步出现
   useEffect(() => {
-    if (!trimmedQuery || !activeScopePath) return
+    if (!active || !trimmedQuery || !activeScopePath) return
 
     let cancelled = false
     const timer = setTimeout(() => {
       if (cancelled) return
       const paths = collectDirectoryPathsToSearchLoad(fileTree, trimmedQuery, 40, expandedPaths)
       if (paths.length === 0) return
-
-      setExpandedPaths((current) => {
-        const next = new Set(current)
-        for (const path of paths) next.add(path)
-        return next
-      })
 
       void (async () => {
         for (const path of paths) {
@@ -250,8 +237,8 @@ export function FileExplorerTool({ active = true }: { active?: boolean }) {
       cancelled = true
       clearTimeout(timer)
     }
-    // expandedPaths 有意不入依赖:加载候选会主动 expand,避免与 setExpanded 形成环
-  }, [activeScopePath, fileTree, reloadDirectory, trimmedQuery])
+    // Only the filtered tree expands search matches. Preserve manual expansion.
+  }, [active, activeScopePath, expandedPaths, fileTree, reloadDirectory, trimmedQuery])
 
   const handleToggleDirectory = useCallback(
     (node: FileNode) => {
@@ -273,15 +260,19 @@ export function FileExplorerTool({ active = true }: { active?: boolean }) {
 
   const getActiveScope = useCallback(() => getActiveScopePath(), [])
 
-  const openFileInEditorWindow = useCallback(async (relativePath: string) => {
+  const openFilePreview = useCallback(async (relativePath: string) => {
     const scopePath = getActiveScope()
     if (!scopePath) return
 
     const absolutePath = getAbsolutePath(scopePath, relativePath)
     setActiveFilePath(relativePath)
-    const result = await openFileForReading(absolutePath, scopePath)
-    const tools = useRightToolStore.getState()
-    if (result.success && /\.html?$/i.test(relativePath) && tools.activeToolId === 'files' && !tools.pinned) tools.hidePanel()
+    void warmupEditorRuntime(absolutePath)
+    try {
+      const result = await openFileForReading(absolutePath, scopePath)
+      if (result.error && getActiveScope() === scopePath) setErrorMessage(result.error)
+    } catch (error) {
+      if (getActiveScope() === scopePath) setErrorMessage(String(error))
+    }
   }, [getActiveScope, setActiveFilePath])
 
   const openContextMenu = useCallback((event: MouseEvent<HTMLDivElement>, node: FileNode | null) => {
@@ -359,10 +350,9 @@ export function FileExplorerTool({ active = true }: { active?: boolean }) {
 
   const handleOpenContextTarget = useCallback(() => {
     if (!contextMenu || contextMenu.target.type === 'directory') return
-    if (!/\.html?$/i.test(contextMenu.target.path)) void warmupEditorRuntime()
-    openFileInEditorWindow(contextMenu.target.path)
+    openFilePreview(contextMenu.target.path)
     setContextMenu(null)
-  }, [contextMenu, openFileInEditorWindow])
+  }, [contextMenu, openFilePreview])
 
   const handleCopyContextPath = useCallback(
     async (mode: 'relative' | 'absolute') => {
@@ -540,20 +530,25 @@ export function FileExplorerTool({ active = true }: { active?: boolean }) {
   return (
     <>
       <div className="flex h-full min-h-0 flex-col overflow-hidden">
-        <div className="flex gap-1.5 px-3 py-2">
-          <input
-            type="text"
-            className={`h-7 min-w-0 flex-1 rounded px-2.5 text-xs text-[var(--shell-text)] transition-colors ${styles.searchInput}`}
-            placeholder={t('editor:fileTree.searchPlaceholder')}
-            value={searchQuery}
-            onChange={(event) => setSearchQuery(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Escape' && searchQuery) {
-                event.stopPropagation()
-                setSearchQuery('')
-              }
-            }}
-          />
+        <div className={styles.toolbar}>
+          <label className={styles.searchBox}>
+            <Search size={14} aria-hidden="true" />
+            <input aria-label={t('editor:fileTree.searchPlaceholder')}
+              type="text"
+              className={styles.searchInput}
+              placeholder={t('editor:fileTree.searchPlaceholder')}
+              value={searchQuery}
+              onChange={(event) => setSearchQuery(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Escape' && searchQuery) {
+                  event.stopPropagation()
+                  setSearchQuery('')
+                }
+              }}
+            />
+          </label>
+          <Button variant="ghost" size="icon" title={t('fileTree.collapseTree')} aria-label={t('fileTree.collapseTree')}
+            onClick={() => { setSearchQuery(''); setExpandedPaths(new Set()) }}><ListCollapse size={15} /></Button>
           <button
             type="button"
             className={`flex h-7 w-7 shrink-0 items-center justify-center rounded transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${styles.externalEditorButton}`}
@@ -565,6 +560,10 @@ export function FileExplorerTool({ active = true }: { active?: boolean }) {
             <ExternalLink size={14} aria-hidden="true" />
           </button>
         </div>
+        <div className={styles.project}>
+          <strong>{workspaces.find(w => w.id === activeWorkspaceId)?.name}</strong>
+          {gitStatus?.branch.name && <span title={gitStatus.branch.name}><GitBranch size={13} />{gitStatus.branch.name}</span>}
+        </div>
         <WorkspaceTransition
           scopeKey={activeScopePath ? `${activeWorkspaceId}:${activeScopePath}` : null}
           pending={fileTreeLoadState === 'loading'}
@@ -574,6 +573,7 @@ export function FileExplorerTool({ active = true }: { active?: boolean }) {
         <ScrollArea
           ref={fileTreeViewportRef}
           data-testid="file-explorer-content"
+          data-onboarding="file-tree"
           aria-busy={fileTreeLoadState === 'loading'}
           aria-label={t('editor:fileTree.ariaContent')}
           className={`min-h-0 flex-1 p-1.5 text-xs ${styles.treeViewport}`}
@@ -602,15 +602,13 @@ export function FileExplorerTool({ active = true }: { active?: boolean }) {
               <div className={styles.treeContent}>
                 {visibleTree.map((node) => (
                   <div key={node.path}>
-                    <FileTreeItem
+                    <MemoizedFileTreeItem
                       node={node}
                       workspacePath={activeScopePath ?? ''}
                       depth={0}
-                      activeFilePath={activeFilePath}
-                      expanded={expandedPaths.has(node.path) || filtered?.expandedDirs.has(node.path) === true}
-                      expandedPaths={
-                        filtered ? new Set([...expandedPaths, ...filtered.expandedDirs]) : expandedPaths
-                      }
+                      activeFilePath={activeFilePath && isPathInScope(activeFilePath, node.path) ? activeFilePath : null}
+                      expanded={visibleExpandedPaths.has(node.path)}
+                      expandedPaths={visibleExpandedPaths}
                       loading={loadingDirectoryPaths.has(node.path)}
                       loadingDirectoryPaths={loadingDirectoryPaths}
                       fileChange={fileChangeMap.get(node.path) ?? null}
@@ -618,7 +616,7 @@ export function FileExplorerTool({ active = true }: { active?: boolean }) {
                       changedDirs={changedDirs}
                       onSelect={setActiveFilePath}
                       onToggleDirectory={handleToggleDirectory}
-                      onOpenFile={openFileInEditorWindow}
+                      onOpenFile={openFilePreview}
                       onMoveFile={handleMoveFile}
                       onOpenContextMenu={openContextMenu}
                     />

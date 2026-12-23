@@ -1,4 +1,4 @@
-// Note: explicit legacy conversion; see .agents/notes/blueprint/blueprint-official-plugin.md
+// explicit legacy conversion; see weave:blueprint-install
 /**
  * @file On-demand legacy JSON blueprint migration (S8-JanusX).
  * @description Converts one legacy JSON blueprint into harness Note drafts in

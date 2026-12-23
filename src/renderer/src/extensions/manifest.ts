@@ -1,7 +1,7 @@
 import { BookOpen, ChartNoAxesColumn, Clock, Code, File, List, Puzzle } from 'lucide-react'
 import { parsePluginManifest, type PluginManifest, type PluginView } from '@janusx/plugin-sdk'
-import { pluginViewIcons } from './plugin-icons'
-import { WORKSPACE_BLUEPRINT } from '@/lib/workspace-pane'
+import { getPluginViewIcon } from './plugin-icons'
+import { isBlueprintView } from '@/lib/workspace-pane'
 import type { ExtensionDefinition, ExtensionView } from './types'
 
 const icons = { puzzle: Puzzle, book: BookOpen, list: List, chart: ChartNoAxesColumn, file: File, code: Code, clock: Clock }
@@ -17,9 +17,9 @@ export function manifestContribution(manifest: PluginManifest, component: (view:
     views: checked.contributes.views.map((view) => ({
       id: view.id, title: view.title, scope: view.scope, instancePolicy: view.instancePolicy,
       // Signed Blueprint packages use the workbench frame API inside a host-managed tool tab.
-      location: view.location === 'workbench' && `extension:${checked.id}/${view.id}` === WORKSPACE_BLUEPRINT ? 'workspace' : view.location,
+      location: view.location === 'workbench' && isBlueprintView(`extension:${checked.id}/${view.id}`) ? 'workspace' : view.location,
       order: view.order, frame: view.frame, rebindContext: view.frame === 'plugin' && checked.capabilities.required.includes('views.workbench.rebind'),
-      icon: pluginViewIcons.get(checked.id) ?? icons[view.icon ?? 'puzzle'],
+      icon: getPluginViewIcon(checked.id, view.id) ?? icons[view.icon ?? 'puzzle'],
       component: component(view),
     })),
     commands: checked.contributes.commands ?? [], menus, keybindings: checked.contributes.keybindings ?? [],

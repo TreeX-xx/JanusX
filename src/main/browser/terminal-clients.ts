@@ -1,4 +1,4 @@
-// Note: registrations share the native files and writer used by Skills/MCP — .agents/notes/workbench/browser/browser-control.md
+// registrations share the native files and writer used by Skills/MCP — weave:workbench-browser-control
 import { createHash } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { copyFile, mkdir } from 'node:fs/promises'
@@ -39,6 +39,7 @@ export class BrowserTerminalClients {
   }
   private desired(client: BrowserClient) {
     const launch = this.launch(client)
+    if (client === 'codex' && this.deps.kind === 'computer') return { ...launch, env_vars: ['JANUSX_HOOK_PREVIEW'] }
     return client === 'opencode' ? { type: 'local', command: [launch.command, ...launch.args], environment: launch.env, enabled: true } : launch
   }
   private piPath() { return join(this.deps.directory, this.deps.kind === 'computer' ? 'pi-computer.mjs' : 'pi-browser.mjs') }

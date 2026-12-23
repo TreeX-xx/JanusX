@@ -1,5 +1,5 @@
 import { localPlatform } from '../platform/local-platform'
-// Note: .agents/notes/workbench/island/ideas/janus-functional-character.md
+// weave:workbench-island-pet
 import { BrowserWindow, ipcMain, Menu, screen, type Point } from 'electron'
 import { join } from 'node:path'
 import { PET, type PetAction, type PetCommand, type PetLayout, type PetPanel, type PetState } from '../../shared/ipc/janus-pet'

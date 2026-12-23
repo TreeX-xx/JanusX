@@ -1,5 +1,5 @@
 import { workflowTools } from '../../src/main/plugins/session-mcp'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -50,7 +50,20 @@ const launch = (threadId?: string) => ({ threadId } as Parameters<ManagedWorkerE
 const alternate = { terminal: 'codex' as const, model: 'alternate', effort: 'high' }
 
 describe('Worker settings preferences and native execution boundary', () => {
-  it('applies WorkflowX to new Workers, preserves the flag on legacy saves and reports missing plugins', async () => {
+  it('preserves the existing worker opt-in and saves only the new preference', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'worker-rename-'))
+    cleanups.push(() => rm(root, { recursive: true, force: true }))
+    const settings = new WorkerSettingsStore(root)
+    const file = join(root, 'worker-settings.json')
+    await settings.updatePolicy(await settings.policy())
+    await writeFile(file, JSON.stringify({ ...JSON.parse(await readFile(file, 'utf8')), workflowx: true }))
+    expect((await settings.policy()).weave).toBe(true)
+    await settings.updatePolicy({ ...await settings.policy(), weave: false })
+    const saved = JSON.parse(await readFile(file, 'utf8'))
+    expect(saved.weave).toBe(false)
+    expect(saved).not.toHaveProperty('workflowx')
+  })
+  it('applies Weave to new Workers, preserves the flag on legacy saves and reports missing plugins', async () => {
     const defaults = await store(), original = await defaults.policy()
     const selected = { command: 'node', args: ['fixture.cjs'], env: {} }
     const resolve = vi.fn(async (_project: string) => selected)
@@ -63,19 +76,19 @@ describe('Worker settings preferences and native execution boundary', () => {
       await new WorkerSettingsEngine(current, defaults).startManaged(options)
       expect(resolve).not.toHaveBeenCalled()
       expect(started.mock.calls[0][0]).toBe(options)
-      await defaults.updatePolicy({ ...original, workflowx: true })
+      await defaults.updatePolicy({ ...original, weave: true })
       await defaults.updatePolicy(original)
-      expect((await defaults.policy()).workflowx).toBe(true)
+      expect((await defaults.policy()).weave).toBe(true)
       const next = new NativeSettingsFixture()
-      vi.spyOn(next, 'managedCall').mockResolvedValue({ data: [{ name: 'workflowx', tools: Object.fromEntries(workflowTools.map(name => [name, {}])) }] })
+      vi.spyOn(next, 'managedCall').mockResolvedValue({ data: [{ name: 'weave', tools: Object.fromEntries(workflowTools.map(name => [name, {}])) }] })
       const restarted = vi.spyOn(next, 'startManaged')
       await new WorkerSettingsEngine(next, defaults).startManaged(options)
       expect(resolve).toHaveBeenCalledWith('fixture-project')
-      expect(await restarted.mock.calls[0][0].configure({})).toMatchObject({ config: { mcp_servers: { workflowx: { ...selected, required: true }, foreign: { enabled: false } } } })
+      expect(await restarted.mock.calls[0][0].configure({})).toMatchObject({ config: { mcp_servers: { weave: { ...selected, required: true }, foreign: { enabled: false } } } })
       expect(started).toHaveBeenCalledTimes(1)
       configureWorkflowMcp(async () => undefined)
-      await expect(new WorkerSettingsEngine(new NativeSettingsFixture(), defaults).startManaged(options)).rejects.toThrow('WorkflowX is unavailable')
-      await defaults.updatePolicy({ ...original, workflowx: false })
+      await expect(new WorkerSettingsEngine(new NativeSettingsFixture(), defaults).startManaged(options)).rejects.toThrow('Weave is unavailable')
+      await defaults.updatePolicy({ ...original, weave: false })
       await new WorkerSettingsEngine(new NativeSettingsFixture(), defaults).startManaged(options)
     } finally { configureWorkflowMcp(async () => undefined) }
   })

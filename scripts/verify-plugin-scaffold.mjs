@@ -1,4 +1,4 @@
-// Note: .agents/notes/plugins/plugin-platform-roadmap.md — reproducible external P1 build.
+// weave:plugins — reproducible external P1 build.
 import { execFileSync } from 'node:child_process'
 import { mkdtemp, realpath, readFile, writeFile, mkdir } from 'node:fs/promises'
 import { tmpdir } from 'node:os'

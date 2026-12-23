@@ -1,6 +1,6 @@
 import type { MaintenancePorts } from './ports'
 const isProjectGraphId = (id: string) => id.startsWith('harness:project:')
-// Note: confirmation commits directly, without plugin audit records — see .agents/notes/blueprint/maintenance/blueprint-maintenance-approval-gap.md
+// confirmation commits directly, without plugin audit records — see weave:blueprint-maintenance-proposal
 import { randomUUID } from 'node:crypto'
 import { resolve } from 'node:path'
 
@@ -179,7 +179,7 @@ export function toChatTraceEntry(entry: BlueprintMaintenanceToolTraceEntry): Cha
   }
 }
 
-// Note: project graphs land through the harness transaction — see .agents/notes/blueprint/maintenance/maintenance-harness-apply-s6.md
+// project graphs land through the harness transaction — see weave:blueprint-maintenance-proposal
 /**
  * S6-c slice 2b: project graphs are harness-managed, and the service now
  * routes them instead of refusing. Legacy JSON blueprints keep the old lane.
@@ -258,7 +258,7 @@ export class BlueprintMaintenanceService {
     }
   }
 
-  // Note: completion returns a file-translatable proposal to the requesting turn — see .agents/notes/blueprint/maintenance/blueprint-maintenance-approval-gap.md
+  // completion returns a file-translatable proposal to the requesting turn — see weave:blueprint-maintenance-proposal
   async proposeForConversation(input: {
     taskId: string; conversationId: string; messages: Array<{ role: string; content: string }>
     providerId: string; modelId?: string; signal: AbortSignal; chatSession: ChatSessionRuntime; workspaceIds: string[]

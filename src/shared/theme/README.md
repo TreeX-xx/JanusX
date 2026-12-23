@@ -1,12 +1,14 @@
 # 主题系统
 
-主题资源集中在 `definition.ts`，CSS、终端和编辑器从这里生成或派生。内置顺序为经典黑 `dark`（默认）、石板色 `planche`、纯白 `white`。组件绘制颜色使用语义令牌；石板色专属结构继续由 CSS 管理。设计与验证边界见 [主题机制 Note](../../../.agents/notes/workbench/appearance/theme-system.md)。
+主题资源集中在 `definition.ts`，CSS、终端和编辑器从这里生成或派生。内置顺序为经典黑 `dark`（默认）、石板色 `planche`、纯白 `white`。组件绘制颜色使用语义令牌；石板色专属结构继续由 CSS 管理。设计与验证边界见 [主题机制 Note](../../../.weave/workbench/appearance/theme.md)。
 
 ## 工作台交互配色
 
 侧栏、工具栏和内置工具面板共用中性交互色。导航文字和箭头使用 `shell-text` 或 `shell-muted`。悬停使用 `shell-hover`，选中使用 `shell-active`，键盘焦点使用 `interaction-accent`。主按钮以 `shell-text` 填充，按钮文字使用 `shell-canvas`。[共享控件](../../../packages/ui/README.md)
 
-`shell-accent` 在经典黑中是品牌橙，适用于 Janus 字标等品牌图形。功能图标可以用少量色彩区分入口，例如设计面板用淡紫标识新建、青色标识导入。颜色只画在图标内，同一入口的悬停、选中和焦点仍遵循工作台规则。错误、警告和成功反馈分别读取对应的状态色。
+经典黑与纯白的 `shell-accent`、`primary` 和透明强调色从 `workbench-neutral` 对应的浅灰或石墨灰派生。终端、编辑器和普通文本框共用选区底色。Janus 字标的彩色笔画单独使用 `wordmark-accent`。石板色保留纸面和朱红，插件主题可自定强调色。
+
+功能图标可以用少量色彩区分入口，例如设计面板用淡紫标识新建、青色标识导入。颜色只画在图标内，同一入口的悬停、选中和焦点仍遵循工作台规则。错误、警告和成功反馈分别读取对应的状态色。
 
 设计预览的模式切换使用 `shell-active` 表示当前模式。画板边界使用 `shell-border`，元素选框使用 `interaction-accent`，悬停用虚线，选中用实线。
 
@@ -14,7 +16,7 @@
 
 1. 在 `definition.ts` 仿 `PLANCHE_THEME_DEFINITION` 写一份 `ThemeDefinition`
   （`tokens` 必须覆盖 `tokens.ts` 的 `SEMANTIC_TOKENS` 全表，`xterm` 全量 21 键，
-   `monaco.colors` 只允许 `#RRGGBB[/AA]`，测试会卡）。
+   `editor` 只允许 `#RRGGBB[/AA]`，测试会卡）。
 2. 在 `registry.ts` 注册内置主题，同步 `BUILT_IN_THEME_IDS`、中英文名称及 SDK 的允许基底。
    运行时 `defineTheme()` 注册的主题由 `applyThemeToDocument()` 应用完整变量，不需要生成 CSS。
 3. 跑 `npm run theme:css`，提交应用 `themes.generated.css` 和公开 SDK 的 `theme.css`。两份生成物同源，不手工维护副本；更新 SDK 后按官方插件构建流程更新相关归档锁。
@@ -34,11 +36,11 @@
 - 主应用终端品牌统一使用 `TerminalPresetIcon`，组件管理 Codex 滤镜和 OpenCode／Janus 中性笔画；设置、用量与通知不再自行反色或添加品牌专用底板。
 - 给动态颜色加透明度使用 `color-mix()`；不要拼接十六进制后缀，因为主题颜色可能是 CSS 变量或 `rgb()`。
 - `surface-tint`、`surface-shade` 和 `shadow-color` 区分表面叠色与投影，透明度使用 `color-mix()`；眼部高光和辉光强度使用 `glow-core/strength`，圆桌材质使用 `roundtable-*`。
-- `::selection`、Monaco 选区兜底和原生控件 `color-scheme` 由主题管理。不要按主题 ID 分支选色；确需区分明暗行为时读取 `base`。
+- `::selection`、CodeMirror 选区兜底和原生控件 `color-scheme` 由主题管理。不要按主题 ID 分支选色；确需区分明暗行为时读取 `base`。
 - 结构性皮肤（如灵动岛眼形、胶囊几何）不进 definition，手写 CSS 覆盖，
   选择器与 DOM 对齐（参考 `13-janus-planche.css`）。
 - 改完 definition 必跑：`npm run theme:css && npx tsc --noEmit`
-  + `npx vitest run tests/unit/theme-registry.test.ts tests/unit/white-theme.test.ts tests/unit/theme-audit.test.ts tests/unit/monaco-theme.test.ts tests/unit/plugin-themes.test.ts`。
+  + `npx vitest run tests/unit/theme-registry.test.ts tests/unit/white-theme.test.ts tests/unit/theme-audit.test.ts tests/unit/editor-theme.test.ts tests/unit/plugin-themes.test.ts`。
 
 ## 插件
 

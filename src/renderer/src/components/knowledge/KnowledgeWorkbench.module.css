@@ -409,7 +409,7 @@
   background: color-mix(in srgb, var(--surface-tint) 5%, transparent);
 }
 
-/* Note: .agents/notes/workbench/workbench-close-hit-slop.md */
+/* weave:workbench-navigation */
 .closeButton {
   position: relative;
   order: 100;
@@ -544,7 +544,7 @@
   margin-top: 12px;
 }
 
-/* Note: Match settings navigation states across themes — see .agents/notes/knowledge/assistant-persona-layout.md */
+/* Match settings navigation states across themes — see weave:knowledge-assistant */
 .navButton {
   position: relative;
   width: 100%;

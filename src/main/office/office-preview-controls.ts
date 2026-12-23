@@ -1,5 +1,5 @@
 // Note: preview-only controls; document content is never rewritten on disk.
-// .agents/notes/workbench/files/unified-file-window.md
+// weave:workbench-files-windows
 export const OFFICE_PREVIEW_CONTROLS = String.raw`
 <script>
 (() => {
@@ -10,7 +10,7 @@ export const OFFICE_PREVIEW_CONTROLS = String.raw`
   bar.id = 'janus-office-controls';
   bar.innerHTML = '<button data-action="out">−</button><select data-zoom></select><button data-action="in">+</button><select data-mode></select><button data-action="prev">‹</button><span data-page></span><button data-action="next">›</button>';
   const style = document.createElement('style');
-  style.textContent = '#janus-office-controls{position:fixed;top:0;left:0;right:0;height:40px;z-index:2147483647;display:flex;align-items:center;justify-content:center;gap:6px;padding:4px 8px;background:#202126;color:#eee;border-bottom:1px solid #45464b;font:12px system-ui;box-sizing:border-box}#janus-office-controls button,#janus-office-controls select{background:#303138;color:#eee;border:1px solid #505158;border-radius:4px;padding:3px 7px;font:inherit;cursor:pointer}#janus-office-controls button:disabled{opacity:.35;cursor:default}#janus-office-controls button:focus-visible,#janus-office-controls select:focus-visible{outline:2px solid #f47d43;outline-offset:1px}html{padding-top:40px!important;box-sizing:border-box}body{height:calc(100vh - 40px)!important}body.janus-ppt .sidebar-toggle{top:48px}body.janus-ppt .main{min-width:0;overflow:auto!important;align-items:flex-start!important}body.janus-ppt .slide-container{margin:0 auto;flex-shrink:0}body.janus-ppt.janus-single .slide-notes{display:none!important}body.janus-ppt .slide-wrapper{position:relative;flex-shrink:0}body.janus-ppt .slide-wrapper>.slide{position:absolute!important;left:0;top:0;transform-origin:top left!important}body.janus-ppt.janus-single .sidebar{display:none!important}body.janus-ppt.janus-single .sidebar-toggle{display:none!important}';
+  style.textContent = '#janus-office-controls{position:fixed;top:0;left:0;right:0;height:40px;z-index:2147483647;display:flex;align-items:center;justify-content:center;gap:6px;padding:4px 8px;background:#202126;color:#eee;border-bottom:1px solid #45464b;font:12px system-ui;box-sizing:border-box}#janus-office-controls button,#janus-office-controls select{background:#303138;color:#eee;border:1px solid #505158;border-radius:4px;padding:3px 7px;font:inherit;cursor:pointer}#janus-office-controls button:disabled{opacity:.35;cursor:default}#janus-office-controls button:focus-visible,#janus-office-controls select:focus-visible{outline:2px solid currentColor;outline-offset:1px}html{padding-top:40px!important;box-sizing:border-box}body{height:calc(100vh - 40px)!important}body.janus-ppt .sidebar-toggle{top:48px}body.janus-ppt .main{min-width:0;overflow:auto!important;align-items:flex-start!important}body.janus-ppt .slide-container{margin:0 auto;flex-shrink:0}body.janus-ppt.janus-single .slide-notes{display:none!important}body.janus-ppt .slide-wrapper{position:relative;flex-shrink:0}body.janus-ppt .slide-wrapper>.slide{position:absolute!important;left:0;top:0;transform-origin:top left!important}body.janus-ppt.janus-single .sidebar{display:none!important}body.janus-ppt.janus-single .sidebar-toggle{display:none!important}';
   document.head.append(style);
   style.textContent += 'body.janus-ppt .page-counter{display:none!important}@media(max-width:480px){#janus-office-controls{justify-content:flex-start;overflow-x:auto;white-space:nowrap}#janus-office-controls>*{flex-shrink:0}}';
   // Match the preview's quiet chrome while keeping a 10px native drag target.
@@ -80,9 +80,18 @@ export const OFFICE_PREVIEW_CONTROLS = String.raw`
     zoomSelect.options[0].textContent = label('适合窗口','Fit window')+' ('+Math.round(scale*100)+'%)';
     updateNavigation();
   }
-  function navigate(delta) { index += delta; apply(); if(modeSelect.value === 'continuous') slides()[index]?.scrollIntoView({block:'start'}); }
+  // OfficeCLI enables smooth scrolling. An intermediate scroll event can
+  // restore the previous page just as the user switches back to single mode.
+  function navigate(delta) {
+    index += delta;
+    apply();
+    if (modeSelect.value === 'continuous') slides()[index]?.scrollIntoView({block:'start', behavior:'instant'});
+  }
   zoomSelect.onchange = apply;
-  modeSelect.onchange = () => { apply(); document.querySelector('.main')?.scrollTo(0,0); };
+  modeSelect.onchange = () => {
+    navigate(0);
+    if (modeSelect.value === 'single') document.querySelector('.main')?.scrollTo({top:0, left:0, behavior:'instant'});
+  };
   button('prev').onclick = () => navigate(-1);
   button('next').onclick = () => navigate(1);
   function zoom(delta) {

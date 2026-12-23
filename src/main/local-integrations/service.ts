@@ -1,5 +1,5 @@
 import { runtimePathKey } from '../../shared/runtime/path-identity'
-// Note: local source boundaries and conservative discovery — .agents/notes/workbench/local-skills-mcp.md
+// local source boundaries and conservative discovery — weave:workbench-skills-mcp
 import { createHash, randomUUID } from 'node:crypto'
 import { lstat, mkdir, open, readdir, realpath, rename, unlink, writeFile } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'

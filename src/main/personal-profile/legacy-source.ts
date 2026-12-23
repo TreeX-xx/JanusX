@@ -1,4 +1,4 @@
-// Note: .agents/notes/knowledge/personal-profile-plugin-migration.md
+// weave:knowledge-profile-plugin
 import { lstat } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { allowLegacyImport } from '../plugins/data-reset'

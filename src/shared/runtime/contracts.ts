@@ -1,4 +1,4 @@
-// Note: .agents/notes/desktop/platform-runtime-boundaries.md
+// weave:desktop-platforms
 export type RuntimePlatform = 'win32' | 'darwin' | 'linux'
 export interface RuntimeIdentity {
   id: string

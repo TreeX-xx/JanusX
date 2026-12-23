@@ -15,3 +15,16 @@
 .number { display: block; color: var(--session-preview-muted); font-size: 11px; margin-bottom: 3px; }
 .preview { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; white-space: pre-wrap; }
 @media (prefers-reduced-motion: reduce) { .tick span { transition: none; } }
+
+.root[data-session-index] { inset: 0 5px 0 auto; }
+.root[data-session-index] .popup { left: auto; right: 28px; pointer-events: none; }
+.root[data-session-index] .rail { max-height: min(270px, calc(100% - 84px)); }
+.indexButton {
+  position: absolute; top: 10px; right: 0; width: 24px; height: 24px; display: grid; place-items: center;
+  border-radius: 5px; color: var(--shell-muted);
+}
+.indexButton:hover, .indexButton[aria-expanded=true], .index button[aria-current] { background: var(--shell-hover); color: var(--shell-text); }
+[role=dialog]:has(> .index) { width: min(340px, calc(100vw - 20px)); max-height: min(480px, 60vh); }
+.index button:focus-visible { outline: 1px solid var(--shell-muted); outline-offset: -1px; }
+.index button span:first-child { min-width: 2ch; color: var(--shell-muted); font-variant-numeric: tabular-nums; }
+.index button span:last-child { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }

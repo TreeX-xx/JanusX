@@ -5,7 +5,7 @@ import { ThemedTooltip } from './ui/ThemedTooltip'
 import { SidebarActionMenu, openSidebarRowActions } from './SidebarActionMenu'
 import styles from './Sidebar.module.css'
 
-// Note: .agents/notes/workbench/terminal-sidebar-states.md
+// weave:workbench-navigation
 function GroupFolders() {
   return <svg className={styles.groupFolders} width="23" height="23" viewBox="0 0 24 24"
     fill="none" stroke="currentColor" strokeWidth="1.55" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

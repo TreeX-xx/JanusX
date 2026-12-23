@@ -1,4 +1,4 @@
-// Note: .agents/notes/terminal/cli/agy-cli-integration.md
+// weave:terminal-cli-antigravity
 import type { AgentEvent, StreamParser } from '../types'
 
 function object(value: unknown): Record<string, unknown> {

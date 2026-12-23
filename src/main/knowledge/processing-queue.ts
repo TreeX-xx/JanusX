@@ -1,4 +1,4 @@
-// Note: queue owns observation-to-candidate bookkeeping — see .agents/notes/knowledge/knowledge-pipeline.md
+// queue owns observation-to-candidate bookkeeping — see weave:knowledge-capture
 /**
  * @file Knowledge processing queue (Phase 1-1, deterministic stage wired since Phase 1-2).
  * @description Owns the observation → candidate pipeline bookkeeping from

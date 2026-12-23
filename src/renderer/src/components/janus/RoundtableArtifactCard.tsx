@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-// Note: roundtable result card builds/applies native bundles — see .agents/notes/agent/roundtable/roundtable-artifact-bundle-s5.md
+// roundtable result card builds/applies native bundles — see weave:agent-roundtable-meeting-record
 import { useI18n } from '@/i18n/useI18n'
 import type { RoundtableFact } from '../../../../shared/roundtable/events'
 

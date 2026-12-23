@@ -34,8 +34,13 @@ export function ActionMenu({ label, icon, children, triggerClassName, triggerVar
     if (!open || !button || !menu) return
     const stopPositioning = observeAnchoredPanel(button, menu, placement, setPosition)
     menu.querySelector<HTMLElement>(focusable)?.focus({ preventScroll: true })
+    // A transcript may have scrolled the trigger into view just before opening.
+    // Its queued scroll event should only dismiss the menu if the anchor moved.
+    const origin = button.getBoundingClientRect()
     const scroll = (event: Event) => {
-      if (event.target instanceof Element && event.target.contains(button)) setOpen(false)
+      if (!(event.target instanceof Element) || !event.target.contains(button)) return
+      const current = button.getBoundingClientRect()
+      if (current.top !== origin.top || current.left !== origin.left) setOpen(false)
     }
     document.addEventListener('scroll', scroll, true)
     return () => { stopPositioning(); document.removeEventListener('scroll', scroll, true) }

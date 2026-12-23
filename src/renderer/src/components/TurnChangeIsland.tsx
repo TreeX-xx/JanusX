@@ -1,4 +1,4 @@
-import { openFileForReading } from '@/lib/file-utils'
+import { openTerminalFile } from '@/lib/open-terminal-file'
 import { ScrollArea } from '@janusx/ui'
 import { memo, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Files, History, ChevronRight } from 'lucide-react'
@@ -6,8 +6,6 @@ import { TerminalScrollControls } from './TerminalScrollControls'
 import { focusTerminal, subscribeTerminalNavigation, terminalViewportState } from '@/lib/terminal-navigation'
 import { useTurnChangesStore, type TerminalTurnChangesEvent } from '@/stores/turn-changes'
 import { useWorkspaceStore } from '@/stores/workspace'
-import { useWorktreeStore } from '@/stores/worktree'
-import { resolveTerminalEditorScope } from '@/lib/terminal-editor-scope'
 import { DiffCounts } from '@/components/shared/DiffCounts'
 import { useI18n } from '@/i18n/useI18n'
 import './TurnChangeIsland.css'
@@ -17,7 +15,7 @@ const AUTO_COLLAPSE_MS = 6000
 type FileChange = TerminalTurnChangesEvent['files'][number]
 type IslandView = 'latest' | 'history'
 
-// Note: latest clears independently of immutable change history — see .agents/notes/workbench/conversation/terminal-right-island-turn-history.md
+// latest clears independently of immutable change history — see weave:workbench-conversation-native-chat
 export const TurnChangeIsland = memo(function TurnChangeIsland({ terminalId, focused }: { terminalId: string; focused: boolean }) {
   const { t, currentLanguage } = useI18n('terminal')
   const hasScrollback = useSyncExternalStore(subscribeTerminalNavigation, () => terminalViewportState(terminalId).hasScrollback)
@@ -82,17 +80,7 @@ export const TurnChangeIsland = memo(function TurnChangeIsland({ terminalId, foc
   }
   const openPreview = (file: FileChange) => {
     if (!terminal || !cwd || file.status === 'deleted') return
-    const workspace = useWorkspaceStore.getState().workspaces.find(item => item.id === terminal.workspaceId)
-    const { activePaths, worktreesByWorkspace } = useWorktreeStore.getState()
-    const workspacePath = resolveTerminalEditorScope(cwd, [
-      workspace?.path,
-      activePaths[terminal.workspaceId],
-      ...(worktreesByWorkspace[terminal.workspaceId] ?? []).map(item => item.path),
-    ])
-    void openFileForReading(
-      `${cwd.replace(/[\\/]+$/, '')}/${file.path}`.replace(/\\/g, '/'),
-      workspacePath,
-    )
+    openTerminalFile(terminal, file.path)
   }
   const formatTime = (value: string) => new Intl.DateTimeFormat(currentLanguage, {
     month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit',

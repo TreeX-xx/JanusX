@@ -1,4 +1,4 @@
-// Note: migration preserves episode identity and source references without granting authority — see .agents/notes/knowledge/requirements/unified-memory-laya-primary.md
+// migration preserves episode identity and source references without granting authority — see weave:knowledge
 import { z } from 'zod'
 import { createHash } from 'node:crypto'
 import type { Observation, UserEpisode } from '../../shared/knowledge'

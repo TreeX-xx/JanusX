@@ -1,4 +1,4 @@
-// Note: preserve the existing personal workspace while retiring engineering assets — see .agents/notes/knowledge/personal-memory-workspace.md
+// preserve the existing personal workspace while retiring engineering assets — see weave:knowledge-profile-needs
 import { ScrollArea } from '@janusx/ui'
 import { useEffect, useState, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'

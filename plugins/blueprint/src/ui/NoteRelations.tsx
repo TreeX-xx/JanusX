@@ -11,7 +11,7 @@ import { NoteMarkdown } from './NoteMarkdown'
 type Relation = { target?: string; title: string; type: string; incoming: boolean; status: string; readable?: boolean; anchor?: string; anchorStatus?: string; criteria?: string[]; scope?: string; reason?: string }
 type Props = { snapshot: NoteReadSnapshot; uri: string; rootPath: string; canNavigate?: (uri: string) => boolean; onOpen: (uri: string, anchor?: string) => void; renderLink: (source: NoteSource) => Components['a'] }
 
-// Note: direction, metadata and prose mentions remain distinct — see .agents/notes/blueprint/documents/module.md
+// direction, metadata and prose mentions remain distinct — see weave:blueprint-documents
 export function NoteRelations({ snapshot, uri, ...props }: Props) {
   const view = noteWikiView(snapshot, uri)
   const rows: Relation[] = [

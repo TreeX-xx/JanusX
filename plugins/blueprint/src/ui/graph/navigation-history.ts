@@ -1,4 +1,4 @@
-// Note: module navigation retains selection and viewport — .agents/notes/blueprint/navigation/requirements/module-browsing.md
+// module navigation retains selection and viewport — weave:blueprint-navigation-module-browsing
 import type { Blueprint } from '../../shared/janus/types'
 import { projectArchitecture } from './architecture-view'
 import { projectModuleBrowse, UNASSIGNED_SCOPE } from './module-browsing'

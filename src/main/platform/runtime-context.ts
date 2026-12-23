@@ -1,4 +1,4 @@
-// Note: .agents/notes/desktop/platform-runtime-boundaries.md
+// weave:desktop-platforms
 import { localPlatform } from './local-platform'
 import { homedir } from 'node:os'
 import { managedCliEnv } from '../external-cli/managed-paths'

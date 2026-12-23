@@ -1,6 +1,6 @@
 import type { RoundtableFact, RoundtableState } from '../../../../shared/roundtable/events'
 
-// Note: .agents/notes/agent/roundtable/ideas/roundtable-discussion-mode.md
+// weave:agent-roundtable
 export const meetingKey = 'janusx.roundtable.sessionId'
 export const reminderKey = 'janusx.roundtable.waiting'
 export const topicPrefix = 'janusx.roundtable.draft.topic'

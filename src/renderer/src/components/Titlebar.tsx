@@ -10,8 +10,7 @@ import { WorkspaceMigrationNotice, focusWorkspaceStorageSettings } from './Works
 import type { IslandControllerAction } from '@/components/janus/islandController'
 import { useState, useCallback, useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
-import { RightDockToggle } from './right-tools/RightDockToggle'
-import { AuxiliaryPanelButtons, ToolAreaToggle } from './right-tools/AuxiliaryPanelButtons'
+import { AuxiliaryPanelButtons, RightPanelToggle } from './right-tools/AuxiliaryPanelButtons'
 import { MobileRemoteControl } from './MobileRemoteControl'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { useAppStore } from '@/stores/app'
@@ -24,7 +23,7 @@ import { PromptDialog } from '@/components/common/PromptDialog'
 import { WorkbenchSwitcher } from '@/components/WorkbenchSwitcher'
 import { PluginWorkbenchHost } from '@/extensions/PluginWorkbenchHost'
 import { PluginWorkspaceHandoffHost } from '@/extensions/PluginWorkspaceHandoffHost'
-import { TitlebarToolSeparator } from '@/components/TitlebarToolGroup'
+import { TitlebarToolGroup, TitlebarToolSeparator } from '@/components/TitlebarToolGroup'
 import { useJanusChatController } from '@/components/janus/JanusChatProvider'
 import { useGlobalRunning } from '@/components/janus/useGlobalRunning'
 import { JanusRunOrbs } from '@/components/janus/JanusRunOrbs'
@@ -59,7 +58,8 @@ export function Titlebar({ sidebar, onSessionActionsHostChange }: {
   const dispatchIsland = useCallback((action: IslandControllerAction) => useIslandStore.getState().dispatch(action), [])
   const page = useWorkbenchNavigation(s => s.page)
   const detailOpen = useWorkbenchNavigation(s => !!(s.settings || s.runConfig || s.sessionReader))
-  const backLabel = t(page === 'history' && detailOpen ? 'common:navigation.backToHistory' : 'common:navigation.back')
+  const listHidden = useWorkbenchNavigation(s => !!s.returnToSessionList)
+  const backLabel = t(page === 'history' && (detailOpen || listHidden) ? 'common:navigation.backToHistory' : 'common:navigation.back')
   const { openSettings, closeSettings, closeRunConfig, closeSessionReader } = useWorkbenchNavigation.getState()
   const [terminalPreset, customName] = useWorkspaceStore(useShallow(s => {
     const terminal = s.terminals.find(term => term.id === s.activeTerminalId)
@@ -182,7 +182,7 @@ export function Titlebar({ sidebar, onSessionActionsHostChange }: {
     return () => window.clearTimeout(timer)
   }, [dispatchIsland, islandStage, knowledgePeek.presentation, knowledgePeek.version])
 
-  // Note: product discovery and jumps retired — .agents/notes/workbench/files/unified-file-window.md
+  // product discovery and jumps retired — weave:workbench-files-windows
   const handleIslandSingleActivate = useCallback(() => dispatchIsland({ type: 'single-activate' }), [dispatchIsland])
   const handleIslandDoubleActivate = useCallback(() => dispatchIsland({ type: 'double-activate' }), [dispatchIsland])
   const handleIslandDismiss = useCallback((reason?: 'outside') => {
@@ -229,6 +229,7 @@ export function Titlebar({ sidebar, onSessionActionsHostChange }: {
           if (state.sessionReader) closeSessionReader()
           else if (state.runConfig) closeRunConfig()
           else if (state.settings) closeSettings()
+          else if (state.returnToSessionList) state.returnToSessionList()
           else state.closeHistory()
         }}><ArrowLeft /></button>
           : page === 'workspace' && terminalPreset && <>
@@ -256,7 +257,7 @@ export function Titlebar({ sidebar, onSessionActionsHostChange }: {
 
       {/*-- 右侧两组：全局工具（浏览器/Markdown）与工作台（蓝图/知识库），
            组间 12px 并由短竖分隔线隔开；无可见工作台时分隔线自动收起。
-           学习入口归属设置与空工作区，见 .agents/notes/workbench/appearance/first-run-learning.md --*/}
+           学习入口归属设置与空工作区，见 weave:workbench-appearance-onboarding --*/}
       <div className="workbench-titlebar-end">
         <div className="janus-island-dock" ref={setIslandDock}>
           <div className="titlebar-no-drag janus-island-cluster">
@@ -293,10 +294,10 @@ export function Titlebar({ sidebar, onSessionActionsHostChange }: {
         <WorkspaceMigrationNotice onOpen={() => { focusWorkspaceStorageSettings(); openSettings({ tab: 'storage' }) }} />
         <div className="workbench-titlebar-tools titlebar-no-drag" hidden={detailOpen}>
           <TitlebarRunButton />
-          <ToolAreaToggle />
+          <TitlebarToolGroup hidden={detailOpen} />
           {page === 'workspace' && <AuxiliaryPanelButtons />}
           {!detailOpen && <MobileRemoteControl />}
-          <RightDockToggle />
+          <RightPanelToggle />
           <TitlebarToolSeparator />
           <WorkbenchSwitcher />
         </div>

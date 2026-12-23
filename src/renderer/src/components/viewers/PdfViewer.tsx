@@ -1,4 +1,4 @@
-// Note: .agents/notes/workbench/files/file-editor-experience.md — read-only PDF preview.
+// weave:workbench-files-windows — read-only PDF preview.
 import { useEffect, useRef, useState } from 'react'
 import { Input, ScrollArea, Select } from '@janusx/ui'
 import { ChevronLeft, ChevronRight, Minus, Plus } from 'lucide-react'

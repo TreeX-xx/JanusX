@@ -1,4 +1,4 @@
-// .agents/notes/plugins/integrations/module.md
+// weave:plugins-integrations
 import { randomUUID } from 'node:crypto'
 import type { JsonValue } from '@janusx/plugin-sdk'
 import { SerialQueue, type NativePeer, type NativePluginImplementation } from '@janusx/plugin-sdk/native'

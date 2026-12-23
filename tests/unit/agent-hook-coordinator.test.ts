@@ -588,6 +588,14 @@ describe('AgentHookCoordinator synthetic turn ends', () => {
     expect(events.at(-1)).toMatchObject({ type: 'approval', delivered: true })
   })
 
+  it('distinguishes a cwd-only Codex hook from a terminal-bound turn', () => {
+    const onTurnStarted = vi.fn()
+    const coordinator = new AgentHookCoordinator(() => null, { onTurnStarted })
+    coordinator.registerTerminal(codexTerminal)
+    coordinator.handleHookPayload({ source: 'codex', event: 'UserPromptSubmit', cwd: codexTerminal.cwd })
+    expect(onTurnStarted).toHaveBeenCalledWith(expect.objectContaining({ explicitTerminal: false }))
+  })
+
   it('notifies turn lifecycle callbacks with transcript binding info', () => {
     const started: unknown[] = []
     const ended: string[] = []
@@ -610,6 +618,7 @@ describe('AgentHookCoordinator synthetic turn ends', () => {
     expect(started).toEqual([
       {
         terminalId: 'term-claude',
+        explicitTerminal: true,
         engine: 'claude',
         source: 'claude',
         sessionId: 'session-1',

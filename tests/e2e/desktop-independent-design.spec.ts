@@ -47,7 +47,7 @@ test('independent designs open offline without a project, follow terminals, and 
     await expect(frame.getByRole('heading')).toHaveText('Mobile canvas')
     await app!.evaluate(({ shell }) => { shell.showItemInFolder = path => { process.env.JANUSX_TEST_REVEALED_DESIGN = path } })
     await panel.getByRole('button', { name: 'Show source file' }).click()
-    expect(await app!.evaluate(() => process.env.JANUSX_TEST_REVEALED_DESIGN)).toBe(folder)
+    await expect.poll(() => app!.evaluate(() => process.env.JANUSX_TEST_REVEALED_DESIGN)).toBe(folder)
     await panel.getByRole('button', { name: 'Boards and history' }).click()
     await panel.getByRole('textbox', { name: 'Version name' }).fill('Before move')
     await panel.getByRole('button', { name: 'Save version' }).click()

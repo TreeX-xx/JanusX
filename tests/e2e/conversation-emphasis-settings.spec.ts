@@ -1,6 +1,22 @@
 import { test, expect } from '@playwright/test'
 const artifacts = process.env.JANUS_EMPHASIS_ARTIFACTS ?? 'artifacts/inline-code-color-20261113'
 
+test('conversation font size scales the reply and its table without resizing legacy chat surfaces', async ({ page }) => {
+  await page.goto('/theme-settings.html?emphasis')
+  const reply = page.getByRole('region', { name: 'Conversation output' })
+  const preview = page.getByRole('region', { name: 'Chat output' }).locator('table')
+  const size = page.getByLabel('Conversation font size', { exact: true })
+  await expect(size).toContainText('14 px')
+  await size.click()
+  await page.getByRole('option', { name: '17 px', exact: true }).click()
+  await expect(reply.locator('p').first()).toHaveCSS('font-size', '17px')
+  await expect(reply.locator('table')).toHaveCSS('font-size', '16px')
+  await expect(preview).toHaveCSS('font-size', '12.5px')
+  await page.reload()
+  await expect(size).toContainText('17 px')
+  await expect(reply.locator('p').first()).toHaveCSS('font-size', '17px')
+})
+
 test('answer emphasis saves per theme, survives reload, and resets without changing other colors', async ({ page }) => {
   test.setTimeout(60000)
   await page.goto('/theme-settings.html?emphasis')
@@ -110,25 +126,33 @@ test('color picker and other-window changes update the mounted output and file p
     const mode = editor.getByRole('radio', { name: 'Preview', exact: true })
     await mode.click()
     const markdown = editor.locator('.markdown-preview')
-    return { mode, code: markdown.locator('code'), strong: markdown.locator('strong') }
+    const strong = markdown.locator('strong')
+    const foreground = await markdown.locator('p').evaluate(el => getComputedStyle(el).color)
+    return { mode, code: markdown.locator('code'), strong, foreground }
   }))
-  for (const { mode, code, strong } of previews) {
+  for (const { mode, code, strong, foreground } of previews) {
     await expect(mode).toBeChecked()
-    await expect(mode).toHaveCSS('color', defaultColor)
+    await expect(mode).toHaveCSS('color', foreground)
     await expect(code).toHaveCSS('color', defaultColor)
-    await expect(strong).toHaveCSS('color', defaultColor)
+    await expect(strong).toHaveCSS('color', foreground)
   }
 
+  await page.getByLabel('Conversation font size', { exact: true }).click()
+  await page.getByRole('option', { name: '17 px', exact: true }).click()
+  for (const { code, strong } of previews) {
+    await expect(strong).toHaveCSS('font-size', '17px')
+    await expect(code).toHaveCSS('font-size', '15px')
+  }
   await picker.evaluate((input: HTMLInputElement) => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '#74c7b8')
     input.dispatchEvent(new Event('input', { bubbles: true })); input.dispatchEvent(new Event('change', { bubbles: true }))
   })
   await expect(inlineCode).toHaveCSS('color', 'rgb(116, 199, 184)')
-  for (const { mode, code, strong } of previews) {
-    await expect(mode).toHaveCSS('color', 'rgb(116, 199, 184)')
+  for (const { mode, code, strong, foreground } of previews) {
+    await expect(mode).toHaveCSS('color', foreground)
     await expect(code).toHaveCSS('color', 'rgb(116, 199, 184)')
-    await expect(strong).toHaveCSS('color', 'rgb(116, 199, 184)')
-    expect(await mode.evaluate(el => getComputedStyle(el, '::after').backgroundColor)).toBe('rgb(116, 199, 184)')
+    await expect(strong).toHaveCSS('color', foreground)
+    await expect(mode).toBeChecked()
   }
   const other = await context.newPage()
   await other.goto('/theme-settings.html?emphasis')
@@ -137,14 +161,14 @@ test('color picker and other-window changes update the mounted output and file p
   await other.getByLabel('Content accent color hex value').press('Enter')
   await expect(page.getByLabel('Content accent color hex value')).toHaveValue('#FFAABB')
   await expect(inlineCode).toHaveCSS('color', 'rgb(255, 170, 187)')
-  for (const { mode, code } of previews) {
-    await expect(mode).toHaveCSS('color', 'rgb(255, 170, 187)')
+  for (const { mode, code, foreground } of previews) {
+    await expect(mode).toHaveCSS('color', foreground)
     await expect(code).toHaveCSS('color', 'rgb(255, 170, 187)')
   }
   await other.getByRole('button', { name: 'Reset to default' }).click()
   await expect(inlineCode).toHaveCSS('color', defaultColor)
-  for (const { mode, code } of previews) {
-    await expect(mode).toHaveCSS('color', defaultColor)
+  for (const { mode, code, foreground } of previews) {
+    await expect(mode).toHaveCSS('color', foreground)
     await expect(code).toHaveCSS('color', defaultColor)
   }
   await other.close()

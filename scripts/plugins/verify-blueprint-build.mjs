@@ -1,4 +1,4 @@
-// Note: .agents/notes/blueprint/blueprint-official-plugin.md — build outside the host checkout from public package archives.
+// weave:blueprint-install — build outside the host checkout from public package archives.
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { cp, mkdir, mkdtemp, readFile, realpath, writeFile } from 'node:fs/promises'
@@ -26,7 +26,7 @@ const host = JSON.parse(await readFile(join(repository, 'package.json'), 'utf8')
 verifyEnginePackages(repository, host.dependencies, false)
 const names = Object.keys(pkg.dependencies).filter(name => name.startsWith('@janus'))
 const sources = names.map(name => {
-  const reference = host.dependencies[name]
+  const reference = host.dependencies[name] ?? host.devDependencies?.[name]
   if (!reference?.startsWith('file:')) throw new Error(`Missing public package source: ${name}`)
   return resolve(repository, reference.slice(5))
 })

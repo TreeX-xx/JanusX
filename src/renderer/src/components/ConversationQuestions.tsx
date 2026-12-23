@@ -1,55 +1,116 @@
-import { ScrollArea } from '@janusx/ui'
-import { useState } from 'react'
+import { Button, ScrollArea } from '@janusx/ui'
+import { ArrowRight, ChevronLeft } from 'lucide-react'
+import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { MessageCircleQuestion } from 'lucide-react'
 import { validateConversationAnswer, type ConversationQuestionAnswer, type ConversationQuestionRequest } from '../../../shared/conversation-questions'
-import styles from './ConversationQuestions.module.css'
+import { RequestPanel } from './ConversationRequest'
 import { QuestionAnswerInput } from './QuestionAnswerInput'
+import { useWorkflowDraft } from './janus/WorkflowDrafts'
+import styles from './ConversationQuestions.module.css'
 
-// Note: .agents/notes/workbench/conversation/terminal-dialog-dual-mode.md — answer the waiting native request, never enqueue a prompt.
-export function ConversationQuestions({ request, disabled, answer, petKey }: {
+type Draft = ConversationQuestionAnswer['answers'][number] & { custom: boolean }
+
+// weave:workbench-conversation-native-chat — answer the waiting native request, never enqueue a prompt.
+export function ConversationQuestions({ request, disabled, answer, petKey, showingReply, draftKey, inline }: {
+  draftKey?: string
+  inline?: boolean
+  showingReply?: boolean
   petKey?: string
   request: ConversationQuestionRequest
   disabled: boolean
   answer: (value: ConversationQuestionAnswer) => void
 }) {
   const { t } = useTranslation('terminal')
-  const [values, setValues] = useState<ConversationQuestionAnswer['answers']>(() => request.questions.map(question => ({ id: question.id, selected: [], text: question.initialText ?? '' })))
+  const name = useId()
+  // Keep non-secret Worker answers across board changes. Secrets live only
+  // in the mounted form, even for a multi-step request.
+  const key = request.questions.some(q => q.secret) ? undefined : draftKey
+  const [step, setStep] = useWorkflowDraft(key && key + '/step', 0)
+  const [drafts, setDrafts] = useWorkflowDraft<Draft[]>(key, request.questions.map(q => ({
+    id: q.id, selected: [], text: q.initialText ?? '', custom: !q.options.length || !!q.initialText,
+  })))
   const [composing, setComposing] = useState(false)
-  const submission = { answers: values.map(row => ({ id: row.id, selected: row.selected, ...(row.text?.trim() ? { text: row.text } : {}) })) }
+  const field = useRef<HTMLFieldSetElement>(null)
+  const moved = useRef(false)
+  useLayoutEffect(() => {
+    if (!moved.current) return
+    moved.current = false
+    field.current?.focus({ preventScroll: true })
+    field.current?.scrollIntoView({ block: 'nearest' })
+  }, [step])
+  const question = request.questions[step]
+  // Keep the step and drafts mounted so a refused submission can be corrected.
+  if (!question || showingReply) return null
+  const value = drafts[step]
+  const update = (patch: Partial<Draft>) => setDrafts(previous => previous.map((row, i) => i === step ? { ...row, ...patch } : row))
+  const answers = drafts.map(row => ({ id: row.id, selected: row.selected, ...(row.custom && row.text?.trim() ? { text: row.text } : {}) }))
+  const last = step === request.questions.length - 1
+  const submitting = request.status === 'submitting'
+  const locked = disabled || submitting || request.status === 'unknown'
   let valid = true
-  try { validateConversationAnswer(request, submission) } catch { valid = false }
-  const locked = disabled || request.status === 'submitting' || request.status === 'unknown'
-  const update = (id: string, patch: Partial<ConversationQuestionAnswer['answers'][number]>) => setValues(previous => previous.map(row => row.id === id ? { ...row, ...patch } : row))
-  const submit = () => { if (!locked && valid && !composing) answer(submission) }
-  return <form tabIndex={petKey ? -1 : undefined} data-pet-request={petKey} className={styles.request} aria-label={t('conversation.question.heading')} onSubmit={event => { event.preventDefault(); submit() }}>
-    <div className={styles.heading}><MessageCircleQuestion size={17} aria-hidden="true" /><strong>{t('conversation.question.heading')}</strong></div>
-    {request.questions.map(question => {
-      const value = values.find(row => row.id === question.id)!
-      const label = question.header || question.text
-      return <fieldset key={question.id} disabled={locked} className={styles.question}>
-        <legend>{question.header && <span className={styles.header}>{question.header}</span>}<span>{question.text}</span></legend>
+  try {
+    if (last) validateConversationAnswer(request, { answers })
+    else validateConversationAnswer({ ...request, questions: [question] }, { answers: [answers[step]] })
+  } catch { valid = false }
+  const go = (index: number) => { moved.current = true; setStep(index) }
+  const submit = () => {
+    if (locked || !valid || composing) return
+    if (last) answer({ answers })
+    else go(step + 1)
+  }
+  const label = question.header || question.text
+  const multiple = !!question.multiple
+  const mode = question.options.length ? t(multiple ? 'conversation.request.multiple' : 'conversation.request.single') : ''
+  const progress = request.questions.length > 1 ? `${step + 1} / ${request.questions.length}` : ''
+  const direct = inline && !multiple && !question.secret
+  const selector = (checked: boolean, change: (selected: boolean) => void) =>
+    <input type={multiple ? 'checkbox' : 'radio'} name={name} checked={checked} onChange={event => change(event.target.checked)} />
+  const content = <>
+      <fieldset key={question.id} ref={field} tabIndex={-1} disabled={locked} className={styles.question}>
+        <legend className={styles.title}>{question.header && <span className={styles.header}>{question.header}</span>}{question.text}</legend>
         {question.detail && <ScrollArea as="pre" className={styles.detail}>{question.detail}</ScrollArea>}
-        {question.options.length > 0 && <div className={styles.options} role={question.multiple ? 'group' : 'radiogroup'} aria-label={label}>
-          {question.options.map(option => <label className={styles.option} key={option.id} data-selected={value.selected.includes(option.id)}>
-            <input type={question.multiple ? 'checkbox' : 'radio'} name={`${typeof request.id}:${request.id}:${question.id}`} checked={value.selected.includes(option.id)}
-              onChange={() => update(question.id, { selected: question.multiple ? value.selected.includes(option.id) ? value.selected.filter(id => id !== option.id) : [...value.selected, option.id] : [option.id], ...(!question.multiple ? { text: '' } : {}) })} />
-            <span><strong>{option.label}</strong>{option.description && <small>{option.description}</small>}</span>
-          </label>)}
+        {question.options.length > 0 && <div className={styles.options} role={multiple ? 'group' : 'radiogroup'} aria-label={label}>
+          {question.options.map(option => {
+            const selected = value.selected.includes(option.id)
+            const recommendation = option.label.match(/\s*[(（](Recommended|推荐)[)）]\s*$/i)
+            return <label className={styles.option} key={option.id}>
+              {selector(selected, () => update(multiple
+                  ? { selected: selected ? value.selected.filter(id => id !== option.id) : [...value.selected, option.id] }
+                  : { selected: [option.id], custom: false }))}
+              <span><strong>{recommendation ? option.label.slice(0, recommendation.index) : option.label}</strong>
+                {recommendation && <span className={styles.recommended}>{recommendation[1]}</span>}
+                {option.description && <small>{option.description}</small>}</span>
+            </label>
+          })}
+          {question.allowText && !direct && <label className={styles.option}>
+            {selector(value.custom, custom => update({ custom, ...(!multiple && { selected: [] }) }))}
+            <span><strong>{t('conversation.question.other')}</strong></span>
+          </label>}
         </div>}
-        {question.allowText && <label className={styles.custom}>
-          <span>{question.options.length ? t('conversation.question.other') : t('conversation.question.answer')}</span>
-          <QuestionAnswerInput value={value.text ?? ''} label={t('conversation.question.customAria', { question: label })}
-            placeholder={question.placeholder ?? t('conversation.question.placeholder')} multiline={Boolean(question.multiline || question.options.length)} secret={question.secret}
+        {question.allowText && (direct || value.custom) && <div className={styles.custom}>
+          <QuestionAnswerInput value={value.custom ? value.text ?? '' : ''} label={t('conversation.question.customAria', { question: label })}
+            placeholder={question.placeholder ?? (direct && question.options.length ? t('janus:board.customAnswer') : t('conversation.question.placeholder'))}
+            multiline={Boolean(question.multiline || question.options.length)} secret={question.secret}
             disabled={locked} onComposingChange={setComposing} onSubmit={submit}
-            onChange={text => update(question.id, { text, ...(!question.multiple ? { selected: [] } : {}) })} />
-        </label>}
+            onChange={text => update({ text, custom: true, ...(!multiple && { selected: [] }) })} />
+        </div>}
       </fieldset>
-    })}
+      <div className={styles.actions}>
+        {request.cancelable && <button type="button" className={styles.cancel} disabled={locked || composing}
+          onClick={() => answer({ cancelled: true, answers: [] })}>{t('conversation.question.cancel')}</button>}
+        {step > 0 && <button type="button" disabled={locked || composing} onClick={() => go(step - 1)}>
+          <ChevronLeft size={14} aria-hidden />{t('conversation.request.previous')}
+        </button>}
+        <Button type="submit" variant="plain" className={styles.submit} disabled={locked || !valid || composing}>
+          {t(submitting ? 'conversation.question.submitting' : !last ? 'conversation.request.next'
+            : inline ? 'janus:superagent.answerAndContinue' : 'conversation.question.submit')}
+          {!submitting && <ArrowRight size={14} aria-hidden />}
+        </Button>
+      </div>
+  </>
+  return <form tabIndex={petKey ? -1 : undefined} data-pet-request={petKey} className={styles.request} aria-label={t('conversation.question.heading')}
+    onSubmit={event => { event.preventDefault(); submit() }}>
+    {direct && !progress ? content : <RequestPanel kind="question" meta={[mode, progress].filter(Boolean).join(' · ')}>{content}</RequestPanel>}
     {request.status === 'unknown' && <p role="alert">{t('conversation.question.unknown')}</p>}
-    <div className={styles.actions}>
-      {request.cancelable && <button type="button" disabled={locked} onClick={() => answer({ cancelled: true, answers: [] })}>{t('conversation.question.cancel')}</button>}
-      <button type="submit" className={styles.submit} disabled={locked || !valid || composing}>{t(request.status === 'submitting' ? 'conversation.question.submitting' : 'conversation.question.submit')}</button>
-    </div>
   </form>
 }

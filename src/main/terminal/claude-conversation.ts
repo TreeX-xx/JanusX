@@ -27,8 +27,8 @@ type Json = Record<string, any> // Native versioned Mods/daemon boundary; normal
 const pause = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
 const MAX_TEXT = 32000
 const caps = { submit: true, cancel: true, settings: true, approvals: true, liveText: true, liveInput: true }
-const workflowNoteWrite = 'mcp__workflowx__workflowx_note_write'
-const workflowNoteInit = 'mcp__workflowx__workflowx_note_init'
+const workflowNoteWrite = 'mcp__weave__weave_write'
+const workflowNoteInit = 'mcp__weave__weave_init'
 const permissionFields = new Map([
   ['Bash', 'command'], ['Read', 'file_path'], ['Write', 'file_path'], ['Edit', 'file_path'],
   ['WebSearch', 'query'], ['WebFetch', 'url'],
@@ -41,7 +41,7 @@ type LaunchOptions = {
   foreground?: boolean; resumeSessionId?: string; resumeTranscriptPath?: string
 }
 
-// Note: .agents/notes/terminal/cli/macos-cli-sessions.md
+// weave:terminal-cli-cli-setup
 export function claudeSessionUpdateEnv(platform = localPlatform()): NodeJS.ProcessEnv {
   return platform === 'darwin' ? { DISABLE_AUTOUPDATER: '1' } : {}
 }
@@ -77,7 +77,7 @@ export class ClaudeConversation {
   private pending = new Map<string, { command: Json; resolve(value: Json): void; reject(error: Error): void; timer: ReturnType<typeof setTimeout> }>()
   private questionWaiters = new Map<string, () => void>()
   private tools = new Map<string, ClaudeTool>()
-  // Only unfinished native requests can block the composer. See .agents/notes/workbench/conversation/terminal-dialog-dual-mode.md.
+  // Only unfinished native requests can block the composer. See weave:workbench-conversation-native-chat.
   private nativeToolRequests = new Set<string>()
   private nativeRequestTurn?: string
   private nativeSettingsPending = false
@@ -157,7 +157,7 @@ export class ClaudeConversation {
     const platform = localPlatform()
     if (platform !== 'win32' && platform !== 'darwin') throw new Error('Claude conversation mode is unavailable on this platform.')
     // Keep native startup, catalog discovery and trust confirmation on the same
-    // on-disk path. See .agents/notes/workbench/conversation/terminal-dialog-dual-mode.md.
+    // on-disk path. See weave:workbench-conversation-native-chat.
     this.cwd = claudeTrustDirectory(options.cwd)
     this.session.configureImages(join(options.assetsDir, 'images'), this.cwd)
     this.binary = resolveClaudeBinary(options.command)
@@ -264,7 +264,7 @@ export class ClaudeConversation {
     if (this.disposed) throw new Error('Claude launch cancelled')
     if (localPlatform() === 'darwin') {
       this.ownedTree = await darwinGroupLeader(job.pid)
-      // The daemon keeps the worker's launch identity across /clear. See .agents/notes/workbench/conversation/terminal-dialog-dual-mode.md.
+      // The daemon keeps the worker's launch identity across /clear. See weave:workbench-conversation-native-chat.
       this.workerSessionId = job.sessionId
     }
     if (this.managed) {

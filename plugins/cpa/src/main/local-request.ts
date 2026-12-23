@@ -1,4 +1,4 @@
-// Note: management traffic stays local — see .agents/notes/plugins/integrations/service-integrations.md
+// management traffic stays local — see weave:plugins-integrations
 import { ClientRequest } from 'node:http'
 import { urlToHttpOptions } from 'node:url'
 

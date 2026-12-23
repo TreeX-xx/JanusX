@@ -1,4 +1,4 @@
-// Note: .agents/notes/plugins/plugin-contract-v1.md — one isolated root; underlying panes remain in place.
+// weave:plugins-sdk — one isolated root; underlying panes remain in place.
 import { useLayoutEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { useAppStore } from '@/stores/app'

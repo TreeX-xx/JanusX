@@ -149,15 +149,37 @@ test('recent sessions keep closed conversations readable and resume only on expl
   const history = page.locator('.workbench-history')
   await expect(history.locator('[data-session-id="recent-readonly"]')).toBeVisible()
 
-  await closed.click()
+  await history.locator('[data-session-id="recent-closed"]').click()
   await expect(reader.getByRole('article').getByText('补一下窄窗用法。')).toBeVisible()
   await reader.getByRole('button', { name: '继续会话' }).click()
   await expect(reader).toHaveCount(0)
   expect(await page.evaluate(() => (window as any).recentSessionFixture.resumed)).toEqual([
     { sessionId: 'recent-closed', mode: 'resume', workspaceId: 'intro-project', initialView: 'conversation' },
   ])
+  await expect(closed).toHaveCount(1)
   await expect(closed).toHaveAccessibleDescription(/空闲/)
+  await expect(closed).toHaveAccessibleDescription(/已固定/)
+  await expect(recent.locator('[data-recent-session]').first()).toHaveAttribute('data-recent-session', 'session:restored-session-1')
+  await expect(recent.locator('[data-recent-session="session:recent-closed"]')).toHaveCount(0)
   await expect(closed).toHaveAttribute('aria-current', 'true')
+})
+
+test('closing and resuming from recent twice keeps one entry pointing at the latest terminal', async ({ page }) => {
+  await page.goto('/onboarding.html?existing&recentSessions')
+  const recent = page.getByRole('region', { name: '最近会话', exact: true })
+  const row = recent.getByRole('button', { name: '补齐工作台使用说明', exact: true })
+  for (const attempt of [1, 2]) {
+    await expect(row).toHaveAccessibleDescription(/已关闭/)
+    await row.click()
+    await page.getByRole('region', { name: '会话阅读' }).getByRole('button', { name: '继续会话' }).click()
+    await expect(recent.locator('[data-recent-session]').first()).toHaveAttribute('data-recent-session', 'session:restored-session-' + attempt)
+    await expect(row).toHaveCount(1)
+    await expect(row).toHaveAttribute('aria-current', 'true')
+    await page.evaluate(() => (window as any).recentSessionFixture.closeRestored())
+  }
+  await expect(row).toHaveAccessibleDescription(/已关闭/)
+  await row.click()
+  await expect.poll(() => page.evaluate(() => (window as any).recentSessionFixture.opened.at(-1))).toBe('restored-session-2')
 })
 
 test('recent rows focus existing terminals and keep visit order during background updates', async ({ page }) => {
@@ -200,7 +222,7 @@ test('a running Codex row picks up its first title and later rename without open
   expect(await page.evaluate(() => (window as any).recentSessionFixture.historyScans)).toBe(0)
 })
 
-test('the reader keeps a left turn index at both widths and follows manual scrolling', async ({ page }) => {
+test('the reader keeps a right turn index at both widths and follows manual scrolling', async ({ page }) => {
   await page.goto('/onboarding.html?existing&recentSessions')
   await page.evaluate(() => {
     window.electron.session.getTranscript = async () => ({
@@ -213,24 +235,27 @@ test('the reader keeps a left turn index at both widths and follows manual scrol
   const index = reader.getByRole('navigation', { name: '对话轮次' })
   const pane = reader.getByRole('region', { name: '查看详情' })
   const target = index.getByRole('button', { name: '第 40 轮 · Question 29', exact: true })
-  await expect(index.getByRole('button')).toHaveCount(40)
+  await expect(index.locator('[data-nav]')).toHaveCount(40)
+  await expect(pane.getByText('Question 39', { exact: true })).toBeInViewport()
   await expect(pane.getByText('Question 29', { exact: true })).toHaveCount(0)
   for (const width of [1280, 560]) {
     await page.setViewportSize({ width, height: 720 })
     await target.focus()
     await page.keyboard.press('Enter')
-    await expect(target).toHaveAttribute('aria-current', 'location')
+    await expect(target).toHaveAttribute('aria-current', 'step')
     await expect(pane.getByText('Question 29', { exact: true })).toBeInViewport()
     await expect.poll(async () => {
       const rail = (await index.boundingBox())!
-      return rail.x + rail.width <= (await pane.boundingBox())!.x + 1
+      const body = (await pane.boundingBox())!
+      return rail.x > body.x + body.width - 36
     }).toBe(true)
-    if (width === 560) await expect(target.getByText('Question 29')).toBeHidden()
+    await target.hover()
+    await expect(index.getByRole('tooltip')).toContainText('Question 29')
     await pane.hover()
     await page.mouse.wheel(0, 1000)
-    await expect(target).not.toHaveAttribute('aria-current', 'location')
+    await expect(target).not.toHaveAttribute('aria-current', 'step')
     await expect.poll(() => pane.evaluate(el => {
-      const line = el.getBoundingClientRect().top + 24
+      const line = el.getBoundingClientRect().top + 16
       const row = Array.from(el.querySelectorAll<HTMLElement>('[data-history-key]'))
         .find(row => row.getBoundingClientRect().bottom > line)
       const current = el.parentElement?.querySelector<HTMLElement>('nav [aria-current]')
@@ -238,7 +263,7 @@ test('the reader keeps a left turn index at both widths and follows manual scrol
     })).toBe(true)
     await pane.focus()
     await page.keyboard.press('Home')
-    await expect(index.getByRole('button').first()).toHaveAttribute('aria-current', 'location')
+    await expect(index.locator('[data-nav]').first()).toHaveAttribute('aria-current', 'step')
     await expect(pane.getByText('Question 0', { exact: true })).toBeInViewport()
   }
 })
@@ -264,18 +289,99 @@ test('an empty reader offers resume and keeps available summaries readable', asy
   await expect(reader.getByText('暂无对话轮次')).toHaveCount(0)
 })
 
-test('history details return to the selected card or focus its live terminal', async ({ page }) => {
+test('history starts with stable columns and keeps the selection across search, focus and narrow layouts', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/onboarding.html?existing&recentSessions')
+  await page.getByRole('button', { name: '查看全部', exact: true }).click()
+  const history = page.getByRole('region', { name: '会话历史', exact: true })
+  const search = history.getByRole('textbox')
+  const reader = history.getByRole('region', { name: '会话阅读' })
+  const first = history.locator('[data-session-id="recent-closed"]')
+  const second = history.locator('[data-session-id="recent-readonly"]')
+  await expect(page.locator('[data-recent-session]')).toHaveCount(0)
+  await expect(first).toHaveAttribute('aria-current', 'true')
+  await expect(reader.getByRole('heading', { name: '补齐工作台使用说明' })).toBeVisible()
+  const listBox = (await first.boundingBox())!
+  const readerBox = (await reader.boundingBox())!
+  expect(listBox.x + listBox.width).toBeLessThan(readerBox.x)
+  await first.press('ArrowDown')
+  await expect(second).toBeFocused()
+  await expect(second).toHaveAttribute('aria-current', 'true')
+  await expect(reader.getByRole('heading', { name: '整理安装问题' })).toBeVisible()
+  expect(await first.boundingBox()).toEqual(listBox)
+  expect(await reader.boundingBox()).toEqual(readerBox)
+  await search.fill('没有这段会话')
+  await expect(reader).toHaveCount(0)
+  await search.fill('补齐工作台')
+  await expect(first).toHaveAttribute('aria-current', 'true')
+  await search.press('Escape')
+  await expect(second).toHaveAttribute('aria-current', 'true')
+  await search.fill('窄窗')
+  await second.click()
+  await reader.getByRole('button', { name: '隐藏会话列表' }).click()
+  await expect(search).toBeHidden()
+  expect((await reader.boundingBox())!.width).toBeGreaterThan(readerBox.width)
+  await reader.getByRole('button', { name: '显示会话列表' }).click()
+  await expect(search).toHaveValue('窄窗')
+  await expect(second).toBeFocused()
+  await second.click()
+  await page.setViewportSize({ width: 390, height: 640 })
+  await expect(search).toBeHidden()
+  await reader.getByRole('button', { name: '更多操作' }).click()
+  await expect(page.getByRole('button', { name: '复制首次提问' })).toBeVisible()
+  expect(await history.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+  await page.keyboard.press('Escape')
+  await expect(reader).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(second).toBeFocused()
+  await expect(search).toHaveValue('窄窗')
+  await second.click()
+  await page.getByRole('button', { name: '返回会话历史', exact: true }).click()
+  await expect(second).toBeFocused()
+  await expect(history.getByRole('button', { name: '全部', exact: true })).toHaveAttribute('aria-current', 'page')
+})
+
+test('history reads a running session and only switches terminals on explicit action', async ({ page }) => {
   await page.goto('/onboarding.html?existing&recentSessions')
   await page.evaluate(() => (window as any).recentSessionFixture.addLive())
   await page.getByRole('button', { name: '查看全部', exact: true }).click()
-  const details = (id: string) => page.locator(`[data-session-id="${id}"]`).getByRole('button', { name: '查看详情' })
-  const closed = details('recent-closed')
-  await closed.click()
+  await page.locator('[data-session-id="recent-live"]').click()
   const reader = page.getByRole('region', { name: '会话阅读' })
-  await expect(reader.getByRole('navigation').getByRole('button')).toHaveCount(2)
-  await page.getByRole('button', { name: '返回会话历史' }).click()
-  await expect(closed).toBeFocused()
-  await details('recent-live').click()
+  await expect(reader.getByRole('article')).toHaveCount(2)
+  const action = reader.getByRole('button', { name: '回到终端' })
+  await expect(action).toBeVisible()
+  await expect.poll(() => action.evaluate(el => getComputedStyle(el).color !== getComputedStyle(el).backgroundColor)).toBe(true)
+  await action.click()
   await expect(reader).toHaveCount(0)
   await expect(page.locator('[data-recent-session="session:recent-live"] button[aria-current="true"]')).toBeVisible()
+  expect(await page.evaluate(() => (window as any).recentSessionFixture.resumed)).toEqual([])
+})
+
+test('returning to a long conversation restores the turn and its offset, then End returns to latest', async ({ page }) => {
+  await page.goto('/onboarding.html?existing&recentSessions')
+  await page.evaluate(() => {
+    window.electron.session.getTranscript = async () => ({
+      transcriptPath: 'fixture', totalTurns: 100, truncated: true,
+      turns: Array.from({ length: 70 }, (_, i) => ({ prompt: 'Question ' + i, excerpt: 'Response. '.repeat(110) })),
+    })
+  })
+  await page.getByRole('button', { name: '查看全部', exact: true }).click()
+  const pane = page.getByRole('region', { name: '查看详情' })
+  const index = page.getByRole('navigation', { name: '对话轮次' })
+  const target = index.getByRole('button', { name: '第 50 轮 · Question 19', exact: true })
+  const prompt = pane.getByText('Question 19', { exact: true })
+  await expect(pane.getByText('Question 69')).toBeInViewport()
+  await target.click()
+  await expect(prompt).toBeInViewport()
+  await pane.hover()
+  await page.mouse.wheel(0, 96)
+  await expect.poll(() => prompt.evaluate(el => el.getBoundingClientRect().top)).toBeLessThan((await pane.boundingBox())!.y)
+  const saved = (await prompt.boundingBox())!.y
+  await page.locator('[data-session-id="recent-readonly"]').click()
+  await expect(pane.getByText('Question 69')).toBeInViewport()
+  await page.locator('[data-session-id="recent-closed"]').click()
+  await expect(target).toHaveAttribute('aria-current', 'step')
+  await expect.poll(async () => (await prompt.boundingBox())?.y).toBeCloseTo(saved, 0)
+  await pane.press('End')
+  await expect(pane.getByText('Question 69')).toBeInViewport()
 })

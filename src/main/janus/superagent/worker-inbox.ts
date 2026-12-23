@@ -1,4 +1,4 @@
-// Note: .agents/notes/agent/superagent/superagent-interface.md
+// weave:agent-superagent-work-items
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'

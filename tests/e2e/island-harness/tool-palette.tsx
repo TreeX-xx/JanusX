@@ -1,3 +1,5 @@
+import { BUILTIN_RIGHT_EXTENSIONS, repositoryExtension } from '@/extensions/builtins'
+import { TitlebarToolGroup } from '@/components/TitlebarToolGroup'
 import { selectSessionHistory } from '../../../src/shared/session-history'
 import type { SessionHistoryRequest } from '../../../src/shared/ipc/session'
 import { RightDockToggle } from '@/components/right-tools/RightDockToggle'
@@ -41,6 +43,8 @@ if (params.has('figma')) {
   for (const manifest of [figma, blueprint, automations, repository]) {
     extensionRegistry.register(manifestContribution(parsePluginManifest(JSON.stringify(manifest)), () => () => null))
   }
+} else {
+  extensionRegistry.register(repositoryExtension.definition)
 }
 const theme = params.get('theme') ?? 'planche'
 const previewWidth = Number(params.get('panel')) || null
@@ -57,6 +61,19 @@ Object.assign(window.electron.git, {
   commitChanges: async () => [{ path: 'tooltip-preview.txt', status: 'M', additions: 2, deletions: 1 }],
   stage: async (cwd: string, paths: string[]) => { stagedPaths.push(paths); return window.electron.git.status(cwd) },
 })
+const historySessions = [{
+  id: 'session-palette', workspaceId: 'palette', engine: 'codex', cwd: 'C:/palette',
+  firstPrompt: '优化文件管理和工作区菜单的视觉层级', turnCount: 3, checkpointCount: 0,
+  status: 'done', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), archived: false,
+}, {
+  id: 'session-review', workspaceId: 'palette', engine: 'claude', cwd: 'C:/palette',
+  firstPrompt: '检查终端管理的交互细节，统一按钮、输入框和默认 Shell 的状态反馈', turnCount: 8, checkpointCount: 0,
+  status: 'active', createdAt: new Date().toISOString(), updatedAt: new Date(Date.now() - 300000).toISOString(), archived: false,
+}, {
+  id: 'session-worktree', workspaceId: 'palette', engine: 'codex', cwd: 'C:/palette',
+  firstPrompt: '修复工作树切换后的文件列表刷新', turnCount: 5, checkpointCount: 0,
+  status: 'done', createdAt: new Date().toISOString(), updatedAt: new Date(Date.now() - 7200000).toISOString(), archived: false,
+}].map(session => ({ ...session, title: session.firstPrompt }))
 Object.assign(window.electron.session, {
   historyPage: async (request: SessionHistoryRequest) => selectSessionHistory(await window.electron.session.list(request.filter), request, 0, row => row),
   continue: async ({ sessionId }: { sessionId: string }) => {
@@ -65,19 +82,12 @@ Object.assign(window.electron.session, {
   },
   scanExternal: async () => { sessionScans++; return { scanned: 0, imported: 0, updated: 0, skipped: 0 } },
   onEvent: (listener: unknown) => { sessionListeners.add(listener); return () => { sessionListeners.delete(listener) } },
-  list: async (filter: unknown) => { sessionFilters.push(filter); return [{
-  id: 'session-palette', workspaceId: 'palette', engine: 'codex', cwd: 'C:/palette',
-  firstPrompt: '优化文件管理和工作区菜单的视觉层级', turnCount: 3, checkpointCount: 0,
-  status: 'completed', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), archived: false,
-}, {
-  id: 'session-review', workspaceId: 'palette', engine: 'claude', cwd: 'C:/palette',
-  firstPrompt: '检查终端管理的交互细节，统一按钮、输入框和默认 Shell 的状态反馈', turnCount: 8, checkpointCount: 0,
-  status: 'active', createdAt: new Date().toISOString(), updatedAt: new Date(Date.now() - 300000).toISOString(), archived: false,
-}, {
-  id: 'session-worktree', workspaceId: 'palette', engine: 'codex', cwd: 'C:/palette',
-  firstPrompt: '修复工作树切换后的文件列表刷新', turnCount: 5, checkpointCount: 0,
-  status: 'completed', createdAt: new Date().toISOString(), updatedAt: new Date(Date.now() - 7200000).toISOString(), archived: false,
-}].map(session => ({ ...session, title: session.firstPrompt })) }, get: async (id: string) => ({ id, engine: 'codex', cwd: 'C:/palette', firstPrompt: '优化文件管理和工作区菜单的视觉层级', turns: [], status: 'completed', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }) })
+  list: async (filter: unknown) => { sessionFilters.push(filter); return historySessions },
+  get: async (id: string) => {
+    const row = historySessions.find(item => item.id === id)
+    return row && { ...row, terminalIds: [], turns: [] }
+  },
+})
 useWorkspaceStore.setState({
   workspaces: [{ id: 'palette', name: 'JanusX', path: 'C:/palette', clis: [], layout: { mode: 'tabs', positions: [] }, createdAt: '', updatedAt: '' }],
   activeWorkspaceId: 'palette', terminals: [],
@@ -85,12 +95,32 @@ useWorkspaceStore.setState({
   fileTreeLoadState: 'idle',
 })
 await useGitStore.getState().fetchStatus('C:/palette')
-useRightToolStore.setState({ openToolIds: ['files', 'git', 'repository'], activeToolId: 'files', ...(previewWidth ? { pinned: true, inspectorWidth: previewWidth } : {}) })
+// Files and Git normally live in workspace panes. For dock-specific tests,
+// contribute their real views as right-side extensions under distinct IDs.
+const rail = params.has('rail')
+const extraTools = params.has('many') ? Array.from({ length: 16 }, (_, i) => ({
+  id: 'tool-' + i, title: 'Inspector ' + i, location: 'right' as const, scope: 'application' as const,
+  component: () => <input aria-label={'Inspector ' + i} data-rail-field={i} />,
+})) : []
+if (rail) extensionRegistry.register({
+  id: 'fixture.rail',
+  views: [...BUILTIN_RIGHT_EXTENSIONS.map(({ tool, definition }) => ({
+    ...definition.views[0], id: tool.id, location: 'right' as const,
+  })), ...extraTools],
+})
+useRightToolStore.setState({
+  openToolIds: rail
+    ? ['extension:fixture.rail/files', 'extension:fixture.rail/git', 'repository', ...extraTools.map(tool => `extension:fixture.rail/${tool.id}` as const)]
+    : ['files', 'git', 'repository'],
+  activeToolId: rail ? 'extension:fixture.rail/files' : 'files',
+  ...(previewWidth ? { pinned: true, inspectorWidth: previewWidth } : {}),
+})
 useAppStore.setState({ panelCollapsed: false })
 const toolActivations: Array<string | null> = []
 useRightToolStore.subscribe((state, previous) => {
   if (state.activeToolId !== previous.activeToolId) toolActivations.push(state.activeToolId)
 })
+const extensionId = (id: string) => id === 'repository' ? repository.id : `janusx.${id}`
 Object.assign(window, { builtinExtensionFixture: {
   largeGit: () => useGitStore.setState({ status: { branch: { name: 'main', ahead: 0, behind: 0 }, clean: false,
     changes: Array.from({ length: 500 }, (_, index) => ({ path: `src/large/file-${index}.tsx`, status: 'M', staged: false, additions: null, deletions: null })) } }),
@@ -101,9 +131,9 @@ Object.assign(window, { builtinExtensionFixture: {
   },
   close: (id: string) => useRightToolStore.getState().closeTool(id),
   collapse: () => useAppStore.getState().setPanelCollapsed(true),
-  disable: (id: string) => extensionRegistry.disable(`janusx.${id}`),
-  enable: (id: string) => extensionRegistry.enable(`janusx.${id}`),
-  open: (id: string) => openExtensionView(`extension:janusx.${id}/panel`),
+  disable: (id: string) => extensionRegistry.disable(extensionId(id)),
+  enable: (id: string) => extensionRegistry.enable(extensionId(id)),
+  open: (id: string) => openExtensionView(`extension:${extensionId(id)}/panel`),
   selectProject: (id: string) => useWorkspaceStore.setState({ activeWorkspaceId: id,
     workspaces: ['palette', 'other'].map((projectId) => ({ id: projectId, name: projectId, path: `C:/${projectId}`,
       clis: [], layout: { mode: 'tabs', positions: [] }, createdAt: '' })),
@@ -114,6 +144,7 @@ Object.assign(window, { builtinExtensionFixture: {
 } })
 await initI18n()
 await changeLanguage('zh-CN')
+
 function ToolPalette() {
   const history = useWorkbenchNavigation(s => s.page === 'history')
   const { pinned, inspectorWidth, activeToolId } = useRightToolStore()
@@ -125,10 +156,15 @@ function ToolPalette() {
     hasActiveTool: activeToolId !== null,
   })
   return (
-  <main className={dockStyles.workbenchGrid} data-resizing={resizing} style={{ display: 'grid', gridTemplateColumns: `220px minmax(0, 1fr) ${layout.dockWidth}px`, height: '100vh', background: 'var(--shell-canvas)' }}>
+  <>
+  <header style={{height:48,display:'flex',alignItems:'center',justifyContent:'flex-end',gap:6,paddingInline:16}}>
+    <TitlebarToolGroup />
+    <RightDockToggle />
+  </header>
+  <main className={dockStyles.workbenchGrid} data-resizing={resizing} style={{ display: 'grid', gridTemplateColumns: `220px minmax(0, 1fr) ${layout.dockWidth}px`, height: 'calc(100vh - 48px)', background: 'var(--shell-canvas)' }}>
     <Sidebar />
     <section hidden={history} style={{ padding: 32, color: 'var(--shell-text)', position: 'relative' }}>
-      <RightDockToggle /><h1 style={{ fontSize: 20 }}>JanusX</h1><p style={{ marginTop: 12 }}>中央内容保留暖纸色，工具与菜单使用更浅的中性色。</p>
+      <h1 style={{ fontSize: 20 }}>JanusX</h1><p style={{ marginTop: 12 }}>中央内容保留暖纸色，工具与菜单使用更浅的中性色。</p>
       <button id="preview-underlay" style={{ position: 'absolute', right: 0, top: 80, bottom: 0, width: 288 }} onClick={(event) => { event.currentTarget.textContent = 'Underlay clicked' }}>Preview underlay</button>
       <div style={{ position: 'fixed', left: 0, bottom: 0 }}>
         <ThemedTooltip label={'Long edge tooltip '.repeat(30)} placement="bottom"><button id="edge-tooltip">Edge tooltip</button></ThemedTooltip>
@@ -136,9 +172,10 @@ function ToolPalette() {
     </section>
     <div style={{ display: history ? 'none' : 'contents' }}><RightDock visible={!history} effectiveCollapsed={layout.effectiveCollapsed} effectiveMaxWidth={layout.effectiveMaxWidth} forcedCollapsed={layout.responsiveAutoCollapsed} onResizingChange={setResizing} /></div>
     {history && <section className="workbench-history" aria-label="会话历史" style={{ gridArea: '1 / 2 / 2 / -1', minHeight: 0 }}>
-      <SessionPanel onOpenTerminal={() => useWorkbenchNavigation.getState().navigate('workspace')} />
+      <SessionPanel />
     </section>}
   </main>
+  </>
   )
 }
-createRoot(document.getElementById('root')!).render(<ToolPalette />)
+if (!location.pathname.endsWith('/git-workbench.html')) createRoot(document.getElementById('root')!).render(<ToolPalette />)

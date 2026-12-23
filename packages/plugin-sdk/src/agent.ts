@@ -1,4 +1,4 @@
-// Note: .agents/notes/plugins/plugin-contract-v1.md — P6 reviewed skills and sequential workflow contracts.
+// weave:plugins-sdk — P6 reviewed skills and sequential workflow contracts.
 import { z } from 'zod'
 import { backgroundId, messageSchema, type PluginAgentService, type PluginMessage } from './background.js'
 

@@ -1,4 +1,4 @@
-// Note: migration reads historical receipts without starting maintenance — see .agents/notes/blueprint/blueprint-official-plugin.md
+// migration reads historical receipts without starting maintenance — see weave:blueprint-install
 import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { readJson } from '../blueprint-persistence'

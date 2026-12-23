@@ -24,47 +24,39 @@ test('editor find widget controls remain clickable in a compact preview window',
       env: createDesktopTestEnv(root),
     })
     page = await application.firstWindow({ timeout: 30_000 })
+    await page.waitForFunction(() => !!window.electron?.system)
+    await page.evaluate(() => window.electron.system.setLanguage('zh-CN'))
     const rendererUrl = new URL(page.url())
     rendererUrl.searchParams.set('editorWindow', '1')
     rendererUrl.searchParams.set('editorFile', filePath)
     rendererUrl.searchParams.set('workspacePath', workspacePath)
     await page.goto(rendererUrl.toString())
-    await page.waitForSelector('.monaco-editor', { timeout: 30_000 })
+    await page.waitForSelector('.cm-editor', { timeout: 30_000 })
     await page.setViewportSize({ width: 820, height: 520 })
 
-    await page.locator('.monaco-editor').click()
+    await page.locator('.cm-editor').click()
     await page.keyboard.press('Control+f')
-    const widget = page.locator('.find-widget')
+    const widget = page.locator('.cm-search')
     await expect(widget).toBeVisible()
-    const input = page.locator('.find-widget .monaco-inputbox input, .find-widget textarea, .find-widget input').first()
+    const input = widget.locator('input[name=search]')
     if (await input.count() === 0) {
       const snapshot = await widget.evaluate((element) => element.outerHTML)
       throw new Error(`Find widget has no input: ${snapshot}`)
     }
     await input.fill('needle')
 
-    const previous = widget.locator('.codicon-find-previous-match').first()
-    const next = widget.locator('.codicon-find-next-match').first()
-    const selection = widget.locator('.codicon-find-selection').first()
-    const close = widget.locator('.codicon-widget-close').first()
+    const previous = widget.locator('button[name=prev]')
+    const next = widget.locator('button[name=next]')
+    const selection = widget.locator('button[name=selection]')
+    const close = widget.locator('button[name=close]')
+    const hitTest = (control: typeof next) => control.evaluate(el => {
+      const rect = el.getBoundingClientRect()
+      return document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2) === el
+    })
     for (const control of [previous, next, selection, close]) {
       await expect(control).toBeVisible()
       await expect(control).toBeEnabled()
-      const expectedClass = control === previous
-        ? 'codicon-find-previous-match'
-        : control === next
-          ? 'codicon-find-next-match'
-          : control === selection
-            ? 'codicon-find-selection'
-            : 'codicon-widget-close'
-      await expect.poll(async () => {
-        const bounds = await control.boundingBox()
-        if (!bounds) return null
-        return page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.className ?? null, {
-          x: bounds.x + bounds.width / 2,
-          y: bounds.y + bounds.height / 2,
-        })
-      }).toContain(expectedClass)
+      await expect.poll(() => hitTest(control)).toBe(true)
     }
     const controlBoxes = await Promise.all([previous, next, selection, close].map((control) => control.boundingBox()))
     expect(controlBoxes.every((box) => box?.width === 22 && box.height === 22)).toBe(true)
@@ -75,59 +67,16 @@ test('editor find widget controls remain clickable in a compact preview window',
     await selection.click()
     await expect(close).toBeVisible()
 
-    /*
-     * The regression this guards: Monaco renders each control's label into a .context-view wrapper
-     * that used to be hit-testable. Near the window edge it lands on the control it describes, so
-     * the pointer hits the overlay instead of the button — :hover is lost, the overlay hides,
-     * :hover returns, and the label bar flickers while clicks go nowhere.
-     *
-     * Checking hit-testing BEFORE hovering (as the loop above does) cannot catch it, because the
-     * label only exists after the hover delay. So hover each control, wait past that delay, and
-     * assert the control still owns its own center point.
-     */
-    // The case-sensitive / whole-word / regex toggles sit hard against the input's right edge and
-    // were the controls still dead after the first fix attempt, so they are checked too. Scope to
-    // the find row: the replace row carries a "Preserve Case" toggle that is hidden while replace
-    // is collapsed, and a hidden control has no box to hit-test.
-    const optionToggles = await widget
-      .locator('.find-part .monaco-findInput .controls .monaco-custom-toggle')
-      .all()
-    expect(optionToggles.length).toBeGreaterThan(0)
-    const hoverTargets: Array<[string, (typeof optionToggles)[number]]> = [
-      ['codicon-widget-close', close],
-      ['codicon-find-selection', selection],
-      ...optionToggles.map((toggle) => ['monaco-custom-toggle', toggle] as [string, typeof close]),
-    ]
-
-    for (const [expectedClass, control] of hoverTargets) {
-      const bounds = await control.boundingBox()
-      expect(bounds).not.toBeNull()
-      const x = bounds!.x + bounds!.width / 2
-      const y = bounds!.y + bounds!.height / 2
-
-      await page.mouse.move(0, 300)
-      await page.mouse.move(x, y)
-      await page.waitForTimeout(1_200)
-
-      // The label is allowed to be visible — it just must not become the pointer target.
-      expect(
-        await page.evaluate(
-          ({ px, py }) => document.elementFromPoint(px, py)?.className ?? null,
-          { px: x, py: y },
-        ),
-      ).toContain(expectedClass)
-      expect(await control.evaluate((element) => element.matches(':hover'))).toBe(true)
+    // A delayed hover overlay used to intercept the action under the pointer.
+    const optionToggles = await widget.locator('button:is([name=case],[name=word],[name=regexp])').all()
+    expect(optionToggles).toHaveLength(3)
+    for (const control of [close, selection, ...optionToggles]) {
+      await control.hover()
+      await page.waitForTimeout(1200)
+      expect(await hitTest(control)).toBe(true)
+      expect(await control.evaluate(el => el.matches(':hover'))).toBe(true)
     }
 
-    const hoverOverlays = page.locator('.context-view:has(> .workbench-hover-container)')
-    if (await hoverOverlays.count()) {
-      await expect(hoverOverlays.first()).toHaveCSS('pointer-events', 'none')
-      // Click-through alone was not enough: the label still covered the control being aimed at.
-      await expect(hoverOverlays.first()).toHaveCSS('visibility', 'hidden')
-    }
-
-    // With Monaco's own label suppressed, native titles are what explains each control. Monaco
-    // only sets aria-label, so these come from labelFindWidgetControls().
     for (const [locator, expected] of [
       [close, 'Escape'],
       // '+' 需转义：new RegExp('Alt+L') 里 t+ 是量词，永远匹配不到字面 "Alt+L"
@@ -149,7 +98,7 @@ test('editor find widget controls remain clickable in a compact preview window',
     const closeY = closeBounds!.y + closeBounds!.height / 2
     await page.mouse.move(closeX, closeY)
     await page.mouse.click(closeX, closeY)
-    await expect(widget).toHaveAttribute('aria-hidden', 'true')
+    await expect(widget).toHaveCount(0)
     await expect(widget).not.toBeVisible()
   } finally {
     if (application) await application.close().catch(() => undefined)

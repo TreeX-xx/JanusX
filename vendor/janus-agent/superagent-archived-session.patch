@@ -1,0 +1,40 @@
+diff --git a/janus-agent/dist/superagent/native/codex-conversation.js b/janus-agent/dist/superagent/native/codex-conversation.js
+index 7f84c04..5811637 100644
+--- a/janus-agent/dist/superagent/native/codex-conversation.js
++++ b/janus-agent/dist/superagent/native/codex-conversation.js
+@@ -157,15 +157,20 @@ export class CodexConversation {
+                 });
+             }
+             catch (error) {
+-                // Verified native absence only. Auth, provider mismatch, corruption and unknown RPC outcomes are not retries.
++                // Only a definitive refusal for this exact thread permits a fresh session.
++                // Keep archives intact and run the same host reconstruction checks as for missing history.
+                 if (!options.threadId || !options.onMissingThread || !(error instanceof CodexManagedRpcError)
+-                    || error.code !== -32600 || error.message !== `no rollout found for thread id ${options.threadId}`)
++                    || error.code !== -32600)
++                    throw error;
++                const id = options.threadId;
++                if (error.message !== `no rollout found for thread id ${id}`
++                    && error.message !== `session ${id} is archived. Run \`codex unarchive ${id}\` to unarchive it first.`)
+                     throw error;
+                 await options.onMissingThread();
+                 result = await this.call('thread/start', { ...params, cwd: options.cwd });
+                 rebuilt = true;
+             }
+-            if (!result.thread?.id || (options.threadId && !rebuilt && result.thread.id !== options.threadId))
++            if (!result.thread?.id || (options.threadId && (rebuilt ? result.thread.id === options.threadId : result.thread.id !== options.threadId)))
+                 throw new Error('Codex did not bind the requested thread');
+             this.attach(result.thread, result);
+         }
+diff --git a/janus-agent/package.json b/janus-agent/package.json
+index a8b7bc0..8d09da8 100644
+--- a/janus-agent/package.json
++++ b/janus-agent/package.json
+@@ -1,6 +1,6 @@
+ {
+   "name": "@janus-agent/janus-agent",
+-  "version": "0.1.0-engine.00e119e32b8c834b",
++  "version": "0.1.0-engine.f555c0263ad21a2a",
+   "type": "module",
+   "description": "Janus agent facade - framework-agnostic chat-turn orchestration over agent-core and chat-core. No Electron dependency.",
+   "main": "./dist/index.js",

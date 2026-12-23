@@ -1,11 +1,11 @@
-// Note: ordered display only; business effects remain in controllers — see .agents/notes/workbench/conversation/requirements/chat-work-timeline.md
+// ordered display only; business effects remain in controllers — see weave:workbench-conversation-timeline
 import { WorkDisclosure } from '../chat/WorkDisclosure'
 import { Fragment, type ReactNode } from 'react'
 import type { ChatTimelineSnapshot, ChatToolBlock, ChatTimelineBlock } from '../../../../shared/chat-timeline'
 import { groupWorkOutput, summarizeWork } from '../../../../shared/work-output'
 import { MarkdownContent, StreamingText } from '../chat/ChatContent'
 import { ThinkingRegion } from './ThinkingRegion'
-import { ToolCallCard } from './ToolCallCard'
+import { ToolCallCard, toolCallTarget } from './ToolCallCard'
 import { useI18n } from '@/i18n/useI18n'
 
 export interface ChatTimelineProps {
@@ -26,7 +26,7 @@ export function ChatTimeline({ snapshot, streaming = false, workspaceNames, work
           snapshot={{ text: block.text, chars: block.chars, truncated: !!block.truncated,
             ...(block.endedAt === undefined ? {} : { durationMs: Math.max(0, block.endedAt - block.startedAt) }) }} />
           : block.kind === 'text' ? <>
-            {active ? <StreamingText content={block.text} workspacePath={workspacePath} /> : <MarkdownContent content={block.text} variant="conversation" workspacePath={workspacePath} />}
+            {active ? <StreamingText content={block.text} workspacePath={workspacePath} /> : <MarkdownContent reply content={block.text} variant="conversation" workspacePath={workspacePath} />}
             {block.truncated && <p role="status">{t('janus:chat.timeline.truncated')}</p>}
           </> : block.kind === 'tool' ? <ToolCallCard entry={block.entry} workspaceNames={workspaceNames} /> : null}
       </div>
@@ -46,7 +46,7 @@ export function ChatTimeline({ snapshot, streaming = false, workspaceNames, work
     {groups.map(group => {
       const tools = group.items.filter((block): block is ChatToolBlock => block.kind === 'tool')
       const latest = [...tools].reverse().find(block => ['running', 'requested', 'approval'].includes(block.entry.status)) ?? tools.at(-1)
-      const activity = latest ? { text: (latest.entry.argsDigest || latest.entry.summary || latest.entry.toolName).replace(/\s+/g, ' ').slice(0, 240), kind: latest.entry.toolName,
+      const activity = latest ? { text: toolCallTarget(latest.entry, t).replace(/\s+/g, ' ').slice(0, 240), kind: latest.entry.toolName,
         startedAt: ['running', 'requested'].includes(latest.entry.status) ? latest.entry.startedAt : undefined } : undefined
       return <Fragment key={group.items[0].id}>
       {group.process ? <WorkDisclosure stateKey={group.items[0].id} activity={activity} summary={summarizeWork(group.items.map(block =>

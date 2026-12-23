@@ -1,4 +1,4 @@
-// Note: .agents/notes/plugins/plugin-contract-v1.md — host-owned configuration navigation.
+// weave:plugins-sdk — host-owned configuration navigation.
 import type { PluginSettingValue } from '@janusx/plugin-sdk'
 export interface PluginConfigurationTarget {
   pluginId: string; scope: 'application' | 'project'

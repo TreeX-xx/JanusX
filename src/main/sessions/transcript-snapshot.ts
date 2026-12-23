@@ -1,5 +1,5 @@
 // Note: stream provider records instead of cutting JSONL byte windows — see
-// .agents/notes/sessions/records/external-session-backfill.md
+// weave:sessions-records-history
 import { createReadStream } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import type { TranscriptTurn } from '../../shared/ipc/session'

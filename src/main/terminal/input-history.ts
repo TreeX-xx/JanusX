@@ -1,4 +1,4 @@
-// Note: .agents/notes/workbench/conversation/terminal-dialog-dual-mode.md
+// weave:workbench-conversation-native-chat
 import { open } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'

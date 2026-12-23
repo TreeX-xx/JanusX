@@ -1,4 +1,4 @@
-// Note: rail plus singleton tools with shared icon taxonomy — see .agents/notes/workbench/right-dock.md
+// rail plus singleton tools with shared icon taxonomy — see weave:workbench-sidebar
 import type { RightToolDefinition, RightToolId } from './types'
 import type { ExperimentalFeatures } from '../../../shared/ipc/experimental'
 import { extensionRegistry } from '@/extensions/registry'
@@ -26,17 +26,31 @@ export function getRightToolView(toolId: RightToolId) {
 
 export function isRightToolEnabled(toolId: RightToolId, features: Pick<ExperimentalFeatures, 'knowledge' | 'persona'>): boolean {
   const id = canonicalRightToolId(toolId)
-  const tool = getRightToolDefinitions().find((item) => item.id === id)
+  const tool = typeof id === 'string' && toolCatalog().byId.get(id)
   return Boolean(tool && (!tool.feature || features[tool.feature]))
 }
 
 export function isRightToolId(value: unknown): value is RightToolId {
-  return typeof value === 'string' && getRightToolDefinitions().some(({ id }) => id === value)
+  return typeof value === 'string' && toolCatalog().byId.has(value)
 }
 
 export function getRightToolDefinitions(): readonly RightToolDefinition[] {
-  return extensionRegistry.getSnapshot()
-    .filter((view) => view.location === 'right')
+  return toolCatalog().definitions
+}
+
+// The rail checks every tool on each render. Derive the sorted list and its
+// lookup index once per immutable snapshot, including title and lifecycle changes.
+const catalogs = new WeakMap<ReturnType<typeof extensionRegistry.getSnapshot>, {
+  definitions: readonly RightToolDefinition[]
+  byId: ReadonlyMap<string, RightToolDefinition>
+}>()
+
+function toolCatalog() {
+  const views = extensionRegistry.getSnapshot()
+  const cached = catalogs.get(views)
+  if (cached) return cached
+  const definitions = views
+    .filter(view => view.location === 'right' || BUILTIN_RIGHT_EXTENSIONS.some(item => builtinRightViewId(item) === view.id))
     .map((view): RightToolDefinition => {
       const builtin = toolLayouts.find((extension) => builtinRightViewId(extension) === view.id)
       return builtin ? { ...builtin.tool, iconComponent: view.icon ?? builtin.tool.iconComponent } : {
@@ -44,6 +58,12 @@ export function getRightToolDefinitions(): readonly RightToolDefinition[] {
         instancePolicy: 'single', mountPolicy: 'while-open',
       }
     }).sort((a, b) => a.order - b.order || a.id.localeCompare(b.id))
+  const catalog = {
+    definitions: Object.freeze(definitions),
+    byId: new Map(definitions.map(tool => [tool.id, tool])),
+  }
+  catalogs.set(views, catalog)
+  return catalog
 }
 
 export function rightToolLabel(

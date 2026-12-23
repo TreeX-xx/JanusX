@@ -1,4 +1,4 @@
-// Note: only delivered memories gain bounded strength — see .agents/notes/knowledge/requirements/unified-memory-laya-primary.md
+// only delivered memories gain bounded strength — see weave:knowledge
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import type { MemoryFact } from '../../shared/knowledge'

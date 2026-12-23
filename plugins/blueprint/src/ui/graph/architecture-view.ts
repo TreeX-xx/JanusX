@@ -1,5 +1,5 @@
-// Note: document-driven structure keeps decisions and task contracts independent — see .agents/notes/blueprint/navigation/document-driven-module-view.md
-// Note: cross-module ownership and typed associations — see .agents/notes/blueprint/workspaces/architect-workspace-model.md
+// document-driven structure keeps decisions and task contracts independent — see weave:blueprint-navigation-projection
+// cross-module ownership and typed associations — see weave:blueprint-workspaces-snapshot
 import type { Blueprint, BlueprintNode } from '../../shared/janus/types'
 import type { CompositionDiagnostic, CompositionInterface } from '../../shared/blueprint-composition'
 

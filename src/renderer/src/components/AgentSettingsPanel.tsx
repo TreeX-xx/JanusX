@@ -1,4 +1,4 @@
-// Note: .agents/notes/workbench/appearance/settings-layout.md
+// weave:workbench-appearance-settings
 import { SettingsSurface, SettingsSection, SettingsRow, SettingsFooter, Button as SettingsButton } from '@janusx/ui'
 import { SettingsCheckbox } from './ui/SettingsCheckbox'
 import { useEffect, useState } from 'react'

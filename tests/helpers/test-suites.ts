@@ -1,4 +1,4 @@
-// Note: fast feedback and complete acceptance — see .agents/notes/desktop/release/reproducible-verification.md
+// fast feedback and complete acceptance — see weave:desktop-release-build-inputs
 // All new tests enter the unit project unless explicitly assigned here.
 export const browserTestFiles = [
   'tests/unit/conversation-topics-ui.test.ts',

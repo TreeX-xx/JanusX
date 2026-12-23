@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, readFile, writeFile } from 'fs/promises'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { ClaudeSettingsApplier } from '../../../src/main/external-cli/settings-applier'
 
 async function createTempDir(): Promise<string> {
@@ -101,10 +101,12 @@ describe('ClaudeSettingsApplier', () => {
     await writeLive(homeDir, JSON.stringify({ env: {} }))
     const applier = new ClaudeSettingsApplier(homeDir)
 
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now())
     const [first, second] = await Promise.all([
       applier.apply({ ...PROFILE, baseURL: 'https://a.example.com' }),
       applier.apply({ ...PROFILE, baseURL: 'https://b.example.com' }),
-    ])
+    ]).finally(() => clock.mockRestore())
+    expect(first.backupPath).not.toBe(second.backupPath)
     // Whichever order the queue chose, one backup is the initial file and the
     // other backup is the first writer's output: no interleave, no lost write.
     const backupUrls = await Promise.all(

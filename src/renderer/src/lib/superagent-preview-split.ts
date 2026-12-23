@@ -1,4 +1,4 @@
-// Note: .agents/notes/workbench/conversation/conversation-tool-shortcuts.md
+// weave:workbench-conversation-actions
 import { DESIGN_VIEW } from '../../../shared/design/plugin'
 import { AUTOMATIONS_VIEW, type PaneContent, type WorkspacePaneLeaf, type WorkspacePaneNode, type WorkspacePaneSplit } from './workspace-pane'
 

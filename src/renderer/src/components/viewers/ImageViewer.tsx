@@ -5,7 +5,7 @@ interface ImageViewerProps {
 }
 
 export function ImageViewer({ base64, mimeType, fileName }: ImageViewerProps) {
-  // Shared fit behavior: .agents/notes/workbench/files/product-workspace.md
+  // Shared fit behavior: weave:workbench-files
   const src = `data:${mimeType};base64,${base64}`
 
   return (

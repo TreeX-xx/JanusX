@@ -1,32 +1,29 @@
 import { expect, test } from '@playwright/test'
 
-test('session history keeps the locations action beside search at both panel widths', async ({ page }) => {
+test('session history keeps the locations action above search at both panel widths', async ({ page }) => {
   await page.setViewportSize({ width: 1100, height: 760 })
   await page.goto('/tool-palette.html')
   await page.getByRole('button', { name: '会话历史', exact: true }).click()
   const history = page.getByRole('region', { name: '会话历史' })
   const search = history.getByRole('textbox')
   const locations = history.getByRole('button', { name: '历史数据位置', exact: true })
-  const label = locations.getByText('历史数据位置', { exact: true })
   const all = history.getByRole('button', { name: '全部', exact: true })
   await all.click()
   await search.fill('Codex')
   for (const width of [1100, 620]) {
     await page.setViewportSize({ width, height: 760 })
-    if (width === 1100) await expect(label).toBeVisible()
-    else await expect(label).toBeHidden()
+    await expect(locations).toBeVisible()
     const field = (await search.boundingBox())!
     const action = (await locations.boundingBox())!
-    expect(action.y).toBe(field.y)
-    expect(action.height).toBe(field.height)
-    expect(action.x).toBeGreaterThan(field.x + field.width)
+    expect(action.y + action.height).toBeLessThan(field.y)
+    expect(action.x).toBeGreaterThan(field.x)
     expect((await all.boundingBox())!.y).toBeGreaterThan(field.y + field.height)
   }
 
   await page.evaluate(() => {
     window.electron.system.getHistorySources = async () => ({ settings: { disabledAutomatic: [], locations: [] }, sources: [] })
   })
-  await search.press('Tab')
+  await search.press('Shift+Tab')
   await expect(locations).toBeFocused()
   await locations.press('Enter')
   const dialog = page.getByRole('dialog', { name: '历史数据位置' })

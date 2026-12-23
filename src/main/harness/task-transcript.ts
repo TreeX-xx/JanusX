@@ -1,4 +1,4 @@
-// Note: durable implementation observations stay local — see .agents/notes/agent/harness/desktop-task-implementation.md
+// durable implementation observations stay local — see weave:agent-harness
 import { readFile, realpath, stat } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { redactHighConfidenceSecrets } from '@janus-agent/agent-core'

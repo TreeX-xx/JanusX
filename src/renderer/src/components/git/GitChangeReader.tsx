@@ -1,8 +1,10 @@
-// Note: .agents/notes/workspace/git-workbench.md
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
-import { createPortal } from 'react-dom'
+// weave:workspace-git
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Button } from '@janusx/ui'
+import { attachProjectFile, useProjectReview } from '@/stores/project-review'
+import { normalizeGitCwd } from '@/stores/git'
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { ArrowLeft, ExternalLink, FileCode2, LoaderCircle, X } from 'lucide-react'
+import { ExternalLink, FileCode2, LoaderCircle, Plus, X } from 'lucide-react'
 import type { GitChangeSource, GitDiff, GitFileChange } from '../../../../shared/ipc/git'
 import { useI18n } from '@/i18n/useI18n'
 import { GitFileStats } from './GitFilePreview'
@@ -17,77 +19,23 @@ interface ReaderProps {
   onClose: () => void
   onOpen: () => void
 }
-interface Placement { host: HTMLElement; list: HTMLElement; split: boolean }
-
-export function GitChangeReader({ anchor, open, visible, ...props }: ReaderProps & {
-  anchor: RefObject<HTMLElement>; open: boolean; visible: boolean
-}) {
-  const [placement, setPlacement] = useState<Placement | null>(null)
-  const back = useRef<HTMLButtonElement>(null)
-  const { onClose } = props
-
+export function GitChangeReader(props: ReaderProps) {
+  const reader = useRef<HTMLElement>(null)
   useLayoutEffect(() => {
-    const list = anchor.current?.closest<HTMLElement>('[data-git-list]')
-    const host = list?.closest<HTMLElement>('#right-tool-panel-git') ?? list?.parentElement
-    if (!list || !host) return
-    const shell = host.closest<HTMLElement>('#right-tool-panel')
-    const measure = () => {
-      const room = shell?.dataset.preview === 'true' ? Math.floor(shell.getBoundingClientRect().left) - 12 : 0
-      const split = room >= 360
-      if (shell && split) {
-        const width = Math.min(room, 760, Math.max(480, Math.round(window.innerWidth * 0.48))) + 'px'
-        if (shell.style.getPropertyValue('--git-reader-width') !== width) shell.style.setProperty('--git-reader-width', width)
-      }
-      setPlacement(previous => previous?.split === split && previous.host === host ? previous : { host, list, split })
-    }
-    measure()
-    const resize = new ResizeObserver(measure)
-    resize.observe(host)
-    const movement = new MutationObserver(measure)
-    if (shell) movement.observe(shell, { attributes: true, attributeFilter: ['style', 'data-preview'] })
-    const settled = (event: TransitionEvent) => { if (event.target === shell) measure() }
-    shell?.addEventListener('transitionend', settled)
-    window.addEventListener('resize', measure)
-    return () => {
-      resize.disconnect()
-      movement.disconnect()
-      shell?.removeEventListener('transitionend', settled)
-      window.removeEventListener('resize', measure)
-      shell?.style.removeProperty('--git-reader-width')
-    }
-  }, [anchor])
-
-  useLayoutEffect(() => {
-    if (!placement || !open) return
-    if (!placement.split) placement.list.inert = true
-    back.current?.focus({ preventScroll: true })
-    return () => { if (!placement.split) placement.list.inert = false }
-  }, [placement, open])
-
-  useEffect(() => {
-    if (!placement || !open) return
-    const escape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return
-      if (document.querySelector('[aria-modal="true"]:not([hidden]), [data-select-dropdown]')) return
-      const floating = placement.host.closest('#right-tool-panel')?.getAttribute('data-preview') === 'true'
-      if (!floating && !placement.host.contains(event.target as Node)) return
+    const node = reader.current
+    node?.previousElementSibling?.scrollIntoView({ block: 'nearest' })
+    node?.scrollIntoView({ block: 'nearest' })
+  }, [])
+  return <section className={styles.reader} ref={reader} data-git-reader-layout="inline" data-testid="git-diff-detail"
+    aria-label={props.file.path} onKeyDown={event => {
+      if (event.key !== 'Escape' || event.defaultPrevented || event.nativeEvent.isComposing) return
       event.preventDefault()
       event.stopPropagation()
-      onClose()
-    }
-    placement.host.addEventListener('keydown', escape)
-    document.addEventListener('keydown', escape)
-    return () => {
-      placement.host.removeEventListener('keydown', escape)
-      document.removeEventListener('keydown', escape)
-    }
-  }, [placement, open, onClose])
-
-  if (!placement) return null
-  return createPortal(<section className={styles.reader} data-git-reader-layout={placement.split ? 'split' : 'page'}
-    data-visible={visible} aria-hidden={!open} {...(!open ? { inert: '' } : {})} data-testid="git-diff-detail" aria-label={props.file.path}>
-    <FileReview key={`${props.cwd}:${props.file.staged}:${props.file.path}`} {...props} active={open} split={placement.split} back={back} />
-  </section>, placement.host)
+      reader.current?.previousElementSibling?.querySelector('button')?.focus()
+      props.onClose()
+    }}>
+    <FileReview key={String(props.file.staged) + props.file.path} {...props} />
+  </section>
 }
 
 type ReadResult<T> = { data?: T; error?: string }
@@ -107,7 +55,8 @@ function useGitContent<T>(cwd: string, file: GitFileChange, read: ((cwd: string,
 }
 
 const lineHeight = 22
-function FileReview({ cwd, file, active, split, back, onClose, onOpen }: ReaderProps & { active: boolean; split: boolean; back: RefObject<HTMLButtonElement> }) {
+function FileReview({ cwd, file, onClose, onOpen }: ReaderProps) {
+  const canAttach = useProjectReview(s => s.session?.canAttach && normalizeGitCwd(s.session.cwd) === normalizeGitCwd(cwd))
   const { t } = useI18n('git')
   const [mode, setMode] = useState<'diff' | 'source'>('diff')
   const [requestedSource, setRequestedSource] = useState(false)
@@ -133,7 +82,7 @@ function FileReview({ cwd, file, active, split, back, onClose, onOpen }: ReaderP
   const shareable = !diff.error && !patch.binary && patch.lines.length > 0
   const truncated = Boolean(diff.data?.truncated)
   useLayoutEffect(() => {
-    if (!active || !shareable) return
+    if (!shareable) return
     const direction = () => {
       const rect = scroll.current?.getBoundingClientRect()
       const face = document.querySelector('.janus-island[data-stage="collapsed"]')?.getBoundingClientRect()
@@ -141,7 +90,7 @@ function FileReview({ cwd, file, active, split, back, onClose, onOpen }: ReaderP
       return rect && rect.left + rect.width / 2 < faceX ? -1 : 1
     }
     return attachReviewSource({ direction, focus: () => scroll.current?.focus({ preventScroll: true }), cwd, path: file.path, staged: file.staged, line: firstSource, patch: patchText, truncated })
-  }, [active, cwd, file.path, file.staged, firstSource, patchText, shareable, truncated])
+  }, [cwd, file.path, file.staged, firstSource, patchText, shareable, truncated])
   const destination = useRef<number | null>(null)
   const virtual = useVirtualizer({ count: lines.length, getScrollElement: () => scroll.current, estimateSize: () => lineHeight, overscan: 8 })
 
@@ -178,16 +127,12 @@ function FileReview({ cwd, file, active, split, back, onClose, onOpen }: ReaderP
   const version = source.data?.version ?? (preimage ? (file.staged ? 'head' : 'index') : file.staged && file.status !== 'UU' ? 'index' : 'worktree')
   return <>
     <header className={styles.toolbar}>
-      {!split && <button type="button" className={styles.back} ref={back} onClick={onClose}><ArrowLeft size={14} />{t('reader.back')}</button>}
       <div className={styles.modes} role="group" aria-label={t('reader.mode')}>
         {(['diff', 'source'] as const).map(item => <button type="button" key={item} aria-pressed={mode === item}
           onClick={() => switchMode(item)}>{t(`reader.${item}`)}</button>)}
       </div>
       {shareable && <GitReviewHandoff />}
-      <button type="button" className={styles.open} aria-label={t('reader.edit')} title={t('reader.edit')} disabled={file.status === 'D'} onClick={onOpen}>
-        <ExternalLink size={14} /><span>{t('reader.edit')}</span>
-      </button>
-      {split && <button type="button" ref={back} onClick={onClose} aria-label={t('reader.close')} title={t('reader.close')}><X size={15} /></button>}
+      <button type="button" className={styles.close} onClick={onClose} aria-label={t('reader.close')} title={t('reader.close')}><X size={15} /></button>
     </header>
     <div className={styles.fileHeading} draggable={shareable} onDragStart={dragReview} onDragEnd={endReviewDrag}>
       <div><FileCode2 size={15} aria-hidden="true" /><strong title={file.path}>{file.path}</strong></div>
@@ -210,6 +155,14 @@ function FileReview({ cwd, file, active, split, back, onClose, onOpen }: ReaderP
                 })}
               </div>}
     </div>
+    <footer className={styles.actions}>
+      <button type="button" title={t('reader.edit')} disabled={file.status === 'D'} onClick={onOpen}>
+        <ExternalLink size={14} />{t('changes.open')}
+      </button>
+      {canAttach && file.status !== 'D' && <Button variant="ghost" size="small" onClick={() => attachProjectFile(cwd, file.path)}>
+        <Plus size={14} />{t('editor:fileTree.attachToChat')}
+      </Button>}
+    </footer>
     {shareable && <GitReviewAnswer onLocate={() => { setMode('diff'); setLocating(value => value + 1) }} />}
     {result.data?.truncated && !binary && <p className={styles.notice}>{t('reader.truncated')}</p>}
   </>

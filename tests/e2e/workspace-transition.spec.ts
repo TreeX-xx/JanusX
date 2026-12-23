@@ -1,8 +1,10 @@
 import { expect, test, type Page } from '@playwright/test'
 
+const transitionUrl = '/workspace-transition.html?rail'
 const panel = (page: Page, tool: string) => tool === 'sessions'
   ? page.getByRole('region', { name: '会话历史', exact: true })
-  : page.locator(`#right-tool-panel-${tool}`)
+  : page.locator(`[id="right-tool-panel-extension:fixture.rail/${tool}"]`)
+const showGitHistory = (page: Page) => panel(page, 'git').getByRole('tab', { name: '历史', exact: true }).click()
 const surface = (page: Page, tool: string) => panel(page, tool).locator('[data-workspace-transition]')
 async function control(page: Page, action: string, ...args: unknown[]) {
   return page.evaluate(({ action, args }) => (window as any).workspaceTransitionFixture[action](...args), { action, args })
@@ -15,7 +17,7 @@ async function openTool(page: Page, tool: string) {
   if (tool === 'sessions') await page.getByRole('button', { name: '会话历史', exact: true }).click()
   else {
     if (await panel(page, 'sessions').isVisible()) await page.getByRole('button', { name: '新建会话', exact: true }).click()
-    if (!await panel(page, tool).isVisible()) await page.locator(`#right-tool-rail-${tool}`).click()
+    if (!await panel(page, tool).isVisible()) await page.locator(`[data-rail-tool="extension:fixture.rail/${tool}"]`).click()
   }
   await expect(panel(page, tool)).toBeVisible()
   await expect(surface(page, tool)).toHaveAttribute('data-workspace-transition', 'idle')
@@ -25,14 +27,17 @@ for (const theme of ['planche', 'dark', 'white']) {
   test(`files hold their shape under glass until loaded in ${theme}`, async ({ page }) => {
     const errors: string[] = []
     page.on('pageerror', error => errors.push(error.message))
-    await page.goto(`/workspace-transition.html?theme=${theme}`)
+    await page.goto(`${transitionUrl}&theme=${theme}`)
     await expect(surface(page, 'files')).toHaveAttribute('data-workspace-transition', 'idle')
     await expect(panel(page, 'files')).toContainText('palette.ts')
+    const bounds = await panel(page, 'files').boundingBox()
     await control(page, 'hold', 'files', 'C:/other')
     await select(page, 'other')
     await expect(surface(page, 'files')).toHaveAttribute('data-workspace-transition', 'waiting')
-    await expect(panel(page, 'files')).toContainText('palette.ts')
-    await expect(panel(page, 'files').getByRole('status')).toContainText('正在切换到 other')
+    await expect(panel(page, 'files').locator('[data-file-tree-phase="loading"]')).toBeAttached()
+    await expect(panel(page, 'files')).not.toContainText('palette.ts')
+    expect(await panel(page, 'files').boundingBox()).toEqual(bounds)
+    await expect(panel(page, 'files').getByRole('status').filter({ hasText: '正在切换到 other' })).toBeVisible()
     await expect.poll(() => surface(page, 'files').locator('[class*="glass"]').evaluate(el => getComputedStyle(el).backdropFilter)).toBe('blur(5px)')
     await expect(panel(page, 'files').getByRole('textbox')).toBeEnabled()
     expect(await surface(page, 'files').locator('[inert]').count()).toBe(1)
@@ -49,7 +54,7 @@ for (const theme of ['planche', 'dark', 'white']) {
 }
 
 test('rapid switches discard late content and the visible panel does not wait for hidden tools', async ({ page }) => {
-  await page.goto('/workspace-transition.html')
+  await page.goto(transitionUrl)
   await control(page, 'hold', 'files', 'C:/other')
   await select(page, 'other')
   await expect(surface(page, 'files')).toHaveAttribute('aria-busy', 'true')
@@ -67,23 +72,25 @@ test('rapid switches discard late content and the visible panel does not wait fo
 
 for (const [tool, kind] of [['git', 'log'], ['sessions', 'sessions']] as const) {
   test(`${tool} waits for its data and recovers after a failed switch`, async ({ page }) => {
-    await page.goto('/workspace-transition.html')
+    await page.goto(transitionUrl)
     await openTool(page, tool)
     await control(page, 'hold', kind, 'C:/other')
     await select(page, 'other')
     await expect(surface(page, tool)).toHaveAttribute('data-workspace-transition', 'waiting')
     await control(page, 'release', kind, 'C:/other', true)
     await expect(surface(page, tool)).toHaveAttribute('data-workspace-transition', 'idle')
+    if (tool === 'git') await showGitHistory(page)
     await expect(panel(page, tool)).toContainText(`${kind} unavailable`)
     await expect(panel(page, tool)).not.toContainText(tool === 'git' ? 'palette history' : 'palette session')
     await select(page, 'third')
     await expect(surface(page, tool)).toHaveAttribute('data-workspace-transition', 'idle')
+    if (tool === 'git') await showGitHistory(page)
     await expect(panel(page, tool)).toContainText(tool === 'git' ? 'third history' : 'third session')
   })
 }
 
 test('file failure from a background takeover clears the glass and retry succeeds', async ({ page }) => {
-  await page.goto('/workspace-transition.html')
+  await page.goto(transitionUrl)
   await control(page, 'hold', 'files', 'C:/other')
   await select(page, 'other')
   await control(page, 'refreshFiles')
@@ -95,7 +102,7 @@ test('file failure from a background takeover clears the glass and retry succeed
 })
 
 test('background refreshes do not replay motion and worktree changes do', async ({ page }) => {
-  await page.goto('/workspace-transition.html')
+  await page.goto(transitionUrl)
   for (const [tool, kind, refresh] of [['files', 'files', 'refreshFiles'], ['git', 'status', 'refreshGit'], ['sessions', 'sessions', 'refreshSessions']] as const) {
     if (tool !== 'files') await openTool(page, tool)
     await expect(surface(page, tool)).toHaveAttribute('data-workspace-transition', 'idle')
@@ -114,12 +121,13 @@ test('background refreshes do not replay motion and worktree changes do', async 
   await expect(surface(page, 'sessions')).toHaveAttribute('data-workspace-transition', 'idle')
   await expect(panel(page, 'sessions')).toContainText('task session')
   await openTool(page, 'git')
+  await showGitHistory(page)
   await expect(panel(page, 'git')).toContainText('task history')
 })
 
 test('reduced motion keeps loading feedback without blur', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  await page.goto('/workspace-transition.html')
+  await page.goto(transitionUrl)
   await control(page, 'hold', 'files', 'C:/other')
   await select(page, 'other')
   await expect(surface(page, 'files')).toHaveAttribute('data-workspace-transition', 'waiting')
@@ -129,7 +137,7 @@ test('reduced motion keeps loading feedback without blur', async ({ page }) => {
 })
 
 test('global session filters stay usable after clearing the active workspace', async ({ page }) => {
-  await page.goto('/workspace-transition.html')
+  await page.goto(transitionUrl)
   await openTool(page, 'sessions')
   await panel(page, 'sessions').getByRole('button', { name: '全部', exact: true }).click()
   await expect(surface(page, 'sessions')).toHaveAttribute('data-workspace-transition', 'idle')

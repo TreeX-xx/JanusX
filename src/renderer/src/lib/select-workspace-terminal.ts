@@ -1,4 +1,4 @@
-import type { AgentSessionDetail, AgentSessionSummary } from '../../../shared/ipc/session'
+import type { AgentSessionSummary } from '../../../shared/ipc/session'
 import type { Terminal } from '@/types'
 import type { WorktreeInfo } from '../../../shared/ipc/worktree'
 import { useWorkspaceStore } from '@/stores/workspace'
@@ -11,7 +11,7 @@ import { getActiveScopePath, getScopePathForWorkspace, loadWorkspaceFileTree, sw
 
 // Note: terminals are level-3 items grouped under their worktree (hi-fi:
 // design/session-mgmt-hifi.html `.terms` block follows each `.ws` row) — see
-// .agents/notes/workbench/terminal-sidebar-states.md
+// weave:workbench-navigation
 /** Terminal cwd belongs to a worktree path across git/native spellings and case. */
 function isCwdWithinWorktree(cwd: string, base: string): boolean {
   const norm = (value: string) => value.replace(/\\/g, '/').replace(/\/+$/, '')
@@ -68,8 +68,8 @@ export function selectWorkspaceTerminal(terminal: Terminal) {
   }
 }
 
-export function openWorkspaceSession(session: AgentSessionSummary, terminal?: Terminal, initialRead?: Promise<AgentSessionDetail | null>) {
+export function openWorkspaceSession(session: AgentSessionSummary, terminal?: Terminal) {
   if (!session.archived) useRecentSessions.getState().visit(sessionRecentKey(session.id), true)
   if (terminal) selectWorkspaceTerminal(terminal)
-  else useWorkbenchNavigation.getState().openSessionReader({ session, lastTurnOnly: false, initialRead })
+  else useWorkbenchNavigation.getState().openSessionReader({ session, lastTurnOnly: false })
 }

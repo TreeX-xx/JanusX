@@ -1,4 +1,4 @@
-// Note: chat queries and selected episodes commit the same durable forgetting decision — see .agents/notes/knowledge/requirements/unified-memory-laya-primary.md
+// chat queries and selected episodes commit the same durable forgetting decision — see weave:knowledge
 import { z } from 'zod'
 import type { CandidateFact, MemoryFact, UserEpisode } from '../../shared/knowledge'
 import { writeFileAtomic } from '../lib/atomic-file'

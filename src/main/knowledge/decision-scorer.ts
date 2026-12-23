@@ -1,4 +1,4 @@
-// Note: scorer advice never grants truth or source authority — see .agents/notes/knowledge/requirements/unified-memory-laya-primary.md
+// scorer advice never grants truth or source authority — see weave:knowledge
 import { createHash } from 'node:crypto'
 import { memoryCandidateSnapshot } from '../../shared/memory-candidate-snapshot'
 import type { CandidateFact, FactKind, MemoryScope, MemorySourceEvidence } from '../../shared/knowledge'

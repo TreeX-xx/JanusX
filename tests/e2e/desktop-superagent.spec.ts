@@ -11,18 +11,19 @@ import { controlledGit } from '../../src/main/git/controlled-worktree'
 import { hookCliFixture } from '../helpers/hook-cli-fixture'
 import { seedIntroducedLearning } from './desktop-test-env'
 
-async function openPinnedGit(page: Page) {
-  const toggle = page.locator('.workbench-dock-trigger')
-  if (await toggle.getAttribute('aria-expanded') === 'false') await toggle.click()
-  const entry = page.locator('#right-tool-rail-git')
-  if (await entry.getAttribute('aria-expanded') !== 'true') await entry.click()
-  const pin = page.getByRole('button', { name: 'Pin to the right' })
-  if (await pin.isVisible()) await pin.click()
+async function openToolTab(page: Page, name: string | RegExp) {
+  await page.getByRole('button', { name: 'Choose a tool to open', exact: true }).click()
+  await page.getByRole('menuitem', { name, exact: true }).click()
 }
 
-async function openWorkers(page: Page) {
-  const toggle = page.locator('#superagent-workers-toggle')
-  if (await toggle.getAttribute('aria-expanded') !== 'true') await toggle.click()
+const removedWorkers = '#superagent-workers, #superagent-workers-toggle, [data-worker-slot], [data-worker-layout]'
+
+async function setHistory(page: Page, open: boolean) {
+  const toggle = page.locator('[data-superagent-toolbar] [data-work-history]')
+  await toggle.waitFor()
+  if ((await toggle.getAttribute('aria-expanded') === 'true') !== open) await toggle.click()
+  await expect(toggle).toHaveAttribute('aria-expanded', String(open))
+  await expect(page.locator(removedWorkers)).toHaveCount(0)
 }
 
 function releaseDesktopPipes(application: ElectronApplication) {
@@ -64,21 +65,24 @@ test('Island starts the shared workspace in the light theme without starting wor
     await expect(surface).toBeVisible()
     await expect(surface).toHaveCount(1)
     await expect(toolbar.getByRole('combobox', { name: 'Agent mode (next message)' })).toHaveCount(0)
-    await expect(page.locator('.janus-island-shell')).not.toBeVisible()
+    await expect(page.locator('.janus-island-shell')).toHaveAttribute('data-stage', 'collapsed')
     const prompt = surface.locator('[data-conversation-input]')
     await prompt.fill('Keep this draft while toggling the terminal launcher')
-    const git = page.locator('[data-rail-tool="git"]')
-    await openPinnedGit(page)
-    await expect(page.locator('#right-tool-panel-git')).toBeVisible()
-    const workerToggle = toolbar.locator('#superagent-workers-toggle')
-    const workers = surface.locator('#superagent-workers')
-    await workerToggle.click()
-    await expect(workers).toBeVisible()
-    await expect(page.locator('#right-tool-panel-git')).toBeVisible()
-    await expect(surface.locator('[data-worker-panel-header]')).toBeVisible()
+    await openToolTab(page, /Git/i)
+    const git = page.locator('[data-tab-id*="extension:janusx.git/panel"]')
+    await expect(git).toHaveAttribute('aria-selected', 'true')
+    const agentTab = page.getByRole('tab', { name: 'SuperAgent', exact: true })
+    await agentTab.click()
+    await expect(prompt).toHaveText('Keep this draft while toggling the terminal launcher')
+    const history = toolbar.locator('[data-work-history]')
+    await expect(surface.locator('[data-superagent-standby]')).toBeVisible()
+    await expect(page.locator('[data-conversation-welcome], ' + removedWorkers)).toHaveCount(0)
+    await expect(git).toBeVisible()
     await expect(page.locator('#right-tool-panel [data-rail-tool="workers"]')).toHaveCount(0)
     await git.click()
-    await expect(workers).toBeVisible()
+    await expect(history).toBeHidden()
+    await agentTab.click()
+    await expect(history).toBeVisible()
     await toolbar.getByRole('button', { name: 'Show terminals', exact: true }).click()
     await expect(page.locator('[data-pane-region="project"] [data-session-launcher]')).toBeVisible()
     await toolbar.getByRole('button', { name: 'Hide terminal launcher', exact: true }).click()
@@ -91,44 +95,35 @@ test('Island starts the shared workspace in the light theme without starting wor
     await expect(toggle).toHaveAttribute('aria-expanded', 'true')
     const run = (await page.locator('.workbench-titlebar [data-id="run-project"]').boundingBox())!
     const visibility = (await toggle.boundingBox())!
-    const sidebar = (await page.locator('.workbench-dock-trigger').boundingBox())!
-    expect(run.x + run.width).toBeLessThanOrEqual(visibility.x)
-    expect(visibility.x + visibility.width).toBeLessThanOrEqual(sidebar.x)
-    await expect(workerToggle).toHaveAccessibleName('Hide Workers')
-    await expect(workerToggle).toHaveCount(1)
-    await workerToggle.click()
-    await expect(surface).toBeVisible()
-    await expect(workers).not.toBeVisible()
-    await openWorkers(page)
+    const chooser = (await page.getByRole('button', { name: 'Choose a tool to open', exact: true }).boundingBox())!
+    expect(run.x + run.width).toBeLessThanOrEqual(chooser.x)
+    expect(chooser.x + chooser.width).toBeLessThanOrEqual(visibility.x)
+    await expect(history).toHaveCount(1)
     await toggle.click()
     await expect(surface).not.toBeVisible()
-    await expect(workerToggle).toBeHidden()
-    await expect(workers).toBeHidden()
+    await expect(history).toBeHidden()
     await expect(page.locator('[data-pane-region="project"] [data-session-launcher]')).toBeVisible()
     await toggle.click()
     await expect(surface).toBeVisible()
-    await expect(prompt).toHaveText('Keep this draft while toggling the terminal launcher')
-    await expect(page.getByRole('button', { name: 'Hide Workers', exact: true })).toHaveAttribute('aria-expanded', 'true')
-    await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1100, 850))
-    await expect(surface.locator('[data-worker-layout]')).toHaveAttribute('data-compact', 'true')
-    await openWorkers(page)
-    await expect(workers).toBeVisible()
-    await expect(prompt).toBeHidden()
-    await expect(page.locator('[data-pane-region="project"] [data-session-launcher]')).toBeVisible()
-    await workerToggle.click()
-    await expect(workers).toBeHidden()
-    await expect(prompt).toBeVisible()
-    await expect(prompt).toHaveText('Keep this draft while toggling the terminal launcher')
-    await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1800, 1000))
-    await expect(surface.locator('[data-worker-layout]')).toHaveAttribute('data-compact', 'false')
-    await expect(page.getByRole('button', { name: 'Hide Workers', exact: true })).toHaveAttribute('aria-expanded', 'true')
+    const original = await prompt.elementHandle()
+    for (const width of [1100, 1800]) {
+      await application.evaluate(({ BrowserWindow }, width) => BrowserWindow.getAllWindows()[0].setContentSize(width, 850), width)
+      await setHistory(page, true)
+      await expect(prompt).not.toBeVisible()
+      await expect(page.locator('[data-pane-region="project"] [data-session-launcher]')).toBeVisible()
+      await setHistory(page, false)
+      await expect(prompt).toBeVisible()
+      await expect(prompt).toHaveText('Keep this draft while toggling the terminal launcher')
+      expect(await prompt.evaluate((node, initial) => node === initial, original)).toBe(true)
+    }
     const mountedSurface = await surface.elementHandle()
     const tools = page.locator('[data-pane-region="tools"]')
     const launcher = page.getByRole('button', { name: 'Choose a tool to open', exact: true })
-    for (const name of ['Open the workspace browser', 'Design']) {
-      await launcher.click()
-      await page.getByRole('menuitem', { name, exact: true }).click()
-    }
+    await openToolTab(page, 'Open the workspace browser')
+    // The isolated official SuperAgent package has no bundled Design plugin.
+    // The built-in Git tab and browser exercise the same multi-tab strip.
+    const secondary = process.env.JANUSX_LOCAL_PLUGIN_DIRECTORY ? 'Git' : 'Design'
+    if (secondary === 'Design') await openToolTab(page, secondary)
     const strip = tools.locator('[data-tab-strip]')
     const divider = page.getByRole('separator', { name: 'Resize project and tools' })
     await divider.press('End')
@@ -137,7 +132,8 @@ test('Island starts the shared workspace in the light theme without starting wor
       const viewport = el.getBoundingClientRect()
       return rect.width > 0 && rect.left >= viewport.left - 1 && rect.right <= viewport.right + 1
     }))
-    for (const name of ['Browser', 'Design', 'SuperAgent']) {
+
+    for (const name of ['Browser', secondary, 'SuperAgent']) {
       const tab = strip.getByRole('tab', { name, exact: true })
       await tab.click()
       await expect(tab).toHaveAttribute('aria-selected', 'true')
@@ -148,7 +144,7 @@ test('Island starts the shared workspace in the light theme without starting wor
     await divider.press('Home')
     await launcher.click()
     await page.getByRole('menuitem', { name: 'Open a Markdown document', exact: true }).click()
-    await expect(workers).toBeHidden()
+    await expect(history).toBeHidden()
     const markdown = tools.locator('[data-tab-id="markdown:global-markdown"]')
     await expect(markdown).toBeVisible()
     const janus = tools.getByRole('tab', { name: 'SuperAgent', exact: true })
@@ -171,7 +167,7 @@ test('Island starts the shared workspace in the light theme without starting wor
     await expect(panes).toHaveCount(2)
     await expect(panes.first().locator('[data-tab-id="markdown:global-markdown"]')).toBeVisible()
     await expect(panes.last().locator('[data-tab-id="superagent"]')).toBeVisible()
-    await expect(panes.last().locator('[data-superagent-toolbar] #superagent-workers-toggle')).toBeVisible()
+    await expect(panes.last().locator('[data-superagent-toolbar] [data-work-history]')).toBeVisible()
     await expect(prompt).toHaveText('Keep this draft while toggling the terminal launcher')
     expect(await mountedSurface?.evaluate(element => element.isConnected)).toBe(true)
     const snapshot = await page.evaluate(id => window.electron.superAgent.snapshot(id), workspaceId)
@@ -191,9 +187,337 @@ test('Island starts the shared workspace in the light theme without starting wor
   }
 })
 
-for (const checkNavigation of [true, false]) test(checkNavigation
-  ? 'ordinary chat recalls, continues and stops work; app quit restores history without executing until explicitly continued'
-  : 'context budget routes long originals once and preserves continuation, stop and restart', async () => {
+// Real desktop scheduler, native CLI and tool transport. Only the two model
+// endpoints are scripted. Release each reply explicitly to observe the handoff.
+const releaseSteps = [
+  { key: 'hero', title: '首页视觉改版', goal: '调整主标题的左对齐样式。', summary: '主标题已左对齐，保留原有字重。',
+    command: 'echo ".hero { text-align: left; }" > hero.css', dependencies: [] },
+  { key: 'image', title: '首屏加载优化', goal: '只为首张封面设置高优先级。', summary: '首张封面已提高加载优先级。',
+    command: 'echo "<img fetchpriority=high alt=Alpine>" > index.html', dependencies: [] },
+  { key: 'review', title: '发布前验收', goal: '核对样式和首图加载策略。', summary: '标题样式和首图优先级均已核对。',
+    command: 'cat hero.css index.html', dependencies: ['hero', 'image'] },
+]
+
+const verificationAnswer = '宽度 390 像素时也要检查标题左对齐。'
+const reviewSteps = [
+  { key: 'left', title: '方案 A', goal: '提出纯文字的排版。', summary: '仅保留标题正文。', command: 'cat baseline.txt', dependencies: [] },
+  { key: 'right', title: '方案 B', goal: '提出强调标题的排版。', summary: '左对齐主标题。', command: 'cat baseline.txt', dependencies: [] },
+  { ...releaseSteps[0], dependencies: ['left', 'right'] },
+  { ...releaseSteps[2], command: 'cat hero.css', summary: '窄屏标题已复核。', dependencies: ['hero'] },
+]
+function nativeRelease(withQuestion = false, saved = false) {
+  const started = new Set<string>()
+  const steps = (saved ? reviewSteps : releaseSteps).map(row => {
+    let resume!: () => void
+    const wait = new Promise<void>(resolve => { resume = resolve })
+    return { ...row, wait, resume, reportId: randomUUID() }
+  })
+  return {
+    started, steps, withQuestion,
+    nodes: steps.map(({ key, title, goal, dependencies }) => ({
+      key, title, label: title, goal, dependencies, role: key === 'review' ? 'test' as const
+        : ['left', 'right'].includes(key) ? 'other' as const : 'develop' as const, workerBackend: 'codex' as const,
+    })),
+    async reply(input: unknown, name: string | undefined) {
+      const prompt = JSON.stringify(input)
+      const step = [...steps].reverse().find(row => prompt.includes(row.goal))
+      if (!step) throw new Error('Native Worker did not receive the assigned goal')
+      started.add(step.key)
+      await step.wait
+      if (name === 'report_work' && withQuestion && step.key === 'hero' && !prompt.includes(verificationAnswer)) {
+        return { reportId: randomUUID(), kind: 'question', summary: '需要确认窄屏验收范围',
+          report: { ...fixtureWorkerReport('等待用户指定宽度。'), completed: [], questions: ['需要检查哪个屏幕宽度？'] } }
+      }
+      const repair = saved && prompt.includes('round 1.')
+      if (name === 'report_work' && saved && step.key === 'review' && !repair) {
+        const summary = '窄屏缺少左对齐声明，请修正。'
+        return { reportId: step.reportId, kind: 'failure', summary, report: { ...fixtureWorkerReport(summary),
+          checks: [{ method: 'Inspect hero.css', status: 'failed', result: summary, evidence: [] }] } }
+      }
+      if (name !== 'exec_command') return { reportId: repair ? randomUUID() : step.reportId, kind: 'ready', summary: step.summary, report: fixtureWorkerReport(step.summary) }
+      const cmd = saved && step.key === 'hero' && !repair ? 'echo ".hero {}" > hero.css' : step.command
+      if (process.platform !== 'win32') return { cmd, shell: '/bin/sh', login: false }
+      return { cmd: !saved && step.key === 'review' ? 'Get-Content hero.css,index.html' : cmd, shell: 'powershell.exe', login: false }
+    },
+  }
+}
+
+async function verifyNamed(page: Page, workspaceId: string, repo: string, release: ReturnType<typeof nativeRelease>, restart: () => Promise<Page>) {
+  const capture = (phase: string) => page.screenshot({ path: test.info().outputPath('native-workflow-' + phase + '.png'), animations: 'disabled' })
+  const controls = () => {
+    const surface = page.locator('[data-superagent-workspace]')
+    const board = surface.locator('[data-superagent-board]')
+    return { surface, board, gate: board.locator('[data-workflow-gate]'), count: board.locator('[data-board-count]'),
+      detail: surface.locator('[data-workflow-details]'), library: page.locator('[data-workflow-tab=library]'), canvas: page.locator('[data-workflow-tab=board]') }
+  }
+  const initial = controls()
+  const editor = initial.surface.locator('[data-workflow-editor]')
+  const list = () => page.evaluate(id => window.electron.superAgent.projectWorkflows(id), workspaceId)
+  const read = () => page.evaluate(async id => (await window.electron.superAgent.workflows(id)).workflows[0], workspaceId)
+  await expect(initial.surface.locator('[data-superagent-standby]')).toBeVisible()
+  const first = await page.evaluate(body => window.electron.superAgent.saveProjectWorkflow(body), {
+    workspaceId, eventId: randomUUID(), name: '先选再做', nodes: release.nodes, maxRepairRounds: 1,
+    decisions: [{ key: 'design', question: '首页采用哪一版？', targets: ['hero'],
+      options: [{ key: 'a', label: '纯文字', sourceKey: 'left' }, { key: 'b', label: '突出标题', sourceKey: 'right' }] }],
+  })
+  expect(first.version).toBe(1)
+  await initial.library.click()
+  await expect(initial.detail).toContainText('先选再做')
+  await initial.surface.locator('[data-workflow-edit]').click()
+  await editor.getByRole('textbox', { name: '以后怎么分工' }).fill('方案选定后开发，验收退回可修复一次。')
+  await editor.locator('[data-workflow-save]').click()
+  await expect.poll(list).toMatchObject([{ id: first.id, version: 2 }])
+  await expect(initial.detail).toContainText('v2')
+  await capture('library')
+  expect((await page.evaluate(id => window.electron.superAgent.snapshot(id), workspaceId)).works).toHaveLength(0)
+  page = await restart()
+  const next = controls()
+  await next.library.click()
+  await expect(next.detail).toContainText('先选再做')
+  await expect(next.detail).toContainText('v2')
+  const draft = next.surface.locator('[data-conversation-input]:visible')
+  release.steps.forEach(step => step.resume())
+  await draft.fill('按「先选再做」改版首页')
+  await draft.press('Enter')
+  await expect(next.board).toHaveAttribute('data-board-open', 'true', { timeout: 30000 })
+  await expect(next.gate).toBeVisible({ timeout: 15000 })
+  await expect(next.count).toHaveText('2/4', { timeout: 45000 })
+  await expect(next.gate.locator('[data-gate-confirm]')).toBeDisabled()
+  expect([...release.started].sort()).toEqual(['left', 'right'])
+  await next.gate.locator('[data-gate-option=b]').click()
+  await expect.poll(() => next.board.evaluate(el => {
+    const svg = el.querySelector('[data-board-links]')!.getBoundingClientRect()
+    const ports = [...el.querySelectorAll('[data-gate-option]')]
+    const edges = [...el.querySelectorAll<SVGPathElement>('[data-to="decision:design"] [data-board-line]')]
+    return edges.map((line, i) => {
+      const end = line.getPointAtLength(line.getTotalLength()), port = ports[i].getBoundingClientRect()
+      return Math.abs(end.y + svg.top - port.top - port.height / 2) < 2
+    })
+  })).toEqual([true, true])
+  await capture('choice')
+  const reports = (await read()).history.map(row => row.reportId)
+  page = await restart()
+  const { board, canvas, library, detail, count, gate } = controls()
+  await expect.poll(async () => (await read()).state).toBe('interrupted')
+  await expect(board).toBeVisible()
+  await expect(gate.locator('[data-gate-option=b]')).toBeDisabled()
+  await expect(gate.locator('[data-gate-confirm]')).toBeDisabled()
+  expect((await read()).history.map(row => row.reportId)).toEqual(reports)
+  await capture('restored')
+  await board.getByRole('button', { name: '继续编排', exact: true }).click()
+  await expect(gate.locator('[data-gate-option=b]')).toBeEnabled({ timeout: 15000 })
+  expect((await read()).choices ?? []).toEqual([])
+  await expect(gate.locator('[data-gate-confirm]')).toBeDisabled()
+  await gate.locator('[data-gate-option=b]').click()
+  await library.click()
+  await detail.locator('[data-workflow-delete]').click()
+  await detail.locator('[data-confirm-delete]').click()
+  await expect.poll(list).toEqual([])
+  await canvas.click()
+  await expect(gate).toHaveAttribute('data-selected-option', 'b')
+  await gate.locator('[data-gate-confirm]').click()
+  const question = board.locator('[data-worker-question]')
+  await expect(question).toContainText('需要检查哪个屏幕宽度？', { timeout: 30000 })
+  const workId = (await read()).nodes.find(node => node.key === 'hero')!.workId
+  await expect.poll(() => page.evaluate(async ({ workspaceId, workId }) =>
+    (await window.electron.superAgent.workers(workspaceId)).find(worker => worker.workId === workId)?.phase,
+  { workspaceId, workId }), { timeout: 15000 }).toBe('idle')
+  await question.getByRole('textbox').fill(verificationAnswer)
+  await expect(question.locator('[data-worker-quick]')).toHaveCount(0)
+  await question.getByRole('checkbox', { name: /同步给验收.*发布前验收/ }).check()
+  await capture('question')
+  await question.getByRole('button', { name: '回答并继续' }).click()
+  await expect(count).toHaveText('4/4', { timeout: 85000 })
+  await capture('complete')
+  const flow = await read()
+  expect(flow).toMatchObject({ key: 'project-' + first.id + '-v2', state: 'completed', repairRound: 1, choices: [{ decisionKey: 'design', optionKey: 'b' }] })
+  expect(flow.history.map(row => row.kind)).toEqual(['ready', 'ready', 'ready', 'failure', 'ready', 'ready'])
+  expect(await readFile(join(repo, 'hero.css'), 'utf8')).toContain('text-align: left')
+  expect(await page.evaluate(({ workspaceId, id }) => window.electron.superAgent.projectWorkflow(workspaceId, id, 2),
+    { workspaceId, id: first.id })).toMatchObject({ name: first.name, version: 2, decisions: first.decisions })
+  await expect.poll(() => page.evaluate(async id => (await window.electron.superAgent.schedule(id)).occupied, workspaceId)).toBe(0)
+}
+
+async function verifyRelease(page: Page, workspaceId: string, repo: string, release: ReturnType<typeof nativeRelease>) {
+  const surface = page.locator('[data-superagent-workspace]')
+  await page.locator('[data-superagent-toolbar] [data-work-history]').waitFor()
+  const draft = surface.locator('[data-conversation-input]:visible')
+  await expect(surface.locator('[data-superagent-standby]')).toBeVisible()
+  await expect(surface.locator('[data-superagent-board], [data-conversation-welcome], ' + removedWorkers)).toHaveCount(0)
+  const editor = await draft.elementHandle()
+  const standby = surface.locator('[data-superagent-standby]')
+  const brief = surface.locator('[data-superagent-brief]')
+  await expect(brief).toHaveText('我在。今天想先做什么？')
+  await expect(brief).toHaveAttribute('aria-expanded', 'false')
+  await expect(standby.getByRole('img', { name: 'JanusX' })).toBeVisible()
+  await expect(standby.getByRole('status')).toHaveCSS('clip-path', 'inset(50%)')
+  await expect(standby.locator('svg[aria-hidden=true]')).toBeVisible()
+  const capture = (phase: string) => page.screenshot({ path: test.info().outputPath('native-board-' + phase + '.png'), animations: 'disabled' })
+  await capture('idle')
+  const initial = (await draft.boundingBox())!
+  await draft.fill('先聊聊首页的设计')
+  await draft.press('Shift+Enter')
+  await page.keyboard.insertText('先不要改文件。')
+  await draft.press('Enter')
+  await expect(brief).toHaveText('先确定标题和首图的调整方案，确认后再开始。', { timeout: 15_000 })
+  await expect(brief.locator('[aria-live]')).toHaveAttribute('aria-busy', 'false')
+  await expect(standby).toBeVisible()
+  await capture('reply')
+  await brief.click()
+  await expect(surface.locator('[data-superagent-view="conversation"] .superagent-reply')).toBeVisible()
+  await expect(surface.locator('[data-superagent-standby], [data-superagent-board], ' + removedWorkers)).toHaveCount(0)
+  expect(await page.evaluate(async id => (await window.electron.superAgent.snapshot(id)).works.length, workspaceId)).toBe(0)
+  expect(await draft.evaluate((field, original) => field === original, editor)).toBe(true)
+  expect((await draft.boundingBox())!.y).toBeCloseTo(initial.y, 0)
+  await capture('conversation')
+  await draft.press('Escape')
+  await expect(standby).toBeVisible()
+  await expect(brief).toHaveText('先确定标题和首图的调整方案，确认后再开始。')
+  await draft.fill('首页标题左对齐，优化首图加载。两项并行修改，最后一起验收。')
+  await draft.press('Enter')
+  const board = surface.locator('[data-superagent-board][data-board-open=true]')
+  await expect(board.locator('[data-board-key]:visible')).toHaveCount(3, { timeout: 20_000 })
+  await expect(board.locator('nav')).toHaveCount(0)
+  await expect(board.locator('[data-board-line]')).toHaveCount(2)
+  await expect(board.locator('[data-board-count]')).toHaveText('0/3')
+  await expect.poll(() => [...release.started].sort(), { timeout: 30_000 }).toEqual(['hero', 'image'])
+  await expect(board.locator('[data-board-state=waiting]')).toContainText('发布前验收')
+  await expect(page.locator(removedWorkers)).toHaveCount(0)
+  expect(await draft.evaluate((field, original) => field === original, editor)).toBe(true)
+  expect((await draft.boundingBox())!.y).toBeCloseTo(initial.y, 0)
+  await draft.fill('窄屏也要能看清主峰。')
+  await capture('parallel')
+  const hero = board.locator('[data-board-key]').first()
+  const manage = hero.getByRole('button', { name: '管理「首页视觉改版」' })
+  await manage.click()
+  const controls = page.locator('[data-worker-management]:visible')
+  await expect(controls.getByRole('button', { name: '停止 Worker' })).toBeVisible()
+  await expect(controls.locator('[data-worker-header], [data-worker-reply]')).toHaveCount(0)
+  await expect(board.locator('[data-board-key]:visible')).toHaveCount(3)
+  await capture('manage')
+  await page.keyboard.press('Escape')
+  await expect(manage).toBeFocused()
+  await expect(draft).toHaveText('窄屏也要能看清主峰。')
+  await hero.getByRole('button', { name: '放大工作卡' }).click()
+  const native = hero.getByRole('button', { name: '原生会话', exact: true })
+  await expect(native).toHaveAttribute('aria-pressed', 'true')
+  await capture('expanded-native')
+  await hero.getByRole('button', { name: '工作详情', exact: true }).click()
+  await expect(hero.locator('[data-worker-details]')).toBeVisible()
+  await capture('expanded-details')
+  await hero.getByRole('button', { name: '返回工作区' }).click()
+  await hero.getByRole('button', { name: '放大工作卡' }).click()
+  await expect(native).toHaveAttribute('aria-pressed', 'true')
+  await page.keyboard.press('Escape')
+  await expect(board.locator('[data-board-key]:visible')).toHaveCount(3)
+  await expect(draft).toHaveText('窄屏也要能看清主峰。')
+  await board.locator('[data-board-limit="2"]').click()
+  await expect(board.locator('[data-board-key]:visible')).toHaveCount(2)
+  await board.locator('[data-board-limit="2"]').click()
+  release.steps[0].resume()
+  if (release.withQuestion) {
+    const question = hero.locator('[data-worker-question]')
+    await expect(question).toContainText('需要检查哪个屏幕宽度？', { timeout: 25_000 })
+    const workId = await hero.getAttribute('data-board-work')
+    await expect.poll(() => page.evaluate(async ({ workspaceId, workId }) =>
+      (await window.electron.superAgent.workers(workspaceId)).find(worker => worker.workId === workId)?.phase,
+    { workspaceId, workId }), { timeout: 15000 }).toBe('idle')
+    const target = question.getByRole('checkbox', { name: /同步给验收.*发布前验收/ })
+    await expect(target).not.toBeChecked()
+    await question.getByRole('textbox').fill(verificationAnswer)
+    await target.check()
+    await capture('question')
+    await question.getByRole('button', { name: '回答并继续' }).click()
+    await expect(question).toHaveCount(0)
+    await expect(hero.locator('[data-worker-answers]')).toContainText('回答已送达', { timeout: 25_000 })
+    expect(release.started.has('review')).toBe(false)
+  }
+  await expect(board.locator('[data-board-count]')).toHaveText('1/3', { timeout: 25_000 })
+  expect(release.started.has('review')).toBe(false)
+  await capture('handoff')
+  release.steps[1].resume()
+  await expect.poll(() => release.started.has('review'), { timeout: 25_000 }).toBe(true)
+  await expect(board.locator('[data-board-count]')).toHaveText('2/3')
+  if (release.withQuestion) {
+    const requirements = board.locator('[data-worker-requirements]')
+    await expect(requirements).toHaveCount(1)
+    await expect(requirements).toContainText('收到的要求')
+    await requirements.locator('summary').click()
+    await expect(requirements).toContainText(verificationAnswer)
+  }
+  await capture('verification')
+  release.steps[2].resume()
+  await expect(board.locator('[data-board-count]')).toHaveText('3/3', { timeout: 25_000 })
+  const [plan] = await page.evaluate(async id => (await window.electron.superAgent.workflows(id)).workflows, workspaceId)
+  expect(plan.nodes.map(node => node.state)).toEqual(['done','done','done'])
+  expect(plan.nodes[2].dependencies).toEqual(['hero','image'])
+  for (const row of release.steps) await expect(board).toContainText(row.summary)
+  await expect(draft).toHaveText('窄屏也要能看清主峰。')
+  expect(await readFile(join(repo, 'hero.css'), 'utf8')).toContain('text-align: left')
+  expect(await readFile(join(repo, 'index.html'), 'utf8')).toContain('fetchpriority=high')
+  await capture('complete')
+  if (release.withQuestion) {
+    const records = await page.evaluate(id => window.electron.superAgent.snapshot(id), workspaceId)
+    const developer = records.works.find(work => work.id === plan.nodes[0].workId)!
+    expect(developer.questionResponses).toHaveLength(1)
+    expect(records.executions.filter(row => row.workId === developer.id)).toHaveLength(2)
+    expect(records.deliveries.filter(row => row.inputId === developer.questionResponses![0].inputId)).toMatchObject([{ workId: developer.id, status: 'delivered' }])
+    expect((await page.evaluate(id => window.electron.superAgent.schedule(id), workspaceId)).occupied).toBe(0)
+    return
+  }
+  const report = hero.getByRole('button', { name: '查看报告' })
+  await report.click()
+  const reader = page.getByRole('dialog', { name: '首页视觉改版' })
+  await expect(reader.locator('[data-worker-report-body]')).toContainText(release.steps[0].summary)
+  await expect(board).toBeVisible()
+  await capture('report')
+  await reader.getByRole('button', { name: '查看原始报告' }).click()
+  await expect(reader.locator('pre')).toContainText('janus-worker-report/1')
+  await page.keyboard.press('Escape')
+  await expect(reader).not.toBeVisible()
+  await expect(report).toBeFocused()
+  await expect(draft).toHaveText('窄屏也要能看清主峰。')
+  await expect(board.locator('[data-board-key]:visible')).toHaveCount(3)
+  await brief.click()
+  await expect(board).not.toBeVisible()
+  await expect(draft).toHaveText('窄屏也要能看清主峰。')
+  const transcript = surface.locator('[data-superagent-view="conversation"]')
+  await expect(transcript.locator('[data-worker-report]:visible')).toHaveCount(3)
+  await expect(transcript.locator('.conversation-work-toggle:visible').filter({ hasText: '任务编排' })).toHaveCount(1)
+  await expect(transcript.locator('.conversation-work-toggle:visible')).not.toContainText(['environmentSelection'])
+  expect(await transcript.locator('[data-worker-report]').evaluateAll(cards => cards.every(card => card.clientHeight < 110))).toBe(true)
+  await capture('chat')
+  await surface.getByRole('button', { name: '返回工作区', exact: true }).click()
+  await expect(board.locator('[data-board-key]:visible')).toHaveCount(3)
+  await expect(board.locator('[data-board-count]')).toHaveText('3/3')
+  expect(await draft.evaluate((field, original) => field === original, editor)).toBe(true)
+  const processLog = board.locator('[data-board-key]').first().locator('.conversation-work').first()
+  await expect(processLog.locator('.conversation-work-toggle')).toHaveAttribute('aria-expanded', 'false')
+  await processLog.locator('.conversation-work-toggle').click()
+  const command = processLog.locator('.conversation-tool').filter({ hasText: 'hero.css' }).first()
+  await command.locator('summary').click()
+  await expect(command.locator('pre').first()).toContainText('hero.css')
+}
+
+const desktopCases = {
+  navigation: 'ordinary chat recalls, continues and stops work; app quit restores history without executing until explicitly continued',
+  budget: 'context budget routes long originals once and preserves continuation, stop and restart',
+  release: 'native board runs two parallel Workers and waits for both before verification',
+  handoff: 'native board resumes a finished question turn and shares its original answer with verification',
+  library: 'native named workflow keeps its decision and answer through deletion, repair and verification',
+  settings: 'chat changes shared capacity and Worker defaults, then isolates a task and its next turn',
+}
+
+for (const [scenario, title] of Object.entries(desktopCases)) test(title, async () => {
+  const checkNavigation = scenario === 'navigation'
+  const settings = scenario === 'settings'
+  const settingsTurn = Promise.withResolvers<void>()
+  const capacityQuote = '把 Worker 并发上限调到 4，其他设置保持不变。'
+  const nextQuote = '把首页检查这个 Worker 的推理强度调到高，下轮生效。'
+  let workerModel = ''
+  const defaultQuote = () => `把 Codex Worker 的默认模型设为 ${workerModel}，推理强度用高。`
+  const named = scenario === 'library'
+  const release = scenario === 'release' || scenario === 'handoff' || named ? nativeRelease(scenario === 'handoff' || named, named) : undefined
   test.setTimeout(300000)
   const cli = await hookCliFixture(), f = { repo: '' }
   f.repo = await realpath(cli.cwd)
@@ -217,9 +541,10 @@ for (const checkNavigation of [true, false]) test(checkNavigation
       const body = JSON.parse(Buffer.concat(chunks).toString() || '{}')
       if (req.url?.startsWith('/janus/')) {
         if (!body.stream) { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ id: 'health', object: 'chat.completion', choices: [{ index: 0, message: { role: 'assistant', content: 'OK' }, finish_reason: 'stop' }] })); return }
-        if (body.tools?.some((tool: any) => (tool.name ?? tool.function?.name) === 'submit_review')) {
-          // The scripted provider does not evaluate model quality. Let the host record an unverified review.
-          const message = 'This local fixture has no independent review verdict.'
+        const reportCheck = JSON.stringify(body.instructions ?? body.messages ?? body.input ?? '').includes('Check a Worker delivery against the supplied user requests only')
+        if (reportCheck || body.tools?.some((tool: any) => (tool.name ?? tool.function?.name) === 'submit_review')) {
+          const message = reportCheck ? JSON.stringify({ state: 'report_passed', summary: 'The fixture reported the requested change.' })
+            : 'This local fixture has no independent review verdict.'
           res.writeHead(200, { 'content-type': 'text/event-stream' })
           const emit = (value: unknown) => res.write('data: ' + JSON.stringify(value) + '\n\n')
           if (req.url.endsWith('/responses')) {
@@ -241,9 +566,19 @@ for (const checkNavigation of [true, false]) test(checkNavigation
           if (typeof value === 'string') {
             const line = value.split('\n').find(line => line.startsWith('Current host input: '))
             if (line) context = JSON.parse(line.slice('Current host input: '.length))
+            // Continuations can start in another topic. Recover the real ID from
+            // the coordinator's compact work directory, then read its revision.
+            if (line) {
+              const inline = value.split('\n').find(row => row.startsWith('SuperAgent Inline: '))
+              if (inline) walk(JSON.parse(inline.slice('SuperAgent Inline: '.length)))
+            }
             try { const parsed = JSON.parse(value); if (parsed && typeof parsed === 'object') walk(parsed) } catch {}
           } else if (Array.isArray(value)) value.forEach(walk)
           else if (value && typeof value === 'object') {
+            if (Array.isArray(value.works)) {
+              const current = value.works.find((row: { title: string }) => row.title === 'Desktop feature')
+              if (current?.id) workId = current.id
+            }
             if (value.work?.id && Number.isInteger(value.work.revision)) { card = value; workId = value.work.id }
             Object.values(value).forEach(walk)
           }
@@ -261,7 +596,8 @@ for (const checkNavigation of [true, false]) test(checkNavigation
           if (typeof value === 'string') { try { readResult(JSON.parse(value)) } catch {} }
           else if (Array.isArray(value)) value.forEach(readResult)
           else if (value && typeof value === 'object') {
-            if (value.blocked || value.work?.id || (value.resourceId && value.status)) result = value
+            if (value.blocked || value.work?.id || (value.resourceId && value.status) ||
+              (settings && (value.scope || value.models || value.selection)) || (named && value.workflows?.[0]?.id)) result = value
             else Object.values(value).forEach(readResult)
           }
         }
@@ -269,7 +605,56 @@ for (const checkNavigation of [true, false]) test(checkNavigation
         outputs.forEach(readResult)
         const previous = previousTools.get(context.inputId)
         let name: string | undefined, args: unknown, reply = 'General chat still available'
-        if (marker === 'P4_NEW') {
+        if (settings) {
+          const inputId = context.inputId
+          if (steps.size === 1) {
+            if (!step) { name = 'worker_settings_update'; args = { scope: 'capacity', inputId, sourceQuote: capacityQuote, capacity: 4 } }
+            else if (result?.capacity === 4) reply = '并发上限已调到 4，所有工作区共用这 4 个名额。'
+          } else if (steps.size === 2) {
+            if (!step) { name = 'worker_settings_read'; args = { workerBackend: 'codex' } }
+            else {
+              const row = result?.models?.find((item: any) => item.efforts.includes('high') && item.efforts.includes('low'))
+              if (row) { workerModel = row.model; reply = workerModel + ' 支持低和高两档推理强度，可以按任务选择。' }
+            }
+          } else if (steps.size === 3) {
+            if (!step) {
+              name = 'worker_settings_update'
+              args = { inputId, sourceQuote: defaultQuote(), scope: 'defaults', workerBackend: 'codex', model: workerModel, effort: 'high' }
+            } else if (result?.selection?.effort === 'high') reply = '已保存。新建的 Codex Worker 将使用 ' + workerModel + '，推理强度为高。'
+          } else if (steps.size === 4) {
+            if (!step) {
+              name = 'work_route'
+              args = { inputId, action: 'new', key: 'homepage', title: '首页检查', goal: '检查首页布局', workerSettings: { effort: 'low' },
+                environmentSelection: { mode: 'reuse', path: f.repo, branch: 'main', includeChanges: true } }
+            } else if (result?.workerSettings?.[0]?.matched) {
+              workId = result.workId
+              reply = '首页检查这一次使用低强度。'
+            }
+          } else if (!step) { name = 'worker_settings_read'; args = { workId } }
+          else if (step === 1 && result?.executionId) {
+            name = 'worker_settings_update'
+            args = { scope: 'worker', inputId, sourceQuote: nextQuote, workId, executionId: result.executionId, effort: 'high' }
+          } else if (result?.pending && result.timing === 'next-turn') reply = '已为首页检查设置高强度，当前这一轮继续使用低强度。'
+        } else if (named) {
+          if (!step) { name = 'project_workflow_read'; args = { name: '先选再做' } }
+          else if (step === 1) {
+            const rule = result?.workflows?.[0]
+            if (!rule || rule.version !== 2) throw new Error('Missing selected workflow in tool output')
+            name = 'project_workflow_run'
+            args = { inputId: context.inputId, id: rule.id, version: rule.version, goal: '改版首页',
+              environmentSelection: { mode: 'reuse', path: f.repo, branch: 'main', includeChanges: true } }
+          }
+          reply = '先提两版，等你选择。'
+        } else if (release && steps.size === 1) {
+          reply = '先确定标题和首图的调整方案，确认后再开始。'
+        } else if (release) {
+          if (!step) {
+            name = 'work_plan'
+            args = { inputId: context.inputId, key: 'alpine', title: '首页发布', goal: '更新首页并验收', nodes: release.nodes,
+              maxRepairRounds: 1, environmentSelection: { mode: 'reuse', path: f.repo, branch: 'main', includeChanges: true } }
+          }
+          reply = '两项改动并行进行，完成后一起验收。'
+        } else if (marker === 'P4_NEW') {
           if (!step || previous === 'work_read_resource') { name = 'work_route'; args = { inputId: context.inputId, action: 'new', key: 'desktop-feature', title: 'Desktop feature', goal: 'Implement the isolated desktop fixture' } }
           reply = 'Desktop feature arranged'
         } else if (marker === 'P4_HISTORY') {
@@ -288,7 +673,10 @@ for (const checkNavigation of [true, false]) test(checkNavigation
           }
           reply = marker === 'P4_STOP' ? 'Stop requested' : 'Supplement arranged'
         }
-        if (name === 'work_route' && ['new', 'continue', 'reopen'].includes((args as { action: string }).action)) {
+        if (settings && name === 'work_route') {
+          args = { ...args as object, context: { goal: '检查首页布局', constraints: [], backgroundInputIds: [],
+            outcome: { target: '首页', acceptance: ['检查标题与首图'], assumptions: [], maxRepairRounds: 0 } } }
+        } else if (name === 'work_route' && ['new', 'continue', 'reopen'].includes((args as { action: string }).action)) {
           args = { ...args as object, context: { goal: 'Create worker-desktop.txt in the isolated desktop fixture',
             constraints: [], backgroundInputIds: [], outcome: { target: 'worker-desktop.txt', acceptance: ['The file contains DESKTOP_WORKER_EDIT'],
               assumptions: [], maxRepairRounds: 0 } } }
@@ -327,12 +715,17 @@ for (const checkNavigation of [true, false]) test(checkNavigation
       nativeRequests.push(body)
       const tools = (body.tools ?? []).flatMap((tool: any) => tool.type === 'namespace' ? tool.tools.map((row: any) => ({ ...row, namespace: tool.name })) : [tool])
       const completed = (id: string) => body.input?.some((row: any) => row.call_id === id && row.type === 'function_call_output')
-      if (JSON.stringify(body.input).includes('P4_CONTINUE')) { hold = res; return }
-      const name = !completed('desktop_edit') ? 'exec_command' : !completed('desktop_report') ? 'report_work' : undefined
+      if (settings && nativeRequests.length === 1) await settingsTurn.promise
+      else if (settings || JSON.stringify(body.input).includes('P4_CONTINUE')) { hold = res; return }
+      const prompt = release?.withQuestion ? JSON.stringify(body.input) : ''
+      const asking = prompt.includes(releaseSteps[0].goal) && !prompt.includes(verificationAnswer) && !prompt.includes(releaseSteps[2].goal)
+      const suffix = named && prompt.includes('round 1.') ? '_repair' : ''
+      const name = asking ? completed('desktop_question') ? undefined : 'report_work'
+        : settings ? undefined : !completed('desktop_edit' + suffix) ? 'exec_command' : !completed('desktop_report' + suffix) ? 'report_work' : undefined
       const tool = name && tools.find((row: any) => row.name === name)
       if (name && !tool) throw new Error(`Tool missing: ${name}`)
-      const id = name === 'exec_command' ? 'desktop_edit' : 'desktop_report'
-      const args = name === 'exec_command' ? (process.platform === 'win32' ? { cmd: 'Set-Content -LiteralPath worker-desktop.txt -Value DESKTOP_WORKER_EDIT', shell: 'powershell.exe', login: false } : { cmd: 'echo DESKTOP_WORKER_EDIT > worker-desktop.txt', shell: '/bin/sh', login: false })
+      const id = asking ? 'desktop_question' : (name === 'exec_command' ? 'desktop_edit' : 'desktop_report') + suffix
+      const args = release ? await release.reply(body.input, name) : name === 'exec_command' ? (process.platform === 'win32' ? { cmd: 'Set-Content -LiteralPath worker-desktop.txt -Value DESKTOP_WORKER_EDIT', shell: 'powershell.exe', login: false } : { cmd: 'echo DESKTOP_WORKER_EDIT > worker-desktop.txt', shell: '/bin/sh', login: false })
         : { reportId, kind: 'ready', summary: 'Desktop work ready', report: fixtureWorkerReport('Desktop Worker report: created worker-desktop.txt through the managed native process.') }
       const item = tool ? { id, call_id: id, type: 'function_call', name: tool.name, namespace: tool.namespace, status: 'completed', arguments: JSON.stringify(args) }
         : { id: 'desktop_message', type: 'message', status: 'completed', role: 'assistant', content: [{ type: 'output_text', text: 'Done', annotations: [] }] }
@@ -362,12 +755,12 @@ for (const checkNavigation of [true, false]) test(checkNavigation
     let page = await application.firstWindow({ timeout: 45000 }).catch(error => { throw new Error(`${String(error)}\n${startup}`) })
     await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1500, 1000))
     await page.waitForFunction(() => Boolean(window.electron?.superAgent))
-    const workspaceId = await page.evaluate(async path => {
-      await window.electron.system.setLanguage('en')
-      const workspace = await window.electron.workspace.create({ name: 'SuperAgent P4 fixture', path })
+    const workspaceId = await page.evaluate(async ({ path, board }) => {
+      await window.electron.system.setLanguage(board ? 'zh-CN' : 'en')
+      const workspace = await window.electron.workspace.create({ name: board ? 'Alpine Studio' : 'SuperAgent P4 fixture', path })
       await window.electron.workspace.load(workspace.id)
       return workspace.id
-    }, f.repo)
+    }, { path: f.repo, board: !!release || settings })
     if (process.env.JANUSX_LOCAL_PLUGIN_DIRECTORY) {
       expect(await page.evaluate(() => window.electron.plugins.request({ type: 'enable', id: 'official.superagent', projects: [] }))).toMatchObject({ ok: true })
     }
@@ -378,27 +771,110 @@ for (const checkNavigation of [true, false]) test(checkNavigation
     }), `http://127.0.0.1:${(server.address() as { port: number }).port}/janus/v1`)
     expect(saved.success).toBe(true)
     await page.reload()
-    await page.locator('.ws').filter({ hasText: 'SuperAgent P4 fixture' }).first().click()
+    await page.locator('.ws').filter({ hasText: release || settings ? 'Alpine Studio' : 'SuperAgent P4 fixture' }).first().click()
     await enableSuperAgentPlugin(application, page)
     if (!await page.getByRole('button', { name: 'Super Agent', exact: true }).isVisible()) await page.locator('.janus-island').dblclick()
     await page.getByRole('button', { name: 'Super Agent', exact: true }).click()
-    await openWorkers(page)
+    if (settings) {
+      const surface = page.locator('[data-superagent-workspace]')
+      const draft = surface.locator('[data-conversation-input]:visible')
+      const send = async (text: string) => { await draft.fill(text); await draft.press('Enter') }
+      await expect(surface.locator('[data-superagent-standby]')).toBeVisible()
+      await send(capacityQuote)
+      await expect(surface).toContainText('并发上限已调到 4', { timeout: 15_000 })
+      expect((await page.evaluate(id => window.electron.superAgent.schedule(id), workspaceId)).maxConcurrentWorkers).toBe(4)
+      await send('找一个同时支持低和高推理强度的 Codex 模型。')
+      await expect(surface).toContainText('支持低和高两档', { timeout: 25_000 })
+      await send(defaultQuote())
+      await expect(surface).toContainText('新建的 Codex Worker 将使用', { timeout: 25_000 })
+      expect(await page.evaluate(() => window.electron.superAgent.workerDefaults('codex'))).toMatchObject({ model: workerModel, effort: 'high' })
+      expect(nativeRequests).toHaveLength(0)
+      expect((await page.evaluate(id => window.electron.superAgent.snapshot(id), workspaceId)).works).toHaveLength(0)
+      await page.screenshot({ path: test.info().outputPath('settings-chat.png'), animations: 'disabled' })
+      await send('安排一个 Worker 检查首页布局，仅这次使用低推理强度。')
+      await expect.poll(() => nativeRequests.length, { timeout: 35_000 }).toBe(1)
+      expect(nativeRequests[0]).toMatchObject({ model: workerModel, reasoning: { effort: 'low' } })
+      await expect.poll(() => workId).not.toBe('')
+      const worker = (await page.evaluate(id => window.electron.superAgent.workers(id), workspaceId)).find(row => row.workId === workId)!
+      const identity = { workspaceId, workId, executionId: worker.executionId }
+      await send(nextQuote)
+      await expect.poll(() => page.evaluate(id => window.electron.superAgent.workerSettings(id), identity), { timeout: 15_000 })
+        .toMatchObject({ pending: true, selection: { model: workerModel, effort: 'high' } })
+      expect((await page.evaluate(id => window.electron.superAgent.workers(id), workspaceId))[0].conversation.effort).toBe('low')
+      expect(nativeRequests).toHaveLength(1)
+      await surface.getByRole('button', { name: '管理「首页检查」' }).click()
+      await page.locator('[data-worker-management]:visible').getByRole('button', { name: /模型设置/ }).click()
+      const panel = page.locator('[data-worker-model-body]')
+      await expect(panel).toContainText('下轮生效')
+      await page.screenshot({ path: test.info().outputPath('settings-next.png'), animations: 'disabled' })
+      await page.keyboard.press('Escape')
+      await page.keyboard.press('Escape')
+      settingsTurn.resolve()
+      await expect.poll(() => page.evaluate(async id => (await window.electron.superAgent.workers(id))[0].conversation.turnId, workspaceId)).toBeNull()
+      await page.evaluate(input => window.electron.superAgent.continueWorker(input), {
+        workId, workspaceId, conversationId: worker.conversationId, eventId: randomUUID(), text: '再检查一次窄屏。' })
+      await expect.poll(() => nativeRequests.length, { timeout: 25_000 }).toBe(2)
+      expect(nativeRequests[1]).toMatchObject({ model: workerModel, reasoning: { effort: 'high' } })
+      const next = (await page.evaluate(id => window.electron.superAgent.workers(id), workspaceId))[0]
+      expect(next.executionId).not.toBe(worker.executionId)
+      expect(errors).toEqual([])
+      await page.evaluate(id => window.electron.superAgent.controlWorker({ ...id, type: 'stop' }), { ...identity, executionId: next.executionId })
+      return
+    }
+    if (release) {
+      if (named) {
+        await verifyNamed(page, workspaceId, f.repo, release, async () => {
+          const count = nativeRequests.length
+          await Promise.all([application!.waitForEvent('close'), application!.evaluate(({ app }) => app.quit()).catch(() => undefined)])
+          application = await electron.launch({ args: [resolve(process.env.JANUS_DESKTOP_ENTRY ?? '.'), `--user-data-dir=${join(cli.root, 'profile')}`], env })
+          releaseDesktopPipes(application)
+          await seedIntroducedLearning(application.context())
+          page = await application.firstWindow({ timeout: 45000 })
+          await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1500, 1000))
+          await page.waitForFunction(() => Boolean(window.electron?.superAgent))
+          await page.locator('.ws').filter({ hasText: 'Alpine Studio' }).first().click()
+          await expect(page.locator('[data-superagent-workspace]')).toBeVisible()
+          expect(nativeRequests).toHaveLength(count)
+          return page
+        })
+        const prompts = nativeRequests.map(request => JSON.stringify(request.input))
+        for (const round of [0, 1]) expect(prompts.some(text => text.includes(releaseSteps[2].goal)
+          && text.includes('round ' + round + '.') && text.includes('突出标题') && text.includes(verificationAnswer))).toBe(true)
+        expect(janusCalls.map((call: any) => call.name)).toEqual(['project_workflow_read', 'project_workflow_run', undefined])
+        expect(errors).toEqual([])
+        return
+      }
+      await verifyRelease(page, workspaceId, f.repo, release)
+      if (release.withQuestion) {
+        const prompts = nativeRequests.map(request => JSON.stringify(request.input))
+        expect(prompts.some(text => text.includes(releaseSteps[2].goal) && text.includes(verificationAnswer))).toBe(true)
+        expect(prompts.some(text => text.includes(releaseSteps[1].goal) && !text.includes(releaseSteps[2].goal) && text.includes(verificationAnswer))).toBe(false)
+      }
+      expect(errors).toEqual([])
+      // One plain reply, followed by a single planning call and its response.
+      expect(janusRequests).toHaveLength(3)
+      expect(janusCalls.map((call: any) => call.name)).toEqual([undefined, 'work_plan', undefined])
+      expect(new Set(janusCalls.map((call: any) => call.inputId)).size).toBe(2)
+      return
+    }
     let work = page.getByRole('region', { name: 'SuperAgent work', exact: true })
-    await expect(work).toBeVisible()
+    await expect(page.locator('[data-superagent-standby]')).toBeVisible()
+    await expect(page.locator(removedWorkers)).toHaveCount(0)
     const surface = page.locator('[data-superagent-workspace]')
     const toolbar = page.locator('[data-superagent-toolbar]')
     const draft = surface.locator('[data-conversation-input]')
     // Keep navigation/draft acceptance independent of the context/dispatch protocol regression.
     if (checkNavigation) {
     await draft.fill('P7 draft remains while panels change')
-    await page.getByRole('button', { name: 'Hide Workers', exact: true }).click()
+    await setHistory(page, true)
+    await expect(page.getByRole('region', { name: 'Saved work' })).toBeVisible()
+    await setHistory(page, false)
     await expect(work).not.toBeVisible()
     await expect(draft).toHaveText('P7 draft remains while panels change')
     await mkdir('artifacts/superagent-controls', { recursive: true })
     await page.screenshot({ animations: 'disabled', path: 'artifacts/superagent-controls/dark-collapsed.png' })
-    await openWorkers(page)
-    await expect(work).toBeVisible()
     await page.locator('.janus-island').click()
+    await page.getByRole('button', { name: 'Notifications', exact: true }).click()
     await expect(page.locator('.janus-island-shell')).toHaveAttribute('data-notif', 'true')
     await expect(surface).toBeVisible()
     await expect(page.locator('[data-superagent-workspace]')).toHaveCount(1)
@@ -420,24 +896,14 @@ for (const checkNavigation of [true, false]) test(checkNavigation
     await expect(draft).toHaveText('P7 draft remains while panels change')
     expect(janusRequests).toHaveLength(0)
     await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1100, 850))
-    await expect(surface.locator('[data-worker-layout]')).toHaveAttribute('data-compact', 'true')
-    await openWorkers(page)
-    await expect(work).toBeVisible()
+    await setHistory(page, true)
     await expect(draft).toBeHidden()
-    await page.screenshot({ animations: 'disabled', path: 'artifacts/superagent-controls/narrow-workers.png' })
+    await page.screenshot({ animations: 'disabled', path: 'artifacts/superagent-controls/narrow-history.png' })
     await page.getByRole('button', { name: 'Back to chat', exact: true }).click()
-    await expect(work).toBeHidden()
     await expect(draft).toHaveText('P7 draft remains while panels change')
     await page.screenshot({ animations: 'disabled', path: 'artifacts/superagent-controls/narrow-chat.png' })
     await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1800, 1000))
-    await expect(surface.locator('[data-worker-layout]')).toHaveAttribute('data-compact', 'false')
-    await openWorkers(page)
-    await expect(work).toBeVisible()
-    await page.getByRole('separator', { name: 'Resize Worker panel' }).focus()
-    await page.keyboard.press('End')
-    await expect(page.getByRole('separator', { name: 'Resize Worker panel' })).toHaveAttribute('aria-valuenow', '440')
-    await page.keyboard.press('Home')
-    await expect(page.getByRole('separator', { name: 'Resize Worker panel' })).toHaveAttribute('aria-valuenow', '280')
+    await expect(page.locator(removedWorkers)).toHaveCount(0)
     }
     const send = async (text: string) => {
       const input = page.locator('[data-superagent-workspace] [data-conversation-input]:visible')
@@ -445,6 +911,14 @@ for (const checkNavigation of [true, false]) test(checkNavigation
     }
     await send(longInput)
     await expect(page.locator('[data-superagent-workspace]')).toContainText('Desktop feature arranged', { timeout: 45000 })
+    const board = surface.locator('[data-superagent-board][data-board-open="true"]')
+    if (!checkNavigation) {
+      await expect(board.locator('[data-board-key]:visible')).toHaveCount(1)
+      await expect(board.locator('[data-board-key] > header')).toContainText('Desktop feature')
+      await expect(draft).toBeVisible()
+      await expect(work).not.toBeVisible()
+      await page.screenshot({ path: 'artifacts/superagent-p7/desktop-inline.png' })
+    }
     const trustedPaths = new Set([f.repo])
     await expect.poll(async () => {
       // Native folder consent is a prerequisite, separate from the host Git approval.
@@ -472,15 +946,21 @@ for (const checkNavigation of [true, false]) test(checkNavigation
       }
       return await page.evaluate(async scope => (await window.electron.superAgent.snapshot(scope)).reports.length, workspaceId)
     }, { timeout: 90000 }).toBe(1)
+    await expect(board.locator('[data-board-key]')).toBeVisible()
+    await setHistory(page, true)
     await expect(work).toContainText('Desktop work ready')
     await expect(work.getByRole('status')).toHaveText('Reported ready', { timeout: 15000 })
+    await setHistory(page, false)
     const checkout = (await page.evaluate(scope => window.electron.superAgent.environments(scope), workspaceId)).environments[0].checkout.path
     expect(await readFile(join(checkout, 'worker-desktop.txt'), 'utf8')).toContain('DESKTOP_WORKER_EDIT')
     await expect.poll(async () => (await page.evaluate(scope => window.electron.superAgent.workers(scope), workspaceId))[0].stopConfirmed).toBe(true)
+    await expect.poll(() => page.evaluate(async scope => (await window.electron.superAgent.snapshot(scope)).works[0].review, workspaceId))
+      .toMatchObject({ state: 'report_passed', criteria: [], findings: [] })
     if (checkNavigation) {
     const requestsBeforeNotice = janusRequests.length
     await draft.fill('Draft survives reading and locating a result')
     await page.locator('.janus-island').click()
+    await page.getByRole('button', { name: 'Notifications', exact: true }).click()
     const notice = page.locator('.janus-notification-center .janus-notif-row').filter({ hasText: 'Desktop work ready' })
     await expect(notice).toContainText('SuperAgent P4 fixture')
     if (await notice.getAttribute('data-selected') !== 'true') await notice.locator('.janus-notif-summary').click()
@@ -507,7 +987,9 @@ for (const checkNavigation of [true, false]) test(checkNavigation
     await page.screenshot({ path: 'artifacts/superagent-p7/desktop-chat.png' })
     await send('P4_STOP: stop the Desktop feature only')
     await expect(page.locator('[data-superagent-workspace]')).toContainText('Stop requested', { timeout: 15000 })
+    await setHistory(page, true)
     await expect(work.getByRole('status')).toHaveText('Stopped', { timeout: 15000 })
+    await setHistory(page, false)
     expect((await page.evaluate(scope => window.electron.superAgent.workers(scope), workspaceId))[0].stopConfirmed).toBe(true)
     expect(await readFile(join(cli.env.CODEX_HOME!, 'config.toml'), 'utf8')).toBe(config)
     expect(errors).toEqual([])
@@ -533,9 +1015,10 @@ for (const checkNavigation of [true, false]) test(checkNavigation
     await page.waitForFunction(() => Boolean(window.electron?.superAgent))
     await page.locator('.ws').filter({ hasText: 'SuperAgent P4 fixture' }).first().click()
     await expect(page.locator('[data-superagent-workspace]')).toBeVisible()
-    await openWorkers(page)
+    await setHistory(page, true)
     work = page.getByRole('region', { name: 'SuperAgent work', exact: true })
     await expect(work.getByRole('status')).toHaveText('Not running after restart')
+    await setHistory(page, false)
     const restored = (await page.evaluate(scope => window.electron.superAgent.workers(scope), workspaceId))[0]
     expect(restored).toMatchObject({ phase: 'interrupted', restored: true, stopConfirmed: true, executionId: active.executionId })
     expect(restored.conversation.connection).toBe('closed')
@@ -581,6 +1064,8 @@ for (const checkNavigation of [true, false]) test(checkNavigation
       }
     }
   } finally {
+    settingsTurn.resolve()
+    release?.steps.forEach(step => step.resume())
     await mkdir('artifacts/superagent-p7', { recursive: true })
     if (application?.windows()[0]) {
       const failedPage = application.windows()[0]

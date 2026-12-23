@@ -37,7 +37,7 @@ node scripts/codex-dual-mode/probe.mjs
 - 官方将 app-server WebSocket 方式标为实验性，尚不支持生产负载。本测试不意味着可直接发布该运行方式。
 - JanusX 普通 `--no-daemon` Hook 隔离路径不能直接叠加 `--remote`。实验入口已由 JanusX 管理独立后端与 Hook 环境，保留普通路径；真实双会话 Hook 归属和生命周期证据见产品回归。
 
-设计与后续接入边界见 [双显示模式 Note](../../.agents/notes/workbench/conversation/terminal-dialog-dual-mode.md)。官方参考：[app-server](https://developers.openai.com/codex/app-server/)、[CLI 参数](https://developers.openai.com/codex/cli/reference/)。
+设计与后续接入边界见 [双显示模式 Note](../../.weave/workbench/conversation/native-chat.md)。官方参考：[app-server](https://developers.openai.com/codex/app-server/)、[CLI 参数](https://developers.openai.com/codex/cli/reference/)。
 
 ## 产品接入回归
 

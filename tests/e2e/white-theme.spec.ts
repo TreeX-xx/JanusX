@@ -100,7 +100,7 @@ test('white Markdown reading surface matches the editor canvas', async ({ page }
   await page.goto('/editor-preview.html?theme=white')
   await expect(page.locator('.markdown-preview')).toBeVisible()
   await expect(page.locator('.markdown-preview').locator('..')).toHaveCSS('background-color', 'rgb(255, 255, 255)')
-  await expect(page.locator('.monaco-editor').first()).toHaveCSS('background-color', 'rgb(255, 255, 255)')
+  await expect(page.locator('.cm-editor').first()).toHaveCSS('background-color', 'rgb(255, 255, 255)')
   await page.screenshot({ path: test.info().outputPath('white-editor-preview.png'), animations: 'disabled' })
 })
 
@@ -120,10 +120,10 @@ test('settings and usage share the same theme-aware CLI identities', async ({ pa
 
 test('white settings, portal menus and theme changes remain readable', async ({ page }) => {
   await page.goto('/settings.html?theme=white&en')
-  const dialog = page.getByRole('dialog')
-  await expect(dialog).toBeVisible()
-  await expect(dialog).toHaveCSS('background-color', 'rgb(255, 255, 255)')
-  await expect(dialog).toHaveCSS('color', 'rgb(32, 41, 54)')
+  const panel = page.getByRole('region', { name: 'Settings', exact: true })
+  await expect(panel).toBeVisible()
+  await expect(panel).toHaveCSS('background-color', 'rgb(255, 255, 255)')
+  await expect(panel).toHaveCSS('color', 'rgb(32, 41, 54)')
   await expect(page.locator('html')).toHaveCSS('color-scheme', 'light')
   await page.screenshot({ path: test.info().outputPath('white-settings.png'), animations: 'disabled' })
   await page.getByRole('button', { name: 'Default view for new sessions', exact: true }).click()
@@ -131,12 +131,24 @@ test('white settings, portal menus and theme changes remain readable', async ({ 
   await expect(menu).toHaveCSS('background-color', 'rgb(255, 255, 255)')
   await expect(menu.getByRole('option').first()).toHaveCSS('color', 'rgb(32, 41, 54)')
   await page.keyboard.press('Escape')
-  await page.locator('input[value="dark"]').locator('..').click()
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
-  await page.locator('input[value="white"]').locator('..').click()
-  await expect(dialog).toHaveCSS('background-color', 'rgb(255, 255, 255)')
+  await panel.getByRole('button', { name: 'Appearance', exact: true }).click()
+  for (const theme of ['dark', 'white']) {
+    await panel.locator(`input[value="${theme}"]`).locator('..').click()
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+    const colors = await panel.evaluate(element => {
+      const css = getComputedStyle(element)
+      const read = (name: string) => css.getPropertyValue('--' + name).trim()
+      return { neutral: read('workbench-neutral'), accent: read('shell-accent'), primary: read('primary'), brand: read('wordmark-accent') }
+    })
+    expect(colors.neutral).toBeTruthy()
+    expect(colors.accent).toBe(colors.neutral)
+    expect(colors.primary).toBe(colors.neutral)
+    expect(colors.brand).not.toBe(colors.neutral)
+    await page.screenshot({ path: test.info().outputPath(`appearance-${theme}.png`), animations: 'disabled' })
+  }
+  await expect(panel).toHaveCSS('background-color', 'rgb(255, 255, 255)')
   await page.goto('/settings.html?theme=white&tab=llm&en')
-  await expect(page.getByRole('dialog')).toBeVisible()
+  await expect(panel).toBeVisible()
   await page.screenshot({ path: test.info().outputPath('white-channels.png'), animations: 'disabled' })
 })
 

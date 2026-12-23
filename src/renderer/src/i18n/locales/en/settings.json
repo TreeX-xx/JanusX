@@ -123,8 +123,8 @@
   },
   "general": {
     "sidebarTools": {
-      "heading": "Pinned sidebar tools",
-      "help": "Choose tools to show below the Toolbox in the sidebar.",
+      "heading": "Pinned tools",
+      "help": "Pin and reorder tools at the top of the toolbox in the upper right.",
       "add": "Add a tool",
       "allPinned": "All tools pinned",
       "up": "Move {{name}} up",
@@ -137,9 +137,14 @@
       "help": "Scale the workbench. Use {{modifier}} +/− to zoom or {{modifier}} 0 to reset.",
       "default": "100% (default)"
     },
+    "conversationFont": {
+      "label": "Conversation font size",
+      "help": "Resize replies, the composer and Markdown previews, including tables and code.",
+      "default": "{{size}} px (default)"
+    },
     "emphasis": {
       "label": "Content accent color",
-      "help": "Colors inline code in conversations and highlights text and selected controls in file previews and Blueprint node details. Saved separately for each theme.",
+      "help": "Colors inline code in conversations and Markdown previews, and highlights in Blueprint node details. Saved separately for each theme.",
       "picker": "Choose content accent color",
       "hex": "Content accent color hex value",
       "reset": "Reset to default",
@@ -159,6 +164,8 @@
       "saveError": "Could not save mobile remote settings. Please try again."
     },
     "session": {
+      "predictions": "Codex input predictions",
+      "predictionsHelp": "Preview a suggested next message in the empty composer after a reply. Press Tab to accept or Esc to dismiss. Each prediction makes an extra request to the current model and may count toward your usage.",
       "section": "Session startup",
       "label": "Default view for new sessions",
       "help": "Choose which view opens first. Supported sessions always include terminal and conversation views; switch at any time. Existing sessions keep their current view.",
@@ -228,7 +235,7 @@
       "blueprint": {
         "label": "Blueprint",
         "hint": "Show the blueprint workbench entry. Turning off hides the title-bar switcher and the workbench.",
-        "note": "Maintain project documents in WorkflowX Note format using Blueprint or the WorkflowX plugin."
+        "note": "Blueprint opens existing Notes. Weave and Blueprint Plus share the project’s .weave/ documents."
       },
       "knowledge": {
         "label": "Knowledge",

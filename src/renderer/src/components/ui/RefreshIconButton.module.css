@@ -1,5 +1,4 @@
 .button {
-  --refresh-accent: 148, 163, 184;
   width: 30px;
   height: 30px;
   display: inline-flex;
@@ -7,30 +6,22 @@
   align-items: center;
   justify-content: center;
   padding: 0;
-  border: 1px solid color-mix(in srgb, var(--surface-tint) 8%, transparent);
+  border: 1px solid var(--control-border);
   border-radius: 5px;
-  background: color-mix(in srgb, var(--surface-tint) 3.5%, transparent);
+  background: transparent;
   color: var(--shell-muted);
   cursor: pointer;
   transition: color 160ms ease, border-color 160ms ease, background 160ms ease;
 }
 
-.button[data-accent='blue'] {
-  --refresh-accent: 59, 130, 246;
-}
-
-.button[data-accent='orange'] {
-  --refresh-accent: 255, 120, 48;
-}
-
 .button:hover:not(:disabled) {
-  color: rgb(var(--refresh-accent));
-  border-color: rgba(var(--refresh-accent), 0.34);
-  background: rgba(var(--refresh-accent), 0.1);
+  color: var(--shell-text);
+  border-color: var(--shell-border);
+  background: var(--shell-hover);
 }
 
 .button:focus-visible {
-  outline: 2px solid rgba(var(--refresh-accent), 0.72);
+  outline: 2px solid var(--interaction-accent);
   outline-offset: 2px;
 }
 

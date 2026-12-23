@@ -1,0 +1,153 @@
+diff --git a/janus-agent/dist/superagent/scheduler.js b/janus-agent/dist/superagent/scheduler.js
+index ef518bc..a5817e3 100644
+--- a/janus-agent/dist/superagent/scheduler.js
++++ b/janus-agent/dist/superagent/scheduler.js
+@@ -110,7 +110,11 @@ export class SuperAgentScheduler {
+                     if (state.restored && !state.stopConfirmed)
+                         this.occupied.set(state.workId, {});
+                     const row = data.entries.find(row => row.workId === state.workId);
+-                    if (row && this.syncStoppedDiagnostic(row, state))
++                    // A queued supplement may temporarily carry the draining process's execution id.
++                    if (row?.status === 'interrupted' && !records.deliveries.some(delivery => delivery.workId === row.workId
++                        && delivery.inputId === row.inputId && delivery.executionId === state.executionId))
++                        continue;
++                    if (row && this.syncRestored(row, state))
+                         reconciled.push(state);
+                 }
+             }
+@@ -120,7 +124,7 @@ export class SuperAgentScheduler {
+                     for (const state of reconciled) {
+                         const row = draft.entries.find(row => row.workId === state.workId);
+                         if (row)
+-                            this.syncStoppedDiagnostic(row, state);
++                            this.syncRestored(row, state);
+                     }
+                 });
+         })();
+@@ -302,6 +306,18 @@ export class SuperAgentScheduler {
+             row.diagnostic = message; });
+         this.publish(workspaceId);
+     }
++    syncRestored(row, native) {
++        // Startup fences live scheduling entries. Restore only an outcome for that exact delivery.
++        if (row.status === 'interrupted' && native.restored && native.stopConfirmed &&
++            row.workspaceId === native.workspaceId && row.executionId === native.executionId &&
++            (['failed', 'stopped'].includes(native.phase) || (['idle', 'ready'].includes(native.phase)
++                && native.report?.executionId === row.executionId && native.report.availableInputIds?.includes(row.inputId)))) {
++            row.status = native.phase;
++            row.diagnostic = native.diagnostic;
++            return true;
++        }
++        return this.syncStoppedDiagnostic(row, native);
++    }
+     syncStoppedDiagnostic(row, native) {
+         if (!native?.stopConfirmed || native.workspaceId !== row.workspaceId || native.executionId !== row.executionId
+             || !['stopped', 'closed'].includes(row.status) || row.diagnostic === native.diagnostic)
+diff --git a/janus-agent/dist/superagent/workers.js b/janus-agent/dist/superagent/workers.js
+index 39d5b93..ab021e9 100644
+--- a/janus-agent/dist/superagent/workers.js
++++ b/janus-agent/dist/superagent/workers.js
+@@ -82,14 +82,41 @@ export class SuperAgentWorkers {
+                 state.connection = 'closed';
+                 state.mode = 'conversation';
+                 state.threadId = execution.providerSessionId;
+-                const phase = ['ready', 'stopped', 'failed'].includes(row.phase) && row.stopConfirmed ? row.phase : 'interrupted';
++                const report = detail.reports.find(item => item.id === detail.work.latestReportId && item.executionId === row.executionId);
++                let phase = row.stopConfirmed && ['idle', 'ready', 'stopped', 'failed'].includes(row.phase) ? row.phase : 'interrupted';
++                // Older versions overwrote idle results on quit. A report alone can precede a failed or interrupted turn.
++                if (row.phase === 'interrupted' && row.stopConfirmed && report && detail.work.closedAt === null
++                    && detail.work.latestExecutionId === row.executionId
++                    && (!detail.work.assignment || (report.assignmentRevision === detail.work.assignment.revision
++                        && report.availableInputIds?.includes(detail.work.assignment.inputId)))
++                    && !detail.deliveries.some(d => d.status === 'pending' || (d.executionId === row.executionId &&
++                        (d.status === 'unknown' || (d.status === 'delivered' && !report.availableInputIds?.includes(d.inputId)))))
++                    && await this.completedBeforeQuit(execution)) {
++                    phase = report.kind === 'ready' ? 'ready' : 'idle';
++                    await this.lifecycle.update(row.workId, row.executionId, { phase, diagnostic: undefined });
++                    row.diagnostic = undefined;
++                }
+                 this.restored.set(row.workId, { ...row, phase, conversation: state, restored: true, disabledExtensions: [],
+-                    report: detail.reports.find(item => item.id === detail.work.latestReportId),
++                    report,
+                     diagnostic: !row.stopConfirmed ? `Previous execution stop is unconfirmed. No live control connection was restored; the environment remains occupied. Retry Stop/Close to verify the owned process tree. ${row.diagnostic ?? ''}`.trim()
+                         : phase === 'interrupted' ? 'Restored records only. A new explicit input is required to execute.' : row.diagnostic });
+             }
+         })();
+     }
++    async completedBeforeQuit(execution) {
++        if (!execution.nativeTurnId || !execution.providerSessionId)
++            return false;
++        try {
++            const log = await this.logs.read(execution.id);
++            for (const line of log.text.trimEnd().split('\n').reverse()) {
++                if (!line.includes('turn/')) continue;
++                const { method, params } = JSON.parse(line);
++                if (params?.threadId !== execution.providerSessionId || !['turn/started', 'turn/completed'].includes(method)) continue;
++                return method === 'turn/completed' && params.turn?.id === execution.nativeTurnId && params.turn.status === 'completed';
++            }
++        } catch { /* Optional logs may be missing or truncated. Never infer completion in that case. */ }
++        return false;
++    }
+     snapshots(workspaceId) {
+         const rows = new Map(this.restored);
+         for (const [id, entry] of this.entries)
+@@ -678,7 +705,7 @@ export class SuperAgentWorkers {
+         await this.dispatchPending(entry);
+         return structuredClone(entry.snapshot);
+     }
+-    stopEntry(entry, failed = false) {
++    stopEntry(entry, failed = false, outcome = 'stopped') {
+         if (entry.stopped)
+             return entry.stopped;
+         entry.stopping = true;
+@@ -716,12 +743,13 @@ export class SuperAgentWorkers {
+             // Scratch belongs to this execution; retain it if process termination was not confirmed.
+             await entry.scratch?.dispose();
+             // Persist the confirmation before releasing either the in-memory or recovered environment guard.
+-            await this.lifecycle.update(entry.snapshot.workId, entry.snapshot.executionId, { stopConfirmed: true, phase: failed ? 'failed' : 'stopped', idleSince: undefined, updatedAt: this.now() });
++            const phase = failed ? 'failed' : outcome;
++            await this.lifecycle.update(entry.snapshot.workId, entry.snapshot.executionId, { stopConfirmed: true, phase, idleSince: undefined, updatedAt: this.now() });
+             await this.environments.release(entry.lease.id);
+             entry.snapshot.stopConfirmed = true;
+             entry.snapshot.conversation = entry.engine.snapshot();
+             entry.snapshot.diagnostic = entry.failure;
+-            entry.snapshot.phase = failed ? 'failed' : 'stopped';
++            entry.snapshot.phase = phase;
+             entry.snapshot.idleSince = undefined;
+             entry.stopFailed = false;
+             this.publish(entry);
+@@ -891,17 +919,11 @@ export class SuperAgentWorkers {
+             if (entry.stopFailed)
+                 entry.stopped = undefined;
+         const stop = async (entry) => {
+-            const ready = entry.snapshot.phase === 'ready' && entry.snapshot.stopConfirmed, idleSince = entry.snapshot.idleSince;
+-            await this.stopEntry(entry);
+-            if (ready) {
+-                entry.snapshot.phase = 'ready';
+-                entry.snapshot.idleSince = idleSince;
+-            }
+-            else {
+-                entry.snapshot.phase = 'interrupted';
+-                entry.snapshot.idleSince = undefined;
+-            }
+-            this.publish(entry);
++            const { phase, stopConfirmed } = entry.snapshot;
++            if (stopConfirmed) return;
++            const completed = phase === 'idle' && entry.nativeEnded && entry.reportVersion === entry.inputVersion;
++            // Closing a process is not a new outcome for an already finished turn.
++            await this.stopEntry(entry, false, completed || phase === 'ready' ? phase : 'interrupted');
+         };
+         const results = await Promise.allSettled([...this.entries.values()].map(stop));
+         await Promise.allSettled(this.launching.values());
+diff --git a/janus-agent/package.json b/janus-agent/package.json
+index 0d2ad1c..a8b7bc0 100644
+--- a/janus-agent/package.json
++++ b/janus-agent/package.json
+@@ -1,6 +1,6 @@
+ {
+   "name": "@janus-agent/janus-agent",
+-  "version": "0.1.0-engine.c2e45cb61572d78d",
++  "version": "0.1.0-engine.00e119e32b8c834b",
+   "type": "module",
+   "description": "Janus agent facade - framework-agnostic chat-turn orchestration over agent-core and chat-core. No Electron dependency.",
+   "main": "./dist/index.js",

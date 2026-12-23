@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { RefreshCw } from 'lucide-react'
 import { create } from 'zustand'
 import { FooterUsagePopover, useFooterUsagePopover } from './FooterUsagePopover'
-import { isAccountQuotaFresh, QUOTA_DETAILS_MS, type CodexQuota, type CodexQuotaEvent, type QuotaReadReason } from '../../../shared/codex-quota'
+import { isAccountQuotaFresh, QUOTA_DETAILS_MS, type CodexQuota, type CodexQuotaEvent, type CodexQuotaWindow, type QuotaReadReason } from '../../../shared/codex-quota'
 import styles from './CodexQuotaIndicator.module.css'
 
 // Main verifies which terminals share a subscription and sends each its own copy.
@@ -23,6 +23,7 @@ function requestQuota(id: string, reason: QuotaReadReason) {
   void request.catch(() => {}).finally(() => {
     if (pending.get(id) === request) pending.delete(id)
   })
+  return request
 }
 
 // Stay subscribed across tab changes so hidden terminals receive updates and sign-outs.
@@ -64,6 +65,24 @@ function formatTime(ms: number, language: string) {
   return new Date(ms).toLocaleString(language, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
 }
 
+function compactPeriod(minutes: number | null) {
+  if (!minutes) return '–'
+  if (minutes % 1440 === 0) return `${minutes / 1440}d`
+  if (minutes % 60 === 0) return `${minutes / 60}h`
+  return `${minutes}m`
+}
+
+function quotaReading(window: CodexQuotaWindow) {
+  const remaining = 100 - window.used
+  const level = remaining < 5 ? 'danger' : remaining < 20 ? 'warning' : 'normal'
+  const value = remaining > 0 && remaining < 0.1 ? '<0.1' : Number(remaining.toFixed(1))
+  return { remaining, level, value }
+}
+
+function QuotaBar({ remaining }: { remaining: number }) {
+  return <span className={styles.track} aria-hidden="true"><span style={{ width: `${remaining}%` }} /></span>
+}
+
 export function CodexQuotaIndicator({ id }: { id: string }) {
   const { t, i18n } = useTranslation('terminal')
   const quota = useFooterQuota(s => s.id === id ? s.quota : null)
@@ -71,7 +90,14 @@ export function CodexQuotaIndicator({ id }: { id: string }) {
   const { open, close } = popover
   const [front, setFront] = useState(foreground)
   const [now, setNow] = useState(Date.now)
+  const [refresh, setRefresh] = useState<'pending' | 'failed' | CodexQuota | null>(null)
   const read = useCallback((reason: QuotaReadReason) => requestQuota(id, reason), [id])
+  useEffect(() => {
+    if (refresh === null || refresh === 'pending') return
+    if (!open) { setRefresh(null); return }
+    const timer = window.setTimeout(() => setRefresh(null), 3000)
+    return () => clearTimeout(timer)
+  }, [open, refresh])
   useLayoutEffect(() => {
     useFooterQuota.setState({ id, quota: snapshots.get(id) ?? null })
     let mounted = true
@@ -128,7 +154,7 @@ export function CodexQuotaIndicator({ id }: { id: string }) {
     for (const reset of new Set([primaryReset, secondaryReset])) {
       if (reset && reset > Date.now()) schedule(reset)
     }
-    // The collapsed countdown advances locally. Only a reset deadline triggers a read.
+    // The accessible countdown advances locally. Only a reset deadline triggers a read.
     const clock = timers.size ? window.setInterval(() => setNow(Date.now()), 30_000) : undefined
     return () => { clearInterval(clock); timers.forEach(window.clearTimeout) }
   }, [primaryReset, secondaryReset, front, read])
@@ -154,26 +180,47 @@ export function CodexQuotaIndicator({ id }: { id: string }) {
     return t('quota.lessThanMinute')
   }
   const title = t(quota.source === 'session' ? 'quota.sessionTitle' : 'quota.title')
+  const refreshQuota = () => {
+    if (refresh === 'pending') return
+    const request = read('manual')
+    if (!request) return
+    setRefresh('pending')
+    void request.then(() => setRefresh(quota.source === 'session' ? quota : null), () => setRefresh('failed'))
+  }
+  let status: string | undefined
+  if (refresh === 'pending') status = t('quota.loading')
+  else if (refresh === 'failed' || quota.unavailable) status = t('quota.unavailable')
+  else if (!windows.length) status = t(quota.updatedAt === null ? 'quota.loading' : 'quota.unavailable')
+  // The IPC reply and the new snapshot may arrive in either order.
+  else if (quota.source === 'session' && refresh && refresh !== quota && refresh.updatedAt === quota.updatedAt) {
+    status = t('quota.noNewReport')
+  }
   const tightest = windows.reduce((a, b) => a.used >= b.used ? a : b, windows[0])
   const stamp = (ms: number) => formatTime(ms, i18n.language)
   return <FooterUsagePopover state={popover} kind="quota" label={title}
     trigger={<>
-      <span>{windows.length ? t('quota.remaining') : title}</span>
+      <span className={styles.label}>{windows.length ? t('quota.remaining') : title}</span>
       {windows.map((w, i) => {
         const duration = countdown(w.resetsAt)
-        return <span key={i} className={w === tightest ? undefined : styles.wide}>
-          {windows.length > 1 && <span className={styles.wide}>{i > 0 && ' / '}{period(w.minutes)} </span>}
-          {100 - w.used}% · {w.resetsAt !== null && w.resetsAt > now ? t('quota.resetsIn', { duration }) : duration}
+        const { remaining, level, value } = quotaReading(w)
+        return <span key={i} className={styles.meter} data-level={level} data-tightest={w === tightest}>
+          <span aria-hidden="true">{compactPeriod(w.minutes)}</span>
+          <span className="sr-only">{period(w.minutes)}</span>
+          <QuotaBar remaining={remaining} />
+          <strong>{value}%</strong>
+          <span className="sr-only"> · {w.resetsAt !== null && w.resetsAt > now ? t('quota.resetsIn', { duration }) : duration}</span>
         </span>
       })}
     </>}>
     {open && <>
       <header><strong>{title}</strong><button type="button" className={styles.refresh} aria-label={t('quota.refresh')} title={t('quota.refresh')}
-        onClick={() => read('manual')}><RefreshCw size={13} aria-hidden="true" /></button></header>
+        aria-busy={refresh === 'pending'} onClick={refreshQuota}><RefreshCw size={13} aria-hidden="true" /></button></header>
       {windows.map((w, i) => {
         const reset = w.resetsAt === null ? null : new Date(w.resetsAt)
-        return <div className={styles.row} key={i}>
-          <div className={styles.rowHeading}><span>{period(w.minutes)}</span><strong>{t('quota.left', { n: 100 - w.used })}</strong></div>
+        const { remaining, level, value } = quotaReading(w)
+        return <div className={styles.row} key={i} data-level={level}>
+          <div className={styles.rowHeading}><span>{period(w.minutes)}</span><strong>{t('quota.left', { n: value })}</strong></div>
+          <QuotaBar remaining={remaining} />
           <dl className={styles.resetDetails}>
             {reset && <>
               <dt>{t('quota.resetDate')}</dt><dd>{reset.toLocaleDateString(i18n.language, { dateStyle: 'long' })}</dd>
@@ -183,7 +230,7 @@ export function CodexQuotaIndicator({ id }: { id: string }) {
           </dl>
         </div>
       })}
-      {quota.unavailable || !windows.length ? <p role="status">{t(quota.unavailable || quota.updatedAt !== null ? 'quota.unavailable' : 'quota.loading')}</p> : null}
+      {status && <p role="status">{status}</p>}
       {quota.updatedAt !== null && <small className={styles.updated}>{t('quota.updated', { time: stamp(quota.updatedAt) })}</small>}
     </>}
   </FooterUsagePopover>

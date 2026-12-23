@@ -11,12 +11,12 @@ import confirmationStyles from './ExperimentalSettingsPanel.module.css'
 
 type FeatureKey = keyof ExperimentalFeatures
 
-// Note: personal memory is managed by its official plugin — see .agents/notes/knowledge/personal-profile-plugin.md
-// Note: sessions and memos are default features — see .agents/notes/workbench/appearance/experimental-preview-features.md
-// Note: blueprint is installed and managed as an official plugin; see .agents/notes/blueprint/blueprint-official-plugin.md
+// personal memory is managed by its official plugin — see weave:knowledge-profile-plugin
+// sessions and memos are default features — see weave:workbench-appearance-experiments
+// blueprint is installed and managed as an official plugin; see weave:blueprint-install
 const DEV_FEATURES: FeatureKey[] = ['remoteControl', 'teamCollab']
 
-// Note: every feature transition requires explicit confirmation — see .agents/notes/knowledge/assistant-persona-layout.md
+// every feature transition requires explicit confirmation — see weave:knowledge-assistant
 export function ExperimentalSettingsPanel() {
   const { t } = useI18n('settings')
   const loaded = useExperimentalStore((s) => s.loaded)

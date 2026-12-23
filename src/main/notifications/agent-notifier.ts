@@ -1,4 +1,4 @@
-// Note: platform delivery and click routing — see .agents/notes/workbench/island/agent-notifications.md
+// platform delivery and click routing — see weave:workbench-island-notifications
 import { localPlatform } from '../platform/local-platform'
 import type { BrowserWindow, Notification } from 'electron'
 import * as electron from 'electron'

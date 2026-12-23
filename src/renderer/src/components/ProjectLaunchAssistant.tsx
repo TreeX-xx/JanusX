@@ -1,4 +1,4 @@
-// Note: config edits flow through launch-config.* + config_change; action-dispatch props retired (run/test/stop live on the window toolbar) — see .agents/notes/workspace/projects/run-config-assistant-edit-tools.md
+// config edits flow through launch-config.* + config_change; action-dispatch props retired (run/test/stop live on the window toolbar) — see weave:workspace-projects-launch
 import { ScrollArea } from '@janusx/ui'
 import { useEffect, useRef, useState } from 'react'
 import { ArrowUp, LoaderCircle, MessageSquareText, Square } from 'lucide-react'
@@ -225,7 +225,7 @@ function ProjectLaunchAssistantSession({
           <div key={index} className={message.role === 'user' ? chat.question : styles.assistantMessage}>
             {message.role === 'assistant' ? message.timeline?.blocks.length
               ? <ChatTimeline snapshot={message.timeline} workspaceNames={workspaceNames} workspacePath={workspacePath} />
-              : <MarkdownContent variant="conversation" content={message.content} workspacePath={workspacePath} /> : <p>{message.content}</p>}
+              : <MarkdownContent reply variant="conversation" content={message.content} workspacePath={workspacePath} /> : <p>{message.content}</p>}
           </div>
         ))}
         {(streaming || pendingContent) && (

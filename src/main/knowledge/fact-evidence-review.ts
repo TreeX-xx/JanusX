@@ -1,4 +1,4 @@
-// Note: approval validates source snapshots and merges exact duplicates — see .agents/notes/knowledge/requirements/unified-memory-laya-primary.md
+// approval validates source snapshots and merges exact duplicates — see weave:knowledge
 import { createHash } from 'node:crypto'
 import type { CandidateFact, MemoryFact, MemorySourceEvidence } from '../../shared/knowledge'
 import { knowledgeObservationService } from './observation-service'

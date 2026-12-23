@@ -1,4 +1,4 @@
-// Note: .agents/notes/workbench/terminal-sidebar-states.md
+// weave:workbench-navigation
 import type { Terminal } from '@/types'
 import type { AgentSessionSummary } from '../../../shared/ipc/session'
 import { getTerminalPresetMeta } from '../../../shared/terminalLaunch'

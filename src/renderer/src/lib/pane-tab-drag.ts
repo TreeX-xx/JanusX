@@ -1,6 +1,6 @@
 import { prefersReducedMotion } from '@/lib/motion-preference'
-import { getPaneDropHint, midpointInsertIndex, paneDropHintLabel, type PaneDropHint } from './pane-drop-hint'
-import styles from '@/components/TerminalArea.module.css'
+import { midpointInsertIndex, type PaneDropHint } from './pane-drop-hint'
+import { createPaneDropPreview } from './pane-drop-preview'
 
 export type PaneTabDrop =
   | { paneId: string; index: number; zone?: never }
@@ -22,9 +22,11 @@ interface Strip {
   gap: number
 }
 
-// Note: pointer previews use untransformed tab geometry and commit only on release — see .agents/notes/workbench/pane-tab-reorder.md
+// pointer previews use untransformed tab geometry and commit only on release — see weave:workbench-splits
 export function startPaneTabDrag({ root, source, event, onActiveChange, onDrop }: PaneTabDragOptions): () => void {
   const pointerId = event.pointerId
+  const contentId = source.dataset.tabId ?? source.dataset.paneDragHandle
+  const titleDrag = source.hasAttribute('data-pane-drag-handle')
   const origin = { x: event.clientX, y: event.clientY }
   let pointer = origin
   let active = false
@@ -34,7 +36,7 @@ export function startPaneTabDrag({ root, source, event, onActiveChange, onDrop }
   let target: PaneTabDrop | null = null
   let overlay: HTMLElement | null = null
   let clone: HTMLElement | null = null
-  let hint: HTMLElement | null = null
+  const preview = createPaneDropPreview()
   let strips: Strip[] = []
   let grabX = 0
   let grabY = 0
@@ -84,6 +86,7 @@ export function startPaneTabDrag({ root, source, event, onActiveChange, onDrop }
     source.removeEventListener('lostpointercapture', cleanup)
     if (source.hasPointerCapture(pointerId)) source.releasePointerCapture(pointerId)
     overlay?.remove()
+    preview.clear()
     restore()
     if (active) {
       onActiveChange(false)
@@ -104,7 +107,7 @@ export function startPaneTabDrag({ root, source, event, onActiveChange, onDrop }
         spacer: element.querySelector<HTMLElement>('[data-tab-drag-spacer]')!,
         gap: Number.parseFloat(getComputedStyle(element).columnGap) || 0,
       }))
-    const hasDragSource = source.hasAttribute('data-pane-drag-handle') || strips.some(strip => strip.tabs.includes(source))
+    const hasDragSource = titleDrag || strips.some(strip => strip.tabs.includes(source))
     if (!hasDragSource || strips.some(strip => !strip.slot || !strip.spacer)) {
       cleanup()
       return
@@ -131,23 +134,25 @@ export function startPaneTabDrag({ root, source, event, onActiveChange, onDrop }
     clone.setAttribute('data-tab-drag-clone', '')
     clone.setAttribute('aria-hidden', 'true')
     clone.inert = true
+    // Keep the quick split drag indicator inside the project. A full title
+    // could otherwise follow the pointer over the adjacent tools or sidebar.
+    if (source.closest('[data-quick-split-layout]')) {
+      const bounds = root.getBoundingClientRect()
+      overlay.style.clipPath = `inset(${bounds.top}px ${innerWidth - bounds.right}px ${innerHeight - bounds.bottom}px ${bounds.left}px)`
+      const icon = clone.querySelector('svg, img')
+      if (icon) {
+        clone.replaceChildren(icon)
+        clone.style.justifyContent = 'center'
+        width = rect.height
+        grabX = grabY = width / 2
+      }
+    }
     Object.assign(clone.style, {
       position: 'fixed', left: '0', top: '0', width: `${width}px`, height: `${rect.height}px`,
       margin: '0', zIndex: '10000', pointerEvents: 'none', transition: 'none',
       background: 'var(--shell-chrome-raised)', borderRadius: '7px', boxShadow: '0 6px 20px color-mix(in srgb, var(--shadow-color) 20%, transparent)', opacity: '.95',
     })
     overlay.appendChild(clone)
-    hint = document.createElement('div')
-    hint.setAttribute('data-tab-drag-hint', '')
-    hint.setAttribute('aria-hidden', 'true')
-    hint.className = styles.dropHint
-    Object.assign(hint.style, {
-      position: 'fixed', zIndex: '9999', pointerEvents: 'none', display: 'none',
-    })
-    const label = document.createElement('span')
-    label.className = styles.dropLabel
-    hint.appendChild(label)
-    overlay.appendChild(hint)
     for (const strip of strips) {
       remember(strip.slot)
       remember(strip.spacer)
@@ -176,8 +181,8 @@ export function startPaneTabDrag({ root, source, event, onActiveChange, onDrop }
     const hitStrip = hit?.closest<HTMLElement>('[data-tab-strip]')
     const strip = strips.find((item) => item.element === hitStrip)
     target = null
-    hint!.style.display = 'none'
     if (strip) {
+      preview.clear()
       const rect = strip.element.getBoundingClientRect()
       // Continue scrolling while the pointer rests at an edge, including without new pointer events.
       const edge = Math.min(32, rect.width / 4)
@@ -194,20 +199,12 @@ export function startPaneTabDrag({ root, source, event, onActiveChange, onDrop }
       target = { paneId: strip.element.dataset.tabStrip!, index }
     } else {
       const pane = hit?.closest<HTMLElement>('[data-pane-id]')
-      if (pane && root.contains(pane)) {
-        const zone = getPaneDropHint(pane, pointer.x, pointer.y)
-        target = { paneId: pane.dataset.paneId!, zone }
-        const rect = pane.getBoundingClientRect()
-        Object.assign(hint!.style, {
-          display: 'flex',
-          left: `${rect.left + (zone === 'right' ? rect.width / 2 : 0)}px`,
-          top: `${rect.top + (zone === 'bottom' ? rect.height / 2 : 0)}px`,
-          width: `${zone === 'left' || zone === 'right' ? rect.width / 2 : rect.width}px`,
-          height: `${zone === 'top' || zone === 'bottom' ? rect.height / 2 : rect.height}px`,
-        })
-        hint!.firstElementChild!.textContent = paneDropHintLabel(zone)
-        hint!.dataset.zone = zone
-      }
+      if (pane && root.contains(pane) && pane.dataset.onlyTab !== contentId) {
+        // A title can split a tab off its own pane, but cannot swap with itself.
+        const center = !titleDrag ? 'merge' : pane.contains(source) ? 'none' : 'swap'
+        const zone = preview.show(pane, pointer.x, pointer.y, center)
+        if (zone !== 'center' || center !== 'none') target = { paneId: pane.dataset.paneId!, zone }
+      } else preview.clear()
     }
     for (const item of strips) {
       const isTarget = item === strip && target !== null && target.index !== undefined

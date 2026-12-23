@@ -72,6 +72,24 @@ it('enables current and future registered projects without a grant list and keep
   await expect(f.service.mount(f.manifest.id, 'desk', 'new-project', f.rootB)).rejects.toMatchObject({ code: 'PLUGIN_DISABLED' })
 })
 
+it('defers reading a disabled copied package until activation', async () => {
+  const f = await fixture()
+  await f.service.import(f.source, 'copied')
+  await f.service.setDevelopment(true)
+  await f.service.dispose()
+  const open = vi.fn(nodeFiles.open)
+  configurePluginFileSystem({ ...nodeFiles, open })
+  cleanups.push(() => configurePluginFileSystem(nodeFiles))
+  const cold = new PluginService(f.deps)
+  cleanups.push(() => cold.dispose())
+  await cold.initialize()
+  expect(cold.snapshot().plugins[0]).toMatchObject({ enabled: false, state: 'disabled' })
+  expect(open).not.toHaveBeenCalled()
+  await cold.enable(f.manifest.id)
+  expect(open).toHaveBeenCalled()
+  expect(cold.snapshot().plugins[0]).toMatchObject({ enabled: true, state: 'ready' })
+})
+
 it('restores older enabled records into all-workspace access', async () => {
   const f = await fixture()
   await f.prepare()

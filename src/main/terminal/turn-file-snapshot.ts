@@ -109,7 +109,7 @@ export async function captureTurnFiles(
     const previous = options.reusableBaseline?.()
     let textBytes = 0
     // Note: one shared lane across terminals and checkpoints; see
-    // .agents/notes/workspace/workspace-data-contract-baseline.md.
+    // weave:workspace-storage.
     const retain = (entry: CapturedFile | undefined) => {
       if (!entry) return
       const [path, file, content] = entry

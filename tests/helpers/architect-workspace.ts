@@ -1,4 +1,4 @@
-// Note: pure-Note cross-module architecture — see .agents/notes/blueprint/workspaces/architect-workspace-model.md
+// pure-Note cross-module architecture — see weave:blueprint-workspaces-snapshot
 import { mkdtemp, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'

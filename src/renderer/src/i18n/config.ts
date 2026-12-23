@@ -1,4 +1,4 @@
-// Note: renderer copy pipeline with gated keys — see .agents/notes/workbench/appearance/i18n-pipeline.md
+// renderer copy pipeline with gated keys — see weave:workbench-appearance-i18n
 export const SUPPORTED_LANGUAGES = ['zh-CN', 'en'] as const
 export type SupportedLanguage = (typeof SUPPORTED_LANGUAGES)[number]
 export type LanguagePreference = SupportedLanguage | 'system'

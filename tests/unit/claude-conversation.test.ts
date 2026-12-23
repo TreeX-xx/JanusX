@@ -308,10 +308,12 @@ describe('Claude conversation control and projection', () => {
   it('uses native catalog capabilities and applies settings only after the worker event', async () => {
     const { controller, wire, emit } = setup()
     controller.state.models = claudeModelOptions([
+      { value: 'default', resolvedModel: 'opus' },
       { resolvedModel: 'opus', displayName: 'Opus', supportsEffort: true, supportedEffortLevels: ['low', 'high', 'max', 'ultra'] },
       { resolvedModel: 'locked', disabled: true },
       { resolvedModel: 'custom', supportsEffort: false },
     ])
+    expect(controller.state.models[0]).toMatchObject({ isDefault: true })
     expect(controller.state.models.map(model => [model.model, model.efforts.map(e => e.effort)])).toEqual([['opus', ['low', 'high', 'max']], ['custom', []]])
     const { controlEpoch } = await controller.command({ type: 'mode', mode: 'conversation' })
     const call = vi.spyOn(wire, 'call')

@@ -1,4 +1,4 @@
-/* Note: compact discovery and continuous focus — see .agents/notes/blueprint/navigation/note-updates-and-suggestion-navigation.md */
+/* compact discovery and continuous focus — see weave:blueprint-navigation-reading */
 .bp-attention, .bp-attention__triggers { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .bp-attention { flex-wrap: wrap; row-gap: 5px; }
 .blueprint-workbench-actions > .bp-attention { display: contents; }

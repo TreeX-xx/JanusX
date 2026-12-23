@@ -1,4 +1,4 @@
-// Note: host-neutral entry for the shared suggestion state — see .agents/notes/blueprint/review/suggestions/module.md
+// host-neutral entry for the shared suggestion state — see weave:blueprint-review-suggestions
 import { abortableRead } from '../read-task'
 import { setTimeout as delay } from 'node:timers/promises'
 import { reviewResultSchema, type ReviewContext, type ReviewEvidence, type ReviewFinding, type ReviewResult, type ReviewTicket } from '../../../shared/blueprint-review'

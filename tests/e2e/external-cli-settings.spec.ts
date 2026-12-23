@@ -9,14 +9,41 @@ test('the session launcher owns engine choices in both single-pane layouts', asy
   const launcherPresets = await readPresets(choices)
   expect(launcherPresets).toContain('codex')
   expect(launcherPresets.slice(0, 3)).toEqual(['claude', 'codex', 'agy'])
-  for (const docked of [false, true]) {
-    await page.goto('/pane-tabs.html?single&' + (docked ? 'docked' : 'rail'))
-    await page.getByRole('button', { name: docked ? 'Session actions' : /Pane actions/ }).click()
-    const menu = page.getByRole('menu', { name: docked ? 'Session actions' : 'Pane actions', exact: true })
-    await expect(menu).toBeVisible()
-    await expect(menu.getByRole('menuitem', { name: /New .*terminal|New session/i })).toHaveCount(0)
-    await expect(menu.getByRole('menuitem', { name: /end current terminal/i })).toBeVisible()
-  }
+  await page.goto('/pane-tabs.html?single&docked')
+  await expect(page.getByRole('button', { name: /End current session/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Session actions' })).toHaveCount(0)
+  await page.goto('/pane-tabs.html?single&rail')
+  await page.getByRole('button', { name: /Pane actions/ }).click()
+  const menu = page.getByRole('menu', { name: 'Pane actions', exact: true })
+  await expect(menu).toBeVisible()
+  await expect(menu.getByRole('menuitem', { name: /New .*terminal|New session/i })).toHaveCount(0)
+  await expect(menu.getByRole('menuitem', { name: /end current terminal/i })).toBeVisible()
+})
+
+test('titlebar close requires a full hold on the same session', async ({ page }) => {
+  await page.goto('/pane-tabs.html?single&docked')
+  const close = page.getByRole('button', { name: 'End current session, hold to confirm' })
+  const kills = () => page.evaluate(() => (window as any).paneFixture.state().kills)
+  await close.click()
+  await expect(page.getByRole('menu')).toHaveCount(0)
+  await close.hover()
+  await page.mouse.down()
+  await page.mouse.move(0, 0)
+  await page.waitForTimeout(1100)
+  await page.mouse.up()
+  expect(await kills()).toBe(0)
+
+  await close.hover()
+  await page.mouse.down()
+  await page.evaluate(() => (window as any).paneFixture.removeSource())
+  await expect.poll(() => page.evaluate(() => (window as any).paneFixture.state().focusedTab)).toBe('terminal:b')
+  await page.waitForTimeout(1100)
+  await page.mouse.up()
+  expect(await kills()).toBe(0)
+
+  await close.hover()
+  await page.mouse.down()
+  try { await expect.poll(kills).toBe(1) } finally { await page.mouse.up() }
 })
 
 test('a restored mixed project pane switches content from its heading with the sidebar docked', async ({ page }) => {
@@ -27,7 +54,7 @@ test('a restored mixed project pane switches content from its heading with the s
   await heading.click()
   await page.getByRole('menuitemradio').last().click()
   await expect(heading).toHaveAttribute('data-pane-drag-handle', 'browser:d')
-  await expect(page.getByRole('button', { name: 'Session actions' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /End current session/ })).toHaveCount(0)
 })
 
 test('CLI rows retain install, upgrade, detection and visibility actions', async ({ page }) => {

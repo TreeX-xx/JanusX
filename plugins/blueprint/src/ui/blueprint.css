@@ -694,7 +694,7 @@
 
 .bp-flow-node--enter .bp-node-card {
   /* Release the composited text layer after entry so selection/zoom stays sharp.
-     Note: .agents/notes/blueprint/navigation/requirements/module-browsing.md */
+     weave:blueprint-navigation-module-browsing */
   animation: blueprint-node-enter 120ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 
@@ -875,7 +875,7 @@
 }
 
 /* Note: content updates stay distinct from review actions at both zoom levels.
-   See .agents/notes/blueprint/navigation/note-updates-and-suggestion-navigation.md */
+   See weave:blueprint-navigation-reading */
 .bp-node-card__updated,
 .bp-update-mark {
   --bp-update-tone: color-mix(in oklab, var(--status-success) 54%, var(--status-info));
@@ -1115,7 +1115,7 @@
   overflow-wrap: anywhere;
 }
 
-/* Note: only content scrolls; the close control stays on the panel edge — see .agents/notes/blueprint/documents/module.md */
+/* only content scrolls; the close control stays on the panel edge — see weave:blueprint-documents */
 .bp-node-detail__scroll {
   flex: 1;
   min-height: 0;
@@ -1787,7 +1787,7 @@
   box-shadow: none;
 }
 
-/* Note: .agents/notes/workbench/workbench-close-hit-slop.md */
+/* weave:workbench-navigation */
 .blueprint-workbench-close {
   position: relative;
   order: 100;
@@ -2064,7 +2064,7 @@
 .blueprint-workbench-body {
   position: relative;
   display: grid;
-  /* Note: wider reading, equal side-track budget — see .agents/notes/blueprint/navigation/note-updates-and-suggestion-navigation.md */
+  /* wider reading, equal side-track budget — see weave:blueprint-navigation-reading */
   grid-template-columns: minmax(0, 0px) minmax(0, 1fr) minmax(300px, 360px);
   column-gap: 0;
   min-width: 0;

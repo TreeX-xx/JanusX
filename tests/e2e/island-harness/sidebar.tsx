@@ -3,6 +3,8 @@ import ReactDOM from 'react-dom/client'
 import { WorkspaceSidebarToggle } from '../../../src/renderer/src/components/WorkspaceSidebarToggle'
 import { COMPACT_SIDEBAR_WIDTH, useWorkspaceSidebar } from '../../../src/renderer/src/hooks/useWorkspaceSidebar'
 import { Sidebar } from '../../../src/renderer/src/components/Sidebar'
+import { extensionRegistry } from '../../../src/renderer/src/extensions/registry'
+import { useOnboardingStore } from '../../../src/renderer/src/stores/onboarding'
 import { installElectronApiFallback } from '../../../src/renderer/src/lib/electron-api-fallback'
 import { initI18n, changeLanguage } from '../../../src/renderer/src/i18n'
 import { useWorkspaceStore } from '../../../src/renderer/src/stores/workspace'
@@ -19,6 +21,12 @@ import '../../../src/renderer/src/styles/themes.generated.css'
 // 展示数据为隔离 fixture；所有列表、菜单、键盘与选择行为运行真实 Sidebar/store。
 installElectronApiFallback()
 const params = new URLSearchParams(location.search)
+if (params.has('blueprint')) {
+  extensionRegistry.register({ id: 'official.blueprint', views: [{
+    id: 'blueprint', title: 'Blueprint', location: 'workspace', scope: 'project', component: () => null,
+  }] })
+}
+if (params.has('tour')) useOnboardingStore.setState({ view: 'tour' })
 useThemeStore.getState().applyExternal(params.get('theme') ?? 'planche')
 useExperimentalStore.setState({ teamCollab: false, loaded: true })
 Object.assign(window.electron.system, { getLanguage: async () => 'zh-CN', setLanguage: async () => undefined })

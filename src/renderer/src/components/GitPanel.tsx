@@ -1,13 +1,16 @@
-// Note: .agents/notes/workspace/git-workbench.md
+// weave:workspace-git
 import { ScrollArea } from '@janusx/ui'
-import { createContext, useCallback, useContext, useEffect, useState } from 'react'
-import { ArrowDown, ArrowUp, GitBranch, RefreshCw } from 'lucide-react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
+import { ArrowDown, ArrowUp, GitBranch, History, RefreshCw } from 'lucide-react'
 import { normalizeGitCwd, useGitStore } from '@/stores/git'
 import { getActiveScopePath } from '@/features/workspace/actions'
 import { startExternalSessionSync } from '@/lib/external-session-sync'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { useWorktreeStore } from '@/stores/worktree'
 import { useEditorStore } from '@/stores/editor'
+import { useProjectReview, turnPaths } from '@/stores/project-review'
+import { useTurnChangesStore } from '@/stores/turn-changes'
+import { getAbsolutePath } from '@/features/workspace/file-tree'
 import { useI18n } from '@/i18n/useI18n'
 import type { GitFileChange, GitHistoryScope, RemoteGitVersions } from '../../../shared/ipc/git'
 import { WorkspaceTransition } from './shared/WorkspaceTransition'
@@ -87,7 +90,7 @@ export function GitPanel({ active = true }: { active?: boolean }) {
     void action(cwd, [file.path])
   }, [cwd])
   const openFile = useCallback((file: GitFileChange) => {
-    if (cwd) void useEditorStore.getState().openFile(`${cwd}/${file.path}`.replace(/\\/g, '/'), cwd)
+    if (cwd) void useEditorStore.getState().openFile(getAbsolutePath(cwd, file.path), cwd)
   }, [cwd])
   const discardFile = useCallback((file: GitFileChange) => setDiscardTarget(file), [])
   const commit = useCallback(async (message: string) => {
@@ -112,10 +115,14 @@ export function GitPanel({ active = true }: { active?: boolean }) {
   return <ViewerActive.Provider value={active && !scopePending}>
     <div className={styles.panel} data-git-list="" aria-busy={git.loading}>
       <header className={styles.repositoryHeader}>
-        <div className={styles.branchInfo}><GitBranch size={15} /><div><strong title={currentStatus?.branch.name}>{currentStatus?.branch.name ?? '…'}</strong><span title={currentStatus?.branch.upstream ?? ''}>{currentStatus?.branch.upstream ?? t('branch.upstreamUnset')}</span></div></div>
+        <div className={styles.branchInfo}>
+          <strong title={workspace?.name}>{workspace?.name}</strong>
+          <GitBranch size={13} aria-hidden="true" />
+          <span title={[currentStatus?.branch.name, currentStatus?.branch.upstream ?? t('branch.upstreamUnset')].join(' → ')}>{currentStatus?.branch.name ?? '…'}</span>
+        </div>
         <div className={styles.syncActions}>
-          <button type="button" disabled={git.loading || scopePending} onClick={() => setRemoteAction('pull')} title={t('remote.pullButton')}><ArrowDown size={13} />{t('remote.pullButton')}{!!currentStatus?.branch.behind && <span>{currentStatus.branch.behind}</span>}</button>
-          <button type="button" disabled={git.loading || scopePending} onClick={() => setRemoteAction('push')} title={t('remote.pushButton')}><ArrowUp size={13} />{t('remote.pushButton')}{!!currentStatus?.branch.ahead && <span>{currentStatus.branch.ahead}</span>}</button>
+          <button type="button" disabled={git.loading || scopePending} onClick={() => setRemoteAction('pull')} aria-label={t('remote.pullButton')} title={t('remote.pullButton')}><ArrowDown size={13} />{!!currentStatus?.branch.behind && <span>{currentStatus.branch.behind}</span>}</button>
+          <button type="button" disabled={git.loading || scopePending} onClick={() => setRemoteAction('push')} aria-label={t('remote.pushButton')} title={t('remote.pushButton')}><ArrowUp size={13} />{!!currentStatus?.branch.ahead && <span>{currentStatus.branch.ahead}</span>}</button>
           <ToolbarMenu label={t('more')}><button type="button" disabled={scopePending || git.loading} onClick={refresh}><RefreshCw size={13} />{t('refresh')}</button></ToolbarMenu>
         </div>
       </header>
@@ -144,11 +151,32 @@ function GitWorkspace({ scope, cwd, git, active, refresh, onStage, onOpen, onDis
   const { state, update, saveScroll } = useGitViewState(scope)
   const hostActive = useContext(ViewerActive)
   const readerActive = useContext(GitReaderScope) === scope
-  const changes = git.status?.changes ?? []
-  const uniqueChanges = new Set(changes.map(file => file.path)).size
-  const bulkStage = (staged: boolean) => {
+  const changes = git.statusCwd === normalizeGitCwd(cwd) ? git.status?.changes ?? [] : []
+  const terminalId = useWorkspaceStore(s => s.activeTerminalId)
+  const terminalCwd = useWorkspaceStore(s => s.terminals.find(row => row.id === s.activeTerminalId)?.cwd)
+  const session = useProjectReview(s => s.session)
+  const request = useProjectReview(s => s.request)
+  const last = useTurnChangesStore(s => terminalId ? s.changesByTerminal[terminalId] : undefined)
+  const paths = useMemo(() => {
+    if (!terminalId || terminalCwd === undefined || normalizeGitCwd(terminalCwd) !== normalizeGitCwd(cwd)) return new Set<string>()
+    if (session?.id === terminalId && normalizeGitCwd(session.cwd) === normalizeGitCwd(cwd)) return new Set(session.paths)
+    return new Set(turnPaths(cwd, last?.files ?? []))
+  }, [terminalId, terminalCwd, session, cwd, last])
+  const turnFiles = changes.filter(file => paths.has(file.path))
+  const files = state.tab === 'turn' ? turnFiles : changes
+  useEffect(() => {
+    if (!active || !request || useProjectReview.getState().request !== request) return
+    useProjectReview.setState({ request: undefined })
+    if (normalizeGitCwd(request.cwd) !== normalizeGitCwd(cwd)) return
+    const turn = request.turn && session?.turn === request.turn && session.id === request.terminalId
+    update({ tab: turn ? 'turn' : 'changes', fileSearch: '', collapsed: {},
+      selectedFile: request.file ? String(!!request.staged) + ':' + request.file : null })
+  }, [active, request, cwd, update, session])
+  const tabs = ['changes', 'turn', 'history'] as const
+  const counts = { changes: new Set(changes.map(file => file.path)).size, turn: new Set(turnFiles.map(file => file.path)).size }
+  const bulkStage = (staged: boolean, paths: string[]) => {
     if (git.loading) return
-    void (staged ? git.unstageFiles : git.stageFiles)(cwd, changes.filter(file => file.staged === staged).map(file => file.path))
+    void (staged ? git.unstageFiles : git.stageFiles)(cwd, paths)
   }
   const filterHistory = (historyScope: GitHistoryScope) => {
     update({ historyScope, selectedCommit: null, historyScroll: 0 })
@@ -156,18 +184,19 @@ function GitWorkspace({ scope, cwd, git, active, refresh, onStage, onOpen, onDis
   }
   return <div className={styles.workspace}>
     <div className={styles.tabs} role="tablist" aria-label={t('views')}>
-      {(['changes', 'history'] as const).map(tab => <button type="button" key={tab} id={`git-tab-${tab}`} role="tab" aria-selected={state.tab === tab} aria-controls={`git-view-${tab}`} tabIndex={state.tab === tab ? 0 : -1}
+      {tabs.map((tab, index) => <button type="button" key={tab} id={`git-tab-${tab}`} role="tab" aria-selected={state.tab === tab} aria-controls={tab === 'history' ? 'git-view-history' : 'git-view-changes'} title={tab === 'turn' ? t('changes.turnHint') : undefined} tabIndex={state.tab === tab ? 0 : -1}
         onClick={() => update({ tab })} onKeyDown={e => {
           if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) {
             e.preventDefault()
-            const next = e.key === 'Home' ? 'changes' : e.key === 'End' ? 'history' : tab === 'changes' ? 'history' : 'changes'
+            const next = e.key === 'Home' ? 'changes' : e.key === 'End' ? 'history' : tabs[(index + (e.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length]
             update({ tab: next }); document.getElementById(`git-tab-${next}`)?.focus()
           }
-        }}>{t(`tabs.${tab}`)}{tab === 'changes' && <span className={styles.count}>{uniqueChanges}</span>}</button>)}
+        }}>{tab === 'history' ? <><History size={13} aria-hidden="true" />{t('tabs.history')}</> :
+          <>{t(tab === 'turn' ? 'changes.turn' : 'changes.all')}<span className={styles.count}>{counts[tab]}</span></>}</button>)}
     </div>
     {git.error && <ScrollArea className={styles.error} role="alert">{git.error}<button type="button" onClick={refresh}>{t('retry')}</button></ScrollArea>}
-    <ViewerActive.Provider value={hostActive && state.tab === 'changes'}>
-      <GitChanges active={readerActive} cwd={cwd} files={changes} loading={git.loading} visible={state.tab === 'changes'} state={state} update={update} saveScroll={saveScroll} onStage={onStage} onBulk={bulkStage} onDiscard={onDiscard} onOpen={onOpen} onCommit={onCommit} />
+    <ViewerActive.Provider value={hostActive && state.tab !== 'history'}>
+      <GitChanges active={readerActive} cwd={cwd} files={files} allFiles={changes} loading={git.loading || !hostActive} visible={state.tab !== 'history'} state={state} update={update} saveScroll={saveScroll} onStage={onStage} onBulk={bulkStage} onDiscard={onDiscard} onOpen={onOpen} onCommit={onCommit} />
     </ViewerActive.Provider>
     <GitHistory cwd={cwd} commits={git.commits} loading={git.logLoading} moreLoading={git.logLoadingMore} hasMore={!!git.logCursor} error={git.logError} visible={state.tab === 'history'} active={active && hostActive}
       state={state} update={update} saveScroll={saveScroll} onScope={filterHistory} onMore={() => void git.loadMoreLog(cwd)} onRefresh={refresh} />

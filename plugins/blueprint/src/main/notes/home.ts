@@ -1,4 +1,4 @@
-// Note: .agents/notes/blueprint/requirements/blueprint-performance.md
+// weave:blueprint-performance
 import { open, stat } from 'node:fs/promises'
 import { parseNote, readMarkdownView, splitFrontmatter, validateNote, type ParsedNote } from '@janus-agent/harness-core'
 import { assertAssetPath, claimsHarnessSchema, listNoteFiles, readHarnessIdentity, readNoteFile, SUPPORTED_HARNESS_PROFILE, toNoteDoc, type ScannedFile } from '@janus-agent/harness-node'

@@ -8,7 +8,7 @@ export type { AppTheme }
 export { normalizeAppTheme }
 const ownedTokens = new Set<string>()
 let selectedTheme: AppTheme = DEFAULT_APP_THEME
-// Note: .agents/notes/workbench/requirements/auxiliary-panels-preview-controls.md
+// weave:workbench-aux-panels
 useBrowserOcclusionStore.subscribe((state, previous) => {
   if ((state.count > 0) !== (previous.count > 0) && getThemeDefinition(selectedTheme).pluginBase) {
     applyThemeToDocument(selectedTheme)
@@ -16,12 +16,14 @@ useBrowserOcclusionStore.subscribe((state, previous) => {
 })
 subscribeThemeRegistry(() => applyThemeToDocument(selectedTheme))
 useConversationPreferences.subscribe((state, previous) => {
-  if (state.emphasisColors !== previous.emphasisColors) applyConversationEmphasis()
+  if (state.emphasisColors !== previous.emphasisColors || state.fontSize !== previous.fontSize) applyConversationAppearance()
 })
 
-function applyConversationEmphasis(): void {
+function applyConversationAppearance(): void {
   if (typeof document === 'undefined') return
-  const color = useConversationPreferences.getState().emphasisColors[getThemeDefinition(selectedTheme).id]
+  const { fontSize, emphasisColors } = useConversationPreferences.getState()
+  document.documentElement.style.setProperty('--conversation-font-size', fontSize + 'px')
+  const color = emphasisColors[getThemeDefinition(selectedTheme).id]
   if (color) document.documentElement.style.setProperty('--conversation-emphasis', color)
   else document.documentElement.style.removeProperty('--conversation-emphasis')
 }
@@ -55,7 +57,7 @@ export function applyThemeToDocument(theme: AppTheme, syncNative = false): void 
     window.electron.theme.setSidebarAppearance(resolved.base)
   }
   root.style.colorScheme = resolved.base
-  applyConversationEmphasis()
+  applyConversationAppearance()
 }
 
 export async function getAppTheme(): Promise<AppTheme> {

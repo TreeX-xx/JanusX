@@ -1,0 +1,40 @@
+---
+id: workbench-splits
+role: decision
+state: confirmed
+inputs:
+  - src/renderer/src/extensions/builtins.tsx
+  - src/renderer/src/components/GlobalToolsLayout.tsx
+  - src/renderer/src/components/GlobalToolsLayout.module.css
+  - src/renderer/src/lib/tools-motion.ts
+  - src/renderer/src/components/right-tools/AuxiliaryPanelButtons.tsx
+  - src/renderer/src/extensions/plugin-runtime.tsx
+  - src/renderer/src/components/AgentSessionPane.tsx
+  - src/renderer/src/components/Sidebar.tsx
+  - src/renderer/src/components/Sidebar.module.css
+  - src/renderer/src/components/TerminalArea.tsx
+  - src/renderer/src/components/TerminalArea.module.css
+  - src/renderer/src/lib/pane-drop-hint.ts
+  - src/renderer/src/lib/pane-drop-preview.ts
+  - src/renderer/src/lib/pane-tab-drag.ts
+  - tests/unit/pane-drop-hint.test.ts
+  - tests/e2e/pane-tab-drag.spec.ts
+  - tests/e2e/split-pane-heading.spec.ts
+  - tests/e2e/global-tools.spec.ts
+  - tests/e2e/blueprint-local.spec.ts
+---
+# 项目和全局工具的独立分屏
+
+外层分隔项目区与全局工具区，内部各有分屏树。项目切换恢复项目自己的树和比例，工具树保持。标签只能在来源区域内排序、靠边分屏或合并。移动工具时复用实例，避免运行状态丢失。
+
+从侧栏拖入会话、拖动窗格标题或标签时，共用同一套落点预览。以原窗格边界判断方向，靠边时原内容让位，标签条用于排序。将项目窗格标题拖到另一格中央，显示双向箭头，松手交换整个窗格，保留各自的标签组。快速分屏下从侧栏拖入已有会话也可这样交换。普通布局从侧栏拖入或拖动单个标签到中央仍然合并。拖动只预览，松手才写入分屏树。取消后恢复原布局。跟随最新消息的会话在让位时保持跟随，已在阅读旧消息的会话不强制滚到底部。预览期间保持终端行列数，避免反复调整 PTY。
+
+手动分屏的项目窗格高度小于 460 像素时使用紧凑输入栏，聚焦后展开操作。增高窗格可恢复完整输入栏并保留草稿。
+
+深色主题使用石墨灰底、低对比度点阵和短边线提示方向，浅色主题跟随工作台底色。落点切换用 110 毫秒，原窗格让位用 135 毫秒，新窗格落位用 240 毫秒。边界保留最多 8 像素容差，减少动态效果或开启轻量模式时跳过动画。
+
+拖动项目区和工具区之间的分隔条时，蓝图 Plus 等原生视图保持挂载，随窗格更新位置和尺寸。仅改变宽度或分屏比例时不触发遮挡。区域展开或收起的过渡动画仍临时遮挡工作区原生视图，避免盖住相邻内容。
+
+手动收起右侧工具区时，先让宿主显示蓝图等原生视图的最后一帧，再隐藏原生视图。重新展开时，同一视图直接复用这帧画面，等分栏到位后再交给原生视图。更换项目、工作树、文档或插件实例时清除旧画面。取帧失败、超时或没有可复用的画面时直接切换，避免空白面板滑动。减少动态效果时跳过取帧和动画。
+
+收起和展开时，工具区按展开宽度排版，沿边界裁切，避免标签和正文反复换行。快速反向切换时以实际动画结束时间为准。左侧正在内嵌新建会话时，标题栏重新展开右侧工具区应保留表单和分栏比例。

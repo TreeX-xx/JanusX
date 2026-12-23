@@ -1,4 +1,4 @@
-// Note: one run indicator per workspace; worktree groups live inside its panel — see .agents/notes/workspace/projects/run-orb-budding.md
+// one run indicator per workspace; worktree groups live inside its panel — see weave:workspace-projects-monitor
 import { create } from 'zustand'
 import type { RunningProjectSummary } from '../../../shared/ipc/project'
 

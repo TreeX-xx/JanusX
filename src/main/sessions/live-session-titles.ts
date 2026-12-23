@@ -1,4 +1,4 @@
-// Note: .agents/notes/sessions/records/session-content-truth-kernel.md
+// weave:sessions-records-content
 import type { Stats } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import { dirname, isAbsolute, join } from 'node:path'

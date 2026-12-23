@@ -15,6 +15,8 @@ const receiptShape = z.array(z.object({ path: z.string(), client: z.enum(clientI
 type Receipt = z.infer<typeof receiptShape>[number]
 const keys = (client: Client) => [client === 'codex' ? 'mcp_servers' : 'mcpServers']
 const hash = (raw: string) => createHash('sha256').update(raw).digest('hex')
+const standalone = (row: Receipt) => row.launch.args.length === 1
+  && /[\\/]weave-mcp\.cjs$/.test(row.launch.args[0]) && !Object.keys(row.launch.env).length
 async function read(path: string) {
   try {
     const stat = await lstat(path)
@@ -41,6 +43,58 @@ export class PluginMcpClients {
     return raw ? receiptShape.parse(JSON.parse(raw)) : []
   }
   private save(rows: Receipt[]) { return writeFileAtomic(this.receiptFile, JSON.stringify(rows)) }
+  async hasStandaloneRegistration() { return (await this.receipts()).some(standalone) }
+  /** Only move entries that still match a registration made by this host. Each
+   * client gets one atomic config change, with both receipts valid across a crash. */
+  migrateFrom(previous: PluginMcpClients) {
+    if (previous.name !== 'workflowx' || this.name !== 'weave') throw new Error('Unexpected migration')
+    return this.queue.run(() => previous.queue.run(async () => {
+      const legacy = await previous.receipts()
+      const current = await this.receipts()
+      // A standalone build may bridge the period before the upgraded desktop
+      // ships. Rebind only our exact registration after the signed probe succeeds.
+      if (this.launch.args.at(-2) === 'official.weave') {
+        for (const row of [...current]) {
+          const { client, path } = row
+          if (path !== this.paths[client] || !standalone(row)) continue
+          const entry = await this.inspect(client, path, [row])
+          if (entry.state !== 'registered') continue
+          const next = updateServer(entry.raw, client, keys(client), this.name, { ...this.launch })
+          const replacement = { path, client, launch: this.launch }
+          await this.save([...current, replacement])
+          await replace(path, entry.raw, next, entry.mode)
+          current.splice(current.indexOf(row), 1, replacement)
+          await this.save(current)
+        }
+      }
+      if (!legacy.length) return true
+      const pending: Receipt[] = []
+      for (const row of legacy) {
+        const { path, client } = row
+        if (this.paths[client] !== path) { pending.push(row); continue }
+        const prior = await previous.inspect(client, path, [row])
+        if (prior.state === 'absent') continue
+        const target = await this.inspect(client, path, current)
+        if (prior.raw !== target.raw || prior.state !== 'registered' || target.state === 'conflict'
+          || !isDeepStrictEqual(row.launch, previous.launch)) {
+          pending.push(row)
+          continue
+        }
+        let next = updateServer(prior.raw, client, keys(client), previous.name, undefined)
+        if (target.state === 'absent') {
+          next = updateServer(next, client, keys(client), this.name, { ...this.launch })
+          const index = current.findIndex(item => item.client === client && item.path === path)
+          if (index >= 0) current.splice(index, 1)
+          current.push({ path, client, launch: this.launch })
+          await this.save(current)
+        }
+        await replace(path, prior.raw, next, prior.mode)
+      }
+      if (pending.length) await previous.save(pending)
+      else await rm(previous.receiptFile, { force: true })
+      return pending.length === 0
+    }))
+  }
   private async inspect(client: Client, path: string, rows: Receipt[]) {
     const { raw, mode } = await read(path)
     const entry = collection(parseConfig(raw, client), keys(client))[this.name]
@@ -92,9 +146,9 @@ export class PluginMcpClients {
     })
   }
 }
-export function externalWorkflowClients(directory: string, home: string, env: NodeJS.ProcessEnv, launch: McpLaunch) {
+export function externalWorkflowClients(directory: string, home: string, env: NodeJS.ProcessEnv, launch: McpLaunch, name: 'weave' | 'workflowx' = 'weave') {
   // The host must retain ownership receipts across plugin data resets and package upgrades.
-  return new PluginMcpClients(join(directory, 'mcp-registrations', 'official.workflowx.json'), 'workflowx', {
+  return new PluginMcpClients(join(directory, 'mcp-registrations', 'official.' + name + '.json'), name, {
     codex: join(env.CODEX_HOME ?? join(home, '.codex'), 'config.toml'),
     claude: join(env.CLAUDE_CONFIG_DIR ?? home, '.claude.json'),
   }, launch)

@@ -1,4 +1,4 @@
-// Note: .agents/notes/plugins/design/requirements/design-plugin-live-preview.md
+// weave:plugins-design-design-preview
 import type { DesignPageService } from '../design/targets'
 import type { CanvasQuery, CanvasSnapshot } from '../design/panel'
 import type { FigmaCapabilityContext } from '../codex-figma'
@@ -20,6 +20,9 @@ export interface DesignScope { workspaceId: string; worktree: string }
 export interface DesignRequest extends DesignScope { terminalId: string; source: string | null }
 export interface WorkerPreviewEvent extends DesignScope {
   workId: string
+  executionId: string
+  conversationId: string
+  passive?: boolean
   requestId: string
   title: string
   branch: string

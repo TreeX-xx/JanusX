@@ -1,4 +1,4 @@
-// Note: .agents/notes/workspace/workspace-runtime-import.md
+// weave:workspace-runtime
 import { spawn, execFile } from 'node:child_process'
 import { readFile, readdir, mkdir, writeFile } from 'node:fs/promises'
 import { createHash } from 'node:crypto'

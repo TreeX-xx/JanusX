@@ -16,6 +16,7 @@ const element = z.object({ tag: z.string().max(64), label: z.string().max(80), s
 const path = z.string().max(8192)
 const patch = z.object({ source: path, page: z.enum(['preview', 'home', 'create', 'projectPage', 'import']),
   selection: element, recent: z.array(path).max(8), mode: z.enum(['design', 'interaction']), viewport: viewportSize,
+  comments: z.array(z.object({ source: path, target: element, text: z.string().trim().min(1).max(2000) }).strict()).max(20),
   thumbnail: z.string().max(1024 * 1024).startsWith('data:image/jpeg;base64,') }).partial().strict()
 const region = z.object({ x: z.number().finite(), y: z.number().finite(), width: z.number().positive(), height: z.number().positive() }).strict()
 const themeTokens = [

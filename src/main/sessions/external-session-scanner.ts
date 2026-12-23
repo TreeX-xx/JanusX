@@ -1,7 +1,7 @@
 // Note: external provider sessions import by transcript backfill — see
-// .agents/notes/sessions/records/external-session-backfill.md
+// weave:sessions-records-history
 // Provider titles and first-prompt separation:
-// .agents/notes/sessions/records/session-content-truth-kernel.md
+// weave:sessions-records-content
 import { readdir, stat } from 'node:fs/promises'
 import { codexTitleIndexPath, readCodexThreadTitles } from './codex-thread-titles'
 import { codexRolloutChains, codexRolloutName, type CodexHistoryPrefix } from './codex-rollout'

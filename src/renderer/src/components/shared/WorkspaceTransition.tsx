@@ -14,7 +14,7 @@ interface WorkspaceTransitionProps {
   children: ReactNode
 }
 
-// Note: .agents/notes/workbench/files/file-tree-reveal-race.md — data readiness and
+// weave:workbench-files-tree — data readiness and
 // presentation have separate lifetimes; background refreshes never replay motion.
 export function WorkspaceTransition({ scopeKey, pending, active, name, blurContent, children }: WorkspaceTransitionProps) {
   const { t } = useI18n('common')

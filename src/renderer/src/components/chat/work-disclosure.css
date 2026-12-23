@@ -1,8 +1,8 @@
 .conversation-work { container-type: inline-size; }
 .conversation-work-toggle { align-items: flex-start; gap: 9px; padding: 7px 0; text-align: start; max-width: 100%; width: fit-content; border-radius: 7px; }
-.conversation-work-copy { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.conversation-work-copy { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-width: 0; }
 .conversation-work-preview { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--shell-muted); font: 12px/1.4 var(--font-mono, Consolas, monospace); }
-.conversation-work-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 12px; color: var(--shell-muted); font-size: 10px; line-height: 1.4; }
+.conversation-work-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 12px; color: var(--shell-muted); font-size: 12px; line-height: 1.4; }
 .conversation-work-count { color: var(--shell-muted); }
 .conversation-work-toggle > svg { flex-shrink: 0; margin-top: 2px; }
 .conversation-work-status { display: inline-flex; align-items: center; gap: 5px; color: var(--shell-muted); }
@@ -14,7 +14,11 @@
 @media (prefers-reduced-motion: reduce) { .conversation-work-spinner { animation: none; } }
 .janus-chat-tool-evidence:empty { display: none; }
 
-.conversation-work-activity { display: flex; align-items: baseline; gap: 8px; min-width: 0; line-height: 1.4; }
-.conversation-work-verb { flex-shrink: 0; color: var(--shell-muted); font-size: 11px; }
+.conversation-work-activity { display: flex; align-items: baseline; gap: 8px; min-width: 0; max-width: 100%; line-height: 1.4; }
+.conversation-work-verb { flex-shrink: 0; color: var(--shell-muted); font-size: 12px; }
 .conversation-work-toggle:hover .conversation-work-preview { color: var(--shell-text); }
-@container (max-width: 480px) { .conversation-work-preview { font-size: 11px; } }
+.conversation-work[data-status="completed"] .conversation-work-copy { flex-wrap: nowrap; }
+.conversation-work[data-status="completed"] .conversation-work-meta { flex: none; max-width: 100%; }
+@container (max-width: 480px) {
+  .conversation-work[data-status="completed"] .conversation-work-copy { flex-wrap: wrap; }
+}

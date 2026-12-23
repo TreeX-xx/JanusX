@@ -1,4 +1,4 @@
-// .agents/notes/plugins/plugin-platform-design.md
+// weave:plugins
 import { useEffect, useRef, useState } from 'react'
 import { Maximize, Minus, Plus, CodeXml, ScanLine, MessagesSquare, FilePenLine, Workflow } from 'lucide-react'
 import { Button, Textarea } from '@janusx/ui'

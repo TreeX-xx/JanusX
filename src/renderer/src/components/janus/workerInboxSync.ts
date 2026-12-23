@@ -1,4 +1,4 @@
-// Note: .agents/notes/agent/superagent/superagent-interface.md
+// weave:agent-superagent-work-items
 import type { SuperAgentAPI } from '../../../../shared/ipc/superagent'
 import { useSuperAgentUIStore as store } from '../../stores/superagent-ui'
 

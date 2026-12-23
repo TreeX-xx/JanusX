@@ -1,4 +1,4 @@
-// .agents/notes/plugins/plugin-platform-design.md
+// weave:plugins
 import mermaid from 'mermaid'
 
 export function diagramSource(input: string) {

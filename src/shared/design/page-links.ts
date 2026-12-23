@@ -1,4 +1,4 @@
-// Note: .agents/notes/plugins/design/requirements/design-plugin-live-preview.md
+// weave:plugins-design-design-preview
 import type { DesignEntry, PageChange } from '../ipc/design'
 
 // One level of named links. Keep each page independently addressable in the

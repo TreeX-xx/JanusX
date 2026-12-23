@@ -1,4 +1,4 @@
-// Note: .agents/notes/knowledge/personal-profile-plugin-migration.md
+// weave:knowledge-profile-plugin
 import type { KnowledgeAPI } from './ipc/knowledge'
 
 export const PERSONAL_PROFILE_PLUGIN = 'official.personal-profile'

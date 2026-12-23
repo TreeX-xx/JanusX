@@ -73,7 +73,6 @@ describe('theme registry (M1 unified structure)', () => {
       id: 'theme-test-sepia',
       label: 'Sepia (test only)',
       tokens: { ...base.tokens, 'shell-canvas': '#f4ecd8' },
-      monacoName: 'janusx-test-sepia',
     }
     defineTheme(sepia)
     try {
@@ -92,6 +91,28 @@ describe('theme registry (M1 unified structure)', () => {
     expect(SEMANTIC_TOKENS.length).toBeGreaterThan(30)
     const missing = assertThemeCompleteness()
     expect(missing).toEqual([])
+  })
+
+  it.each(['dark', 'white'] as const)('keeps %s controls, selections and editor highlights neutral', id => {
+    const { tokens, selection, xterm, editor } = getThemeDefinition(id)
+    const ink = tokens['workbench-neutral']
+    expect(ink).toBe(id === 'dark' ? '#cecece' : '#464b50')
+    expect(tokens['wordmark-accent']).not.toBe(ink)
+    expect(tokens['shell-accent']).toBe(ink)
+    expect(tokens.primary).toBe(ink)
+    expect(tokens['shell-accent-strong']).toBe(tokens['shell-text'])
+    for (const token of ['shell-accent-soft', 'shell-accent-border', 'accent-soft', 'accent-mid', 'accent-glow', 'selection-background'] as const) {
+      expect(tokens[token].slice(0, 7), token).toBe(ink)
+    }
+    expect(selection).toBe(tokens['selection-background'])
+    expect(xterm.selectionBackground).toBe(selection)
+    expect(xterm.cursor).toBe(ink)
+    expect(editor['editor.selectionBackground']).toBe(selection)
+    for (const slot of ['editorCursor.foreground', 'focusBorder', 'editor.inactiveSelectionBackground',
+      'inputOption.activeBackground', 'inputOption.activeBorder', 'editor.findMatchBackground',
+      'editor.findMatchBorder', 'editor.findMatchHighlightBackground']) {
+      expect(editor[slot].slice(0, 7), slot).toBe(ink)
+    }
   })
 
   it('covers status slots and ctx scale in every registered theme', () => {
@@ -123,10 +144,10 @@ describe('theme registry (M1 unified structure)', () => {
     expect(generated).toBe(checkedIn)
   })
 
-  it('uses only hex colors in every registered monaco theme', () => {
+  it('uses only hex colors in every registered editor theme', () => {
     for (const definition of listThemeDefinitions()) {
       if (definition.id.startsWith('theme-test-')) continue
-      for (const [key, value] of Object.entries(definition.monaco.colors)) {
+      for (const [key, value] of Object.entries(definition.editor)) {
         expect(value, `${definition.id}:${key}`).toMatch(/^#(?:[0-9a-f]{6}|[0-9a-f]{8})$/i)
       }
     }

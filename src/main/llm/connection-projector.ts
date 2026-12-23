@@ -9,7 +9,7 @@ import type { ProviderSettings } from '@janusx/llm-core'
 import { channelModels, channelProtocol, type LlmConsumer } from '../../shared/llm-configuration'
 import { SerialQueue } from '../lib/atomic-file'
 
-// Note: managed connection fields and native restoration — .agents/notes/terminal/terminal-provider-collections.md
+// managed connection fields and native restoration — weave:terminal-cli-providers
 type ExternalAgent = Exclude<LlmConsumer, 'janus'>
 type Field = { path: string[]; value?: unknown }
 interface ManagedFile { path: string; format: 'json' | 'toml'; original: Field[]; applied: Field[] }

@@ -1,7 +1,7 @@
 import { SESSION_PAGE_SIZE, type AgentSessionSummary, type SessionHistoryPage, type SessionHistoryRequest } from './ipc/session'
 import { withinRuntimePath } from './runtime/path-identity'
 
-// Note: .agents/notes/sessions/records/session-open-stall.md
+// weave:sessions-records-history
 export function selectSessionHistory<T extends AgentSessionSummary>(
   records: Iterable<T>, request: SessionHistoryRequest, revision: number, summarize: (record: T) => AgentSessionSummary,
 ): SessionHistoryPage {

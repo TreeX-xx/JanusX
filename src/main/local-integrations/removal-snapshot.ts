@@ -1,4 +1,4 @@
-// Note: fail-closed skill folder deletion — .agents/notes/workbench/local-skills-mcp.md
+// fail-closed skill folder deletion — weave:workbench-skills-mcp
 import { createHash } from 'node:crypto'
 import { lstat, open, readdir, realpath } from 'node:fs/promises'
 import { basename, isAbsolute, join, relative, sep } from 'node:path'

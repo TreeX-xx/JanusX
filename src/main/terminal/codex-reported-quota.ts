@@ -1,6 +1,6 @@
-// Note: .agents/notes/workspace/projects/runtime-drawer-cards-resize.md
+// weave:terminal-usage-footer
 import { lstat, open } from 'node:fs/promises'
-import { basename } from 'node:path'
+import { matchesCodexRollout } from '../sessions/codex-rollout'
 import { parseJsonLine } from '../sessions/transcript-kernel'
 import type { CodexQuota, CodexQuotaWindow } from '../../shared/codex-quota'
 import type { CodexRpc } from './codex-managed-transport'
@@ -34,8 +34,9 @@ function latestReport(lines: string[], since: number, now: number): CodexQuota |
 
 /** Look back past large tool output, within the rollout bound by this thread's App Server. */
 export async function readReportedQuota(path: string, threadId: string, since: number): Promise<CodexQuota | null> {
-  if (!/^[a-z0-9-]{1,100}$/i.test(threadId) || !basename(path).endsWith(`-${threadId}.jsonl`)) return null
+  if (!/^[a-z0-9-]{1,100}$/i.test(threadId)) return null
   if (!(await lstat(path).catch(() => null))?.isFile()) return null
+  if (!await matchesCodexRollout(path, threadId)) return null
   const file = await open(path, 'r').catch(() => null)
   if (!file) return null
   try {

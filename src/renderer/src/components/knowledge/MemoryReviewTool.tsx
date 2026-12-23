@@ -1,5 +1,5 @@
 import { profileViewApi } from '@/services/personal-profile-api'
-// Note: personal candidate review survives engineering knowledge retirement — see .agents/notes/knowledge/personal-memory-workspace.md
+// personal candidate review survives engineering knowledge retirement — see weave:knowledge-profile-needs
 import { ScrollArea } from '@janusx/ui'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useI18n } from '@/i18n/useI18n'

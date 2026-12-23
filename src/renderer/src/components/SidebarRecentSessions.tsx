@@ -44,7 +44,7 @@ function useRecentSummaries(queryKey: string, visible: boolean): RecentSessionRe
         const received = await window.electron.session.recent(query)
         if (disposed) return
         setResult(received)
-        useRecentSessions.getState().reconcile(received.bindings)
+        useRecentSessions.getState().reconcile(received.bindings, received.sessionAliases)
       } catch {
         // Live terminals remain usable if the registry is temporarily unavailable.
       } finally {
@@ -110,7 +110,7 @@ export function SidebarSessionPreview({ name, excerpt, details, updatedAt }: {
   </div>
 }
 
-// Note: .agents/notes/workbench/terminal-sidebar-states.md
+// weave:workbench-navigation
 export function SidebarRecentSessions({
   children, visible, terminals, workspaces, visibleTerminalId, branchOf, onSelectTerminal, onCloseSidebar,
 }: SidebarRecentSessionsProps) {
@@ -118,6 +118,7 @@ export function SidebarRecentSessions({
   const visited = useRecentSessions(s => s.visited)
   const pinned = useRecentSessions(s => s.pinned)
   const hidden = useRecentSessions(s => s.hidden)
+  const history = useWorkbenchNavigation(s => s.page === 'history')
   const readingId = useWorkbenchNavigation(s => s.sessionReader?.session.id)
   const workspaceNames = useMemo(() => new Map(workspaces.map(workspace => [workspace.id, workspace.name])), [workspaces])
   const knownTerminals = new Set(terminals.map(terminal => terminal.id))
@@ -130,7 +131,7 @@ export function SidebarRecentSessions({
     sessionIds: sortedIds([...visited, ...pinned].filter(key => key.startsWith('session:')).map(sessionId)),
     hiddenSessionIds: sortedIds(hidden.filter(key => key.startsWith('session:')).map(sessionId)),
   }
-  const { sessions, bindings } = useRecentSummaries(JSON.stringify(query), visible)
+  const { sessions, bindings, sessionAliases } = useRecentSummaries(JSON.stringify(query), visible)
   const [watching] = useState(() => new Set<string>())
   const live = useMemo(() => {
     const byId = new Map(sessions.map(session => [session.id, session]))
@@ -141,31 +142,35 @@ export function SidebarRecentSessions({
     }
     return active
   }, [sessions, bindings])
+  const sessionContext = useMemo(() => ({ live, watching, visible }), [live, watching, visible])
   const rows = useMemo(() => {
     const byKey = new Map<RecentKey, RecentRow>()
-    const canonical = (key: RecentKey) => boundRecentKey(key, bindings)
+    const canonical = (key: RecentKey) => boundRecentKey(key, bindings, sessionAliases)
     for (const session of sessions) {
       if (session.workspaceId && !workspaceNames.has(session.workspaceId)) continue
       const key = sessionRecentKey(session.id)
+      if (canonical(key) !== key) continue
       byKey.set(key, { key, session })
     }
     const liveOrder: RecentKey[] = []
     for (const terminal of [...terminals].reverse()) {
       const key = canonical(terminalRecentKey(terminal.id))
       const prior = byKey.get(key)
-      if (!prior?.terminal || terminal.id === visibleTerminalId) byKey.set(key, { ...prior, key, terminal })
+      if (!prior?.terminal || terminal.id === visibleTerminalId) {
+        byKey.set(key, { key, terminal, session: live.get(terminal.id) ?? prior?.session })
+      }
       liveOrder.push(key)
     }
     const suppressed = new Set(hidden.map(canonical))
     const order = new Set([
       ...pinned.map(canonical), ...visited.map(canonical),
-      ...sessions.map(session => sessionRecentKey(session.id)), ...liveOrder,
+      ...sessions.map(session => canonical(sessionRecentKey(session.id))), ...liveOrder,
     ])
     return [...order].flatMap(key => {
       const row = byKey.get(key)
       return row && !suppressed.has(key) ? [row] : []
     }).slice(0, RECENT_SESSION_COUNT)
-  }, [bindings, sessions, terminals, workspaceNames, pinned, visited, hidden, visibleTerminalId])
+  }, [bindings, sessionAliases, live, sessions, terminals, workspaceNames, pinned, visited, hidden, visibleTerminalId])
 
   const titleTerminalIds = JSON.stringify(sortedIds(rows.flatMap(({ terminal }) =>
     terminal && hasLiveSessionTitle(terminal.preset) && !terminal.cwd.startsWith('janusx-workspace://') ? [terminal.id] : [])))
@@ -188,8 +193,8 @@ export function SidebarRecentSessions({
   }
 
   return <>
-    <SidebarSessions.Provider value={{ live, watching, visible }}>{children}</SidebarSessions.Provider>
-    {rows.length > 0 && <section className={styles.recent} aria-label={t('common:navigation.recent')}>
+    <SidebarSessions.Provider value={sessionContext}>{children}</SidebarSessions.Provider>
+    {!history && rows.length > 0 && <section className={styles.recent} aria-label={t('common:navigation.recent')}>
       <header className={styles.heading}>
         <h3>{t('common:navigation.recent')}</h3>
         <button type="button" className={styles.all} data-session-history-entry=""

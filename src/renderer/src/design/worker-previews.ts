@@ -7,42 +7,60 @@ import type { SuperAgentWorkerSnapshot } from '../../../shared/superagent-worker
 import { getLeafPanes } from '@/lib/workspace-pane'
 import { useGlobalToolsStore } from '@/stores/global-tools'
 import { openSuperAgentDesign } from './open-preview'
-import type { SuperAgentDesignTarget } from './session-state'
+import { useSuperAgentDesignTarget, type SuperAgentDesignTarget } from './session-state'
 
-export interface WorkerPreview { target: SuperAgentDesignTarget & { workId: string }; source: string; label: string; requestId: string }
+export interface WorkerPreview { target: SuperAgentDesignTarget & { workId: string }; source: string; label: string; requestId: string; executionId?: string }
 export const useLiveWorkerPreviews = create<{ entries: WorkerPreview[] }>(() => ({ entries: [] }))
+
+function rememberWorkerPreviews(items: WorkerPreview[]) {
+  const [item] = items
+  if (!item) return
+  useLiveWorkerPreviews.setState(({ entries }) => ({
+    entries: [...items, ...entries.filter(old => old.target.workspaceId !== item.target.workspaceId ||
+      old.target.workId !== item.target.workId || old.target.conversationId !== item.target.conversationId ||
+      old.executionId !== item.executionId)].slice(0, 40),
+  }))
+}
 
 export function reportPreviewArtifacts(text: string) {
   const document = parseWorkerReport(text)
   if (!document) return []
   return document.report.artifacts.flatMap(item => {
     const preview = readWorkerPreview(item.reference)
-    return preview ? [{ ...preview, label: item.label }] : []
+    return preview ? [{ ...preview, label: item.label === item.reference ? preview.source : item.label }] : []
   })
 }
 
 export async function workerReportPreviews(workspaceId: string, workId: string, resourceId: string, conversationId: string, verifyInput = false): Promise<WorkerPreview[]> {
   const api = window.electron.superAgent
   if (!api) return []
-  const [detail, resource] = await Promise.all([api.workDetail(workspaceId, workId), api.readResource(workspaceId, resourceId)])
-  const report = detail.reports.find(row => row.resourceId === resourceId && row.workId === workId)
-  const execution = detail.executions.find(row => row.id === report?.executionId && row.workId === workId)
-  if (!execution) return []
+  const resource = await api.readResource(workspaceId, resourceId)
   const artifacts = reportPreviewArtifacts(resource.text)
   if (!artifacts.length) return []
+  const detail = await api.workDetail(workspaceId, workId)
+  const report = detail.reports.find(row => row.resourceId === resourceId && row.workId === workId)
+  const execution = detail.executions.find(row => row.id === report?.executionId && row.workId === workId)
+  if (!report || !execution) return []
   if (verifyInput) {
-    const relevant = detail.inputs.filter(input => report?.availableInputIds?.includes(input.id)).slice(-16)
-    const originals = await Promise.all(relevant.map(input => api.readResource(workspaceId, input.resourceId).then(item => item.text, () => '')))
-    if (!originals.length) return []
+    const { work } = detail
+    if (work.latestReportId !== report.id || work.latestExecutionId !== execution.id || work.closedAt !== null ||
+        work.assignment && report.assignmentRevision !== work.assignment.revision) return []
+    const input = detail.inputs.find(row => row.id === (work.assignment?.inputId ?? work.sourceInputId))
+    if (!input || !report.availableInputIds?.includes(input.id)) return []
+    const original = await api.readResource(workspaceId, input.resourceId)
     for (let index = artifacts.length - 1; index >= 0; index -= 1) {
-      if (!originals.some(text => text.includes(workerPreviewReference(artifacts[index].requestId)))) artifacts.splice(index, 1)
+      if (!original.text.includes(workerPreviewReference(artifacts[index].requestId))) artifacts.splice(index, 1)
     }
     if (!artifacts.length) return []
   }
   const environment = await api.environments(workspaceId).catch(() => undefined)
   const branch = environment?.environments.find(row => row.workId === workId && row.checkout.path === execution.cwd)?.checkout.branch
   const target = { workspaceId, worktree: execution.cwd, conversationId, workId, title: detail.work.title, branch }
-  return artifacts.map(artifact => ({ target, ...artifact }))
+  const unique = new Map<string, WorkerPreview>()
+  for (const artifact of artifacts) {
+    if (!unique.has(artifact.source)) unique.set(artifact.source, { target, executionId: execution.id, ...artifact })
+  }
+  return [...unique.values()]
 }
 
 export function workerDesignInstruction(requestId: string): string {
@@ -58,19 +76,27 @@ function hasDesign(tree: ReturnType<typeof useGlobalToolsStore.getState>['paneTr
   return getLeafPanes(tree).some(pane => pane.tabs.some(tab => tab.type === 'extension' && tab.viewId === DESIGN_VIEW))
 }
 
-export function useWorkerPreviews(conversationId: string, workspaceId: string | null, visible: boolean) {
+export function useWorkerPreviews(conversationId: string, workspaceId: string | null, visible: boolean, topicIds: string[]) {
   const tickets = useRef(new Map<string, { workId?: string; workspaceId: string; conversationId: string; automatic: boolean }>())
   const seen = useRef(new Set<string>())
-  const latest = useRef({ workspaceId, conversationId, visible })
-  latest.current = { workspaceId, conversationId, visible }
+  const latest = useRef({ workspaceId, conversationId, visible, topicIds })
+  latest.current = { workspaceId, conversationId, visible, topicIds }
   const [previews, setPreviews] = useState<WorkerPreview[]>([])
   useEffect(() => {
     for (const ticket of tickets.current.values()) if (ticket.workspaceId !== workspaceId || ticket.conversationId !== conversationId) ticket.automatic = false
     seen.current.clear()
     setPreviews([])
   }, [workspaceId, conversationId])
+  useEffect(() => {
+    if (!visible) for (const ticket of tickets.current.values()) ticket.automatic = false
+  }, [visible])
+  useEffect(() => useSuperAgentDesignTarget.subscribe((next, previous) => {
+    if (next.target !== previous.target) for (const ticket of tickets.current.values()) ticket.automatic = false
+  }), [])
   useEffect(() => useGlobalToolsStore.subscribe((next, previous) => {
-    if (next.collapsed && !previous.collapsed || next.paneTree !== previous.paneTree && hasDesign(previous.paneTree) && !hasDesign(next.paneTree)) {
+    if (next.collapsed && !previous.collapsed || previous.focused && !next.focused ||
+      next.focusedTabId !== previous.focusedTabId && next.focusedTabId !== 'superagent' ||
+      next.paneTree !== previous.paneTree && hasDesign(previous.paneTree) && !hasDesign(next.paneTree)) {
       for (const ticket of tickets.current.values()) ticket.automatic = false
     }
   }), [])
@@ -79,6 +105,7 @@ export function useWorkerPreviews(conversationId: string, workspaceId: string | 
     if (!api || !workspaceId) return
     let active = true
     const accept = (items: WorkerPreview[]) => {
+      if (!active || latest.current.conversationId !== conversationId || latest.current.workspaceId !== workspaceId) return
       const admitted = items.filter(item => {
         const pending = tickets.current.get(item.requestId)
         return pending && pending.workspaceId === workspaceId && pending.conversationId === conversationId
@@ -86,16 +113,22 @@ export function useWorkerPreviews(conversationId: string, workspaceId: string | 
       })
       if (!admitted.length) return
       const first = admitted[0]
+      rememberWorkerPreviews(admitted)
       setPreviews(previous => [...admitted, ...previous.filter(item => item.target.workId !== first.target.workId)].slice(0, 20))
       const ticket = tickets.current.get(first.requestId)
-      if (ticket?.automatic && latest.current.visible && latest.current.workspaceId === workspaceId) {
-        openSuperAgentDesign(first.target, first.source)
+      if (ticket?.automatic) {
         ticket.automatic = false
+        const tools = useGlobalToolsStore.getState()
+        if (latest.current.visible && !tools.collapsed && (!tools.focusedTabId || tools.focused && tools.focusedTabId === 'superagent')) {
+          openSuperAgentDesign(first.target, first.source)
+        }
       }
     }
     const observe = (worker: SuperAgentWorkerSnapshot) => {
       const report = worker.report
-      if (worker.workspaceId !== workspaceId || !report || !tickets.current.size || seen.current.has(report.resourceId)) return
+      if (worker.workspaceId !== workspaceId || !report || seen.current.has(report.resourceId)) return
+      if (![...tickets.current.values()].some(ticket => ticket.workspaceId === workspaceId &&
+        ticket.conversationId === conversationId && (!ticket.workId || ticket.workId === worker.workId))) return
       seen.current.add(report.resourceId)
       if (seen.current.size > 256) seen.current.delete(seen.current.values().next().value!)
       void workerReportPreviews(workspaceId, worker.workId, report.resourceId, conversationId, true).then(items => {
@@ -104,24 +137,23 @@ export function useWorkerPreviews(conversationId: string, workspaceId: string | 
     }
     const removePreviewListener = window.electron.design?.onWorkerPreview?.(event => {
       const ticket = tickets.current.get(event.requestId)
-      if (!ticket || ticket.workspaceId !== event.workspaceId || ticket.workId && ticket.workId !== event.workId) return
-      const { source, requestId, ...work } = event
-      const item = { target: { ...work, conversationId: ticket.conversationId }, source, requestId, label: superAgentDesignViewRequest(work.title)?.name || work.title }
-      useLiveWorkerPreviews.setState(({ entries }) => ({
-        entries: [item, ...entries.filter(old => old.target.workspaceId !== event.workspaceId || old.target.workId !== work.workId)].slice(0, 40),
-      }))
-      accept([item])
+      if (event.workspaceId !== workspaceId || (event.conversationId !== conversationId && !latest.current.topicIds.includes(event.conversationId))) return
+      if (!event.passive && (!ticket || ticket.workspaceId !== event.workspaceId || ticket.conversationId !== conversationId || ticket.workId && ticket.workId !== event.workId)) return
+      const { source, requestId, executionId, passive, ...work } = event
+      const item = { target: { ...work, conversationId }, executionId, source, requestId, label: superAgentDesignViewRequest(work.title)?.name || work.title }
+      if (passive) rememberWorkerPreviews([item])
+      else accept([item])
     })
     const unsubscribe = api.onWorkerChanged(observe)
     return () => { active = false; unsubscribe(); removePreviewListener?.() }
   }, [workspaceId, conversationId])
   return {
     previews,
-    begin(workId?: string) {
+    begin(workId: string | undefined, automatic: boolean) {
       if (!workspaceId) throw new Error('A project is required for Worker previews')
       for (const ticket of tickets.current.values()) ticket.automatic = false
       const requestId = crypto.randomUUID()
-      tickets.current.set(requestId, { workspaceId, conversationId, workId, automatic: true })
+      tickets.current.set(requestId, { workspaceId, conversationId, workId, automatic })
       if (tickets.current.size > 32) tickets.current.delete(tickets.current.keys().next().value!)
       return requestId
     },

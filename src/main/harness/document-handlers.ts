@@ -1,4 +1,4 @@
-// Note: .agents/notes/workspace/workspace-runtime-import.md
+// weave:workspace-runtime
 // Shared desktop/Linux document operations; transactions run beside the source.
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -49,7 +49,7 @@ export function registerHarnessDocumentHandlers(handle: RegisterDocumentHandler)
   })
   handle(HARNESS_COMMAND_CHANNELS.initApply, (event, cwd: string, id: string, foreign: boolean) => workspaceNotesService.apply(cwd, id, event.sender.id, foreign))
   handle(HARNESS_COMMAND_CHANNELS.initUndo, (event, cwd: string, id: string) => workspaceNotesService.undo(cwd, id, event.sender.id))
-  // Note: wiki and blueprint resolve the same source — see .agents/notes/blueprint/documents/tasks/note-wiki-r3.md
+  // wiki and blueprint resolve the same source — see weave:blueprint-documents-legacy-reader
   handle(HARNESS_COMMAND_CHANNELS.noteRead, async (_e, cwd: string, uri: string) => {
     if (typeof uri !== 'string' || !uri.startsWith('note://')) throw new Error('A complete Note URI is required')
     const source = await harnessNoteService.readNote(await withRoot(cwd), uri)

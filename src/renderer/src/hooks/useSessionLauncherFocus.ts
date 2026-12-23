@@ -1,4 +1,4 @@
-// Note: .agents/notes/workbench/requirements/session-launcher-placement.md
+// weave:workbench-new-session
 import { useCallback, useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
 import { useWorkbenchNavigation, type LauncherRequest } from '@/stores/workbench-navigation'
 import { useWorkspaceStore } from '@/stores/workspace'

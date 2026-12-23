@@ -1,45 +1,20 @@
-import { existsSync, readFileSync, readdirSync } from 'node:fs'
+import { existsSync, globSync, readFileSync } from 'node:fs'
+import { isBuiltin } from 'node:module'
+import { buildSync } from 'esbuild'
+import runtime from './runtime-dependencies.cjs'
 import { fileURLToPath } from 'node:url'
 
-// node_modules is copied verbatim (electron-builder.yml's beforeBuild hook), so
-// the boundary gate guards the opposite direction: nothing from the working tree
-// may reach the archive, and nothing build-only may stay in node_modules.
-const REQUIRED_TREE_EXCLUSIONS = [
-  'src',
-  'plugins',
-  'scripts/plugins',
-  'packages/plugin-sdk/template',
-  'tests',
-  'docs',
-  'wiki',
-  'design',
-  '_design',
-  'vendor/janus-agent',
-  'artifacts',
-  'apps',
-  'scripts/android-lab',
-  'scripts/remote-lab',
-  'test-results',
-  'release',
-  '.agents',
-  '.claude',
-  '.codex',
-  '.github',
-  '.cache',
-  '.janusX',
-  '.janusx',
+// A closed list keeps scratch files, workspace sources and unrelated out/
+// directories out of the app even if they appear after a clean CI build.
+const APP_FILES = [
+  'package.json', 'LICENSE', 'NOTICE', 'TRADEMARKS.md', 'scripts/design-preview.mjs',
+  'out/main/**/*', 'out/preload/**/*', 'out/renderer/**/*',
+  '!resources/officecli{,/**/*}', '!**/*.map', '!**/*.jxp', '!**/bundled-plugins{,/**/*}',
 ]
 
 const REQUIRED_OUTPUTS = [
   'out/preload/index.cjs',
   'out/renderer/index.html',
-]
-
-const FORBIDDEN_RUNTIME_REFERENCES = [
-  /\brequire\w*\.resolve\(\s*["']@janusx\/llm-core(?:\/[^"']*)?["']/,
-  /\brequire\w*\(\s*["']@janusx\/llm-core(?:\/[^"']*)?["']/,
-  /\bimport\(\s*["']@janusx\/llm-core(?:\/[^"']*)?["']\s*\)/,
-  /\bfrom\s*["']@janusx\/llm-core(?:\/[^"']*)?["']/,
 ]
 
 export function parseFilesList(yaml) {
@@ -84,52 +59,18 @@ export function parseFilesList(yaml) {
   return values
 }
 
-// `!prefix{,/**/*}` -> `prefix`
-function exclusionTarget(pattern) {
-  return pattern.slice(1).replace(/[,{].*$/, '')
-}
-
 export function validateFilePatterns(patterns) {
-  if (new Set(patterns).size !== patterns.length) {
-    throw new Error('Package files allowlist contains duplicate entries')
-  }
-
-  const inclusions = patterns.filter((pattern) => !pattern.startsWith('!'))
-  if (!inclusions.includes('**/*')) {
-    throw new Error('Package files must copy the installed tree through the **/* pattern')
-  }
-  if (!inclusions.includes('package.json')) {
-    throw new Error('Package files must include package.json')
-  }
-  const leaked = inclusions.filter((pattern) => REQUIRED_TREE_EXCLUSIONS.some((prefix) => pattern === prefix || pattern.startsWith(`${prefix}/`)))
-  if (leaked.length) {
-    throw new Error(`Package files must not include repository sources or caches: ${leaked.join(', ')}`)
-  }
-
-  const exclusionTargets = new Set(patterns.filter((pattern) => pattern.startsWith('!')).map(exclusionTarget))
-  const missing = REQUIRED_TREE_EXCLUSIONS.filter((prefix) => !exclusionTargets.has(prefix))
-  if (missing.length) {
-    throw new Error(`Package files must exclude repository sources and caches: ${missing.join(', ')}`)
-  }
-  // Named repository trees must be excluded explicitly; node_modules entries and
-  // root-level dev files (playwright configs, *.log, scratch files) are free-form.
-  // An extension-wide negation drops a debug artifact class from every packaged
-  // tree at once, so it is judged by shape rather than by path.
-  const EXTENSION_EXCLUSION = /^\*\*\/\*\.[A-Za-z0-9]{1,8}$/
-  const allowedExclusion = (pattern) =>
-    REQUIRED_TREE_EXCLUSIONS.includes(pattern) ||
-    pattern === '**/bundled-plugins' ||
-    pattern === 'resources/officecli' || // Platform binary ships through extraResources, outside app.asar.
-    pattern === 'resources/macos' || // Assets.car ships outside app.asar; only development reads the Dock PNG.
-    pattern.startsWith('node_modules/') ||
-    pattern === '**/node_modules/@napi-rs/canvas' ||
-    pattern === '**/node_modules/@napi-rs/canvas-*' ||
-    EXTENSION_EXCLUSION.test(pattern) ||
-    !pattern.includes('/')
-  const unexpected = [...exclusionTargets].filter((pattern) => !allowedExclusion(pattern))
-  if (unexpected.length) {
-    throw new Error(`Package files exclude unknown paths: ${unexpected.join(', ')}`)
-  }
+  const unique = new Set(patterns)
+  if (unique.size !== patterns.length) throw new Error('Package files allowlist contains duplicate entries')
+  const missing = APP_FILES.filter(pattern => !unique.has(pattern))
+  if (missing.length) throw new Error('Missing desktop file patterns: ' + missing.join(', '))
+  // exclusions:check checks the exact installed graph. Here require literal
+  // package names so a wildcard cannot silently re-include the working tree.
+  const runtime = /^node_modules\/(?:@[\w.-]+\/)?[\w-][\w.-]*\/\*\*\/\*$/
+  const nested = /^!(?:node_modules\/(?:@[\w.-]+\/)?[\w-][\w.-]*\/)+node_modules\/(?:@[\w.-]+\/)?[\w-][\w.-]*\{,\/\*\*\/\*\}$/
+  const unexpected = patterns.filter(p => !APP_FILES.includes(p) && !runtime.test(p) && !nested.test(p))
+  if (unexpected.length) throw new Error('Unexpected desktop file patterns: ' + unexpected.join(', '))
+  if (!patterns.some(p => runtime.test(p))) throw new Error('Missing runtime packages')
 }
 
 // Check the assembled archive as well as the builder configuration. This does
@@ -163,22 +104,25 @@ export function validateDependencyContract(root) {
   }
 }
 
-function listJavaScriptFiles(directory) {
-  return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
-    const path = `${directory}/${entry.name}`
-    if (entry.isDirectory()) return listJavaScriptFiles(path)
-    return entry.isFile() && entry.name.endsWith('.js') ? [path] : []
-  })
-}
-
+// Inspect every shipped entry and lazy chunk. Only builtins and declared
+// external packages may remain after Vite bundles the workspace dependencies.
 export function validateRuntimeBundle(root) {
-  const mainOutput = `${root}/out/main`
-  const violations = listJavaScriptFiles(mainOutput).filter((path) => {
-    const source = readFileSync(path, 'utf8')
-    return FORBIDDEN_RUNTIME_REFERENCES.some((pattern) => pattern.test(source))
+  const entries = globSync('out/{main,preload}/**/*.{js,cjs,mjs}', { cwd: root })
+  const external = runtime.runtimeRoots(root)
+  const { metafile } = buildSync({
+    absWorkingDir: root, entryPoints: entries, platform: 'node', format: 'esm', packages: 'external',
+    bundle: true, outdir: 'out/check', write: false, metafile: true, logLevel: 'silent',
   })
-  if (violations.length) {
-    throw new Error(`Bundled main process still resolves @janusx/llm-core at runtime: ${violations.join(', ')}`)
+  for (const [file, input] of Object.entries(metafile.inputs)) {
+    for (const item of input.imports) {
+      if (!item.external || isBuiltin(item.path) || ['electron', 'original-fs'].includes(item.path)) continue
+      const name = item.path.split('/').slice(0, item.path.startsWith('@') ? 2 : 1).join('/')
+      if (!external.has(name)) throw new Error(`Unexpected external dependency ${item.path} in ${file}`)
+    }
+    // createRequire().resolve calls are not imports in the esbuild metafile.
+    if (/\brequire\w*(?:\.resolve)?\(\s*["']@janusx\/llm-core(?:\/[^"']*)?["']/.test(readFileSync(`${root}/${file}`, 'utf8'))) {
+      throw new Error(`Bundled main process still resolves @janusx/llm-core at runtime: ${file}`)
+    }
   }
 }
 
@@ -202,7 +146,7 @@ export function checkPackageBoundary(root = process.cwd()) {
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   try {
     checkPackageBoundary()
-    console.log('Package boundary verified: the installed tree is packaged and no working-tree path leaks in.')
+    console.log('Package boundary verified: desktop output paths and dependency contract are valid.')
   } catch (error) {
     console.error(error instanceof Error ? error.message : error)
     process.exitCode = 1

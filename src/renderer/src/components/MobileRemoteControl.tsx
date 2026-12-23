@@ -15,7 +15,7 @@ import { Select } from './ui/Select'
 import { getContextPopoverPosition } from './context-popover-position'
 import { useBrowserOcclusion } from '@/hooks/useBrowserOcclusion'
 import styles from './MobileRemoteControl.module.css'
-// Note: .agents/notes/remote/mobile/mobile-remote-panel.md
+// weave:remote-mobile
 export function MobileRemoteControl({ fromSettings = false }: { fromSettings?: boolean }) {
   const { t } = useI18n()
   const [remote, setRemote] = useState<MobileHostStatus | null>(null)

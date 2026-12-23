@@ -3,7 +3,7 @@ import type { AgentEvent, StreamParser } from '../types'
 /**
  * Parser for `dsh --profile headless --json` newline-delimited run events.
  * Protocol verified against dsh 0.2.0-rc.2 (see
- * .agents/notes/terminal/cli/dsh-terminal-integration.md, headless protocol): `session` opens, `status`
+ * weave:terminal-cli-dsh, headless protocol): `session` opens, `status`
  * carries turn/step phases, `thinking`/`text` carry committed blocks,
  * `tool_call`/`tool_result` bracket tool use, `final` repeats the lossless
  * answer (already streamed as `text`, so it maps to nothing; process close

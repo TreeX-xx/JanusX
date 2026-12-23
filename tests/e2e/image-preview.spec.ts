@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 
 test('image previews fit both dimensions when the editor window grows or shrinks', async ({ page }) => {
   await page.goto('/editor-preview.html')
-  await expect(page.locator('.monaco-editor')).toBeVisible({ timeout: 20_000 })
+  await expect(page.locator('.cm-editor')).toBeVisible({ timeout: 20_000 })
   for (const { width, height, extension } of [{ width: 2400, height: 3600, extension: 'svg' }, { width: 3600, height: 1200, extension: 'png' }, { width: 2400, height: 2400, extension: 'jpg' }, { width: 120, height: 80, extension: 'png' }]) {
     await page.evaluate(({ width, height, extension }) => {
       const mimeType = extension === 'svg' ? 'image/svg+xml' : extension === 'jpg' ? 'image/jpeg' : 'image/png'

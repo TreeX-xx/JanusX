@@ -89,3 +89,17 @@ it('blocks a previously available turn when platform permission is revoked', asy
   settings.computer.enabled = false
   await expect(beginComputerTurn('disabled', 'owner')).rejects.toThrow('disabled')
 })
+
+it('publishes only a selected window to the owning chat and clears it on turn end', async () => {
+  const { onComputerPreview } = await import('../../src/main/computer/preview')
+  const { deferComputerTurn } = await import('../../src/main/computer/control')
+  const listener = vi.fn()
+  onComputerPreview(listener)
+  await deferComputerTurn('preview-run', 'alpha')()
+  await invoke('preview-run', 'list_windows', { app: 'Fixture' })
+  expect(listener).not.toHaveBeenCalled()
+  await invoke('preview-run', 'select_window', { window: '333/1' })
+  expect(listener).toHaveBeenCalledWith('chat:alpha', 'preview-run', { id: 1, pid: 333, app: 'Fixture', title: 'Target', display: null })
+  endComputerTurn('preview-run')
+  expect(listener).toHaveBeenLastCalledWith('chat:alpha', 'preview-run', undefined)
+})

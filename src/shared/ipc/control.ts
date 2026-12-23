@@ -1,4 +1,4 @@
-// Note: .agents/notes/workbench/browser/browser-computer-use.md
+// weave:workbench-browser-control
 export interface ControlSettings {
   browser: { enabled: boolean; timeoutMs: number }
   computer: { enabled: boolean; executable: string }

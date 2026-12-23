@@ -6,7 +6,7 @@ import { UpdaterSettings } from './UpdaterSettings'
 import appIcon from '../../../../resources/icon.png'
 import styles from './AboutSettingsPanel.module.css'
 
-// Note: product identity, updates and support share one page — see .agents/notes/workbench/appearance/settings-layout.md
+// product identity, updates and support share one page — see weave:workbench-appearance-settings
 export function AboutSettingsPanel() {
   const { t } = useI18n('settings')
   const [linkError, setLinkError] = useState(false)

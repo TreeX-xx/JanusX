@@ -1,8 +1,8 @@
-// Note: .agents/notes/workbench/appearance/settings-layout.md — one UI implementation for host and plugins.
+// weave:workbench-appearance-settings — one UI implementation for host and plugins.
 import { forwardRef, useEffect, useState, type ButtonHTMLAttributes, type FieldsetHTMLAttributes, type HTMLAttributes, type InputHTMLAttributes, type LabelHTMLAttributes, type TextareaHTMLAttributes } from 'react'
 import './styles.css'
 import { ScrollArea } from './ScrollArea.js'
-export { ScrollArea, MonacoScrollArea, type ScrollAreaProps } from './ScrollArea.js'
+export { ScrollArea, type ScrollAreaProps } from './ScrollArea.js'
 export { MarkdownHeading, MarkdownCodeBlock, markdownLinkStyle, markdownPreviewElements } from './MarkdownPreview.js'
 export { Select, type SelectProps, type SelectOption } from './Select.js'
 export { settingsStyles } from './settings-styles.js'

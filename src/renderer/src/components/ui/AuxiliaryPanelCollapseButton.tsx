@@ -2,7 +2,7 @@ import { PanelRightClose } from 'lucide-react'
 import { ThemedTooltip } from './ThemedTooltip'
 import styles from './AuxiliaryPanelCollapseButton.module.css'
 
-// Note: .agents/notes/workbench/requirements/auxiliary-panels-preview-controls.md
+// weave:workbench-aux-panels
 export function AuxiliaryPanelCollapseButton({ label, onCollapse }: {
   label: string
   onCollapse: () => void

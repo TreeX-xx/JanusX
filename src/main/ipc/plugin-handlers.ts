@@ -3,6 +3,7 @@ import { join, basename } from 'node:path'
 import { stopDesignPreviews } from '../design/services'
 import { DESIGN_PLUGIN } from '../../shared/design/plugin'
 import { NativeDesktop } from '../plugins/native-desktop'
+import { remoteSessions, REMOTE_PLUGIN } from '../plugins/remote-sessions'
 import { realpath } from 'node:fs/promises'
 import { z } from 'zod'
 import { PluginError, messageSchema } from '@janusx/plugin-sdk'
@@ -46,6 +47,7 @@ const instance = { instanceId: text, binding: text }
 const inputSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('windowOpen'), id: text, view: text, projectId: text.nullable(), scopePath: nullableText }).strict(),
   z.object({ type: z.literal('windowCover'), covered: z.boolean() }).strict(),
+  z.object({ type: z.literal('remoteFocus'), terminalId: text.nullable() }).strict(),
   z.object({ type: z.literal('taskStart'), id: text, task: text, projectId: text.nullable(), scopePath: nullableText, input: messageSchema }).strict(),
   z.object({ type: z.literal('taskCancel'), runId: z.string().uuid() }).strict(),
   z.object({ type: z.literal('credentialStatus'), id: text, slot: text, projectId: text.nullable(), scopePath: nullableText }).strict(),
@@ -65,8 +67,11 @@ const inputSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('mount'), id: text, view: text, projectId: text.nullable(), scopePath: nullableText,
     instanceKey: z.string().min(1).max(64).regex(/^[a-zA-Z0-9_-]+$/).optional(),
     document: z.object({ viewer: text, path: z.string().min(1).max(4096) }).strict().optional() }).strict(),
-  ...(['close', 'devtools'] as const).map(type => z.object({ type: z.literal(type), ...instance }).strict()),
-  z.object({ type: z.literal('bounds'), ...instance, bounds: z.object({ x: z.number().finite(), y: z.number().finite(), width: z.number().finite().nonnegative(), height: z.number().finite().nonnegative() }).strict() }).strict(),
+  ...(['close', 'devtools', 'freeze'] as const).map(type => z.object({ type: z.literal(type), ...instance }).strict()),
+  z.object({ type: z.literal('bounds'), ...instance, bounds: z.object({
+    x: z.number().finite(), y: z.number().finite(), width: z.number().finite().nonnegative(), height: z.number().finite().nonnegative(),
+    bottomLeftRadius: z.number().finite().nonnegative().optional(),
+  }).strict() }).strict(),
   z.object({ type: z.literal('active'), ...instance, active: z.boolean() }).strict(),
   z.object({ type: z.literal('call'), ...instance, packet: z.unknown() }).strict(),
   z.object({ type: z.literal('documentEditResult'), ...instance, editId: text, applied: z.boolean() }).strict(),
@@ -100,27 +105,40 @@ export function registerPluginHandlers(getWindow: () => BrowserWindow | null, re
     return { root, name: workspace?.name ?? basename(registered) }
   }
   let pendingMemories = 0
-  const workflowClients = externalWorkflowClients(join(app.getPath('userData'), 'janusx', 'plugins'), homedir(), process.env,
-    stablePluginMcp('official.workflowx', 'workflowx'))
+  const pluginDirectory = join(app.getPath('userData'), 'janusx', 'plugins')
+  const weaveLaunch = stablePluginMcp('official.weave', 'weave')
+  const workflowClients = externalWorkflowClients(pluginDirectory, homedir(), process.env, weaveLaunch)
+  const legacyClients = externalWorkflowClients(pluginDirectory, homedir(), process.env,
+    stablePluginMcp('official.workflowx', 'workflowx'), 'workflowx')
   const service = new PluginService({
-    removeMcpClients: async id => { if (id === 'official.workflowx') await workflowClients.removeOwned() },
+    removeMcpClients: async id => {
+      if (id === 'official.weave') await workflowClients.removeOwned()
+      if (id === 'official.workflowx') await legacyClients.removeOwned()
+    },
+    migrateWeaveClients: async legacyInstalled => {
+      if (!legacyInstalled && !await workflowClients.hasStandaloneRegistration()) return true
+      const { openWorkflowChat } = await import('../plugins/workflow-chat')
+      const probe = await openWorkflowChat(weaveLaunch, AbortSignal.timeout(15_000))
+      await probe.close()
+      return workflowClients.migrateFrom(legacyClients)
+    },
     modelBackend: hostPluginModelBackend,
-    directory: join(app.getPath('userData'), 'janusx', 'plugins'),
+    directory: pluginDirectory,
     official: { keys: officialTrust.keys, nativePlugins: officialTrust.nativePlugins, hostVersion: app.getVersion(), platform: `${process.platform}-${process.arch}` },
     createNativeService: (record, directory, stopped, credentials) => {
       let remoteHost: NativeHandler | undefined
       const desktop = new NativeDesktop(record, () => runtime, () => native, url => send(PLUGIN_CHANNELS.openBrowser, url))
       const native = createOfficialNativeService(record, directory, code => { desktop.dispose(); stopped(code) }, resolvePluginProject, credentials, async (method, value, signal) => {
-        if (['official.blueprint', 'official.superagent'].includes(record.manifest.id) && record.enabled && (method === 'workflowx.status' || method === 'workflowx.open')) {
+        if (['official.blueprint', 'official.superagent'].includes(record.manifest.id) && record.enabled && (method === 'weave.status' || method === 'weave.open')) {
           signal.throwIfAborted()
-          const pluginId = 'official.workflowx'
+          const pluginId = 'official.weave'
           const installed = service.snapshot().plugins.find(plugin => plugin.manifest.id === pluginId)
-          if (method === 'workflowx.status') return installed?.enabled ? 'enabled' : installed ? 'installed' : 'available'
+          if (method === 'weave.status') return installed?.enabled ? 'enabled' : installed ? 'installed' : 'available'
           const packet = installed?.enabled ? { type: 'openView', pluginId, viewId: 'settings' } : { type: 'openPluginListing', pluginId }
           send(PLUGIN_CHANNELS.event, { instanceId: '', packet })
           return null
         }
-        if (record.manifest.id === 'official.workflowx' && record.enabled && record.manifest.native?.mcp?.command === 'workflowx') {
+        if (record.manifest.id === 'official.weave' && record.enabled && record.manifest.native?.mcp?.command === 'weave') {
           signal.throwIfAborted()
           if (method === 'mcp.clients.status') return workflowClients.status()
           if (method === 'mcp.clients.change') { await workflowClients.change(value); return null }
@@ -207,6 +225,22 @@ export function registerPluginHandlers(getWindow: () => BrowserWindow | null, re
     toast: (pluginId, message, level) => send(PLUGIN_CHANNELS.event, { instanceId: '', packet: { type: 'toast', pluginId, message, level } }),
   })
   connectRemoteNotifications(projectId => service.officialNative('official.feishu', projectId, 'remote.sessions'))
+  remoteSessions.configure({
+    backend: projectId => service.officialNative(REMOTE_PLUGIN, projectId),
+    project: resolvePluginProject,
+    pick: async (direction, filename) => {
+      const window = getWindow()
+      if (!window || window.isDestroyed()) return
+      if (direction === 'upload') {
+        const selection = await dialog.showOpenDialog(window, { properties: ['openFile'] })
+        return selection.canceled ? undefined : selection.filePaths[0]
+      }
+      const selection = await dialog.showSaveDialog(window, { defaultPath: basename(filename) })
+      return selection.canceled ? undefined : selection.filePath
+    },
+    badge: (terminalId, label, environment, pending) => send(PLUGIN_CHANNELS.event,
+      { instanceId: '', packet: { type: 'remoteBadge', terminalId, label, environment, pending } }),
+  })
   connectProfilePlugin(projectId => service.officialNative(PERSONAL_PROFILE_PLUGIN, projectId, 'memory.personal'))
   const runtime = new PluginRuntime(service, getWindow, new PluginWindowLayout(join(app.getPath('userData'), 'janusx', 'plugins', 'window-layout.json'), () => service.log('STORAGE_UNAVAILABLE')))
   const host = getWindow()!
@@ -300,6 +334,7 @@ export function registerPluginHandlers(getWindow: () => BrowserWindow | null, re
         case 'rollback': await service.rollback(request.id); break
         case 'uninstall': await service.uninstall(request.id); break
         case 'deleteData': await service.deleteData(request.id); break
+        case 'remoteFocus': remoteSessions.select(request.terminalId); break
         case 'context': await service.setContext(request.projectId, request.scopePath, request.locale, request.theme); break
         case 'mount': {
           const mount = await service.mount(request.id, request.view, request.projectId, request.scopePath, request.document, request.instanceKey)
@@ -312,6 +347,7 @@ export function registerPluginHandlers(getWindow: () => BrowserWindow | null, re
           if (!snapshot.developmentMode) throw new PluginError('DEVELOPMENT_MODE_REQUIRED', 'Local development mode is off.')
           runtime.inspect(request.instanceId, request.binding); break
         }
+        case 'freeze': data = await runtime.freeze(request.instanceId, request.binding); break
         case 'bounds': runtime.setBounds(request.instanceId, request.binding, request.bounds); break
         case 'close': service.close(request.instanceId, request.binding); break
         case 'active': service.active(request.instanceId, request.binding, request.active); break

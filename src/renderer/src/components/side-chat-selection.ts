@@ -1,3 +1,4 @@
+import { selectedReply } from './conversation-clips'
 import type { ConversationSnapshot } from '../../../shared/conversation-display'
 import type { SideChatSource } from '../stores/conversation-side-chat'
 
@@ -26,14 +27,15 @@ export function selectedSideChatSource(host: HTMLElement) {
     fragment.querySelectorAll('button').forEach(button => button.remove())
     text = fragment.textContent ?? ''
   }
-  if (!text.trim()) return
-  const rect = range.getClientRects()[0]
-  if (!rect) return
+  const canPin = kind === 'reply' && !!selectedReply(range)
+  if (!text.trim() && !(canPin && Array.from(anchor.querySelectorAll('img')).some(image => range.intersectsNode(image)))) return
   const bounds = host.parentElement!.getBoundingClientRect()
   const viewport = anchor.closest('[role="region"]')?.getBoundingClientRect() ?? host.getBoundingClientRect()
-  if (rect.bottom < viewport.top || rect.top > viewport.bottom || rect.right < viewport.left || rect.left > viewport.right) return
+  const rect = Array.from(range.getClientRects()).find(rect => rect.bottom >= viewport.top && rect.top <= viewport.bottom
+    && rect.right >= viewport.left && rect.left <= viewport.right && rect.width > 0)
+  if (!rect) return
   const source: SideChatSource = { kind, text, itemId: anchor.dataset.sideItem,
     turnId: anchor.dataset.sideTurn, path: anchor.dataset.sidePath }
-  return { source, left: Math.max(6, Math.min(bounds.width - 158, rect.left - bounds.left)),
+  return { source, canPin, left: Math.max(6, Math.min(bounds.width - (canPin ? 256 : 158), rect.left - bounds.left)),
     top: Math.max(4, Math.min(bounds.height - 34, rect.top - bounds.top > 37 ? rect.top - bounds.top - 35 : rect.bottom - bounds.top + 4)) }
 }

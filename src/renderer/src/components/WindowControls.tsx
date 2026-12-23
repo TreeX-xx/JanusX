@@ -3,7 +3,7 @@ import { Minus, Square, Copy, X } from 'lucide-react'
 import { useI18n } from '@/i18n/useI18n'
 import './WindowControls.css'
 
-// Note: .agents/notes/desktop/window-controls.md
+// weave:desktop-window-controls
 export function WindowControls({ mainWindow, onClose }: { mainWindow?: boolean; onClose?: () => void }) {
   const { t } = useI18n('common')
   const mac = window.electron.platform === 'darwin'

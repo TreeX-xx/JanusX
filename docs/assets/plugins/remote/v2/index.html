@@ -1,0 +1,469 @@
+<!doctype html>
+<html lang="zh-CN" data-tone="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>JanusX Remote · 交互设计稿</title>
+<style>
+:root{
+  color-scheme:light;
+  --paper:#fff; --rail:#f7f7f6; --soft:#f6f6f5; --select:#eaeae9; --bubble:#f2f2f1;
+  --ink:#1c1c1b; --body:#31312f; --muted:#666664; --quiet:#6f6f6d;
+  --edge:#e6e6e4; --strong:#d9d9d6; --hair:#eeeeec; --main:#1b1b1a; --on:#fff;
+  --positive:#34805e; --warning:#94610d; --negative:#a64742;
+  --added:#edf6ef; --removed:#fdf0ee; --addink:#265d3c; --delink:#873c38;
+  --chart:#606160; --shade:0 2px 8px #14141408,0 1px 3px #14141405;
+  --mono:"Cascadia Mono",Consolas,monospace;
+}
+:root[data-tone=dark]{
+  color-scheme:dark;
+  --paper:#191919; --rail:#121212; --soft:#222; --select:#303030; --bubble:#2b2b2b;
+  --ink:#f1f1f0; --body:#dededc; --muted:#afafad; --quiet:#a0a09e;
+  --edge:#333; --strong:#444; --hair:#2b2b2b; --main:#efefee; --on:#181818;
+  --positive:#7fb094; --warning:#dbb46d; --negative:#e8a39d;
+  --added:#21332a; --removed:#3a2525; --addink:#b2d7bc; --delink:#f0b9b5;
+  --chart:#adadac; --shade:0 2px 8px #0001;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--rail);color:var(--ink);font:14px/1.5 "Segoe UI","Noto Sans SC","Microsoft YaHei",system-ui,sans-serif;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
+button,input{font:inherit;color:inherit}
+button{border:0;background:none;cursor:pointer;padding:0;display:inline-flex;align-items:center;justify-content:center;gap:7px;border-radius:7px;white-space:nowrap}
+button:hover:not(:disabled){background:var(--select);color:var(--ink)}
+button:focus-visible{outline:2px solid var(--muted);outline-offset:2px}
+button:disabled{opacity:.32;cursor:default}
+svg{display:block;flex:none}.ico{stroke:currentColor;fill:none;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
+.i{width:30px;height:30px;color:var(--muted)}
+.row{display:flex;align-items:center;gap:9px}.spread{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.grow{flex:1;min-width:0}.dim{color:var(--muted)}.sub{font-size:13px;color:var(--muted)}.quiet{font-size:12px;color:var(--quiet)}
+strong,b{font-weight:600}small{font:inherit}h1,h2,h3,p{margin:0}h2{font-size:16px;font-weight:600;letter-spacing:-.18px}
+code,.mono{font:13px/1.55 var(--mono)}code{padding:2px 5px;border-radius:5px;background:var(--soft);border:1px solid var(--hair);color:var(--body)}
+.btn{padding:0 14px;height:34px;font-size:13.5px;font-weight:500;border:1px solid var(--strong);background:var(--paper);border-radius:8px}
+.btn.main,.round{color:var(--on);background:var(--main);border-color:transparent}
+button.main:hover:not(:disabled),button.round:hover:not(:disabled){color:var(--on);background:var(--main);opacity:.84}
+.round{width:31px;height:31px;border-radius:50%;display:grid;place-items:center}
+.dot{display:inline-block;width:7px;height:7px;background:var(--positive);border-radius:50%;flex:none}
+.dot.off{background:var(--quiet)}.warn{color:var(--warning)}.ok{color:var(--positive)}
+#view{height:calc(100dvh - 56px);overflow:auto;position:relative}#bounds{margin:auto;position:relative}
+#app{display:grid;grid-template-columns:240px minmax(540px,1fr) 552px;grid-template-rows:48px minmax(0,1fr);isolation:isolate;background:var(--paper);height:900px;width:1440px;position:relative;transform-origin:top left;overflow:hidden}
+#app.zoom{grid-template-columns:210px 432px 1fr}.side{grid-area:1 / 1 / -1 / 2;background:var(--rail);display:flex;flex-direction:column;border-right:1px solid var(--edge);padding:0 12px}
+.brand{height:53px;display:flex;align-items:center;justify-content:space-between;padding:0 9px}
+.word{width:91px;fill:currentColor}
+.side .navitem{display:flex;justify-content:flex-start;align-items:center;height:36px;padding:0 12px;gap:11px;color:var(--body);font-size:14px;border-radius:8px;width:100%;text-align:left}
+.navitem .ico{color:var(--muted)}.side .navitem.current{background:var(--select);font-weight:550;color:var(--ink)}
+.navitem small{margin-left:auto;color:var(--quiet);font-size:12px;font-weight:400}
+.side .navitem.child{width:calc(100% - 20px);margin-left:20px;gap:9px;font-size:13.5px}
+.side .navitem.child.current .ico{color:var(--ink)}
+.side .navitem:not(button){cursor:default}
+.sideheading{margin:26px 10px 6px 12px;color:var(--quiet);font-size:12.5px;font-weight:500}
+.sidebottom{margin-top:auto;padding:12px 0 17px;border-top:1px solid var(--edge)}
+.sidebottom .navitem{padding-right:6px}
+.title{grid-column:2 / -1;display:flex;align-items:center;padding:0 15px 0 22px;height:48px;gap:16px;color:var(--muted)}
+.title .split{width:1px;height:16px;background:var(--edge);margin-left:0}.title strong{font-size:14px;color:var(--ink)}.win{display:flex;gap:30px;margin-left:12px}
+.top{height:52px;padding:0 23px}.chat{display:flex;flex-direction:column;min-width:0}.chat .top{padding:0 25px}.chat .top h2{font-size:15px}
+.chip{font-size:12px;display:inline-flex;align-items:center;gap:7px;border-radius:7px;line-height:26px;padding:0 9px;color:var(--muted);background:var(--soft)}
+.transcript,.input-area{width:calc(100% - 76px);max-width:680px;margin-left:auto;margin-right:auto}.transcript{padding-top:32px;font-size:16px;line-height:1.85}
+.bubble{width:fit-content;max-width:92%;margin-left:auto;background:var(--bubble);border-radius:18px;padding:11px 17px;line-height:1.6}
+.reply{margin-top:38px}.reply .id{font-size:15px;font-weight:600;gap:8px}
+.toolcall{width:max-content;display:flex;align-items:center;font-size:13px;color:var(--muted);margin:16px 0 13px;gap:8px}
+.reply p{margin:10px 0;color:var(--body)}.reply p strong{color:var(--ink)}.reply code{font-size:14px}
+.answerlink{font-size:14px;font-weight:500;gap:7px;padding:5px 8px;margin:4px 0 0 -8px}
+.answerlink:hover{background:var(--soft)}
+.answerfoot{display:flex;gap:13px;align-items:center;margin-top:20px;font-size:12px;color:var(--quiet)}
+.answerfoot time{margin-left:2px}
+.inline-review{border:1px solid var(--edge);border-radius:12px;margin-top:16px;max-width:496px;overflow:hidden;font-size:14px}
+.inline-review>.spread,.inline-review>.row{padding:13px 16px}
+.inline-review>.spread:last-child{border-top:1px solid var(--hair);padding-block:9px;background:var(--soft)}
+.inline-review .answerlink{margin:0}.inline-review .sub{margin-top:2px}
+.input-area{margin-top:auto;margin-bottom:15px}
+.composer{padding:15px 14px 12px 17px;border:1px solid var(--strong);border-radius:19px;box-shadow:var(--shade);background:var(--paper);color:var(--muted)}
+.composer p{font-size:15px;margin:0 0 33px 2px;color:var(--quiet)}.composer .row{gap:15px}.composer .row .row{gap:6px;font-size:13px}
+.hint{padding:10px 6px 0;font-size:12px;color:var(--quiet)}
+.right{border-left:1px solid var(--edge);display:flex;flex-direction:column;position:relative;min-width:0;background:var(--paper);padding:0 25px}
+.right .top{padding:0 0 0 1px;border-bottom:1px solid var(--edge);height:52px;flex:none}
+.right .top strong{font-size:16px;letter-spacing:-.2px}.right .top .row:last-child{gap:2px;margin-right:0}
+.host{padding:19px 0 12px}.host-icon{height:40px;width:40px;color:var(--body);background:var(--soft);border:1px solid var(--edge);border-radius:10px;display:grid;place-items:center;position:relative}
+.host-icon .dot{position:absolute;right:-3px;bottom:-2px;width:12px;height:12px;border:2px solid var(--paper)}.host>.row{gap:13px}
+.host .name{font-size:16px;font-weight:600;gap:7px}.address{color:var(--muted);font-size:12.5px;margin-top:2px}
+.target{display:flex;align-items:center;width:100%;height:35px;text-align:left;justify-content:flex-start;gap:9px;padding:0 11px;font-size:13.5px;color:var(--body);border:1px solid var(--edge);background:var(--paper)}
+.target .ico{color:var(--muted)}.target .ico:last-child{margin-left:auto}
+.tabs{height:50px;display:flex;gap:28px;align-items:stretch;border-bottom:1px solid var(--edge);flex:none}
+.tabs button{border-radius:0;position:relative;font-weight:450;font-size:14px;color:var(--muted);padding:3px 1px 0}
+.tabs button:hover:not(:disabled){background:none;color:var(--ink)}.tabs .active{font-weight:600;color:var(--ink)}.tabs .active:after{content:"";position:absolute;height:2px;left:0;right:0;bottom:-1px;border-radius:3px;background:var(--ink)}
+.content{flex:1;min-height:0;display:flex;flex-direction:column}
+.rightfoot{display:flex;align-items:center;justify-content:space-between;color:var(--muted);height:46px;font-size:12px;border-top:1px solid var(--edge);flex:none}.rightfoot .row{gap:7px}
+.stats{display:grid;grid-template-columns:1fr 1fr;padding:22px 0 20px;border-bottom:1px solid var(--edge)}
+.metrics{padding-right:24px}.metrics+.metrics{border-left:1px solid var(--edge);padding:0 0 0 24px}
+.metricval{font:600 19px "Segoe UI",sans-serif;letter-spacing:-.4px}.metrics svg{width:100%;margin-top:13px;height:42px;overflow:visible;color:var(--chart)}
+.metricval small{font-size:13px;letter-spacing:0;font-weight:450;color:var(--muted)}
+.stats .sub{font-weight:500}
+.sectiontitle{height:60px;color:var(--ink);padding-top:6px}
+.sectiontitle h2{font-size:15px}.sectiontitle .row .quiet{color:var(--muted);font-size:13px}.sectiontitle .row.tools{gap:3px;margin-right:0}
+[hidden]{display:none!important}.listrow{display:grid;grid-template-columns:1.05fr 1.23fr .79fr 22px;min-height:48px;align-items:center;justify-content:start;text-align:left;width:100%;padding:0 10px;border-radius:7px;border:0;gap:5px}
+.listrow.head{font-size:12px;color:var(--muted);min-height:29px}.listrow:not(.head){border-bottom:1px solid var(--hair);border-radius:0}
+.listrow .mono{font-size:13px;color:var(--muted)}.listrow b{font-size:14.5px;font-weight:550}
+.listrow.selected,.listrow.selected:hover{background:var(--bubble);border-color:transparent;border-radius:7px}
+.listrow .state{font-size:13px;color:var(--body);gap:8px}
+.detail{padding:19px 0 22px;margin-top:auto;border-top:1px solid var(--edge)}.detail .desc{margin:5px 0 0}.detail .row{gap:8px}
+.checkrow{border-bottom:1px solid var(--hair);min-height:48px;font-size:14px}.checkrow>.row:first-child{gap:12px}.checkrow>.row:last-child{font-size:13px}
+.note{display:flex;gap:9px;align-items:center;background:var(--soft);border-radius:8px;padding:11px 12px;margin:12px 0 0;font-size:13px;color:var(--body)}
+.other{margin:auto 0 20px}.other .checkrow{border-bottom:none}.other .sectiontitle{height:39px}
+.crumb{display:flex;align-items:center;height:55px;gap:9px;font-size:13px;color:var(--muted)}
+.crumb b{font-size:14px;color:var(--ink)}.diff{border:1px solid var(--edge);border-radius:10px;overflow:hidden;padding-bottom:12px}
+.diff .spread{padding:12px 15px;font-size:13px;border-bottom:1px solid var(--edge);background:var(--soft);margin-bottom:10px}
+.dline{display:grid;grid-template-columns:40px 22px auto;align-items:center;min-height:28px;font:13.5px/1.6 var(--mono);white-space:pre}
+.dline i{font-style:normal;font-size:12px;color:var(--quiet);text-align:center}.dline ins{text-decoration:none}
+.dline.add{background:var(--added);color:var(--addink)}.dline.del{background:var(--removed);color:var(--delink)}
+.scope{margin-top:21px}.scope h2{font-size:14px;margin:0 0 12px}
+.scope .row{font-size:13.5px;color:var(--body);margin-bottom:8px;gap:9px}.scope .row .ico{color:var(--muted)}
+.scope p{margin:9px 0;color:var(--muted);font-size:13px}.actions{display:flex;justify-content:flex-end;gap:9px;margin-top:auto;padding:16px 0 22px}
+.actions .btn{height:37px;padding:0 22px}
+.termhead{padding:23px 0 15px}.term{background:var(--soft);border:1px solid var(--edge);padding:19px 0;border-radius:10px;font:13px var(--mono);color:var(--body)}
+.term .cmd{padding:0 17px 15px;gap:10px}.logline{padding:12px 18px;display:grid;grid-template-columns:1fr .7fr 1.5fr 36px;align-items:center}
+.logline time{color:var(--quiet)}.logline .ico{margin-left:auto}.logline span:last-child{text-align:right}
+.logline.hit{background:var(--select);font-weight:600}.term > .warn{margin-left:18px;font-weight:500;padding-top:18px}
+.termfoot{margin-top:14px}.termfoot .row{gap:6px}.meta{display:flex;align-items:center;gap:7px;font-size:13px}
+.record{border-bottom:1px solid var(--edge);margin-top:8px;padding-bottom:18px}.record>p{margin:5px 0 18px}.record .row{gap:7px}
+.steps{list-style:none;padding:0 0 0 1px;margin:0 0 12px}.steps li{position:relative;display:flex;align-items:center;gap:12px;height:37px;font-size:13px}
+.steps li:not(:last-child)::after{content:'';width:1px;background:var(--strong);height:20px;position:absolute;left:7px;top:27px}
+.steps time{margin-left:auto;font:12px var(--mono);color:var(--muted)}
+.health{padding:12px;background:var(--soft);border-radius:7px}.history{width:100%;padding:0 3px}.history span{text-align:left}
+.conn{width:min(100%,424px);margin:auto;padding-bottom:31px}
+.conn h1{margin:0 0 7px;font-size:24px;font-weight:600;letter-spacing:-.6px}.conn>p{font-size:14px;margin-bottom:32px}
+.field{margin-bottom:19px;font-weight:500;font-size:13px}
+.box{display:flex;align-items:center;height:42px;margin-top:7px;font-weight:400;border:1px solid var(--strong);font-size:14px;color:var(--body);padding:0 13px;border-radius:8px}
+.box .ico{margin-left:auto;color:var(--quiet)}.conn .wide{width:100%;height:41px;font-size:14px}
+.conn .settings{padding:2px 0 17px;border-bottom:1px solid var(--edge);margin:0 0 20px;font-size:13.5px}
+.opt{font-size:13.5px;gap:8px;margin-bottom:23px}.tick{display:inline-grid;place-items:center;background:var(--main);color:var(--on);border-radius:4px;height:16px;width:16px}
+footer{display:flex;align-items:center;gap:8px;padding:0 22px;color:var(--muted);background:var(--paper);height:56px;border-top:1px solid var(--edge);font-size:13px}
+footer nav{display:flex;gap:3px;align-items:center;overflow:auto;scrollbar-width:none;margin:auto}
+footer button{padding:6px 12px}footer .chosen{background:var(--bubble);color:var(--ink);font-weight:550}
+footer .pair{display:flex;gap:2px;border-radius:8px;border:1px solid var(--edge);padding:2px}
+footer .pair button{padding:5px 10px}.pair button.chosen{background:var(--select)}
+.footbrand{font-weight:600;letter-spacing:-.1px;color:var(--ink)}
+.notice{position:absolute;bottom:64px;left:50%;transform:translateX(-50%);padding:11px 20px;background:var(--main);color:var(--on);border-radius:10px;box-shadow:var(--shade);font-size:14px;z-index:2}
+.notice:empty{display:none}
+@media(max-width:1150px){footer .footbrand,footer .quiet{display:none}footer{padding-inline:10px}footer button{padding-inline:8px}}
+@media(max-width:800px){footer .pair button{font-size:0;gap:0}footer nav{justify-content:flex-start}footer{gap:3px}}
+</style>
+</head>
+<body>
+<!-- ISC License
+
+Copyright (c) for portions of Lucide are held by Cole Bemis 2013-2022 as part of Feather (MIT). All other copyright (c) for Lucide are held by Lucide Contributors 2022.
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+ -->
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none"><defs><symbol viewBox="0 0 420 80" id="word"><g fill="currentColor" fill-rule="evenodd">
+    <g id="letter-j-0" transform="translate(0 0)">
+      <path d="M18 8H60V54L42 72H18L2 56V42H14V50L24 60H36L48 48V20H18Z"/>
+    </g>
+    <g id="letter-a-1" transform="translate(70 0)">
+      <path d="M2 72V24L18 8H44L60 24V72H48V48H14V72Z M14 36H48V28L40 20H22L14 28Z"/>
+    </g>
+    <g id="letter-n-2" transform="translate(140 0)">
+      <path d="M2 72V8H14L48 50V8H60V72H48L14 30V72Z"/>
+    </g>
+    <g id="letter-u-3" transform="translate(210 0)">
+      <path d="M2 8H14V52L22 60H40L48 52V8H60V56L44 72H18L2 56Z"/>
+    </g>
+    <g id="letter-s-4" transform="translate(280 0)">
+      <path d="M18 8H60L48 20H22L14 28V34H44L60 50V56L44 72H2L14 60H40L48 52V48H18L2 32V24Z"/>
+    </g>
+  </g>
+<path fill="currentColor" d="M352 8H368L416 72H400ZM400 8H416L368 72H352Z"/></symbol><symbol id="i-Codex" viewBox="0 0 24 24" stroke="none" fill="currentColor"><path d="M22.2819 9.8211a5.9847 5.9847 0 0 0-.5157-4.9108 6.0462 6.0462 0 0 0-6.5098-2.9A6.0651 6.0651 0 0 0 4.9807 4.1818a5.9847 5.9847 0 0 0-3.9977 2.9 6.0462 6.0462 0 0 0 .7427 7.0966 5.98 5.98 0 0 0 .511 4.9107 6.051 6.051 0 0 0 6.5146 2.9001A5.9847 5.9847 0 0 0 13.2599 24a6.0557 6.0557 0 0 0 5.7718-4.2058 5.9894 5.9894 0 0 0 3.9977-2.9001 6.0557 6.0557 0 0 0-.7475-7.0729zm-9.022 12.6081a4.4755 4.4755 0 0 1-2.8764-1.0408l.1419-.0804 4.7783-2.7582a.7948.7948 0 0 0 .3927-.6813v-6.7369l2.02 1.1686a.071.071 0 0 1 .038.052v5.5826a4.504 4.504 0 0 1-4.4945 4.4944zm-9.6607-4.1254a4.4708 4.4708 0 0 1-.5346-3.0137l.142.0852 4.783 2.7582a.7712.7712 0 0 0 .7806 0l5.8428-3.3685v2.3324a.0804.0804 0 0 1-.0332.0615L9.74 19.9502a4.4992 4.4992 0 0 1-6.1408-1.6464zM2.3408 7.8956a4.485 4.485 0 0 1 2.3655-1.9728V11.6a.7664.7664 0 0 0 .3879.6765l5.8144 3.3543-2.0201 1.1685a.0757.0757 0 0 1-.071 0l-4.8303-2.7865A4.504 4.504 0 0 1 2.3408 7.872zm16.5963 3.8558L13.1038 8.364 15.1192 7.2a.0757.0757 0 0 1 .071 0l4.8303 2.7913a4.4944 4.4944 0 0 1-.6765 8.1042v-5.6772a.79.79 0 0 0-.407-.667zm2.0107-3.0231l-.142-.0852-4.7735-2.7818a.7759.7759 0 0 0-.7854 0L9.409 9.2297V6.8974a.0662.0662 0 0 1 .0284-.0615l4.8303-2.7866a4.4992 4.4992 0 0 1 6.6802 4.66zM8.3065 12.863l-2.02-1.1638a.0804.0804 0 0 1-.038-.0567V6.0742a4.4992 4.4992 0 0 1 7.3757-3.4537l-.142.0805L8.704 5.459a.7948.7948 0 0 0-.3927.6813zm1.0976-2.3654l2.602-1.4998 2.6069 1.4998v2.9994l-2.5974 1.4997-2.6067-1.4997Z"/></symbol>
+<symbol viewBox="0 0 24 24" id="i-ArrowUpRight"><path d="M7 7h10v10"></path><path d="M7 17 17 7"></path></symbol>
+<symbol viewBox="0 0 24 24" id="i-PanelLeft"><rect width="18" height="18" x="3" y="3" rx="2"></rect><path d="M9 3v18"></path></symbol>
+<symbol viewBox="0 0 24 24" id="i-SquarePen"><path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z"></path></symbol>
+<symbol viewBox="0 0 24 24" id="i-Search"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path></symbol>
+<symbol viewBox="0 0 24 24" id="i-History"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path><path d="M3 3v5h5"></path><path d="M12 7v5l4 2"></path></symbol>
+<symbol viewBox="0 0 24 24" id="i-Plus"><path d="M5 12h14"></path><path d="M12 5v14"></path></symbol>
+<symbol viewBox="0 0 24 24" id="i-FolderOpen"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"></path></symbol>
+<symbol viewBox="0 0 24 24" id="i-ChevronDown"><path d="m6 9 6 6 6-6"></path></symbol>
+<symbol viewBox="0 0 24 24" id="i-GitBranch"><line x1="6" x2="6" y1="3" y2="15"></line><circle cx="18" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><path d="M18 9a9 9 0 0 1-9 9"></path></symbol>
+<symbol viewBox="0 0 24 24" id="i-CodeXml"><path d="m18 16 4-4-4-4"></path><path d="m6 8-4 4 4 4"></path><path d="m14.5 4-5 16"></path></symbol>
+<symbol viewBox="0 0 24 24" id="i-Monitor"><rect width="20" height="14" x="2" y="3" rx="2"></rect><line x1="8" x2="16" y1="21" y2="21"></line><line x1="12" x2="12" y1="17" y2="21"></line></symbol>
+<symbol viewBox="0 0 24 24" id="i-MessageSquare"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></symbol>
+<symbol viewBox="0 0 24 24" id="i-Settings2"><path d="M20 7h-9"></path><path d="M14 17H5"></path><circle cx="17" cy="17" r="3"></circle><circle cx="7" cy="7" r="3"></circle></symbol>
+<symbol viewBox="0 0 24 24" id="i-Sun"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2"></path><path d="M12 20v2"></path><path d="m4.93 4.93 1.41 1.41"></path><path d="m17.66 17.66 1.41 1.41"></path><path d="M2 12h2"></path><path d="M20 12h2"></path><path d="m6.34 17.66-1.41 1.41"></path><path d="m19.07 4.93-1.41 1.41"></path></symbol>
+<symbol viewBox="0 0 24 24" id="i-Moon"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path></symbol>
+<symbol viewBox="0 0 24 24" id="i-ArrowLeft"><path d="m12 19-7-7 7-7"></path><path d="M19 12H5"></path></symbol>
+<symbol viewBox="0 0 24 24" id="i-ArrowRight"><path d="M5 12h14"></path><path d="m12 5 7 7-7 7"></path></symbol>
+<symbol viewBox="0 0 24 24" id="i-ChevronRight"><path d="m9 18 6-6-6-6"></path></symbol>
+<symbol viewBox="0 0 24 24" id="i-LayoutGrid"><rect width="7" height="7" x="3" y="3" rx="1"></rect><rect width="7" height="7" x="14" y="3" rx="1"></rect><rect width="7" height="7" x="14" y="14" rx="1"></rect><rect width="7" height="7" x="3" y="14" rx="1"></rect></symbol>
+<symbol viewBox="0 0 24 24" id="i-SquareTerminal"><path d="m7 11 2-2-2-2"></path><path d="M11 13h4"></path><rect width="18" height="18" x="3" y="3" rx="2" ry="2"></rect></symbol>
+<symbol viewBox="0 0 24 24" id="i-PanelRight"><rect width="18" height="18" x="3" y="3" rx="2"></rect><path d="M15 3v18"></path></symbol>
+<symbol viewBox="0 0 24 24" id="i-Minus"><path d="M5 12h14"></path></symbol>
+<symbol viewBox="0 0 24 24" id="i-Square"><rect width="18" height="18" x="3" y="3" rx="2"></rect></symbol>
+<symbol viewBox="0 0 24 24" id="i-X"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></symbol>
+<symbol viewBox="0 0 24 24" id="i-FileCode2"><path d="M4 22h14a2 2 0 0 0 2-2V7l-5-5H6a2 2 0 0 0-2 2v4"></path><path d="M14 2v4a2 2 0 0 0 2 2h4"></path><path d="m5 12-3 3 3 3"></path><path d="m9 18 3-3-3-3"></path></symbol>
+<symbol viewBox="0 0 24 24" id="i-CircleCheck"><circle cx="12" cy="12" r="10"></circle><path d="m9 12 2 2 4-4"></path></symbol>
+<symbol viewBox="0 0 24 24" id="i-Clock3"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16.5 12"></polyline></symbol>
+<symbol viewBox="0 0 24 24" id="i-Ellipsis"><circle cx="12" cy="12" r="1"></circle><circle cx="19" cy="12" r="1"></circle><circle cx="5" cy="12" r="1"></circle></symbol>
+<symbol viewBox="0 0 24 24" id="i-Check"><path d="M20 6 9 17l-5-5"></path></symbol>
+<symbol viewBox="0 0 24 24" id="i-Copy"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"></rect><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"></path></symbol>
+<symbol viewBox="0 0 24 24" id="i-ThumbsUp"><path d="M7 10v12"></path><path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z"></path></symbol>
+<symbol viewBox="0 0 24 24" id="i-ThumbsDown"><path d="M17 14V2"></path><path d="M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88Z"></path></symbol>
+<symbol viewBox="0 0 24 24" id="i-ArrowUp"><path d="m5 12 7-7 7 7"></path><path d="M12 19V5"></path></symbol>
+<symbol viewBox="0 0 24 24" id="i-Folder"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"></path></symbol>
+<symbol viewBox="0 0 24 24" id="i-Laptop"><path d="M20 16V7a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v9m16 0H4m16 0 1.28 2.55a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45L4 16"></path></symbol>
+<symbol viewBox="0 0 24 24" id="i-Eye"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"></path><circle cx="12" cy="12" r="3"></circle></symbol>
+<symbol viewBox="0 0 24 24" id="i-Server"><rect width="20" height="8" x="2" y="2" rx="2" ry="2"></rect><rect width="20" height="8" x="2" y="14" rx="2" ry="2"></rect><line x1="6" x2="6.01" y1="6" y2="6"></line><line x1="6" x2="6.01" y1="18" y2="18"></line></symbol>
+<symbol viewBox="0 0 24 24" id="i-LockKeyhole"><circle cx="12" cy="16" r="1"></circle><rect x="3" y="10" width="18" height="12" rx="2"></rect><path d="M7 10V7a5 5 0 0 1 10 0v3"></path></symbol>
+<symbol viewBox="0 0 24 24" id="i-Box"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"></path><path d="m3.3 7 8.7 5 8.7-5"></path><path d="M12 22V12"></path></symbol>
+<symbol viewBox="0 0 24 24" id="i-ChevronsUpDown"><path d="m7 15 5 5 5-5"></path><path d="m7 9 5-5 5 5"></path></symbol>
+<symbol viewBox="0 0 24 24" id="i-TriangleAlert"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"></path><path d="M12 9v4"></path><path d="M12 17h.01"></path></symbol>
+<symbol viewBox="0 0 24 24" id="i-Info"><circle cx="12" cy="12" r="10"></circle><path d="M12 16v-4"></path><path d="M12 8h.01"></path></symbol>
+<symbol viewBox="0 0 24 24" id="i-RotateCw"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"></path><path d="M21 3v5h-5"></path></symbol>
+<symbol viewBox="0 0 24 24" id="i-Logs"><path d="M13 12h8"></path><path d="M13 18h8"></path><path d="M13 6h8"></path><path d="M3 12h1"></path><path d="M3 18h1"></path><path d="M3 6h1"></path><path d="M8 12h1"></path><path d="M8 18h1"></path><path d="M8 6h1"></path></symbol>
+<symbol viewBox="0 0 24 24" id="i-FileText"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"></path><path d="M14 2v4a2 2 0 0 0 2 2h4"></path><path d="M10 9H8"></path><path d="M16 13H8"></path><path d="M16 17H8"></path></symbol>
+<symbol viewBox="0 0 24 24" id="i-ShieldCheck"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"></path><path d="m9 12 2 2 4-4"></path></symbol>
+<symbol viewBox="0 0 24 24" id="i-FilePenLine"><path d="m18 5-2.414-2.414A2 2 0 0 0 14.172 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2"></path><path d="M21.378 12.626a1 1 0 0 0-3.004-3.004l-4.01 4.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z"></path><path d="M8 18h1"></path></symbol>
+<symbol viewBox="0 0 24 24" id="i-ListChecks"><path d="m3 17 2 2 4-4"></path><path d="m3 7 2 2 4-4"></path><path d="M13 6h8"></path><path d="M13 12h8"></path><path d="M13 18h8"></path></symbol>
+<symbol viewBox="0 0 24 24" id="i-Minimize2"><polyline points="4 14 10 14 10 20"></polyline><polyline points="20 10 14 10 14 4"></polyline><line x1="14" x2="21" y1="10" y2="3"></line><line x1="3" x2="10" y1="21" y2="14"></line></symbol>
+<symbol viewBox="0 0 24 24" id="i-Maximize2"><polyline points="15 3 21 3 21 9"></polyline><polyline points="9 21 3 21 3 15"></polyline><line x1="21" x2="14" y1="3" y2="10"></line><line x1="3" x2="10" y1="21" y2="14"></line></symbol>
+<symbol viewBox="0 0 24 24" id="i-Link2"><path d="M9 17H7A5 5 0 0 1 7 7h2"></path><path d="M15 7h2a5 5 0 1 1 0 10h-2"></path><line x1="8" x2="16" y1="12" y2="12"></line></symbol>
+<symbol viewBox="0 0 24 24" id="i-ZoomOut"><circle cx="11" cy="11" r="8"></circle><line x1="21" x2="16.65" y1="21" y2="16.65"></line><line x1="8" x2="14" y1="11" y2="11"></line></symbol>
+<symbol viewBox="0 0 24 24" id="i-ZoomIn"><circle cx="11" cy="11" r="8"></circle><line x1="21" x2="16.65" y1="21" y2="16.65"></line><line x1="11" x2="11" y1="8" y2="14"></line><line x1="8" x2="14" y1="11" y2="11"></line></symbol>
+</defs></svg>
+<div id="view"><div id="bounds"><main id="app"></main></div></div>
+<footer aria-label="设计预览"></footer>
+<script>
+const q = name => document.querySelector(name)
+const app = q('#app')
+const glyph = (name,n=16)=>`<svg class="ico" width="${n}" height="${n}" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-${name}"/></svg>`
+const g=glyph
+const label=(icon,title,n=16)=>`<span class="row">${g(icon,n)}${title}</span>`
+const ib=(icon,action,name,n=16)=>`<button class="i" data-go="${action}" title="${name}" aria-label="${name}">${g(icon,n)}</button>`
+const button=(text,to,icon='',main=false)=>`<button class="btn${main?' main':''}" data-go="${to}">${icon?g(icon,15):''}${text}</button>`
+const link=(text,to)=>`<button class="answerlink" data-go="${to}">${text}${g('ArrowUpRight',15)}</button>`
+const dot=(off=false)=>`<span class="dot${off?' off':''}"></span>`
+const pages=['添加服务器','连接概览','容器管理','远程终端','变更审批','操作记录']
+const times=['10:41:12','10:41:36','10:42:08','10:43:08','10:44:16','10:45:02']
+const active=[null,0,1,3,2,4],viewOrder=[1,2,4,3,5],tabs=['概览','Docker','文件','终端','记录']
+let state=2,dark=false,zoom=false,selected=0,noticeHandle,full=false
+function side(){
+  const item=(ic,txt,child=false,target='')=>`<div class="navitem${child?' child':''}">${g(ic,child?15:17)}${txt}<small>${target}</small></div>`
+  return `<aside class="side">
+    <div class="brand"><svg class="word" viewBox="0 0 420 80" aria-label="JanusX"><use href="#word"/></svg>${g('PanelLeft',17)}</div>
+    ${item('SquarePen','新建会话') + item('Search','搜索会话') + item('History','会话历史')}
+    <div class="spread sideheading">工作区${g('Plus',15)}</div>
+    <div class="navitem">${g('FolderOpen',17)}<b>Atlas</b><span class="grow"></span>${g('ChevronDown',14)}</div>
+    ${item('GitBranch','开发调试',true)}
+    ${item('CodeXml','代码评审',true)}
+    <button class="navitem child current" data-go="2">${g('Monitor',15)}远程部署</button>
+    <div class="sideheading">最近会话</div>
+    ${item('MessageSquare','排查构建失败',false,'昨天')}
+    ${item('MessageSquare','更新接口文档',false,'周一')}
+    <div class="sidebottom"><div class="navitem">${g('Settings2',17)}设置<span class="grow"></span>${ib(dark?'Sun':'Moon','tone',dark?'切换浅色':'切换深色',17)}</div></div>
+  </aside>`
+}
+function title(){
+ return `<div class="title">${g('ArrowLeft',16)}${g('ArrowRight',16)}
+ <span class="split"></span><strong>Atlas</strong>${g('ChevronRight',13)}<span>远程部署</span>
+ <div class="grow"></div>${ib('LayoutGrid',0,'Remote · 添加服务器',17)}${ib('SquareTerminal',3,'远程终端',17)}${ib('PanelRight','widen','调整工具区',17)}
+ <span class="split"></span><span class="win">${g('Minus',15)}${g('Square',12)}${g('X',15)}</span></div>`
+}
+function replyCard(done){
+ return `<div class="inline-review"><div class="spread"><div class="row">${g('FileCode2',19)}<div><b>nginx.conf</b><div class="sub">/srv/atlas/nginx/</div></div></div>
+ ${done?'<span class="mono">10 MB → 100 MB</span>':'<span class="mono"><span class="ok">+1</span> <span style="color:var(--negative)">−1</span></span>'}
+ </div><div class="spread"><div class="row sub">${g(done?'CircleCheck':'Clock3',15)}${done?'已完成 · #A-042':'等待审批'}</div>
+ ${link(done?'查看记录':'查看差异',done?'focus-record':'focus-diff')}</div></div>`
+}
+function conversation(){
+ const user=['连接测试服务器，检查 Docker。','检查测试机的运行环境。','检查测试机上的 Docker 容器。','看看 nginx 日志，为什么上传失败？','把 nginx 的上传限制调到 100 MB。','把 nginx 的上传限制调到 100 MB。'][state]
+ const tool=['','已检查 Windows 运行环境','已读取 4 个容器','已读取 nginx 最近 3 条日志','已读取 nginx.conf','已完成 4 个步骤'][state]
+ const answer=[
+  `<p>请先在右侧添加测试服务器。</p><p>连接后，我会检查 SSH 和 Docker 引擎的状态。</p>`,
+  `<p>SSH 已连接，文件传输可用。<br>Windows 上的 Docker 引擎暂时无法访问。</p><p>发现正在运行的 <code>Ubuntu 24.04</code>。切换到这个 WSL 环境后，可以单独检查它的 Docker 引擎。</p>${link('查看 WSL 环境',2)}`,
+  `<p><strong>3 个容器运行中，1 个已停止。</strong></p><p><code>nginx</code> 正在运行，主机端口 <code>8080</code> 映射到容器的 <code>80</code>。<br><code>api</code> 和 <code>redis</code> 运行中，<code>worker</code> 已停止。</p>${link('查看 nginx 日志',3)}`,
+  `<p>上传请求返回了 <code>413</code>，同一时段的健康检查均返回 <code>200</code>。</p><p>建议检查 nginx 的请求体大小限制，确认上传文件是否超过了允许值。</p>${link('查看配置文件',4)}`,
+  `<p>当前上限是 <strong>10 MB</strong>。我准备将它改为 <strong>100 MB</strong>，校验通过后再重载 nginx。</p><p>文件还没有改动，等你确认。</p>${replyCard(false)}`,
+  `<p>已将 nginx 的请求体上限调到 <strong>100 MB</strong>。</p><p>配置校验通过，重载后健康检查返回 <code>200</code>。还需用实际文件验证上传。</p>${replyCard(true)}`
+ ][state]
+ return `<section class="chat">
+ <div class="top row">${g('Codex',20)}<h2>Codex</h2>${g('ChevronDown',14)}<span class="grow"></span>
+ ${state?'<button class="chip" data-go="1">'+dot()+' Atlas 测试机</button>':''}${g('Ellipsis',17)}</div>
+ <div class="transcript"><div class="bubble">${user}</div>
+ <div class="reply"><div class="row id">${g('Codex',19)} Codex</div>
+ ${tool?`<div class="toolcall">${g('Check',15)}${tool}${g('ChevronRight',13)}</div>`:''}
+ ${answer}
+ <div class="answerfoot">${g('Copy',15)}${g('ThumbsUp',15)}${g('ThumbsDown',15)}<time>${times[state].slice(0,5)}</time></div></div></div>
+ <div class="input-area">
+ <div class="composer"><p>描述任务，或输入 / 查看指令</p><div class="row">${g('Plus',20)}<span class="row">GPT-5.4 ${g('ChevronDown',13)}</span><span class="row">默认强度 ${g('ChevronDown',13)}</span><span class="grow"></span><span class="round">${g('ArrowUp',18)}</span></div></div>
+ <div class="spread hint">${label('Folder','Atlas',14)}${state?label('Monitor',state===1?'Windows':'WSL2 · Ubuntu 24.04',14):label('Laptop','本机',15)}</div></div>
+ </section>`
+}
+function connect(){
+ const field=(name,value,ic='')=>`<div class="field">${name}<div class="box">${value}${ic?g(ic,17):''}</div></div>`
+ return `<div class="conn"><h1>添加服务器</h1><p class="dim">通过 SSH 连接远程工作环境</p>
+ ${field('主机地址','192.0.2.24') + field('用户名','ops') + field('密码','••••••••','Eye')}
+ <div class="spread settings">${label('ChevronRight','高级设置',14)}<span class="dim">SSH · 22</span></div>
+ <div class="row opt"><span class="tick">${g('Check',13)}</span>绑定当前会话</div>
+ <button class="btn main wide" data-go="1">测试连接</button>
+ </div>`
+}
+function identity(){
+ return `<div class="host spread">
+ <div class="row"><div class="host-icon">${g('Server',20)}${dot()}</div>
+ <div><button class="name" data-go="0" title="添加服务器">Atlas 测试机 ${g('ChevronDown',14)}</button><div class="address">192.0.2.24　·　SSH</div></div></div>
+ <div class="sub">${label('LockKeyhole','只读',14)}</div></div>
+ <button class="target" data-go="${state===1?2:1}">${g(state===1?'Monitor':'Box',16)}${state===1?'Windows':'WSL2　/　Ubuntu 24.04'}${g('ChevronsUpDown',14)}</button>
+ <div class="tabs">${tabs.map((t,i)=>`<button class="${i===active[state]?'active':''}" data-go="${viewOrder[i]}">${t}</button>`).join('')}</div>`
+}
+function plot(values){
+ const points=values.map((v,i)=>[i*220/(values.length-1),42-v])
+ return `<svg viewBox="0 0 220 42" preserveAspectRatio="none" aria-hidden="true"><path d="M0 41H220" fill="none" stroke="var(--edge)" stroke-dasharray="2 4"/><polyline points="${points.map(p=>p.join(',')).join(' ')}" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linejoin="round" vector-effect="non-scaling-stroke"/><circle cx="220" cy="${points.at(-1)[1]}" r="2.4" fill="var(--ink)"/></svg>`
+}
+function stats(isWindows){
+ const cpu=[9,10,12,8,12,13,14,11,15,12,18,28,20,23,29,20,18,19,14,13,14,14,13,17,16,17,15,18,15,25,26,34,31,27,28,24,21,21,17,20,19,16,17,18,17,20]
+ const mem=[13,13,14,14,13,13,13,12,12,14,17,17,17,18,19,21,23,24,23,24,25,25,26,26,28,26,24,24,19,19,18,19,20,20,21,21,23,24,24,25,24,24,24,23,22,23]
+ const metric=(title,value,line)=>`<div class="metrics"><div class="spread"><span class="sub">${title}</span><span class="metricval">${value}</span></div>${plot(line)}</div>`
+ return `<div class="stats">${metric('CPU',isWindows?'18%':'24%',isWindows?cpu.slice(12).reverse():cpu)}${metric('内存',isWindows?'6.4 <small>/ 16 GB</small>':'3.2 <small>/ 8 GB</small>',isWindows?mem.slice(6):mem)}</div>`
+}
+function overview(){
+ const line=(icon,name,status,warning=false)=>`<div class="spread checkrow">${label(icon,name,17)}<span class="row ${warning?'warn':'dim'}">${warning?g('TriangleAlert',15):dot()}${status}</span></div>`
+ return `${stats(true)}<div class="spread sectiontitle"><h2>连接状态</h2><span class="quiet">Windows</span></div>
+ ${line('SquareTerminal','SSH','已连接')+line('Folder','SFTP','可用')+line('Box','Docker Desktop','引擎不可用',true)}
+ <div class="note">${g('Info',15)}无法打开 Windows 上的 Docker 管道。</div>
+ <div class="other"><div class="sectiontitle"><h2>其他运行环境</h2></div>
+ <div class="spread checkrow">${label('Box','WSL2　/　Ubuntu 24.04',17)}<div class="row">${dot()}运行中　${button('切换',2)}</div></div></div>`
+}
+const apps=[['nginx','nginx:1.27','8080 → 80'],['api','atlas-api:2.1','3000 → 3000'],['redis','redis:7.4','6379 / TCP'],['worker','worker:2.1','未映射端口']]
+function docker(){
+ const [name,,ports]=apps[selected]
+ return `${stats(false)}
+ <div class="spread sectiontitle"><div class="row"><h2>容器</h2><span class="quiet">4</span></div>
+ <div class="row tools">${ib('Search','search','搜索容器')+ib('RotateCw','refresh','刷新示例')}</div></div>
+ <div class="listrow head"><span>名称</span><span>镜像</span><span>状态</span></div>
+ ${apps.map(([app,tag],i)=>`<button class="listrow${i===selected?' selected':''}" data-go="pick-${i}" aria-pressed="${i===selected}">
+ <span class="row">${g('Box',16)}<b>${app}</b></span><span class="mono">${tag}</span>
+ <span class="state row">${dot(i===3)}${i===3?'已停止':'运行中'}</span>${g('Ellipsis',16)}</button>`).join('')}
+ <div class="detail spread"><div><h2>${name}</h2><p class="desc sub mono">${selected < 2 ? '端口　':''}${ports}</p></div>
+ <div class="row">${button('查看日志',selected?'sample':3,'Logs')+button('配置文件',selected?'sample':4,'FileText',true)}</div></div>`
+}
+function terminal(){
+ const lines=[['10:42:18','GET','/health','200'],['10:42:29','POST','/upload','413'],['10:42:36','GET','/health','200']]
+ return `<div class="spread termhead"><div class="row">${g('Box',17)}<h2>nginx</h2><span class="sub">容器日志</span></div><div class="sub">最近 3 条</div></div>
+ <div class="term"><div class="cmd row"><span class="dim">$</span>docker logs --tail 3 nginx</div>
+ ${lines.map(([time,method,path,code],i)=>`<div class="logline${i===1?' hit':''}"><time>${time}</time><span>${method}</span><span>${path}</span><span class="${i===1?'warn':''}">${code}</span></div>`).join('')}
+ <div class="row warn">${g('TriangleAlert',15)}413 Request Entity Too Large</div></div>
+ <div class="spread termfoot"><span class="quiet">${label('ShieldCheck','已隐藏敏感字段',14)}</span><span class="quiet">${label('Check','读取完成',14)}</span></div>
+ <div class="actions">${button('查看配置文件',4,'FileCode2',true)}</div>`
+}
+function review(){
+ const lines=['server {','    listen 80;','    client_max_body_size 10m;','    client_max_body_size 100m;','}']
+ return `<div class="crumb">${g('Folder',16)}<span class="mono">/srv/atlas/nginx/</span>${g('ChevronRight',13)}${g('FileCode2',15)}<b>nginx.conf</b></div>
+ <div class="diff"><div class="spread"><b>变更预览</b><span class="mono"><span class="ok">+1</span> <span style="color:var(--negative)">−1</span></span></div>
+ ${lines.map((line,i)=>`<div class="dline ${i===2?'del':i===3?'add':''}"><i>${[1,2,3,3,4][i]}</i><ins>${i===2?'−':i===3?'+':' '}</ins><span>${line}</span></div>`).join('')}</div>
+ <div class="scope"><h2>本次授权范围</h2>
+ ${label('FilePenLine','备份并修改 nginx.conf',15)}${label('ListChecks','校验配置，通过后重载 nginx',15)}
+ <p>若校验或重载失败，恢复原配置。其他文件保持只读。</p></div>
+ <div class="actions">${button('拒绝','reject')+button('仅批准本次',5,'',true)}</div>`
+}
+function activity(){
+ return `<div class="spread sectiontitle"><h2>操作记录</h2><span class="sub">今天</span></div>
+ <div class="record">
+ <div class="spread"><b>更新 nginx 配置</b><div class="row sub">${dot()}已完成</div></div>
+ <p class="sub">#A-042　·　Codex　·　10:45:02</p>
+ <ol class="steps">${['备份原配置','写入并校验配置','重载 nginx','健康检查通过'].map((t,i)=>`<li>${g('CircleCheck',15)}${t}<time>${['10:44:56','10:44:58','10:45:00','10:45:02'][i]}</time></li>`).join('')}</ol>
+ <div class="health spread mono"><span class="row">${dot()}GET /health　200 OK</span><span class="dim">24 ms</span></div>
+ <div style="margin-top:7px">${link('查看差异',4)}</div>
+ </div>
+ <div class="sectiontitle row sub">更早</div>
+ ${[['读取 nginx.conf','10:44',4],['查看 nginx 日志','10:43',3],['查询容器列表','10:42',2]].map(([t,time,n])=>`<button class="history checkrow spread" data-go="${n}"><span class="row">${g('Check',14)}${t}</span><span class="sub">${time}</span></button>`).join('')}`
+}
+function panel(){
+ const page=[connect,overview,docker,terminal,review,activity][state]
+ return `<section class="right"><div class="top spread"><div class="row">${g('Monitor',18)}<strong>Remote</strong></div>
+ <div class="row">${ib(zoom?'Minimize2':'Maximize2','widen','调整面板宽度')+ib('X','close','收起面板')}</div></div>
+ ${state?identity():''}<div class="content">${page()}</div>
+ ${state?`<div class="rightfoot">${label('Link2','已绑定当前会话',15)}<div class="row">${g('Clock3',13)}${times[state]}</div></div>`:''}
+ </section>`
+}
+let closed=false
+function layout(){
+ const h=q('#view').clientHeight,w=q('#view').clientWidth
+ const scale=full?1:Math.min(w/1440,h/900)
+ const width=full?Math.max(w,1440):Math.min(1780,Math.max(1440,w/scale))
+ const height=full?Math.max(h,900):Math.min(1030,Math.max(900,h/scale))
+ const side=Math.min(630,552+(width-1440)*.25)
+ Object.assign(app.style,{width:width+'px',height:height+'px',transform:'scale('+scale+')',gridTemplateColumns:closed?'240px 1fr 0px':zoom?'210px 432px 1fr':'240px minmax(540px,1fr) '+side+'px'})
+ Object.assign(q('#bounds').style,{width:Math.round(width*scale)+'px',height:Math.round(height*scale)+'px'})
+}
+function toast(s){
+ const box=q('.notice')
+ box.textContent=s
+ clearTimeout(noticeHandle)
+ noticeHandle=setTimeout(()=>box.textContent='',2400)
+}
+function redraw(){
+ document.documentElement.dataset.tone=dark?'dark':'light'
+ app.innerHTML=side()+title()+conversation()+(closed?'':panel())+'<div class="notice" role="status"></div>'
+ q('footer').innerHTML=`<span class="footbrand">Remote　/　设计稿</span><span class="quiet">模拟数据</span>
+ <nav aria-label="设计稿页面">${pages.map((name,i)=>`<button class="${i===state?'chosen':''}" data-go="${i}" aria-current="${i===state}">${name}</button>`).join('')}</nav>
+ <div class="pair">${['浅色','深色'].map((t,i)=>`<button class="${dark===!!i?'chosen':''}" data-go="${i?'dark':'light'}" aria-label="${t}">${g(i?'Moon':'Sun',14)}${t}</button>`).join('')}</div>
+ ${ib(full?'ZoomOut':'ZoomIn','scale','原始尺寸',17)}`
+ q('nav .chosen').scrollIntoView({inline:'nearest',block:'nearest'})
+ layout()
+ const hash='#'+(dark?'dark':'light')+'-'+(state+1)
+ if(location.hash!==hash)location.replace(hash)
+}
+function go(to){
+ if (/^[0-5]$/.test(to)){state=Number(to);selected=0;closed=false}
+ else if(to==='tone')dark=!dark
+ else if(to==='light'||to==='dark')dark=to==='dark'
+ else if(to==='widen'){if(closed)closed=false;else zoom=!zoom}
+ else if(to==='close'){closed=true;zoom=false}
+ else if(to==='scale')full=!full
+ else if(to.startsWith('pick-'))selected=Number(to.slice(5))
+ else if(to==='reject'){go('2');toast('已拒绝本次修改，配置保持不变');return}
+ else if(to==='search'){
+   const head=q('.listrow.head')
+   if(q('#find'))return q('#find').focus()
+   head.insertAdjacentHTML('beforebegin','<input id="find" aria-label="搜索模拟容器" autocomplete="off" placeholder="按名称筛选" style="width:100%;background:var(--soft);padding:5px 10px;border:1px solid var(--strong);border-radius:7px">')
+   q('#find').focus()
+   q('#find').oninput=e=>document.querySelectorAll('button.listrow').forEach(el=>el.hidden=!el.textContent.toLowerCase().includes(e.target.value.toLowerCase()))
+   return
+ }
+ else if(to==='refresh'){toast('已刷新示例数据，未连接服务器');return}
+ else if(to==='sample'){toast('本次预览只提供 nginx 的日志和配置示例');return}
+ else if(to.startsWith('focus-')){
+   if(closed){closed=false;redraw()}
+   const focus=q(to.endsWith('diff')?'.diff':'.record')
+   focus.animate([{outline:'2px solid var(--muted)'},{outline:'2px solid transparent'}],{duration:1400})
+   return
+ }
+ redraw()
+ if(to==='scale'&&full) q('#view').scrollLeft=q('#view').scrollWidth
+}
+function read(){
+ const m=location.hash.match(/^#(light|dark)-([1-6])$/)
+ if(m){dark=m[1]==='dark';state=Number(m[2])-1}
+ redraw()
+}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-go]');if(b)go(b.dataset.go)})
+window.addEventListener('resize',layout)
+window.addEventListener('hashchange',()=>{if(location.hash!=='#'+(dark?'dark':'light')+'-'+(state+1))read()})
+window.addEventListener('keydown',e=>{
+ if(e.ctrlKey||e.metaKey||e.altKey)return
+ if(e.key==='Escape'){closed=false;zoom=false;full=false;redraw();return}
+ if(e.target.tagName==='INPUT')return
+ if(/^[1-6]$/.test(e.key))go(String(Number(e.key)-1))
+ if(e.key.toLowerCase()==='d')go('tone')
+ if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();go(String((state+(e.key==='ArrowRight'?1:5))%6))}
+})
+read()
+</script>
+</body>
+</html>

@@ -13,8 +13,9 @@ import { useConversationPreferences } from '@/stores/conversation-preferences'
 import { useExperimentalStore } from '@/stores/experimental'
 import { updateExperimentalFeatures } from '@/services/experimental-features'
 import { MobileRemoteControl } from './MobileRemoteControl'
+import { WindowsDictationSettings } from './WindowsDictation'
 
-// Note: .agents/notes/workspace/workspace-state-storage.md
+// weave:workspace-storage
 export function GeneralSettingsPanel({ view = 'general' }: { view?: 'general' | 'appearance' }) {
   const { t } = useI18n('settings')
   const languagePreference = useLanguagePreference()
@@ -22,6 +23,8 @@ export function GeneralSettingsPanel({ view = 'general' }: { view?: 'general' | 
   const [languageError, setLanguageError] = useState(false)
   const initialView = useConversationPreferences(s => s.initialView)
   const setInitialView = useConversationPreferences(s => s.setInitialView)
+  const predictions = useConversationPreferences(s => s.codexPredictions)
+  const setPredictions = useConversationPreferences(s => s.setCodexPredictions)
   // Opt-in exposes both entry points; pairing starts from the panel.
   const remoteEnabled = useExperimentalStore(s => s.remoteControl)
   const featuresLoaded = useExperimentalStore(s => s.loaded)
@@ -97,6 +100,15 @@ export function GeneralSettingsPanel({ view = 'general' }: { view?: 'general' | 
               className={styles.generalSelect} ariaLabel={t('settings:general.session.label')} />
           </div>
         </SettingsRow>
+        <SettingsRow className={`${styles.generalRow} ${styles.generalToggleRow}`}>
+          <div className={styles.generalLabelCol}>
+            <div className={styles.generalLabel}>{t('settings:general.session.predictions')}</div>
+            <div id="codex-predictions-help" className={styles.generalHelp}>{t('settings:general.session.predictionsHelp')}</div>
+          </div>
+          <SettingsCheckbox role="switch" aria-label={t('settings:general.session.predictions')} aria-describedby="codex-predictions-help"
+            checked={predictions} onChange={() => setPredictions(!predictions)} />
+        </SettingsRow>
+        {window.electron?.dictation?.component && <WindowsDictationSettings component={window.electron.dictation.component} />}
       </SettingsSection>
 
       <SettingsSection heading={t('settings:general.remote.label')}>

@@ -38,8 +38,8 @@ test('picks a repeated button into a Janus draft from a browser and sandboxed HT
     file = join(workspace, 'cards.html')
   await mkdir(workspace)
   const content =
-    '<!doctype html><meta charset="utf-8"><style>button{width:88px;height:34px}section{padding:6px}</style>\n' +
-    '<section id="basic"><button>Buy</button></section>\n<section id="pro"><button onclick="this.dataset.clicked=1">Buy</button></section>'
+    '<!doctype html><meta charset="utf-8"><style>button{width:88px;height:34px}section{padding:6px}</style><!-- 产品 🧪 -->\r\n' +
+    '<section id="basic"><button>Buy</button></section>\r\n<section id="pro"><button onclick="this.dataset.clicked=1">Buy</button></section>'
   await writeFile(file, content)
   const server = createServer(async (_req, res) => {
     res.setHeader('Content-Type', 'text/html')
@@ -200,7 +200,10 @@ test('picks a repeated button into a Janus draft from a browser and sandboxed HT
     await expect(frame.locator('[popover]:popover-open')).toHaveCount(0)
     await expect(main.locator('[data-reference-id="' + deliveries[2].id + '"]')).toHaveCount(1)
     expect(JSON.parse(deliveries[2].quote!).bounds.width).toBeCloseTo(44)
-    await expect(editor.locator('.monaco-editor .selected-text').first()).toBeVisible()
+    await expect(editor.locator('.cm-editor .cm-selectionBackground').first()).toBeVisible()
+    await editor.locator('.cm-content').focus()
+    await expect.poll(() => editor.evaluate(() => window.getSelection()?.toString()))
+      .toBe('<button onclick="this.dataset.clicked=1">Buy</button>')
     await editor.screenshot({ path: test.info().outputPath('picked-html-source.png') })
 
     // An external HTML document uses srcDoc. Its opaque sandbox still supports selection.

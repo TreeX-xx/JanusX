@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>JanusX Remote · 设计预览</title>
+<style>
+*{box-sizing:border-box}body{color:#eeeef3;background:#131317;font:14px/1.45 "Segoe UI","Microsoft YaHei",sans-serif;margin:0;height:100dvh;display:flex;flex-direction:column}
+header,footer,nav,.controls,.brand,.tools{display:flex;align-items:center;gap:12px}
+header,footer{flex:none;justify-content:space-between;padding:0 24px}
+header{height:64px;border-bottom:1px solid #2a292f;background:#19191d}
+.brand{font-weight:650;white-space:nowrap;font-size:16px;letter-spacing:-.2px}.brand svg{width:21px}.brand span{font-size:12px;font-weight:500;color:#b1b0b8;letter-spacing:.2px}
+button,a{font:inherit;background:none;border:none;color:#b8b8c3;cursor:pointer;border-radius:7px;display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:8px 12px;white-space:nowrap;text-decoration:none;transition:background-color .15s,color .15s}
+nav{gap:3px;overflow-x:auto;scrollbar-width:none}nav button{font-size:13px}nav button small{font:11px Consolas,monospace;opacity:.72}button:hover,a:hover{color:white;background:#303037}nav button[aria-current=true]{color:#9af1b6;background:#23362d}
+button:disabled{opacity:.27;cursor:default}button:focus-visible,a:focus-visible{outline:2px solid #92e8a9;outline-offset:-2px}
+.tools{gap:5px}.tools button,.tools a,footer button{padding:8px;border:1px solid #38373f}
+svg{width:17px;height:17px;display:block;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+main{flex:1;min-height:0;display:grid;place-items:center;padding:18px;overflow:auto;background:#111115;container-type:size}
+.stage{position:relative;width:min(100cqw,159.8cqh);aspect-ratio:1586/992;box-shadow:0 9px 36px #0004;border-radius:1.1% / 1.7%}
+.stage img{width:100%;height:100%;display:block;border-radius:inherit}.hot{position:absolute;padding:0;border-radius:7px;opacity:0;transition:background .12s,opacity .12s}
+.hot:hover,.hot:focus-visible,.stage.guide .hot{opacity:1;background:#8afbb619;box-shadow:inset 0 0 0 1.5px #8afbb6b0}
+main.zoom{display:block;container-type:normal}main.zoom .stage{width:max(100%,1586px);max-width:none}.tools button[aria-pressed=true]{color:#9af1b6;border-color:#629873}
+footer{min-height:54px;padding-block:7px;background:#19191d;border-top:1px solid #2a292f;color:#aaaab3;font-size:13px}
+footer strong{font-weight:550;color:#e5e4e9;margin-right:12px}footer output{font:13px Consolas,monospace;white-space:nowrap}footer button{padding:5px}.controls{gap:10px}#note{flex:1}#tag{color:#a7a5b2;white-space:nowrap}
+@media(max-width:1120px){.brand span,#tag{display:none}header,footer{padding-inline:14px}nav button{padding-inline:8px}}
+@media(max-width:920px){header{height:auto;flex-wrap:wrap;padding-block:8px;gap:6px}.brand span{display:inline}nav{width:100%;order:3;justify-content:safe center}main{padding:6px}footer{font-size:12px}footer strong{display:block}}
+</style>
+</head>
+<body>
+<header>
+<div class="brand"><svg viewBox="0 0 24 24" style="stroke:#92e8a9"><rect x="3" y="3" width="18" height="13" rx="2"/><path d="M8 20h8M12 16v4M7 7l2.5 2.5L7 12M12 12h4"/></svg>JanusX Remote <span>设计预览</span></div>
+<nav aria-label="界面"></nav>
+<div class="tools">
+<button id="guide" aria-pressed="false" title="标出可点击区域" aria-label="标出可点击区域"><svg viewBox="0 0 24 24"><path d="m10 9 10 4-4 2 4 4-2 2-4-4-2 4zM5 5l2 2m4-5v3M2 11h3m10-6 2-2M5 15l-2 2"/></svg></button>
+<button id="zoom" aria-pressed="false" title="切换原始尺寸" aria-label="切换原始尺寸"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6M7 10h6M10 7v6"/></svg></button>
+<a id="original" title="打开原图" aria-label="打开原图" target="_blank" rel="noopener"><svg viewBox="0 0 24 24"><path d="M15 4h5v5m0-5L9 15M9 5H5a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-5"/></svg></a>
+</div></header>
+<main><div class="stage"><img id="screen" alt="" draggable="false"><div id="hotspots"></div></div></main>
+<footer>
+<div id="note" aria-live="polite"></div><span id="tag">模拟数据 · 无服务器连接</span>
+<div class="controls"><button id="prev" aria-label="上一张"><svg viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg></button><output id="page"></output><button id="next" aria-label="下一张"><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button></div>
+</footer>
+<script>
+const pages = [
+  ['01-connect.png','添加服务器','点击「测试连接」进入概览。此处不接收真实凭据。'],
+  ['02-overview.png','连接概览','Windows 引擎不可用。点击「切换」查看 WSL 下的容器。'],
+  ['03-docker.png','容器管理','点击「配置文件」查看变更，或点「终端」查看只读输出。'],
+  ['04-terminal.png','远程终端','核对执行环境与检查结果，点击「文件」进入配置预览。'],
+  ['05-review.png','变更审批','对照修改范围。点击「仅批准本次」预览执行结果。'],
+  ['06-activity.png','操作记录','核对备份、校验、重载与健康检查。点击「查看差异」回看修改。']
+]
+const q = selector => document.querySelector(selector)
+const nav = q('nav'), image = q('#screen'), stage = q('.stage'), viewport = q('main')
+const number = i => String(i+1).padStart(2,'0')
+let index = 0
+const buttons = pages.map(([,name],i)=>{
+  const item=document.createElement('button')
+  const n=document.createElement('small')
+  n.textContent=number(i)
+  item.append(n,name)
+  item.onclick=()=>show(i)
+  nav.append(item)
+  return item
+})
+const hotspots=[
+  [[965,842,598,75,1,'测试连接']],
+  [[966,793,598,67,2,'切换到 WSL 预览'],[329,489,206,50,2,'查看 WSL 环境']],
+  [[1386,808,178,55,4,'查看配置文件'],[329,451,184,55,3,'查看 nginx 日志'],[1197,808,176,55,3,'查看日志']],
+  [[964,811,604,58,4,'查看 nginx 配置差异'],[327,448,236,57,4,'查看 nginx 配置差异']],
+  [[1158,812,414,61,5,'预览批准后的记录'],[962,812,184,61,2,'放弃预览并返回容器列表']],
+  [[983,687,165,48,4,'回看配置差异'],[960,785,602,46,4,'查看配置预览'],[960,838,602,46,2,'查看容器列表']]
+]
+function hotspot([x,y,width,height,to,label]){
+  if(to===index)return
+  const button=document.createElement('button')
+  button.className='hot'
+  button.title=label || pages[to][1]
+  button.setAttribute('aria-label',button.title)
+  Object.assign(button.style,{left:x/1586*100+'%',top:y/992*100+'%', width:width/1586*100+'%',height:height/992*100+'%'})
+  button.onclick=()=>show(to)
+  q('#hotspots').append(button)
+}
+function show(n){
+  if(n<0||n>=pages.length)return
+  index=n
+  buttons.forEach((b,i)=>b.setAttribute('aria-current',String(i===n)))
+  buttons[n].scrollIntoView({inline:'nearest',block:'nearest'})
+  const [file,name,copy]=pages[n]
+  image.src=file
+  image.alt='JanusX Remote · '+name+'设计稿'
+  q('#original').href=file
+  const label=document.createElement('strong')
+  label.textContent=number(n)+'　'+name
+  q('#note').replaceChildren(label,copy)
+  q('#prev').disabled=n===0
+  q('#next').disabled=n===pages.length-1
+  q('#page').textContent=number(n)+' / '+ number(pages.length-1)
+  q('#hotspots').replaceChildren()
+  if(n){
+    [[963,296,86,49,1],[1058,296,103,49,2],[1175,296,75,49,4],[1267,296,74,49,3],[1358,296,81,49,5],[967,143,597,84,0,'返回添加服务器']].forEach(hotspot)
+  }
+  hotspots[n].forEach(hotspot)
+  if(location.hash!=='#'+number(n)) location.replace('#'+number(n))
+}
+function fromHash(){
+  const page=Number(location.hash.slice(1))-1
+  show(Number.isInteger(page)&&page>=0&&page<pages.length?page:0)
+}
+q('#guide').onclick=()=>q('#guide').setAttribute('aria-pressed',String(stage.classList.toggle('guide')))
+q('#zoom').onclick=()=>{
+  const large=viewport.classList.toggle('zoom')
+  q('#zoom').setAttribute('aria-pressed',String(large))
+  if(large) viewport.scrollLeft=viewport.scrollWidth
+}
+q('#next').onclick=()=>show(index+1)
+q('#prev').onclick=()=>show(index-1)
+window.addEventListener('keydown',e=>{
+  if(e.altKey||e.ctrlKey||e.metaKey)return
+  if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();show(index+(e.key==='ArrowRight'?1:-1))}
+  if(/^[1-6]$/.test(e.key))show(Number(e.key)-1)
+  if(e.key==='Escape'){
+    if(viewport.classList.contains('zoom'))q('#zoom').click()
+    if(stage.classList.contains('guide'))q('#guide').click()
+  }
+})
+window.addEventListener('hashchange',()=>{if(location.hash!=='#'+number(index))fromHash()})
+fromHash()
+</script>
+</body>
+</html>

@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 
 test('PDF renders selectable text, navigates, restores state and cannot save text', async ({ page }) => {
   await page.goto('/editor-preview.html')
-  await expect(page.locator('.monaco-editor')).toBeVisible({ timeout: 30000 })
+  await expect(page.locator('.cm-editor')).toBeVisible({ timeout: 30000 })
   await page.evaluate(base64 => {
     window.electron.file.stat = async () => ({ size: 4000, mtime: 1 })
     window.electron.file.readBinary = async () => ({ base64, mimeType: 'application/pdf', size: 4000 })
@@ -35,7 +35,7 @@ test('PDF renders selectable text, navigates, restores state and cannot save tex
 
 test('damaged PDF shows a readable error', async ({ page }) => {
   await page.goto('/editor-preview.html')
-  await expect(page.locator('.monaco-editor')).toBeVisible({ timeout: 30000 })
+  await expect(page.locator('.cm-editor')).toBeVisible({ timeout: 30000 })
   await page.evaluate(() => {
     window.electron.file.stat = async () => ({ size: 10 })
     window.electron.file.readBinary = async () => ({ base64: btoa('not a PDF'), size: 10 })
@@ -48,7 +48,7 @@ test('encrypted PDF accepts a password after rejecting an incorrect one', async 
   // Generated with PDFKit 0.20.2: userPassword=preview-test, one Helvetica text page.
   const bytes = readFileSync('tests/fixtures/pdf/password.pdf')
   await page.goto('/editor-preview.html')
-  await expect(page.locator('.monaco-editor')).toBeVisible({ timeout: 30000 })
+  await expect(page.locator('.cm-editor')).toBeVisible({ timeout: 30000 })
   await page.evaluate(base64 => {
     window.electron.file.stat = async () => ({ size: 2000 })
     window.electron.file.readBinary = async () => ({ base64, size: 2000 })

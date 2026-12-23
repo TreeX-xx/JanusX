@@ -1,4 +1,4 @@
-// Note: .agents/notes/terminal/cli/agy-cli-integration.md
+// weave:terminal-cli-antigravity
 import { stat } from 'node:fs/promises'
 import type { UsageObservation } from '../../shared/usage'
 import { agyTranscript, isAgyId, type AgySummary } from '../sessions/agy-sessions'

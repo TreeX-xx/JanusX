@@ -1,4 +1,4 @@
-// Note: .agents/notes/blueprint/blueprint-official-plugin.md; graph identity belongs to this plugin.
+// weave:blueprint-install; graph identity belongs to this plugin.
 import { WorkspaceNotesService } from '@janusx/note-tools'
 import { projectGraphId } from './note-to-blueprint'
 export class WorkspaceBlueprintService extends WorkspaceNotesService {

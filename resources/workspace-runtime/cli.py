@@ -1,6 +1,6 @@
 """System Linux CLI discovery and durable installation. No daemon restart needed.
 
-Note: .agents/notes/workspace/workspace-runtime-import.md
+weave:workspace-runtime
 """
 import fcntl
 import json

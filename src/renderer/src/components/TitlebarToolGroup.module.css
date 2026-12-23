@@ -1,170 +1,82 @@
-/* ==========================================================================
-   TitlebarToolGroup — 标题栏全局工具入口（可展开的工具菜单）
-   菜单沿用工作区侧栏的中性浮层样式，详见 .agents/notes/workbench/right-dock.md。
-   ========================================================================== */
-
-.group {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-/* Only an open menu rises above the Island; the idle trigger belongs to the titlebar. */
-.combo {
-  position: relative;
-}
-
-.combo:has([aria-expanded='true']) {
-  z-index: 2100;
-}
-
+.group { display: flex; align-items: center; flex: none; }
 .trigger {
   position: relative;
-  display: flex;
-  align-items: center;
-  height: 24px;
-  padding: 0 7px;
-  gap: 4px;
+  width: 32px;
+  height: 32px;
   border: 0;
-  border-radius: 5px;
-  background: transparent;
-  color: var(--shell-dim);
-  cursor: pointer;
-  transition: color 140ms ease, background 140ms ease;
-}
-
-.trigger:hover {
-  color: var(--shell-text);
-  background: var(--shell-hover);
-}
-
-.trigger.triggerOpen {
-  color: var(--shell-text);
-  background: var(--shell-active);
-}
-
-.trigger:focus-visible {
-  outline: 1px solid var(--interaction-accent);
-  outline-offset: 1px;
-}
-
-.trigger:active {
-  transform: scale(0.95);
-}
-
-.icon {
-  display: block;
-  flex: 0 0 auto;
-}
-
-/* MarkdownIcon 的 svg 硬编码 width/height="24"，菜单条目里必须由外层压到 14px 才能与其他图标同号 */
-.markdownIcon {
-  width: 14px;
-  height: 14px;
-}
-
-/* 小箭头只作"可展开"的示意，比图标再退半档 */
-.chevron {
-  display: block;
-  flex: 0 0 auto;
-  opacity: 0.72;
-}
-
-/* ── 展开菜单：右侧对齐触发器，向左铺开，不越出窗口右缘 ── */
-.menu {
-  position: absolute;
-  top: calc(100% + 6px);
-  right: 0;
-  z-index: 60;
-  min-width: 152px;
-  display: flex;
-  flex-direction: column;
+  border-radius: 8px;
+  padding: 0;
   overflow: hidden;
-  padding: 4px 0;
-  border: 1px solid var(--control-border);
-  border-radius: 6px;
-  background: var(--popover-background);
-  box-shadow: var(--popover-shadow);
+  cursor: pointer;
+  color: var(--shell-muted);
+  background: transparent;
+  transition: width 185ms cubic-bezier(.2,.8,.28,1), background 150ms, color 150ms;
 }
-
+.trigger:hover { background: var(--shell-hover); color: var(--shell-text); }
+.trigger:focus-visible { outline: 1px solid var(--interaction-accent); }
+.trigger[aria-expanded=true] { width: 94px; background: var(--shell-active); color: var(--shell-text); }
+.trigger span {
+  position: absolute;
+  inset: 0 32px 0 4px;
+  display: grid;
+  place-content: center;
+  white-space: nowrap;
+  opacity: 0;
+  font-size: 13px;
+  font-weight: 500;
+  transition: opacity 90ms;
+}
+.trigger[aria-expanded=true] span { opacity: 1; transition-delay: 55ms; }
+.icon { position: absolute; top: 8px; right: 8px; transition: transform 185ms ease; }
+.trigger[aria-expanded=true] .icon { transform: scale(1.1); }
+.menu {
+  position: fixed;
+  z-index: 10000;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 6px;
+  border: 1px solid var(--control-border);
+  border-radius: 12px;
+  background: var(--popover-background);
+  color: var(--shell-text);
+  box-shadow: var(--popover-shadow);
+  transform-origin: top right;
+  animation: openMenu 165ms ease-out;
+  -webkit-app-region: no-drag;
+}
+@keyframes openMenu { from { opacity: 0; transform: translateY(-4px) scale(.98); } }
+@media (prefers-reduced-motion: reduce) {
+  .trigger, .trigger span, .icon { transition: none !important; }
+  .menu { animation: none; }
+}
+.section, .menuLabel { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.section { padding: 6px 10px 4px; color: var(--shell-muted); font-size: 12px; font-weight: 500; }
+.menu > div + div { margin-top: 5px; padding-top: 4px; border-top: 1px solid var(--shell-border); }
 .menuItem {
   display: flex;
+  width: 100%;
   align-items: center;
-  gap: 8px;
-  padding: 6px 12px;
+  gap: 10px;
+  min-height: 35px;
+  padding: 6px 10px;
   border: 0;
+  border-radius: 7px;
   background: transparent;
   color: var(--shell-text);
   font: inherit;
   text-align: left;
   cursor: pointer;
-  transition: background-color 150ms ease, color 150ms ease;
 }
-
-.menuItem:is(:hover, :focus-visible):not(:disabled) {
-  background: var(--popover-hover);
-}
-
-.menuItem:focus-visible {
-  outline: 1px solid var(--interaction-accent);
-  outline-offset: -2px;
-}
-
-.menuItem:disabled {
-  cursor: default;
-  color: var(--shell-dim);
-}
-
-.menuIcon {
-  display: block;
-  flex: 0 0 auto;
-}
-
-.menuLabel {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 12px;
-}
-
-/* "已打开"标记：条目行尾的安静字样，不做成徽章底色 */
-.menuBadge {
-  flex: 0 0 auto;
-  font-size: 10px;
-  color: var(--shell-dim);
-}
-
-/* ── 组间竖分隔线：工具组与工作台分组之间的短竖线，无可见工作台时收起 ── */
+.menuItem:is(:hover, :focus-visible):not(:disabled), .menuItem[aria-current=true] { background: var(--popover-hover); }
+.menuItem:focus-visible { outline: 1px solid var(--interaction-accent); outline-offset: -2px; }
+.menuItem:disabled { cursor: default; color: var(--shell-dim); }
+.menuIcon, .pinMark, .menuBadge { flex: none; color: var(--shell-muted); }
+.menuIcon, .markdownIcon { display: block; width: 16px; height: 16px; }
+.menuLabel { flex: 1; min-width: 0; font-size: 13px; }
+.menuBadge { font-size: 11px; }
 .separator {
   width: 1px;
   height: 14px;
   flex: 0 0 auto;
   background: color-mix(in srgb, var(--surface-tint) 12%, transparent);
 }
-
-:global([data-theme='planche']) .trigger:active {
-  transform: none;
-}
-
-:global([data-theme='planche']) .separator {
-  background: color-mix(in srgb, var(--shell-text) 18%, transparent);
-}
-
-.group[data-sidebar] { display: block; min-width: 0; }
-.group[data-sidebar] .trigger { height: 31px; width: 100%; overflow: clip; justify-content: flex-start; padding: 0 8.5px; gap: 9px; border-radius: 6px; color: var(--shell-text); font-size: 12.5px; }
-.group[data-sidebar] .trigger:hover { background: transparent; }
-.group[data-sidebar] .trigger[aria-expanded='true'] { background: var(--shell-hover); }
-.menu[data-sidebar-flyout] { position: fixed; right: auto; z-index: 10000; min-width: 0; overflow-y: auto; }
-.menu[data-sidebar-flyout] .menuItem { flex: none; }
-.group[data-sidebar] .trigger > svg { flex: none; }
-
-.shortcuts { display: grid; gap: 1px; margin-top: 1px; max-height: 32vh; }
-.shortcuts button { width: 100%; }
-.shortcuts button:hover:not(:disabled) { background: var(--shell-hover); }
-.shortcuts button:disabled { opacity: 0.5; cursor: default; }
-.shortcuts button > span { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
-.pinMark { flex: none; color: var(--shell-muted); }
-.shortcuts button:focus-visible { outline: 1px solid var(--interaction-accent); outline-offset: -2px; }

@@ -1,4 +1,4 @@
-// Note: source revocation invalidates derived views without deleting evidence — see .agents/notes/knowledge/requirements/unified-memory-laya-primary.md
+// source revocation invalidates derived views without deleting evidence — see weave:knowledge
 import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'

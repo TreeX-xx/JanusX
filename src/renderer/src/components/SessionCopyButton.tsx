@@ -1,3 +1,4 @@
+import { Check, Copy } from 'lucide-react'
 import { Button } from '@janusx/ui'
 import { useEffect, useRef, useState } from 'react'
 import { useI18n } from '@/i18n/useI18n'
@@ -17,7 +18,8 @@ export function SessionCopyButton({ text, label }: { text: string; label?: strin
     clearTimeout(reset.current)
     reset.current = setTimeout(() => setResult(null), 1400)
   }
-  return <Button size="small" variant="ghost" onClick={() => void copy()} aria-live="polite">
+  return <Button data-keep-menu="" variant="plain" onClick={() => void copy()} aria-live="polite">
+    {result === 'copied' ? <Check size={14} /> : <Copy size={14} />}
     {result ? t(`agentSession.${result}`) : label ?? t('agentSession.copy')}
   </Button>
 }

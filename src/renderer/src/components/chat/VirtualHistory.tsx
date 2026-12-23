@@ -1,8 +1,8 @@
 import { createContext, memo, useCallback, useContext, useImperativeHandle, useLayoutEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type ReactNode, type RefObject, type MutableRefObject, type Ref } from 'react'
-import { defaultRangeExtractor, useVirtualizer, type Range } from '@tanstack/react-virtual'
+import { defaultRangeExtractor, measureElement, useVirtualizer, type Range } from '@tanstack/react-virtual'
 import { useThemeStore } from '@/stores/theme'
 
-// Shared viewport/disclosure lifetime: .agents/notes/workbench/long-session-performance.md
+// Shared viewport/disclosure lifetime: weave:workbench-long-session
 export const DisclosureState = createContext<Map<string, boolean> | null>(null)
 export type HistoryDisclosureStates = Map<string, Map<string, boolean>>
 export function useHistoryDisclosure(key: string, fallback: boolean) {
@@ -31,29 +31,32 @@ function HistoryRowBody<T>({ cache, item, index, renderItem }: { cache: Map<stri
 }
 const HistoryRow = memo(HistoryRowBody) as typeof HistoryRowBody
 
+type ResolveMessage = (root: HTMLElement) => Element | null | undefined
 export interface HistoryNavigation {
-  locate(key: string, messageId: string): void
+  locate(key: string, messageId: string, offset?: number, resolve?: ResolveMessage): void
   cancel(): void
   isLocating(): boolean
 }
 
 /** Latest item stays in normal flow. Only the historical viewport is virtualized. */
-export function VirtualHistory<T>({ items, itemKey, renderItem, scrollRef, following, pinnedKey, active = true, virtualize = true, rowStyle, gap = 0, navigationRef, disclosureStates }: {
+export function VirtualHistory<T>({ items, itemKey, renderItem, scrollRef, following, pinnedKey, active = true, virtualize = true, compact = false, rowStyle, gap = 0, navigationRef, disclosureStates }: {
   items: readonly T[]; itemKey(item: T): string; renderItem(item: T, index: number): ReactNode
   scrollRef: RefObject<HTMLDivElement>; following: MutableRefObject<boolean>; pinnedKey?: string; active?: boolean
-  rowStyle?: CSSProperties; gap?: number; virtualize?: boolean; navigationRef?: Ref<HistoryNavigation>
+  rowStyle?: CSSProperties; gap?: number; virtualize?: boolean; compact?: boolean; navigationRef?: Ref<HistoryNavigation>
   disclosureStates?: HistoryDisclosureStates
 }) {
   const host = useRef<HTMLDivElement>(null)
   const localStates = useRef<HistoryDisclosureStates>(new Map())
   const states = disclosureStates ?? localStates.current
   const [margin, setMargin] = useState(0)
-  // Navigation contract: .agents/notes/terminal/terminal-scrollback-navigation.md
-  const [destination, setDestination] = useState<{ key: string; messageId: string } | null>(null)
+  // Navigation contract: weave:terminal-scroll
+  const [destination, setDestination] = useState<{ key: string; messageId: string; offset: number; resolve?: ResolveMessage } | null>(null)
   const locating = useRef(false)
   const count = Math.max(0, items.length - 1)
   const memorySaver = useThemeStore(s => s.preferences.memorySaver)
-  const virtual = virtualize && items.length > (memorySaver ? 6 : 20)
+  // Warm tabs share a pane. Bound their combined DOM even in normal motion mode.
+  const smallWindow = memorySaver || compact
+  const virtual = virtualize && items.length > (smallWindow ? 6 : 20)
   const getKey = useCallback((index: number) => itemKey(items[index]), [items, itemKey])
   const pinned = pinnedKey ? items.findIndex(item => itemKey(item) === pinnedKey) : -1
   const target = destination ? items.findIndex(item => itemKey(item) === destination.key) : -1
@@ -67,18 +70,22 @@ export function VirtualHistory<T>({ items, itemKey, renderItem, scrollRef, follo
     // Measure normal-flow rows too. The first virtual range must use their real
     // heights or it can discard the preview the reader is still looking at.
     count: virtualize ? count : 0, getScrollElement: () => scrollRef.current,
-    estimateSize: () => 360, getItemKey: getKey, overscan: memorySaver ? 1 : 2, scrollMargin: margin,
+    // Normal flow accumulates fractional line heights. Keep those exact offsets
+    // for the first virtual range, then use the usual virtual row measurements.
+    measureElement: virtual ? measureElement : (node, entry, instance) =>
+      entry?.borderBoxSize?.[0]?.blockSize ?? measureElement(node, entry, instance),
+    estimateSize: () => 360, getItemKey: getKey, overscan: smallWindow ? 1 : 2, scrollMargin: margin,
     // The transcript owns bottom-following, including the normal-flow tail.
     // Use key-based anchoring for prepended history while reading older rows.
     anchorTo: virtual && !following.current ? 'end' : 'start', followOnAppend: false, rangeExtractor,
   })
   const cancel = useCallback(() => { locating.current = false; setDestination(null) }, [])
   useImperativeHandle(navigationRef, () => ({
-    locate(key, messageId) {
+    locate(key, messageId, offset = 12, resolve) {
       if (!active || !items.some(item => itemKey(item) === key)) return
       following.current = false
       locating.current = true
-      setDestination({ key, messageId })
+      setDestination({ key, messageId, offset, resolve })
     }, cancel, isLocating: () => locating.current,
   }), [active, items, itemKey, following, cancel])
   useLayoutEffect(() => {
@@ -93,9 +100,9 @@ export function VirtualHistory<T>({ items, itemKey, renderItem, scrollRef, follo
       cancelAnimationFrame(frame)
       frame = requestAnimationFrame(() => {
         if (!locating.current) return
-        const message = root.querySelector<HTMLElement>(`[data-user-message="${CSS.escape(destination.messageId)}"]`)
+        const message = destination.resolve ? destination.resolve(root) : root.querySelector<HTMLElement>(`[data-user-message="${CSS.escape(destination.messageId)}"]`)
         if (!message) return
-        const delta = message.getBoundingClientRect().top - scroll.getBoundingClientRect().top - 12
+        const delta = message.getBoundingClientRect().top - scroll.getBoundingClientRect().top - destination.offset
         if (Math.abs(delta) > 1) scroll.scrollTop += delta
       })
     }

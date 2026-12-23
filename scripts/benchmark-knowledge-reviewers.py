@@ -1,5 +1,5 @@
 """Pinned, offline evidence-review comparison. No production knowledge writes.
-Note: see .agents/notes/knowledge/requirements/unified-memory-laya-primary.md
+see weave:knowledge
 """
 import argparse
 from collections import Counter

@@ -1,4 +1,4 @@
-// .agents/notes/plugins/integrations/module.md
+// weave:plugins-integrations
 import { useEffect, useState } from 'react'
 import { ArrowUpRight, ChevronRight, FileText, FilePlus2, MessagesSquare, Search, BookOpen, Network } from 'lucide-react'
 import { Button, Input, Textarea, SettingsRow, SettingsSection, SettingsSurface, settingsStyles } from '@janusx/ui'

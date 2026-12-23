@@ -1,4 +1,4 @@
-// Note: host entry migration — see .agents/notes/blueprint/blueprint-official-plugin.md
+// host entry migration — see weave:blueprint-install
 import React from 'react'
 import { createRoot } from 'react-dom/client'
 import { useWorkspaceSidebar } from '../../../src/renderer/src/hooks/useWorkspaceSidebar'

@@ -8,11 +8,6 @@ import {
   THEME_CHANNELS,
 } from '../../src/shared/ipc/theme'
 import {
-  getMonacoThemeName,
-  JANUSX_DARK_THEME_NAME,
-  JANUSX_PLANCHE_THEME_NAME,
-} from '../../src/renderer/src/lib/monaco-theme'
-import {
   getTerminalDefaultColors,
   getXtermPalette,
   createTerminalColorQueryResponder,
@@ -68,9 +63,9 @@ describe('planche theme contract', () => {
     expect(THEME_CHANNELS.changed).toBe('theme:changed')
   })
 
-  it('routes monaco theme names with dark fallback', () => {
-    expect(getMonacoThemeName('planche')).toBe(JANUSX_PLANCHE_THEME_NAME)
-    expect(getMonacoThemeName('dark')).toBe(JANUSX_DARK_THEME_NAME)
+  it('routes the editor palette through the active theme', () => {
+    expect(getThemeDefinition('planche').editor['editor.background']).toBe('#EFE4C5')
+    expect(getThemeDefinition('unknown').editor).toBe(getThemeDefinition('dark').editor)
   })
 
   it('returns paper/ink for planche terminal probes and dark otherwise', () => {
@@ -138,15 +133,15 @@ describe('planche theme contract', () => {
       'components/viewers/PreviewModeToggle.tsx',
       'components/viewers/ImageViewer.tsx',
       'components/viewers/BinaryInfo.tsx',
-      'components/viewers/MonacoViewer.tsx',
+      'components/viewers/EditorSurface.tsx',
       'components/FileViewerContent.tsx',
       'components/FileEditor.tsx',
     ]) {
       const source = read(viewer)
       expect(source, viewer).not.toMatch(/color:\s*'#(fff|d4d4d4|ddd|eee|aaa|888|777|555|666)'/)
     }
-    // Monaco 加载态/容器/错误浮层不写字面量色（preview-editor-display-style 外壳收敛）
-    expect(read('components/viewers/MonacoViewer.tsx')).not.toMatch(/(background|borderColor):\s*'#/)
+    // CodeMirror 加载态/容器/错误浮层不写字面量色（preview-editor-display-style 外壳收敛）
+    expect(read('components/viewers/EditorSurface.tsx')).not.toMatch(/(background|borderColor):\s*'#/)
     // Keep editor toolbar actions on the shared theme controls.
     const shellEditor = read('components/StandaloneFileEditor.tsx')
     expect(shellEditor).toContain('<ViewerAction variant="tab"')
@@ -187,17 +182,12 @@ describe('planche theme contract', () => {
     // diff 呈现同源（preview-editor-display-style C/D）：文件窗口复用 DiffCounts，行号染色走 decoration；
     // 变更竖条经视觉复核撤除——文件预览界面不得出现竖线
     expect(read('components/StandaloneFileEditor.tsx')).toContain('<DiffCounts')
-    expect(hovers).toContain('.diff-num-add')
-    expect(hovers).not.toContain('diff-bar')
-    expect(read('components/viewers/MonacoViewer.tsx')).toContain('lineNumberClassName')
-    expect(read('components/viewers/MonacoViewer.tsx')).not.toContain('linesDecorationsClassName')
-    // 竖线零容忍：缩进/括号参考线禁用（文件编辑界面不得出现竖线）
-    expect(read('components/viewers/MonacoViewer.tsx')).toContain('indentation: false')
-    // 无工程上下文的 TS/JS 语义假错误不显示；标签条滚动条隐藏由滚轮控制
-    expect(read('components/viewers/MonacoViewer.tsx')).toContain('noSemanticValidation: true')
-    // 黄框防回潮：Unicode 可疑字符高亮（全角标点金色边框盒）整项关闭
-    expect(read('components/viewers/MonacoViewer.tsx')).toContain(
-      'unicodeHighlight: { nonBasicASCII: false, invisibleCharacters: false, ambiguousCharacters: false }')
+    const editor = read('components/viewers/editor.css')
+    expect(editor).toContain('.cm-number-added')
+    expect(editor).toContain('.cm-number-removed')
+    expect(read('lib/editor/diff.ts')).toContain('gutter: false')
+    expect(read('lib/editor/language.ts')).toContain('type.isError')
+    expect(read('lib/editor/runtime.ts')).not.toContain('indentationMarkers')
     expect(shellEditor).toContain('scrollbar="hidden"')
     // 标签条滚轮横向滚 + 选中 tab 自动入视口：文件窗口与工作台 pane 条同规
     expect(shellEditor).toContain('attachWheelScrollX')
@@ -209,10 +199,10 @@ describe('planche theme contract', () => {
     expect(css).toContain('--shell-diff-add: #2E6B5E')
     // 右 Dock 面板 + 左栏：文字走 shell 令牌，不再硬编码白/灰字
     for (const panel of [
-      'components/SessionPanel.tsx',
+      'components/SessionPanel.module.css',
       'components/GitPanel.module.css',
-      'components/FileExplorerTool.tsx',
-      'components/TurnChangeIsland.tsx',
+      'components/file-tree/file-tree.module.css',
+      'components/TurnChangeIsland.css',
       'components/Sidebar.tsx',
       'components/WorktreeDialogs.tsx',
     ]) {
@@ -226,22 +216,16 @@ describe('planche theme contract', () => {
     for (const hex of ['#d4d4d4', '#ddd', '#e06c75', '#4ec9b0']) {
       expect(session, hex).not.toContain(`'${hex}'`)
     }
-    expect(read('components/SessionContinueDialog.tsx')).toContain('var(--shell-diff-del)')
-    // Card edges and selected surfaces stay legible on both paper and dark themes.
+    expect(read('components/SessionContinueDialog.tsx')).toContain('role="alert"')
+    expect(read('components/SessionPanel.module.css')).toContain('.dialogBody [role=alert] { color: var(--status-danger)')
+    // The session list uses the same selection, hover and focus tokens in every theme.
     const sessionMod = read('components/SessionPanel.module.css')
     expect(sessionMod).toContain('background: var(--shell-canvas)')
     expect(sessionMod).not.toContain('#E8E6E2')
-    expect(sessionMod).toContain('--session-card-surface: var(--shell-card)')
-    expect(sessionMod).toMatch(/--session-card-surface:.*var\(--tool-card\).*var\(--shell-active\)/)
-    expect(sessionMod).toMatch(/\.cardSurface \{[^}]*border: 1px solid var\(--shell-border\)/s)
-    expect(sessionMod).toContain('background: var(--session-card-surface)')
-    expect(sessionMod).toContain('color-mix(in srgb, var(--session-card-surface) var(--session-sheet-base-weight), var(--shell-text))')
-    expect(sessionMod).not.toContain(":global([data-theme='dark']) .sheet")
-    expect(getThemeDefinition('planche').tokens['session-sheet-base-weight']).toBe('84%')
-    expect(getThemeDefinition('dark').tokens['session-sheet-base-weight']).toBe('96%')
-    expect(sessionMod).toContain(".cardHeader[aria-expanded='true'] .foldIcon")
-    expect(sessionMod).toContain('.cardHeader:focus-visible')
-    expect(sessionMod).toContain('var(--shell-accent-border)')
+    expect(sessionMod).toMatch(/\.row\[aria-current\] \{[^}]*background: var\(--shell-active\)/)
+    expect(sessionMod).toMatch(/\.row:hover \{[^}]*background: var\(--shell-hover\)/)
+    expect(sessionMod).toMatch(/button:focus-visible \{[^}]*outline: 1px solid var\(--shell-muted\)/)
+    expect(sessionMod).toContain('border: 1px solid var(--shell-border)')
     expect(session).not.toMatch(/background: 'rgba\(255,\s*255,\s*255/)
     expect(session).not.toMatch(/background: 'rgba\(0,\s*0,\s*0,\s*0\.[1-5]\d\)'/)
     expect(session).not.toMatch(/(solid|dashed) rgba\(255,\s*255,\s*255/)

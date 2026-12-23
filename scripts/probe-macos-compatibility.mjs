@@ -1,5 +1,5 @@
 // Windows-hosted source diagnostics; never a substitute for a macOS installation test.
-// Note: .agents/notes/desktop/macos-compatibility.md
+// weave:desktop-platforms
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { EventEmitter } from 'node:events'

@@ -1,4 +1,4 @@
-// Note: .agents/notes/workbench/browser/browser-control.md
+// weave:workbench-browser-control
 import { readFile } from 'node:fs/promises'
 import type { Tool } from '@modelcontextprotocol/sdk/types.js'
 
@@ -13,7 +13,7 @@ export async function connectBrowserTerminal(file: string, client: string, root 
     if (!response.ok) throw new Error(result.error ?? 'JanusX browser unavailable; open JanusX and reconnect the MCP')
     return result
   }
-  const { session, tools } = await request('/connect', { client, root })
+  const { session, tools } = await request('/connect', { client, root, preview: process.env.JANUSX_HOOK_PREVIEW })
   const heartbeat = setInterval(() => { void request('/heartbeat', { session }).catch(() => {}) }, 15000)
   heartbeat.unref()
   return { tools,

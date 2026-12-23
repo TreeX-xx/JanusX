@@ -3,7 +3,7 @@ import { readObservationRevocationBarrier } from './observation-revocation-barri
 import { replacementHash } from './fact-conflicts'
 import { reviewedFactHash } from './profile-projection'
 import { factScope } from './memory-evidence'
-// Note: user-scope recall with independent budget behind the shell seam — see .agents/notes/knowledge/user-recall-m2.md
+// user-scope recall with independent budget behind the shell seam — see weave:knowledge-recall
 /**
  * @file User recall service (M2).
  * @description Person-scoped recall beside project memory. Searches user facts

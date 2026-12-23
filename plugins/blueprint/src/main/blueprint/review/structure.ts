@@ -1,4 +1,4 @@
-// Note: deterministic format results include files without usable identities — see .agents/notes/blueprint/review/note-content-review.md
+// deterministic format results include files without usable identities — see weave:blueprint-review-review-scope
 import type { NoteReadSnapshot } from '@janus-agent/harness-node'
 import type { NoteStructureIssue, NoteStructureReview } from '../../../shared/blueprint-review'
 

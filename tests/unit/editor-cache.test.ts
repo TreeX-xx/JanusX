@@ -18,7 +18,7 @@ function deferred<T>() {
 describe('bounded editor disk snapshot cache', () => {
   beforeEach(() => {
     invalidateEditorFileCache()
-    useEditorStore.setState({ openFiles: [], activeFileId: null, isVisible: false })
+    useEditorStore.setState({ workspacePath: null, sessions: {}, openFiles: [], activeFileId: null, isVisible: false })
     vi.stubGlobal('window', { electron: { file: {
       stat: vi.fn(async () => ({ size: 96 * 1024 * 1024, mtime: 1 })),
       read: vi.fn(async (path: string) => ({ content: `disk:${path}`, mtime: 1 })),
@@ -28,6 +28,140 @@ describe('bounded editor disk snapshot cache', () => {
   })
   const setMemorySaver = (memorySaver: boolean) => useThemeStore.setState(s => ({ preferences: { ...s.preferences, memorySaver } }))
   afterEach(() => { setMemorySaver(false); vi.restoreAllMocks(); vi.unstubAllGlobals() })
+
+  it('clears dirty state on undo to the last persisted contents and tracks edits during save', async () => {
+    await editor().openFile(path('undo'), workspace)
+    const { content, id } = file()
+    editor().updateContent(id, 'draft')
+    editor().updateContent(id, content)
+    expect(file().isDirty).toBe(false)
+    editor().updateContent(id, 'saved')
+    const write = deferred<{ success: true; version: string }>()
+    vi.mocked(window.electron.file.save).mockReturnValueOnce(write.promise)
+    const saving = editor().saveFile(id)
+    editor().updateContent(id, 'saved + changes')
+    write.resolve({ success: true, version: 'new' })
+    expect(await saving).toBe(true)
+    expect(file().isDirty).toBe(true)
+    editor().updateContent(id, 'saved')
+    expect(file().isDirty).toBe(false)
+  })
+
+  it('does not discard plugin ownership on duplicate watch events after a save', async () => {
+    const name = path('plugin-host')
+    vi.mocked(window.electron.file.read).mockResolvedValueOnce({ content: 'base', version: 'old', mtime: 1 })
+      .mockResolvedValueOnce({ content: 'saved', version: 'next', mtime: 123 })
+    vi.mocked(window.electron.file.save).mockResolvedValueOnce({ success: true, version: 'next' })
+    await editor().openFile(name, workspace)
+    const draft = editor().accessPluginDraft(file().id, 'viewer', 'base', 'old', { text: 'saved', expectedRevision: 0 })
+    expect(draft?.dirty).toBe(true)
+    expect(await editor().saveFile(file().id)).toBe(true)
+    const saved = file()
+    await editor().reloadOpenFile(name)
+    expect(file()).toBe(saved)
+    expect(file()).toMatchObject({ pluginDraftSession: true, pluginDraftViewer: 'viewer', isDirty: false })
+  })
+
+  it('keeps nested Windows Git paths relative across terminal, tree and rename spellings', async () => {
+    const root = 'F:\\Tree Workspace\\Project\\'
+    const source = 'f:/tree workspace/project/src/Worker.ts'
+    await editor().openFile(source, root)
+    expect(file()).toMatchObject({ path: 'src/Worker.ts', absolutePath: source })
+    await editor().openFile(root + 'src\\Worker.ts', root)
+    expect(editor().openFiles).toHaveLength(1)
+    remapEditorPaths(root + 'src', root + 'lib', root)
+    expect(file().path).toBe('lib/Worker.ts')
+    await editor().openFile('F:/Tree Workspace/Project2/src/Worker.ts', root)
+    expect(editor().openFiles.at(-1)?.path).toBe('F:/Tree Workspace/Project2/src/Worker.ts')
+    await editor().openFile('F:/Root/example.txt', 'F:\\')
+    expect(file().path).toBe('Root/example.txt')
+  })
+
+  it('keeps a version-matched draft clean of warnings during an unrelated batched refresh', async () => {
+    const name = path('draft')
+    const read = vi.mocked(window.electron.file.read)
+    read.mockResolvedValue({ content: 'base', version: 'one' })
+    await editor().openFile(name, workspace)
+    const id = file().id
+    editor().updateContent(id, 'draft')
+    const draft = file()
+    await editor().reloadOpenFiles(workspace, null)
+    expect(file()).toBe(draft)
+    expect(file().externalChanged).toBeFalsy()
+    editor().updateContent(id, 'base')
+    expect(file().isDirty).toBe(false)
+
+    editor().updateContent(id, 'second draft')
+    read.mockResolvedValue({ content: 'new disk', version: 'two' })
+    await editor().reloadOpenFiles(workspace, null)
+    expect(file()).toMatchObject({ content: 'second draft', externalChanged: true, isDirty: true, saveConflict: false })
+    await editor().reviewDisk(id)
+    expect(file()).toMatchObject({ saveConflict: true, conflictDisk: { text: 'new disk', version: 'two' } })
+  })
+
+  it('coalesces a watch burst without applying an intermediate read or losing a parked worktree', async () => {
+    const name = path('slow-disk')
+    const pending = deferred<{ content: string; version: string }>()
+    const read = vi.mocked(window.electron.file.read)
+    read.mockResolvedValueOnce({ content: 'base', version: 'one' })
+      .mockReturnValueOnce(pending.promise)
+      .mockResolvedValue({ content: 'latest', version: 'three' })
+    await editor().openFile(name, workspace)
+    const observe = () => {
+      invalidateEditorFileCache(name)
+      return editor().reloadOpenFiles(workspace, name)
+    }
+    const seen: string[] = []
+    const unsubscribe = useEditorStore.subscribe(state => {
+      const shown = state.openFiles[0] ?? state.sessions[getEditorFileId(workspace)]?.files[0]
+      if (shown) seen.push(shown.content)
+    })
+    try {
+      const all = Array.from({ length: 100 }, observe)
+      expect(read).toHaveBeenCalledTimes(2)
+      editor().switchScope('C:/another')
+      pending.resolve({ content: 'stale', version: 'two' })
+      await Promise.all(all)
+      expect(read).toHaveBeenCalledTimes(3)
+      expect(editor().openFiles).toHaveLength(0)
+      editor().switchScope(workspace)
+      expect(file()).toMatchObject({ content: 'latest', saveVersion: 'three' })
+      expect(seen).not.toContain('stale')
+    } finally {
+      unsubscribe()
+    }
+  })
+
+  it('drops a queued watch read for a closed tab without targeting its replacement', async () => {
+    const name = path('reopen')
+    const pending = deferred<{ content: string }>()
+    const read = vi.mocked(window.electron.file.read)
+    read.mockResolvedValueOnce({ content: 'base' }).mockReturnValueOnce(pending.promise)
+      .mockResolvedValueOnce({ content: 'reopened' })
+    await editor().openFile(name, workspace)
+    const reading = editor().reloadOpenFiles(workspace, name)
+    const queued = editor().reloadOpenFiles(workspace, name)
+    editor().closeFile(file().id)
+    await editor().openFile(name, workspace)
+    pending.resolve({ content: 'stale' })
+    await Promise.all([reading, queued])
+    expect(read).toHaveBeenCalledTimes(3)
+    expect(file().content).toBe('reopened')
+  })
+
+  it('routes a line jump to the original tab without switching back after a slow read', async () => {
+    const read = deferred<{ content: string }>()
+    vi.mocked(window.electron.file.read).mockReturnValueOnce(read.promise)
+    const location = { lineNumber: 12, column: 3 }
+    const pending = editor().acceptDelivery({ workspacePath: workspace, filePath: path('jump'), location })
+    expect(file().viewState?.revealPosition).toEqual(location)
+    editor().switchScope('C:/elsewhere')
+    read.resolve({ content: 'read later' })
+    await pending
+    expect(editor().openFiles).toEqual([])
+    editor().switchScope(workspace)
+    expect(file()).toMatchObject({ content: 'read later', isLoading: false, viewState: { revealPosition: location } })
+  })
 
   it('opens WebM using metadata only and keeps the player read-only', async () => {
     const clip = `${workspace}/clip.WEBM`
@@ -74,12 +208,80 @@ describe('bounded editor disk snapshot cache', () => {
     const remote = root + '/%E4%BD%A0%E5%A5%BD.ts'
     vi.mocked(window.electron.file.read).mockResolvedValue({ content: 'before', version: 'a'.repeat(64) })
     await editor().openFile(remote, root)
-    expect(file().name).toBe('你好.ts')
+    expect(file()).toMatchObject({ name: '你好.ts', path: '你好.ts' })
     editor().closeFile(file().id)
     await editor().openFile(remote, root)
     editor().updateContent(file().id, 'after')
     await editor().saveFile(file().id)
     expect(window.electron.file.save).toHaveBeenCalledWith(remote, 'after', 'a'.repeat(64))
+  })
+
+  it('keeps a local BOM and the latest baseline through reload, save, close and reopen', async () => {
+    const name = path('bom')
+    vi.mocked(window.electron.file.read).mockResolvedValueOnce({ content: 'first', version: 'a' })
+      .mockResolvedValueOnce({ content: '\uFEFFsecond\r\n', version: 'b' })
+    await editor().openFile(name, workspace)
+    const id = file().id
+    await editor().reloadOpenFile(name)
+    expect(file()).toMatchObject({ content: 'second\r\n', saveVersion: 'b', utf8Bom: true })
+    vi.mocked(window.electron.file.save).mockResolvedValueOnce({ success: true, version: 'c', size: 10 })
+    editor().updateContent(id, 'third\r\n')
+    await editor().saveFile(id)
+    expect(window.electron.file.save).toHaveBeenCalledWith(name, '\uFEFFthird\r\n', 'b')
+    editor().closeFile(id)
+    await editor().openFile(name, workspace)
+    expect(file()).toMatchObject({ content: 'third\r\n', utf8Bom: true, size: 10, saveVersion: 'c' })
+    editor().updateContent(id, 'fourth')
+    await editor().saveFile(id)
+    expect(window.electron.file.save).toHaveBeenLastCalledWith(name, '\uFEFFfourth', 'c')
+  })
+
+  it('does not replace a draft before review, even if the reviewed save fails and Ctrl+S is retried', async () => {
+    const name = path('conflict')
+    vi.mocked(window.electron.file.read).mockResolvedValueOnce({ content: 'one', version: 'v1' })
+    await editor().openFile(name, workspace)
+    const id = file().id
+    editor().updateContent(id, 'mine')
+    await editor().reloadOpenFile(name)
+    const save = vi.mocked(window.electron.file.save)
+    save.mockResolvedValueOnce({ conflict: true, current: { text: '\uFEFFtwo', version: 'v2' } })
+    expect(await editor().saveFile(id)).toBe(false)
+    expect(file()).toMatchObject({ content: 'mine', saveVersion: 'v1', conflictDisk: { text: 'two', version: 'v2' } })
+    save.mockResolvedValueOnce({ error: 'Full' })
+    expect(await editor().saveReviewedConflict(id, 'v2')).toBe(false)
+    expect(save).toHaveBeenLastCalledWith(name, '\uFEFFmine', 'v2')
+    expect(file()).toMatchObject({ saveError: 'Full', saveVersion: 'v1', isDirty: true })
+    expect(await editor().saveFile(id)).toBe(false)
+    expect(save).toHaveBeenCalledTimes(2)
+    vi.mocked(window.electron.file.read).mockResolvedValue({ content: 'three', version: 'v3' })
+    await editor().reviewDisk(id)
+    expect(file()).toMatchObject({ content: 'mine', conflictDisk: { text: 'three', version: 'v3' } })
+    await editor().reviewDisk(id, true)
+    expect(file()).toMatchObject({ isDirty: false, content: 'three', saveVersion: 'v3', saveConflict: false })
+  })
+
+  it('allows cursor updates during reads and never applies a stale response to another tab for the same path', async () => {
+    const name = path('reopened')
+    const read = deferred<{ content: string }>()
+    vi.mocked(window.electron.file.read).mockReturnValueOnce(read.promise)
+    const opening = editor().openFile(name, workspace)
+    const id = file().id
+    editor().updateViewState(id, { scrollTop: 40 })
+    expect(await editor().saveFile(id)).toBe(false)
+    expect(window.electron.file.save).not.toHaveBeenCalled()
+    read.resolve({ content: 'original' })
+    await opening
+    expect(file()).toMatchObject({ isLoading: false, content: 'original', viewState: { scrollTop: 40 } })
+    editor().updateContent(id, 'first')
+    const save = deferred<{ success: boolean; version: string }>()
+    vi.mocked(window.electron.file.save).mockReturnValueOnce(save.promise)
+    const saving = editor().saveFile(id)
+    editor().closeFile(id)
+    await editor().openFile(name, workspace)
+    editor().updateContent(id, 'second')
+    save.resolve({ success: true, version: 'v1' })
+    await saving
+    expect(file()).toMatchObject({ content: 'second', isDirty: true, saveVersion: undefined })
   })
 
   it('reuses a small clean closed file and the newly saved content', async () => {

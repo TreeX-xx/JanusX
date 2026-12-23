@@ -1,6 +1,6 @@
 import { configService } from '../config/service'
 
-// Note: switches govern behavior as well as entry visibility — see .agents/notes/knowledge/memory-domain-controls.md
+// switches govern behavior as well as entry visibility — see weave:knowledge-memory-scope
 export async function memoryDomainPolicy() {
   const [features, personal] = await Promise.all([
     configService.getExperimentalFeatures(), configService.getPersonalMemorySettings(),

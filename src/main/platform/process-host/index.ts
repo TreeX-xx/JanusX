@@ -1,4 +1,4 @@
-// Note: .agents/notes/desktop/platform-runtime-boundaries.md
+// weave:desktop-platforms
 import { stopProcessTree } from '../../shutdown/process-tree'
 import { createProcessHost, requireProcessSuccess, type ProcessOptions } from './core'
 import { localRuntimeContext } from '../runtime-context'

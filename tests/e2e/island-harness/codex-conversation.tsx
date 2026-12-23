@@ -204,6 +204,7 @@ Object.assign(window.electron.terminal, {
         state.items = state.items.slice(0, target); state.plans = []
         if (editAfterRevertFailure) { state.connection = 'disconnected'; publish(); throw new Error('Edit delivery could not be confirmed') }
       }
+      state.codexPredictionTurnId = undefined
       state.turnId = `turn-${calls.sends.length}`; state.turnStartedAt = Date.now();
       state.items.push({ id: `user-${calls.sends.length}`, receivedAt: Date.now(), turnId: state.turnId, type: 'userMessage', text: command.text, status: 'completed' }, { id: `answer-${calls.sends.length}`, receivedAt: Date.now(), turnId: state.turnId, type: 'agentMessage', text: '', status: 'inProgress' })
     } else if (command.type === 'approve') { calls.approvals.push(command.decision); state.approvals = [] }
@@ -228,7 +229,7 @@ export const codexWindow = Object.assign(window, { codexFixture: {
     state.codexUpdatePrompt = active ? { id: 'update-fixture', versions: { current: '0.169.0', latest: '0.170.0' } } : undefined
     publish()
   },
-  pagedTurnAttachments: () => {
+  pagedTurnAttachments: (answer = 'Archived answer') => {
     const oldRows: ConversationHistoryItem[] = [
       { id: 'older:prompt', turnId: 'older', type: 'userMessage', text: 'Archived request', textLength: 16, status: 'completed' },
       { id: 'older:thinking', turnId: 'older', type: 'reasoning', text: 'Compare the earlier changes.', textLength: 28, status: 'completed' },
@@ -236,7 +237,7 @@ export const codexWindow = Object.assign(window, { codexFixture: {
       { id: 'older:command', turnId: 'older', type: 'commandExecution', activity: 'git diff', text: 'Tool output preview', textLength: archiveBody.length, truncated: true, status: 'completed' },
       { id: 'older:edit', turnId: 'older', type: 'fileChange', text: '', textLength: 0, status: 'completed',
         files: [{ path: 'src/archived.ts', diff: '@@ -1 +1 @@\n-old\n+archived' }] },
-      { id: 'older:answer', turnId: 'older', type: 'agentMessage', phase: 'final_answer', text: 'Archived answer', textLength: 15, status: 'completed' },
+      { id: 'older:answer', turnId: 'older', type: 'agentMessage', phase: 'final_answer', text: answer, textLength: answer.length, status: 'completed' },
     ]
     const latest: ConversationHistoryItem = { id: 'recent:answer', turnId: 'recent', type: 'agentMessage', text: 'Newest answer', textLength: 13, status: 'completed' }
     window.electron.terminal.conversationHistory = async (id, request) => request.type === 'text' ? archiveRead(id, request) : ({
@@ -267,6 +268,15 @@ export const codexWindow = Object.assign(window, { codexFixture: {
   holdArchive: () => { archiveGate = new Promise(resolve => { releaseArchive = resolve }) },
   releaseArchive: () => { releaseArchive?.(); archiveGate = undefined },
   changeThread: () => { state.threadId = 'replacement-thread'; state.items = []; state.truncated = false; state.controlEpoch++; publish() },
+  largeModelCatalog: () => {
+    state.models = Array.from({ length: 15 }, (_, index) => {
+      const provider = { id: 'gateway-' + index, name: 'Gateway ' + index }
+      return ['gpt-5', 'claude-opus', 'gemini-pro', 'gpt-4', 'claude-sonnet', 'qwen-3', 'deepseek-v3', 'local'].map(displayName => ({
+        model: provider.id + '/' + displayName, displayName, provider, description: '', defaultEffort: null, efforts: [],
+      }))
+    }).flat()
+    state.model = state.models[0].model; state.effort = null; publish()
+  },
   providerModels: (duplicateName = false) => {
     state.models = [
       ['opencode-go', 'OpenCode Go', 'shared', 'Shared model'],
@@ -413,6 +423,7 @@ export const codexWindow = Object.assign(window, { codexFixture: {
   finish: () => {
     const answer = state.items.filter(item => item.type === 'agentMessage').at(-1)!
     state.turnDurations = { ...state.turnDurations, [answer.turnId]: Date.now() - state.turnStartedAt! }
+    if (state.engine === 'codex' && state.turnId) state.codexPredictionTurnId = state.turnId
     state.turnStartedAt = undefined; state.turnId = null; answer.status = 'completed'; publish()
   },
   fileApproval: () => {
@@ -450,9 +461,10 @@ export const codexWindow = Object.assign(window, { codexFixture: {
   workApproval: () => {
     state.approvals = [{ id: 42, itemId: 'work-read', kind: 'command', description: 'Allow workspace inspection' }]; publish()
   },
-  progressSnapshot: (snapshot: Pick<ConversationSnapshot, 'items' | 'turnId' | 'turnStartedAt' | 'retry' | 'needsTerminal'> & Partial<Pick<ConversationSnapshot, 'approvals'>>) => {
+  progressSnapshot: (snapshot: Pick<ConversationSnapshot, 'items' | 'turnId' | 'turnStartedAt' | 'retry' | 'needsTerminal'> & Partial<Pick<ConversationSnapshot, 'approvals' | 'questions'>>) => {
     state.items = structuredClone(snapshot.items); state.turnId = snapshot.turnId; state.turnStartedAt = snapshot.turnStartedAt
     state.retry = snapshot.retry; state.needsTerminal = snapshot.needsTerminal
+    state.questions = structuredClone(snapshot.questions ?? [])
     state.approvals = structuredClone(snapshot.approvals ?? []); state.plans = []; state.connection = 'ready'; publish()
   },
   workTruncated: (kind: 'history' | 'output' | 'unknown') => {

@@ -1,9 +1,10 @@
-import { ScrollArea } from '@janusx/ui'
+import { DictationButton } from './DictationButton'
+import { Button, ScrollArea } from '@janusx/ui'
 import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { ThemedTooltip } from './ui/ThemedTooltip'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
-import { ArrowUp, ChevronDown, CornerDownLeft, LoaderCircle, MessageSquareText, MessagesSquare, PanelRightClose, Quote, Square, X } from 'lucide-react'
+import { ArrowUp, ChevronDown, CornerDownLeft, LoaderCircle, MessageSquareText, MessagesSquare, PanelRightClose, PanelRightOpen, Quote, Square, X } from 'lucide-react'
 import type { ConversationSnapshot } from '../../../shared/conversation-display'
 import { askSideChat, editSideChat, openSideChat, sameSideChatOwner, sideChatContextId, stopSideChat, useSideChats, type SideChatOwner, type SideChatSource } from '../stores/conversation-side-chat'
 import { ConversationInput, moveInputHistory, type ConversationInputHandle } from './ConversationInput'
@@ -24,7 +25,8 @@ function Source({ source }: { source: SideChatSource }) {
   </details><p className={styles.excerpt}>{source.text}</p></div>
 }
 
-export function ConversationSideChat({ owner, snapshot, workspacePath, visible, focused, header, main, input, canReturn, returnToMain }: {
+export function ConversationSideChat({ owner, snapshot, workspacePath, visible, focused, header, main, input, canReturn, returnToMain, pinSelection }: {
+  pinSelection: () => void
   owner: SideChatOwner; snapshot: ConversationSnapshot; visible: boolean; focused: boolean; header: HTMLElement
   workspacePath?: string
   main: RefObject<HTMLDivElement>; input: RefObject<ConversationInputHandle>; canReturn: boolean; returnToMain: (text: string) => boolean
@@ -35,11 +37,13 @@ export function ConversationSideChat({ owner, snapshot, workspacePath, visible, 
     const entry = state.chats[owner.terminalId]
     return entry && sameSideChatOwner(owner, entry.owner) ? entry : undefined
   })
-  const open = !!chat?.open && visible
+  const allowChat = snapshot.engine !== 'agy'
+  const open = allowChat && !!chat?.open && visible
   const panelMotion = useAnimatedOpen(open, 180)
   const [candidate, setCandidate] = useState<ReturnType<typeof selectedSideChatSource>>()
   const [returnError, setReturnError] = useState(false)
   const editor = useRef<ConversationInputHandle>(null)
+  const submitButton = useRef<HTMLButtonElement>(null)
   const historyCursor = useRef(new InputHistoryCursor())
   const contextId = sideChatContextId(owner.terminalId)
   const references = useConversationContext(state => state.entries[contextId]) ?? []
@@ -125,15 +129,21 @@ export function ConversationSideChat({ owner, snapshot, workspacePath, visible, 
     else setReturnError(true)
   }
   if (!visible) return null
+  const canPin = candidate?.canPin
   return <>
-    {createPortal(<ThemedTooltip label={t(open ? 'sideChat.close' : 'sideChat.open')} placement="bottom">
+    {allowChat && createPortal(<ThemedTooltip label={t(open ? 'sideChat.close' : 'sideChat.open')} placement="bottom">
       <button type="button" ref={launcher} aria-label={t('sideChat.title')} aria-expanded={open} aria-controls={open ? id : undefined}
-        onMouseDown={e => e.preventDefault()} onClick={() => open ? close() : show(candidate?.source)}>
+        onMouseDown={e => e.preventDefault()} onClick={() => open ? close() : show(candidate?.source.text.trim() ? candidate.source : undefined)}>
         <MessagesSquare aria-hidden="true" />
       </button>
     </ThemedTooltip>, header)}
-    {candidate && <button type="button" className={styles.askSelection} style={{ left: candidate.left, top: candidate.top }}
-      onMouseDown={e => e.preventDefault()} onClick={() => show(candidate.source)}><MessageSquareText size={14} />{t('sideChat.askSelection')}</button>}
+    {candidate && (allowChat || canPin) && <div className={styles.askSelection} role="group"
+      style={{ left: candidate.left, top: candidate.top }} onMouseDown={e => e.preventDefault()}>
+      {allowChat && candidate.source.text.trim() && <button type="button" onClick={() => show(candidate.source)}><MessageSquareText size={14} />{t('sideChat.askSelection')}</button>}
+      {canPin && <Button variant="plain" title={t('clips.hint')} onClick={() => { pinSelection(); setCandidate(undefined) }}>
+        <PanelRightOpen size={14} />{t('clips.pin')}
+      </Button>}
+    </div>}
     {panelMotion.rendered && chat && <aside id={id} className={styles.panel} data-side-chat-open={open ? '' : undefined}
       data-visible={open && panelMotion.visible} aria-hidden={!open} {...(!open ? { inert: '' } : {})} aria-label={t('sideChat.title')}
       onKeyDown={e => { if (e.key === 'Escape' && !e.nativeEvent.isComposing && e.keyCode !== 229) { e.preventDefault(); e.stopPropagation(); close() } }}>
@@ -148,7 +158,7 @@ export function ConversationSideChat({ owner, snapshot, workspacePath, visible, 
           <div className={styles.question}>{turn.source && <Source source={turn.source} />}<p>{turn.question}</p></div>
           <div className={styles.model}>{turn.status === 'streaming' ? <LoaderCircle className={styles.spin} size={12} aria-hidden="true" /> : <MessageSquareText size={12} aria-hidden="true" />}{turn.model}
             {turn.status === 'streaming' && !turn.answer && <span role="status">{t('sideChat.waitingReply')}</span>}</div>
-          {turn.answer && <div data-side-answer=""><MarkdownContent content={turn.answer} variant="conversation" workspacePath={workspacePath} streaming={turn.status === 'streaming'} /></div>}
+          {turn.answer && <div data-side-answer=""><MarkdownContent reply content={turn.answer} variant="conversation" workspacePath={workspacePath} streaming={turn.status === 'streaming'} /></div>}
           {turn.status === 'stopped' && <p className={styles.status} role="status">{t('sideChat.stopped')}</p>}
           {turn.status === 'failed' && <div role="alert" className={styles.error}>{turn.error || t('sideChat.noAnswer')}
             {turn === last && <button type="button" disabled={!canAsk} onClick={() => send(true)}>{t('sideChat.retry')}</button>}</div>}
@@ -159,7 +169,7 @@ export function ConversationSideChat({ owner, snapshot, workspacePath, visible, 
       <footer className={styles.footer}>
         {returnError && <p className={styles.error} role="alert">{t('sideChat.returnError')}</p>}
         {!canAsk && <div className={styles.setup} role="status">{t('sideChat.unavailable')}</div>}
-        <form className={styles.composer} onSubmit={e => { e.preventDefault(); send() }}>
+        <form className={styles.composer} data-dictation-composer onSubmit={e => { e.preventDefault(); send() }}>
           {chat.source && <div className={styles.pendingSource}><Source source={chat.source} />
             <button className={styles.icon} type="button" title={t('sideChat.removeSource')} aria-label={t('sideChat.removeSource')} onClick={() => editSideChat(owner, { source: undefined })}><X size={13} /></button></div>}
           <ConversationContext inputRef={editor} terminalId={contextId} workspacePath={workspacePath} references={references}
@@ -178,8 +188,10 @@ export function ConversationSideChat({ owner, snapshot, workspacePath, visible, 
                 {addControl}
                 <SideChatControls snapshot={snapshot} selection={selection} panel={panel} setPanel={setPanel} disabled={!canAsk || busy}
                   onSelect={settings => { editSideChat(owner, { settings }); editor.current?.focus() }} />
+                <DictationButton editor={editor} scope={JSON.stringify([contextId, owner.threadId])} enabled={open}
+                  sendButton={submitButton} sendDisabled={!canAsk || busy || importing || !!panel} />
                 {busy ? <button type="button" className={styles.send} aria-label={t('sideChat.stop')} title={t('sideChat.stop')} onClick={() => stopSideChat(owner)}><Square size={12} fill="currentColor" /></button>
-                  : <button type="submit" className={styles.send} aria-label={t('sideChat.send')} title={t('sideChat.send')} disabled={!canAsk || importing || !chat.draft.trim()}><ArrowUp size={16} /></button>}</div>
+                  : <button ref={submitButton} type="submit" className={styles.send} aria-label={t('sideChat.send')} title={t('sideChat.send')} disabled={!canAsk || importing || !chat.draft.trim()}><ArrowUp size={16} /></button>}</div>
             </>}
           </ConversationContext>
         </form>

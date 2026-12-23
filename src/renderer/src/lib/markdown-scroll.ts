@@ -7,7 +7,7 @@ export function rehypeMarkdownSourceBlocks() {
       if (node.type !== 'element' || !node.position) return node
       return {
         type: 'element', tagName: 'div',
-        properties: { 'data-source-line': node.position.start.line, style: 'display:flow-root' },
+        properties: { 'data-source-line': node.position.start.line },
         children: [node],
       } satisfies Element
     })

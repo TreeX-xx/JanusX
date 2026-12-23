@@ -242,6 +242,17 @@ describe('official plugin distribution boundary', () => {
     await symlink(outside, registered, 'junction')
     expect((await host.create()).snapshot().plugins[0].state).toBe('error')
   })
+  it('revalidates a disabled official package before enabling it after restart', async () => {
+    const f = await fixture(), host = await serviceFixture()
+    await host.service.installOfficial(f.archive, signer(f.release))
+    const directory = host.service.snapshot().plugins[0].source.directory
+    await host.service.dispose()
+    await writeFile(join(directory, f.manifest.contributes.views[0].entry), 'tampered')
+    const restored = await host.create()
+    expect(restored.snapshot().plugins[0]).toMatchObject({ enabled: false, state: 'disabled' })
+    await expect(restored.enable(f.manifest.id)).rejects.toMatchObject({ code: 'RESOURCE_CHANGED' })
+    expect(restored.snapshot().plugins[0].enabled).toBe(false)
+  })
   it('blocks altered installed bytes and rejects forged official registry entries', async () => {
     const f = await fixture(); const host = await serviceFixture()
     await host.service.installOfficial(f.archive, signer(f.release))

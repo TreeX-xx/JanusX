@@ -11,13 +11,13 @@
 .editor-titlebar .window-controls[data-platform='windows'] { margin-right: -8px; }
 .editor-toolbar, .viewer-toolbar {
   display: flex; flex-shrink: 0; align-items: center; gap: 8px;
-  min-width: 0; min-height: 36px; padding: 3px 8px;
-  background: var(--shell-pane-chrome); border-bottom: 1px solid var(--shell-border-soft); color: var(--shell-muted);
+  min-width: 0; min-height: 40px; padding: 4px 10px;
+  background: var(--shell-canvas); border-bottom: 1px solid var(--shell-border-soft); color: var(--shell-muted);
 }
 .editor-toolbar-slot { display: flex; align-items: center; flex: 1; min-width: 0; }
 .viewer-tool-group { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .viewer-preview-controls { display: flex; align-items: center; gap: 4px; min-width: 0; }
-.viewer-mode-group { display: flex; flex-shrink: 0; align-items: center; gap: 2px; padding: 2px; border-radius: 8px; background: var(--shell-card); }
+.viewer-mode-group { display: flex; flex-shrink: 0; align-items: center; gap: 2px; padding: 0; }
 .viewer-zoom { width: auto; min-width: 40px; font-size: 11px; font-variant-numeric: tabular-nums; padding-inline: 4px; }
 @container file-window (max-width: 480px) {
   .editor-wide-action { display: none !important; }
@@ -25,3 +25,17 @@
 
 .viewer-option { display: grid; gap: 4px; padding: 4px; color: var(--shell-muted); }
 .viewer-resource-status { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 4px 8px; color: var(--shell-muted); font-size: 12px; }
+
+.viewer-mode-group .viewer-mode {
+  min-width: 32px;
+  height: 32px;
+  flex: none;
+  white-space: nowrap;
+}
+.viewer-mode-group .viewer-mode .viewer-mode-label { display: none; font-size: 12px; }
+@container file-window (min-width: 540px) {
+  .viewer-mode-group:not(:has(~ .viewer-preview-controls)) .viewer-mode .viewer-mode-label { display: inline; }
+}
+@container file-window (min-width: 760px) {
+  .viewer-mode-group .viewer-mode .viewer-mode-label { display: inline; }
+}

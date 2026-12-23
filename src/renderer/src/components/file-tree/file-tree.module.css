@@ -2,11 +2,11 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 5px 8px;
-  margin-bottom: 1px;
-  border-radius: 4px;
+  padding: 2px 8px;
+  height: 28px;
+  border-radius: 6px;
   cursor: pointer;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--shell-muted);
   user-select: none;
   transition: background 120ms ease, color 120ms ease;
@@ -77,33 +77,22 @@
   text-decoration-thickness: 1px;
 }
 
-.gitChange {
+.statusButton {
   display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 5px;
-  flex-shrink: 0;
-  height: 14px;
-  margin-left: 6px;
-  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-  font-size: 10px;
-  font-weight: 600;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-  transition: color 120ms ease;
-}
-
-.gitStatus {
-  display: flex;
-  min-width: 14px;
-  height: 14px;
   align-items: center;
   justify-content: center;
-  padding: 0 3px;
-  border: 1px solid;
-  border-radius: 3px;
-  font-size: 9px;
-  letter-spacing: 0;
+  gap: 6px;
+  flex: none;
+  height: 24px;
+  min-width: 24px;
+  padding: 0 4px;
+  border-radius: 4px;
+  font: 500 11.5px/1 ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.statusButton:hover {
+  background: var(--shell-hover);
 }
 
 .gitAddition {
@@ -114,36 +103,30 @@
   color: var(--shell-diff-del);
 }
 
-.gitAddition,
-.gitDeletion {
-  width: 30px;
-  text-align: right;
-}
-
 .gitAggregate {
   display: flex;
-  width: 14px;
-  height: 14px;
-  flex-shrink: 0;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-end;
   gap: 3px;
-  margin-left: 6px;
-  transition: opacity 120ms ease;
+  padding-right: 4px;
+  flex: none;
+  min-width: 22px;
+  color: var(--shell-dim);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
 }
 
-.gitAggregateAddition,
-.gitAggregateDeletion {
-  width: 2px;
-  height: 8px;
-  border-radius: 1px;
-}
-
-.gitAggregateAddition {
+.gitAggregate[data-has-additions]::before,
+.gitAggregate[data-has-deletions]::after {
+  content: '';
+  order: 1;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
   background: var(--shell-diff-add);
 }
 
-.gitAggregateDeletion {
+.gitAggregate[data-has-deletions]::after {
   background: var(--shell-diff-del);
 }
 
@@ -225,25 +208,30 @@
   background: var(--shell-border);
 }
 
-.searchInput {
-  /* Note: .agents/notes/workbench/right-dock.md — theme-aware search controls. */
-  border: 1px solid var(--shell-border);
-  background: var(--shell-card);
-  outline: none;
-}
-
-.searchInput::placeholder { color: var(--shell-dim); }
-.searchInput:hover { border-color: var(--shell-muted); }
-.searchInput:focus {
-  border-color: var(--shell-accent);
-  box-shadow: 0 0 0 2px var(--shell-accent-soft);
-}
-
-.externalEditorButton {
-  border: 1px solid var(--shell-border);
-  background: transparent;
+.toolbar, .project, .project span, .searchBox {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
   color: var(--shell-muted);
+  font-size: 12px;
 }
+.toolbar { padding: 12px 12px 9px; }
+.searchBox {
+  flex: 1;
+  padding: 0 9px;
+  border: 1px solid var(--shell-border);
+  border-radius: 8px;
+  background: var(--shell-card);
+}
+.searchBox:focus-within { border-color: var(--shell-accent); }
+.searchBox svg, .project svg { flex: none; }
+.searchInput { flex: 1; width: 0; min-width: 0; height: 30px; outline: none; color: var(--shell-text); background: transparent; }
+.searchInput::placeholder { color: var(--shell-dim); }
+.project { justify-content: space-between; padding: 0 16px 6px; }
+.project strong { color: var(--shell-text); font-weight: 550; }
+.project strong, .project span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.externalEditorButton { color: var(--shell-muted); }
 
 .externalEditorButton:hover:not(:disabled) {
   background: var(--shell-hover);

@@ -1,7 +1,7 @@
 # 可选远端验证：仅在维护者手动触发时运行完整 verify 链。
 # PR 和分支 push 均不自动运行；日常验证在本地完成并记录结果。
-# Note: reproducible inputs and clean-checkout tests — see .agents/notes/desktop/release/reproducible-verification.md
-# Note: development promotion — see .agents/notes/desktop/release/development-branch.md
+# reproducible inputs and clean-checkout tests — see weave:desktop-release-build-inputs
+# development promotion — see weave:desktop-release-contributing
 name: verify
 
 on:
@@ -23,13 +23,6 @@ jobs:
         uses: actions/checkout@v4
         with:
           path: JanusX
-
-      - name: Checkout sibling WorkFlowX
-        uses: actions/checkout@v4
-        with:
-          repository: TreeX-xx/WorkFlowX
-          ref: efaf5ae7aac24362286251dc931487d5cfd2e2a5
-          path: WorkFlowX
 
       - name: Setup Node
         uses: actions/setup-node@v4
@@ -73,6 +66,15 @@ jobs:
       - name: Official plugin distribution
         working-directory: JanusX
         run: npm run plugins:distribution:test:tools
+
+      - name: Remote plugin dependencies and build
+        working-directory: JanusX
+        run: |
+          npm run plugins:remote:setup
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm run build --prefix plugins/remote
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node --test tests/plugins/remote-ssh.test.mjs
 
       - name: Independent Blueprint package and Electron carrier
         working-directory: JanusX
@@ -138,9 +140,9 @@ jobs:
         working-directory: JanusX
         run: npm run i18n:check
 
-      - name: Note check
+      - name: Weave index check
         working-directory: JanusX
-        run: npm run check:notes
+        run: npm run check:weave
 
       - name: Lint
         working-directory: JanusX

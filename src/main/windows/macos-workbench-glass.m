@@ -3,7 +3,7 @@
 #include <math.h>
 #include <node_api.h>
 
-// Note: .agents/notes/workbench/appearance/standalone-editor-initial-theme.md
+// weave:workbench-appearance-theme
 @interface JanusWorkbenchBackdrop : NSView
 @property(nonatomic, strong) NSView *material;
 @property(nonatomic) CGFloat maximumOpacity;

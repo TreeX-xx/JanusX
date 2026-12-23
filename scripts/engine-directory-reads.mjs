@@ -1,11 +1,11 @@
-// Note: .agents/notes/desktop/release/reproducible-verification.md
+// weave:desktop-release-build-inputs
 import { createHash, randomUUID } from 'node:crypto'
 import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 // Installed engine contracts and native directory readers are also used outside
 // the desktop bundle. Verify both sides of each edit and keep upstream archives intact.
-// Note: .agents/notes/terminal/cli/agy-cli-integration.md
+// weave:terminal-cli-antigravity
 const edits = [
   {
     // git check-ignore may exit before reading stdin for a non-Git workspace.

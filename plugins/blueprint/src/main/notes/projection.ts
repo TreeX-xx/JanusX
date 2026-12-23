@@ -1,4 +1,4 @@
-// Note: .agents/notes/blueprint/blueprint-official-plugin.md - blueprint projection consumes the owning Note service.
+// weave:blueprint-install - blueprint projection consumes the owning Note service.
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type { Diagnostic } from '@janus-agent/harness-core'
@@ -28,7 +28,7 @@ export interface ProjectView {
 export class BlueprintNoteProjection {
   constructor(private readonly source: BlueprintProjectionSource) {}
 
-  // Note: display only this workspace; cross-workspace references stay in the source; see .agents/notes/blueprint/workspaces/module.md
+  // display only this workspace; cross-workspace references stay in the source; see weave:blueprint-workspaces
   async projectView(root: string): Promise<ProjectView> {
     const view = await this.singleProjectView(root)
     return { ...view, blueprint: composeBlueprint({ skeleton: view.blueprint, checkouts: [], localOnly: true }) }
@@ -71,7 +71,7 @@ export class BlueprintNoteProjection {
       classification: item.classification,
       diagnostics: item.diagnostics.map((d) => ({ code: d.code, message: d.message })),
     }))
-    // Note: coverage comes from portable receipts - see .agents/notes/agent/harness/harness-execution-adapter-s8.md
+    // coverage comes from portable receipts - see weave:agent-harness
     if (index.repoId) {
       const overlay = await this.source.readCoverage(root, rev, entries, index.repoId)
       for (const node of Object.values(blueprint.nodes)) {

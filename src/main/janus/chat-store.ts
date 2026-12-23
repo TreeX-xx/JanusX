@@ -55,8 +55,8 @@ function normalizeEntry(value: unknown): JanusChatJournalEntry | null {
   }
 }
 
-// See .agents/notes/agent/superagent/superagent-interface.md#多输入话题与调度
-// and .agents/notes/workbench/long-session-performance.md for the persistence costs.
+// See weave:agent-superagent-work-items
+// and weave:workbench-long-session for the persistence costs.
 // Bound redundant revisions, never the number of user conversations.
 const COMPACT_BYTES = 8 * 1024 * 1024
 type JournalHead = Pick<JanusChatJournalEntry, 'id' | 'createdAt'> & { json: string }

@@ -1,4 +1,4 @@
-// Note: .agents/notes/desktop/application-shutdown.md
+// weave:desktop-shutdown
 let quitting = false
 
 /** Set before renderer acknowledgement or resource cleanup can run callbacks. */

@@ -494,7 +494,7 @@
   padding: 4px 0;
 }
 
-/* Note: all JanusChat hosts share themed streaming feedback — see .agents/notes/agent/janus-chat-feedback-parity.md */
+/* all JanusChat hosts share themed streaming feedback — see weave:agent-runtime */
 .janus-chat-turn-status {
   display: inline-flex;
   align-items: center;
@@ -1055,7 +1055,7 @@
 .janus-context-indicator { margin: 4px 12px; font-size: 11px; color: var(--shell-text); opacity: .85; }
 .janus-context-indicator summary { cursor: pointer; }
 .janus-context-help { margin: 6px 0; line-height: 1.5; }
-/* Note: compact ordered process is shared by all three entries — see .agents/notes/workbench/conversation/requirements/chat-work-timeline.md */
+/* compact ordered process is shared by all three entries — see weave:workbench-conversation-timeline */
 .janus-chat-timeline { min-width: 0; color: var(--shell-text); }
 .janus-chat-timeline-block + .janus-chat-timeline-block { margin-top: 8px; }
 .janus-chat-timeline-block[data-phase="process"],

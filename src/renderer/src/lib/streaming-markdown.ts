@@ -1,6 +1,6 @@
 import { fromMarkdown } from 'mdast-util-from-markdown'
 
-// Note: .agents/notes/workbench/long-session-performance.md
+// weave:workbench-long-session
 const MIN_BLOCK = 384
 
 /** Cache only the current revision. A blank line and a subsequent, complete

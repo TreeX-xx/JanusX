@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 
-// Note: exercise production controllers and renderers for each entry — see .agents/notes/workbench/conversation/requirements/chat-work-timeline.md
+// exercise production controllers and renderers for each entry — see weave:workbench-conversation-timeline
 const entries = [
   { name: 'Chat', query: '', selector: '[data-testid="main-chat"]' },
   { name: 'Project panel', query: '&workbench', selector: '.fixture-project-chat' },

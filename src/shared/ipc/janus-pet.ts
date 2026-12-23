@@ -1,4 +1,4 @@
-// Note: .agents/notes/workbench/island/ideas/janus-functional-character.md
+// weave:workbench-island-pet
 export const PET = {
   defer: 'janus-pet:defer', state: 'janus-pet:state', changed: 'janus-pet:changed', panel: 'janus-pet:panel',
   move: 'janus-pet:move', hit: 'janus-pet:hit', menu: 'janus-pet:menu',

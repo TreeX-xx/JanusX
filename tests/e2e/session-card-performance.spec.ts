@@ -2,53 +2,44 @@ import { expect, test } from '@playwright/test'
 
 declare global {
   interface Window {
-    sessionFixture: { reads: () => number; resolve: (success?: boolean) => void; emit: () => void; pages: () => number[]; releasePage: () => void; releaseScan: () => void }
+    sessionFixture: { reads: () => number; resolve: (success?: boolean) => void; emit: (id?: string) => void; pages: () => number[]; releasePage: () => void; releaseScan: () => void }
   }
 }
 
-test('session cards show the conversation title and recent discussion while retaining the first prompt in details', async ({ page }) => {
+test('history rows show a title and recent discussion, with the first prompt available in the reader menu', async ({ page }) => {
   await page.goto('/session-panel.html')
-  const card = page.locator('[data-session-id="session-0"]')
-  await expect(card.getByText('Conversation overview 0', { exact: true })).toBeVisible()
-  await expect(card.getByText('Recent discussion 0: implementation and verification', { exact: true })).toBeVisible()
-  await expect(card.getByText(/^Session 0\n/)).toHaveCount(0)
+  const row = page.locator('[data-session-id="session-0"]')
+  await expect(row.getByText('Conversation overview 0', { exact: true })).toBeVisible()
+  await expect(row.getByText('Recent discussion 0: implementation and verification', { exact: true })).toBeVisible()
+  await expect(row.getByText(/^Session 0/)).toHaveCount(0)
   const withoutTitle = page.locator('[data-session-id="session-1"]')
   await expect(withoutTitle.getByText('Recent discussion 1: implementation and verification', { exact: true })).toBeVisible()
-  await expect(withoutTitle.getByText('codex', { exact: true })).toHaveCount(2)
-  await card.locator('button[aria-expanded]').click()
-  await expect(card.getByText(/^Session 0\n/)).toBeVisible()
+  await expect(withoutTitle).toHaveAccessibleName('Codex')
+  await page.getByRole('button', { name: '更多操作' }).click()
+  await expect(page.getByRole('button', { name: '复制首次提问' })).toBeVisible()
+  await page.keyboard.press('Escape')
   await page.getByRole('textbox').fill('Conversation overview 199')
   await expect(page.locator('[data-session-id]')).toHaveCount(1)
   await expect(page.locator('[data-session-id="session-199"]')).toBeVisible()
 })
 
-test('large session lists keep unopened bodies out of the DOM; slow reads never gate toggles', async ({ page }) => {
+test('only the selected session is read, a slow response cannot overwrite it and refresh keeps the visible answer', async ({ page }) => {
   await page.goto('/session-panel.html')
-  const cards = page.locator('[data-session-id]')
-  await expect(cards).toHaveCount(20)
-  expect(await cards.locator('button').count()).toBe(40)
+  const rows = page.locator('[data-session-id]')
+  await expect(rows).toHaveCount(20)
+  await expect(rows.locator('button')).toHaveCount(0)
   expect(await page.evaluate(() => window.sessionFixture.pages())).toEqual([20])
-  const card = page.locator('[data-session-id="session-0"]')
-  const fold = card.locator('button[aria-expanded]')
-  await fold.click()
-  await expect(card).toHaveAttribute('data-expanded', 'true')
   await expect.poll(() => page.evaluate(() => window.sessionFixture.reads())).toBe(1)
-  // The IPC is still pending. Reverse immediately, then reopen without another read.
-  await fold.click()
-  await expect(card).toHaveAttribute('data-expanded', 'false')
-  await expect(card.locator('[inert]')).toHaveCount(1)
-  await fold.click()
-  await page.evaluate(() => window.sessionFixture.resolve())
-  await expect(card.getByText('Latest answer', { exact: true })).toBeVisible()
-  expect(await page.evaluate(() => window.sessionFixture.reads())).toBe(1)
-  await fold.click()
-  await fold.click()
-  await expect(card.getByText('Latest answer', { exact: true })).toBeVisible()
-  expect(await page.evaluate(() => window.sessionFixture.reads())).toBe(1)
-  // Live events invalidate the preview without hiding the existing answer.
-  await page.evaluate(() => window.sessionFixture.emit())
+  await rows.nth(1).click()
   await expect.poll(() => page.evaluate(() => window.sessionFixture.reads())).toBe(2)
-  await expect(card.getByText('Latest answer', { exact: true })).toBeVisible()
+  await page.evaluate(() => window.sessionFixture.resolve())
+  await expect(page.getByText('Latest question for session-1', { exact: true })).toBeVisible()
+  await expect(page.getByText('Latest question for session-0', { exact: true })).toHaveCount(0)
+  await rows.nth(1).click()
+  expect(await page.evaluate(() => window.sessionFixture.reads())).toBe(2)
+  await page.evaluate(() => window.sessionFixture.emit('session-1'))
+  await expect.poll(() => page.evaluate(() => window.sessionFixture.reads())).toBe(3)
+  await expect(page.getByText('Latest answer', { exact: true })).toBeVisible()
   await page.evaluate(() => window.sessionFixture.resolve())
 })
 
@@ -90,31 +81,29 @@ test('session pages append only near the bottom and reset on search or scope cha
   await expect(cards).toHaveCount(40)
 })
 
-test('failed preview reads retry on reopen and only one card stays expanded', async ({ page }) => {
+test('failed reads retry in place and only one row stays selected', async ({ page }) => {
   await page.goto('/session-panel.html')
-  const first = page.locator('[data-session-id="session-0"]')
-  const second = page.locator('[data-session-id="session-1"]')
-  const fold = first.locator('button[aria-expanded]')
-  await fold.click()
   await expect.poll(() => page.evaluate(() => window.sessionFixture.reads())).toBe(1)
   await page.evaluate(() => window.sessionFixture.resolve(false))
-  await fold.click()
-  await fold.click()
+  await page.getByRole('button', { name: '重试' }).click()
   await expect.poll(() => page.evaluate(() => window.sessionFixture.reads())).toBe(2)
   await page.evaluate(() => window.sessionFixture.resolve())
-  await expect(first.getByText('Latest answer', { exact: true })).toBeVisible()
-  await second.locator('button[aria-expanded]').click()
-  await expect(first).toHaveAttribute('data-expanded', 'false')
-  await expect(second).toHaveAttribute('data-expanded', 'true')
-  await expect(page.locator('[data-session-id][data-expanded="true"]')).toHaveCount(1)
+  await expect(page.getByText('Latest answer', { exact: true })).toBeVisible()
+  const second = page.locator('[data-session-id="session-1"]')
+  await second.click()
+  await expect(second).toHaveAttribute('aria-current', 'true')
+  await expect(page.locator('[data-session-id][aria-current]')).toHaveCount(1)
+  await expect(page.getByText('Latest answer', { exact: true })).toHaveCount(0)
 })
 
 test('a failed continuation stays visible in the confirmation dialog until retry', async ({ page }) => {
   await page.goto('/session-panel.html')
-  const card = page.locator('[data-session-id="session-0"]')
-  await card.locator('button[aria-expanded]').click()
-  await card.getByRole('button', { name: '在新会话中继续' }).click()
+  await page.getByRole('button', { name: '在新会话中继续' }).click()
   const dialog = page.getByRole('dialog')
+  await expect(dialog).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await page.getByRole('button', { name: '在新会话中继续' }).click()
   await page.evaluate(() => {
     window.electron.session.continue = async () => { throw new Error('Original session history is unavailable') }
   })
@@ -132,11 +121,16 @@ test('a failed continuation stays visible in the confirmation dialog until retry
 })
 
 test('history renders a compact Markdown excerpt and a structured answer in details', async ({ page }) => {
+  await page.setViewportSize({ width: 620, height: 720 })
   await page.goto('/session-panel.html')
   const card = page.locator('[data-session-id="session-0"]')
   const answer = [
     '## 检查结果', '', '- **通过**，运行 `npm test`。', '- 打开 [报告](https://example.org/report)。',
-    '', '| 项目 | 结果 |', '| --- | --- |', '| 输入 | 正常 |',
+    // A two-column table can fit on a phone. Give the horizontal scroll
+    // assertion a genuinely wide table even with compact typography.
+    '', '| 项目 | 结果 | 开始 | 结束 | 用时 | 版本 | 平台 | 负责人 |',
+    '| --- | --- | --- | --- | --- | --- | --- | --- |',
+    '| 输入 | 正常 | 10:00 | 10:03 | 3 分钟 | 1.0 | macOS | JanusX |',
     '', '```sh', 'echo "**literal**"', '```',
   ].join('\n')
   await page.evaluate(answer => {
@@ -156,9 +150,7 @@ test('history renders a compact Markdown excerpt and a structured answer in deta
   await page.getByRole('button', { name: '全部', exact: true }).click()
   await expect(card.locator('strong').first()).toHaveText('检查结果')
   await expect(card.locator('a')).toHaveCount(0)
-  await card.locator('button[aria-expanded]').click()
-  await expect(card.locator('strong').filter({ hasText: '通过' })).toHaveCount(2)
-  await card.getByRole('button', { name: '查看详情' }).click()
+  await card.click()
   const dialog = page.getByRole('region', { name: '会话阅读' })
   const heading = dialog.getByRole('heading', { name: '检查结果' })
   await expect(heading).toBeVisible()
@@ -208,41 +200,61 @@ test('cold loading, an empty archive and an unmatched search have distinct acces
   await expect(page.locator('[data-session-id]')).toHaveCount(20)
 })
 
-test('a collapsed card opens the workbench reader and can navigate a long transcript before the ledger arrives', async ({ page }) => {
+test('narrow history opens on demand and indexes a long transcript before the ledger arrives', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 720 })
   await page.goto('/session-panel.html')
   await page.evaluate(() => {
     window.electron.session.getTranscript = async () => ({ transcriptPath: 'fixture', totalTurns: 120, truncated: true,
       turns: Array.from({ length: 80 }, (_, i) => ({ prompt: 'Question ' + i, excerpt: '**Answer ' + i + '**\n\n' + 'Conversation text. '.repeat(40) })) })
   })
   const row = page.locator('[data-session-id="session-0"]')
-  const open = row.getByRole('button', { name: '查看详情' })
-  await open.focus()
+  await expect(row).toBeVisible()
+  expect(await page.evaluate(() => window.sessionFixture.reads())).toBe(0)
+  await row.press('ArrowDown')
+  await page.keyboard.press('ArrowDown')
+  await expect(page.locator('[data-session-id="session-2"]')).toBeFocused()
+  await page.keyboard.press('Home')
+  await expect(row).toBeFocused()
   await page.keyboard.press('Enter')
   const dialog = page.getByRole('region', { name: '会话阅读' })
   await expect(dialog).toBeVisible()
   await expect(dialog.getByRole('heading', { name: 'Conversation overview 0' })).toBeFocused()
-  await expect(dialog.getByRole('navigation').getByRole('button')).toHaveCount(80)
-  await expect(dialog.getByRole('navigation').getByRole('button').first()).toHaveAccessibleName('第 41 轮 · Question 0')
-  expect(await dialog.getByRole('article').count()).toBeLessThan(20)
-  const last = dialog.getByRole('navigation').getByRole('button', { name: /Question 79$/ })
-  await last.click()
-  await expect(last).toHaveAttribute('aria-current', 'location')
-  await expect(last).toContainText('120')
+  const rail = dialog.getByRole('navigation', { name: '对话轮次' })
+  const ticks = rail.locator('[data-nav]')
+  await expect(ticks).toHaveCount(80)
+  await expect(dialog.getByText('最近 80 轮，共 120 轮')).toBeVisible()
+  await expect(ticks.first()).toHaveAccessibleName('第 41 轮 · Question 0')
+  await expect(ticks.last()).toHaveAccessibleName('第 120 轮 · Question 79')
+  await expect(ticks.last()).toHaveAttribute('aria-current', 'step')
   await expect(dialog.getByRole('article').getByText('Question 79', { exact: true })).toBeInViewport()
-  const idleFill = await dialog.getByRole('navigation').getByRole('button').first().evaluate(el => getComputedStyle(el).backgroundColor)
+  expect(await dialog.getByRole('article').count()).toBeLessThan(20)
+  await rail.getByRole('button', { name: '对话轮次' }).click()
+  const outline = page.getByRole('dialog', { name: '对话轮次' })
+  await expect(outline.getByRole('button')).toHaveCount(80)
+  await expect(outline.getByRole('button').last()).toBeFocused()
+  await page.keyboard.press('Home')
+  await expect(outline.getByRole('button').first()).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(outline).toHaveCount(0)
+  await expect(dialog.getByRole('article').getByText('Question 0', { exact: true })).toBeInViewport()
+  await ticks.first().press('ArrowDown')
+  await expect(ticks.nth(1)).toBeFocused()
+  await expect(ticks.nth(1)).toHaveAttribute('aria-current', 'step')
+  await page.keyboard.press('Home')
+  await expect(ticks.first()).toBeFocused()
   for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: 720 })
-    await expect(last).toHaveCSS('box-shadow', 'none')
-    await expect(last).toHaveCSS('border-width', '1px')
-    await expect(last).not.toHaveCSS('background-color', idleFill)
+    // Wait for the ResizeObserver-driven list/reader layout to commit.
+    await expect(page.locator('[data-session-id]').first()).toBeVisible({ visible: width === 1280 })
+    await expect(rail).toBeVisible()
+    expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
   }
-  await dialog.getByText('会话信息', { exact: true }).click()
-  await expect(dialog.getByRole('button', { name: '复制首次提问' })).toBeVisible()
-  expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+  await dialog.getByRole('button', { name: '更多操作' }).click()
+  await expect(page.getByRole('button', { name: '复制首次提问' })).toBeVisible()
+  await page.keyboard.press('Escape')
   await page.keyboard.press('Escape')
   await expect(dialog).toHaveCount(0)
-  await expect(open).toBeFocused()
-  await expect(row).toHaveAttribute('data-expanded', 'false')
+  await expect(row).toBeFocused()
 })
 
 test('scope switches reuse first pages and report click-to-ready timing', async ({ page }, info) => {
@@ -251,7 +263,7 @@ test('scope switches reuse first pages and report click-to-ready timing', async 
   const samples = await page.evaluate(async () => {
     const samples = []
     for (let cycle = 0; cycle < 8; cycle++) {
-      for (const tab of ['全部', '归档', '工作区']) {
+      for (const tab of ['全部', '归档', '当前项目']) {
         await new Promise(requestAnimationFrame)
         const button = Array.from(document.querySelectorAll('button')).find(el => el.textContent === tab)!
         const start = performance.now()

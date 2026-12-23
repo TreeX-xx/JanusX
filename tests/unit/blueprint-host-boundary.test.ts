@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { build, type BuildOptions } from 'esbuild'
 import { resolve } from 'node:path'
 import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 
-// Note: downloadable Blueprint code must leave the host bundle — see .agents/notes/blueprint/blueprint-official-plugin.md
+// downloadable Blueprint code must leave the host bundle — see weave:blueprint-install
 
 const ROOT = resolve(import.meta.dirname, '../..')
 
@@ -27,7 +28,11 @@ async function bundleInputs(options: BuildOptions): Promise<string[]> {
     format: 'esm',
     logLevel: 'silent',
     plugins: [{ name: 'vite-imports', setup(builder) {
-      builder.onResolve({ filter: /\?raw$/ }, args => ({ path: resolve(args.resolveDir, args.path.slice(0, -4)), namespace: 'raw-text' }))
+      builder.onResolve({ filter: /\?raw$/ }, args => {
+        const specifier = args.path.slice(0, -4)
+        const path = specifier.startsWith('.') ? resolve(args.resolveDir, specifier) : createRequire(args.importer).resolve(specifier)
+        return { path, namespace: 'raw-text' }
+      })
       builder.onLoad({ filter: /.*/, namespace: 'raw-text' }, args => ({ contents: readFileSync(args.path, 'utf8'), loader: 'text' }))
       // Vite copies these assets and exports their runtime paths. They do not
       // introduce code into the host graph inspected by this boundary test.
@@ -86,7 +91,7 @@ describe('residual Blueprint sources compiled into host entries only shrink', ()
   }
 })
 
-// Note: .agents/notes/knowledge/personal-profile-plugin-migration.md
+// weave:knowledge-profile-plugin
 it('keeps personal memory engines and views out of every desktop entry', async () => {
   for (const entry of [MAIN, BACKEND, RENDERER, { entryPoints: ['src/preload/index.ts'], platform: 'node' } as BuildOptions]) {
     const inputs = await bundleInputs(entry)

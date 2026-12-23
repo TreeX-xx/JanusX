@@ -8,16 +8,29 @@
 
 JanusX 是面向 AI 编程的桌面工作台。左栏按项目和 Git 工作树组织会话。可以分屏同时运行 Codex、Claude Code 和 Shell，也可以在同一工作台打开文件、Git 差异和 React 组件的实时预览。
 
-[Windows 下载](https://treex-xx.github.io/JanusX/) · [macOS 下载](https://github.com/TreeX-xx/JanusX/releases/tag/v0.9.10) · [所有版本](https://github.com/TreeX-xx/JanusX/releases)
+[Windows 下载](https://treex-xx.github.io/JanusX/) · [macOS 下载](https://treex-xx.github.io/JanusX/#mac-download) · [所有版本](https://github.com/TreeX-xx/JanusX/releases)
 
-<p align="center">
-  <a href="./docs/assets/readme/zh-CN/workbench-hero.png"><img src="./docs/assets/readme/zh-CN/workbench-hero.png" alt="Fieldnotes 侧栏显示最近会话，工作区左侧是空闲的 Claude Code 原生终端（Opus 5.5），右侧是空白的 Codex 会话（GPT-6.2 Astra）。" width="1000" /></a>
-</p>
+## SuperAgent 并行开发
+
+在「设置 → 插件」中启用 SuperAgent，再从 Janus Island 打开。以 Fieldnotes 发布为例，四个 Worker 分别检查移动布局、修复零延时重试、验证离线同步和起草发布说明。看板会显示各自的分支和输出，点「补充」可以把新要求直接发给其中一个 Worker。
+
+<a href="./docs/assets/readme/zh-CN/superagent.png"><img src="./docs/assets/readme/zh-CN/superagent.png" alt="SuperAgent 四格看板显示 Claude Code 和 Codex 的分支、重试代码差异、同步测试结果与发布说明草稿。" width="1000" /></a>
+
+## 蓝图 Plus
+
+启用「蓝图」和「脉络 Weave」插件，从工具箱打开「蓝图 Plus」。选中「断网后恢复同步」，画布会标出离线同步依赖的重试策略和本地存储。右侧可以展开验收条件，查看关联决策和实现文件。
+
+<a href="./docs/assets/readme/zh-CN/blueprint.png"><img src="./docs/assets/readme/zh-CN/blueprint.png" alt="蓝图 Plus 展示 Fieldnotes 的六个模块，选中的离线同步模块连接重试策略和本地存储，右侧展开了验收条件。" width="1000" /></a>
 
 ## 终端和对话
 
+<a href="./docs/assets/readme/zh-CN/workbench-hero.png"><img src="./docs/assets/readme/zh-CN/workbench-hero.png" alt="Fieldnotes 工作区左侧运行 Claude Code 原生终端，右侧打开 Codex 对话。" width="1000" /></a>
+
 - **并行开发。** 把会话拖到窗格边缘，即可分屏操作。不同分支的改动可以放在独立的 Git 工作树里处理。
 - **切换视图。** 在支持的 CLI 中，同一会话可以切换原生终端和对话视图，阅读回复、查看本轮改动并处理审批。
+- **在回复中看图。** 让助手用 `mermaid`、`chart` 或 `html` 标记 Markdown 代码块。流程图可缩放，HTML 支持本地样式和原生折叠，禁用脚本和外部请求。点「源码」可查看和复制原文。
+
+例如，输入「请用 chart 代码块展示以下 JSON」并附上 `{"type":"bar","labels":["周一","周二"],"data":[12,18]}`。将 `bar` 换成 `line` 或 `pie` 可显示折线图或饼图。悬停或聚焦图表后用方向键可以查看数值。
 
 ## 右侧工作台
 
@@ -39,25 +52,9 @@ JanusX 是面向 AI 编程的桌面工作台。左栏按项目和 Git 工作树�
 
 <a href="./docs/assets/readme/zh-CN/automations.gif"><img src="./docs/assets/readme/zh-CN/automations.gif" alt="调整发布提醒的运行间隔，手动运行一次，并查看结果。" width="1000" /></a>
 
-## SuperAgent、蓝图与设计
-
-在「设置 → 插件」中启用所需插件。
-
-### SuperAgent
-
-从 Janus Island 打开 SuperAgent。在一个分析还在进行时，可以提出独立的问题并分屏讨论。把工作交给 Worker 后，可在右侧面板跟进进度和查看报告。
-
-<a href="./docs/assets/readme/zh-CN/superagent.png"><img src="./docs/assets/readme/zh-CN/superagent.png" alt="SuperAgent 工作台分屏展示四个示例话题，右侧列有三个 Worker 卡片。" width="1000" /></a>
-
-### 蓝图
-
-按项目结构浏览模块，在画布旁阅读对应的 Note。进入模块后，可以查看它维护的需求、决策和其他文档。
-
-<a href="./docs/assets/readme/zh-CN/blueprint.png"><img src="./docs/assets/readme/zh-CN/blueprint.png" alt="Fieldnotes 蓝图展示六个模块和按类型分组的六份 Note，右侧打开了发布条件。" width="1000" /></a>
-
 ### 设计
 
-从工具箱打开「设计」并选择 JSX 或 TSX 文件。代码改动会反映在 React 实时预览中，也可以选中元素并引用到当前会话。
+启用「设计」插件后，从工具箱打开「设计」并选择 JSX 或 TSX 文件。代码改动会反映在 React 实时预览中，也可以选中元素并引用到当前会话。
 
 <a href="./docs/assets/readme/zh-CN/design-iphone-workbench.png"><img src="./docs/assets/readme/zh-CN/design-iphone-workbench.png" alt="Codex 会话右侧的「设计」工具实时预览 JanusX iPhone 工作台原型，手机会话列表显示 Codex、Claude Code 和 Shell。" width="1000" /></a>
 

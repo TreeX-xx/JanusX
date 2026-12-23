@@ -99,6 +99,11 @@ it('keeps the latest reply independently of commands and after execution ends', 
   expect(workerReply(current).text).toBe('Latest reply')
   expect(workerStream(current).text).toBe('')
   expect(workerReply(worker()).text).toBe('')
+  current.phase = 'running'
+  current.conversation.turnId = 'next'
+  expect(workerReply(current).text).toBe('')
+  current.conversation.items.push({ id: 'next-reply', type: 'agentMessage', turnId: 'next', text: '**Streaming**', status: 'inProgress' })
+  expect(workerReply(current)).toMatchObject({ text: '**Streaming**', streaming: true })
 })
 
 it('shows the latest native assignment and reports unavailable or truncated records honestly', () => {

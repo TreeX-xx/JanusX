@@ -14,7 +14,7 @@ interface TerminalTracking {
   abort: AbortController
 }
 
-// Note: adjacent completed turns own independent file baselines — see .agents/notes/workbench/conversation/terminal-right-island-turn-history.md
+// adjacent completed turns own independent file baselines — see weave:workbench-conversation-native-chat
 export class TerminalTurnChangeTracker {
   private terminals = new Map<string, TerminalTracking>()
 

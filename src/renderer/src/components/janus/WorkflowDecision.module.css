@@ -1,0 +1,52 @@
+.gate {
+  display: flex; align-items: center; justify-content: center; min-width: 0; position: relative; align-self: center;
+  border-radius: 13px; color: var(--shell-text); font-size: 12px;
+}
+.gate:focus-visible { outline: 1px solid var(--wf-accent); outline-offset: 1px; }
+.gate button { cursor: pointer; font: inherit; color: inherit; background: transparent; padding: 4px 6px; display: inline-flex; gap: 5px; align-items: center; justify-content: center; border: none; border-radius: 6px; min-width: 0; }
+.gate button:not(:disabled):hover { background: var(--shell-hover); }
+.gate .fold, .card { background: color-mix(in srgb,var(--shell-text) 6%,var(--pane-surface,var(--shell-canvas))); border: 1px solid color-mix(in srgb,var(--shell-muted) 36%,var(--shell-border)); box-shadow: 0 4px 12px color-mix(in srgb,var(--surface-shade) 10%,transparent); }
+.gate .fold { width: 100%; border-radius: 18px; padding: 6px 9px; gap: 7px; }
+.fold span { overflow-wrap: anywhere; }
+.fold[data-choice-made] i { color: var(--status-success); }
+.gate header i, .fold i { display: grid; place-items: center; box-sizing: border-box; flex: none; width: 20px; height: 20px; border-radius: 50%; background: var(--wf-wash); color: var(--wf-accent); }
+.card { box-sizing: border-box; width: 100%; min-width: 0; display: grid; grid-template-columns: minmax(0,1fr); gap: 7px; padding: 7px; border-radius: 13px; }
+.gate header { display: flex; align-items: center; min-width: 0; gap: 7px; padding: 0 1px; }
+.gate header strong { font-size: 12.5px; font-weight: 560; overflow-wrap: anywhere; }
+.gate header button { margin-inline-start: auto; color: var(--shell-muted); font-size: 11px; flex: none; }
+.options { display: grid; grid-template-columns: minmax(0,1fr); gap: 4px; }
+.options button {
+  display: flex; justify-content: flex-start; border: 1px solid transparent; min-height: 36px; width: 100%; font-size: 12px;
+  text-align: start; background: color-mix(in srgb,var(--shell-text) 4%,transparent); color: color-mix(in srgb,var(--shell-text) 86%,transparent);
+}
+.options button[aria-pressed=true] { border-color: color-mix(in srgb,var(--wf-accent) 50%,transparent); color: var(--shell-text); background: var(--wf-wash); }
+.options button span { min-width: 0; line-height: 1.45; overflow-wrap: anywhere; }
+.options button b { color: var(--shell-muted); font-size: 11px; }
+.thumb { display: grid; place-items: center; width: 33px; height: 22px; border-radius: 4px; background: var(--shell-canvas); object-fit: cover; flex: none; }
+.options button > i:last-child {
+  display: grid; place-items: center; flex: none; width: 13px; height: 13px; margin-inline-start: auto;
+  box-sizing: border-box; border: 1px solid var(--shell-muted); border-radius: 50%; color: var(--shell-canvas);
+}
+.options button[aria-pressed=true] > i:last-child { background: var(--wf-accent); border-color: var(--wf-accent); }
+.gate button.submit { min-height: 30px; font-size: 12px; font-weight: 550; background: var(--wf-accent); color: var(--shell-canvas); overflow-wrap: anywhere; }
+.gate button.submit:not(:disabled):hover { background: color-mix(in srgb,var(--wf-accent) 85%,var(--shell-text)); }
+.gate button.submit:disabled { background: var(--wf-surface); border: 1px solid var(--shell-border); opacity: 1; color: var(--shell-muted); }
+.card small, .review { color: var(--shell-muted); line-height: 1.5; font-size: 11.5px; overflow-wrap: anywhere; }
+.card small[role=alert] { color: var(--status-warning); }
+.review button { color: var(--wf-accent); }
+@container (max-width: 775px) {
+  .card { grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 5px; padding: 6px; }
+  .options { grid-template-columns: repeat(2,minmax(0,1fr)); grid-column: 1 / -1; }
+  .gate header button { margin-inline-start: 0; }
+  .gate .submit { grid-area: 1 / 2; max-width: 46cqi; }
+  .card small, .review { grid-column: 1 / -1; }
+  .options button { min-height: 31px; font-size: 11.5px; }
+  .gate .fold { width: 100%; }
+}
+@container (max-width: 350px) {
+  .card { display: flex; flex-direction: column; align-items: stretch; }
+  .gate button.submit { max-width: none; }
+  .options .thumb { display: none; }
+}
+
+.gate .card button.submit:not(:disabled) { color: var(--shell-canvas); }

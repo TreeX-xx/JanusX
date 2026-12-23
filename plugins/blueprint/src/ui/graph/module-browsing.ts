@@ -1,4 +1,4 @@
-// Note: scoped module navigation — see .agents/notes/blueprint/navigation/requirements/module-browsing.md
+// scoped module navigation — see weave:blueprint-navigation-module-browsing
 import type { Blueprint } from '../../shared/janus/types'
 import type { ArchitectureProjection } from './architecture-view'
 

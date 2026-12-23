@@ -3,6 +3,7 @@ import http, { type IncomingMessage, type ServerResponse } from 'node:http'
 import { designCommand, DesignCommandError, type DesignCommand } from '../design/commands'
 import type { DesignPageService } from '../../shared/design/targets'
 import type { DesignEntry } from '../../shared/ipc/design'
+import type { SessionTools } from '../plugins/session-mcp-http'
 import type { AgentHookPayload } from './agent-hook-types'
 
 const MAX_BODY_BYTES = 1024 * 1024
@@ -14,11 +15,13 @@ export interface AgentHookBridgeEnv {
   JANUSX_DESIGN_CLIENT?: string
 }
 
-// Note: .agents/notes/plugins/design/requirements/design-plugin-live-preview.md
+// weave:plugins-design-design-preview
 type DesignReply = boolean | DesignEntry | DesignEntry[] | DesignPageService[] | string[] | Record<string, unknown>
 
 interface AgentHookBridgeOptions {
   onPayload: (payload: AgentHookPayload) => void
+  onBlueprint?: (id: string, token: string) => SessionTools | undefined
+  onRemote?: (id: string, token: string) => SessionTools | undefined
   onDesign?: (id: string, token: string, command: DesignCommand) => Promise<DesignReply>
 }
 
@@ -110,6 +113,24 @@ export class AgentHookBridge {
   }
 
   private async handleRequest(request: IncomingMessage, response: ServerResponse): Promise<void> {
+    const endpoint = request.url?.match(/^\/api\/(blueprint|remote)\/([^/]+)$/)
+    const lookup = endpoint?.[1] === 'remote' ? this.options.onRemote : this.options.onBlueprint
+    if (endpoint && lookup) {
+      if (request.method !== 'POST') { response.writeHead(405, { Allow: 'POST' }).end(); return }
+      const auth = request.headers.authorization
+      try {
+        const session = auth?.startsWith('Bearer ') && request.headers.origin === undefined &&
+          (endpoint[1] !== 'remote' || request.headers.host === '127.0.0.1:' + this.port)
+          && lookup(decodeURIComponent(endpoint[2]), auth.slice(7))
+        if (!session) return sendJson(response, 403, { ok: false })
+        const body = JSON.parse(await readRequestBody(request, 80 * 1024))
+        const { serveSessionTools } = await import('../plugins/session-mcp-http')
+        await serveSessionTools(request, response, body, session)
+      } catch {
+        if (!response.headersSent) sendJson(response, 400, { ok: false })
+      }
+      return
+    }
     const design = request.method === 'POST' && request.url?.match(/^\/api\/design\/([a-z]+)$/)
     if (design && designCommand.optionsMap.has(design[1]) && this.options.onDesign) {
       const id = request.headers['x-janusx-terminal']

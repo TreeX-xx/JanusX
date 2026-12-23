@@ -1,4 +1,4 @@
-// Note: CLI-owned hosting credentials — see .agents/notes/plugins/repository/gitlab-provider-reviews.md
+// CLI-owned hosting credentials — see weave:plugins-repository-gitlab
 import { runProcess } from '../platform/process-host'
 import type { HostedConnection, HostedProviderId } from '../../shared/ipc/hosted'
 

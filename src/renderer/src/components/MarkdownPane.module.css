@@ -1,14 +1,34 @@
-/* Markdown 面板坐在 pane 内容床(--shell-canvas)上：自身不刷底，只负责铺满并让
-   内部的 QuickNote 拿到完整高度。窄 pane 时的草稿列表折叠由 QuickNote 自己处理。 */
-
-.pane {
+.pane { height: 100%; min-height: 0; min-width: 0; }
+.scope {
+  position: relative;
   display: flex;
-  height: 100%;
-  min-height: 0;
-  flex-direction: column;
-  overflow: hidden;
-  padding: 6px;
+  align-items: center;
+  min-width: 0;
+  max-width: min(30%, 200px);
+  color: var(--shell-muted);
+  border-radius: 7px;
 }
-
-.scope { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 4px 6px 8px; color: var(--shell-muted); font-size: 11px; }
-.scope select { min-width: 0; flex: 1; padding: 3px 6px; border: 1px solid var(--shell-border-soft); border-radius: 4px; color: var(--shell-text); background: var(--shell-canvas); }
+.scope:hover { background: var(--shell-hover); color: var(--shell-text); }
+.scope svg { position: absolute; left: 7px; width: 15px; height: 15px; pointer-events: none; }
+.scope svg:last-child { left: auto; right: 6px; width: 12px; }
+.scope select {
+  appearance: none;
+  field-sizing: content;
+  max-width: 100%;
+  min-width: 0;
+  border: 0;
+  padding: 5px 22px 5px 28px;
+  border-radius: inherit;
+  font-size: 12px;
+  line-height: 20px;
+  color: inherit;
+  text-overflow: ellipsis;
+  background: transparent;
+  cursor: pointer;
+}
+.scope option { color: var(--shell-text); background: var(--shell-canvas); }
+@container document (max-width: 399px) {
+  .scope:has(~ input) { flex: none; width: 38px; }
+  .scope:has(~ input) select { width: 100%; padding: 0; height: 30px; color: transparent; }
+  .scope svg:last-child { right: 3px; }
+}

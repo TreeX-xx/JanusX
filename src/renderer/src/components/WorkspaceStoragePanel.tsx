@@ -1,6 +1,6 @@
 import { ScrollArea, SettingsSurface, Button as SettingsButton } from '@janusx/ui'
 import { SettingsCheckbox } from './ui/SettingsCheckbox'
-// Note: .agents/notes/workspace/workspace-state-storage.md
+// weave:workspace-storage
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useI18n } from '@/i18n/useI18n'

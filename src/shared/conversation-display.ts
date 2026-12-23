@@ -1,10 +1,12 @@
-// Engine-owned implementation. See .agents/notes/agent/superagent/ideas/superagent-harness-reliability.md
+// Engine-owned implementation. See weave:agent-superagent-recovery
 export * from '@janus-agent/janus-agent/superagent/contracts/conversation-display'
 import { supportsConversation as engineSupportsConversation } from '@janus-agent/janus-agent/superagent/contracts/conversation-display'
 import { runtimeCapability } from './runtime/capabilities'
 import type { ConversationSnapshot as EngineSnapshot, ConversationItem as EngineItem, ConversationCommand, ConversationEngine } from '@janus-agent/janus-agent/superagent/contracts/conversation-display'
 
 export type ConversationItem = EngineItem & {
+  /** Structured live Codex replies, before the native adapter flattens them for history. */
+  questionReplies?: Array<{ questionItemId: string; question: string; answer: string }>
   /** Earlier bodies are available through the native text reader. */
   deferred?: boolean
   /** A run of successful activities, anchored at its first native item. */
@@ -43,6 +45,8 @@ export type ConversationSnapshot = Omit<EngineSnapshot, 'approvals' | 'items'> &
   approvals: Array<EngineSnapshot['approvals'][number] & { toolName?: string }>
   /** Recent native failures and stops survive coalesced snapshots and pane remounts. */
   unsuccessfulTurns?: { threadId: string; ids: string[] }
+  /** Live completed Codex turn only. A preview never becomes part of the snapshot. */
+  codexPredictionTurnId?: string
   codexUpdatePrompt?: CodexUpdatePrompt
   agyMode?: { value: string; options: Array<{ id: string; name: string }> }
   agyAuth?: AgyAuthState

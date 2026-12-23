@@ -1,4 +1,4 @@
-// Note: .agents/notes/workbench/appearance/settings-layout.md
+// weave:workbench-appearance-settings
 import { readFileSync, readdirSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
@@ -33,8 +33,8 @@ for (const dir of readdirSync('plugins', { withFileTypes: true })) {
   }
 }
 
-test('WorkflowX registers and removes a CLI with revision checks and recovers from errors', async ({ page }) => {
-  await page.goto('/settings-plugins.html?plugin=workflowx&lang=zh-CN&claude=conflict&fail-read&fail-write')
+test('Weave registers and removes a CLI with revision checks and recovers from errors', async ({ page }) => {
+  await page.goto('/settings-plugins.html?plugin=weave&lang=zh-CN&claude=conflict&fail-read&fail-write')
   const frame = page.frameLocator('iframe')
   await expect(frame.getByRole('alert')).toHaveText('无法读取注册状态，请刷新重试。')
   await frame.getByRole('button', { name: '刷新状态' }).click()
@@ -56,9 +56,9 @@ test('WorkflowX registers and removes a CLI with revision checks and recovers fr
 })
 
 for (const theme of ['white', 'dark', 'planche']) {
-  test(`WorkflowX terminal identities and unavailable state remain visible in ${theme}`, async ({ page }) => {
+  test(`Weave terminal identities and unavailable state remain visible in ${theme}`, async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 640 })
-    await page.goto(`/settings-plugins.html?plugin=workflowx&theme=${theme}&claude=unavailable`)
+    await page.goto(`/settings-plugins.html?plugin=weave&theme=${theme}&claude=unavailable`)
     const frame = page.frameLocator('iframe')
     await expect(frame.locator('html')).toHaveAttribute('data-theme', theme)
     await expect(frame.locator('#claude-state')).toContainText('Cannot read the CLI config')
@@ -68,6 +68,6 @@ for (const theme of ['white', 'dark', 'planche']) {
       await expect(icon).toBeVisible()
       expect(await icon.evaluate(el => getComputedStyle(el).maskImage)).toContain('url(')
     }
-    await page.screenshot({ path: test.info().outputPath('workflowx-terminals.png') })
+    await page.screenshot({ path: test.info().outputPath('weave-terminals.png') })
   })
 }

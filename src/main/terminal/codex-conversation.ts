@@ -1,10 +1,13 @@
-// Engine-owned implementation. See .agents/notes/agent/superagent/ideas/superagent-harness-reliability.md
+// Engine-owned implementation. See weave:agent-superagent-recovery
 import { CodexFigmaConnection } from './codex-figma'
+import { CodexPredictions } from './codex-prediction'
+import { codexLive } from '../computer/codex-preview'
 import { randomUUID } from 'node:crypto'
 import { CodexConversation as NativeCodexConversation } from '@janus-agent/janus-agent/superagent/native/codex-conversation'
 import { recordUnsuccessfulTurn, type CodexUpdatePrompt, type CodexUpdateCommand, type ConversationCommand, type ConversationPlan, type ConversationSnapshot } from '../../shared/conversation-display'
 import type { ConversationHistoryRequest, ConversationHistoryResult } from '../../shared/conversation-history'
 import { readCodexTurnPlans } from './codex-turn-plans'
+import { codexAsyncReplies } from './codex-questions'
 import { compactCodexWindow, prependCodexHistory } from './conversation-display-window'
 import { CodexQuotaSession, quotaLaunchRoute } from './codex-quota'
 import { readReportedQuota } from './codex-reported-quota'
@@ -14,7 +17,7 @@ import type { CodexQuotaEvent, QuotaReadReason } from '../../shared/codex-quota'
 export * from '@janus-agent/janus-agent/superagent/native/codex-conversation'
 
 // Consume steers between model requests so an interrupted stream cannot discard
-// the call whose result Codex submits next. See .agents/notes/workbench/conversation/terminal-dialog-dual-mode.md.
+// the call whose result Codex submits next. See weave:workbench-conversation-native-chat.
 export const CODEX_INPUT_CONFIG = 'features.instant_interrupt=false'
 
 const RESUME_INPUTS = 32
@@ -22,6 +25,7 @@ const RESUME_PAGES = 16
 
 /** Give the native adapter's live projection and its paged history the same final plans. */
 export class DesktopCodexConversation extends NativeCodexConversation {
+  readonly predictions = new CodexPredictions(this.state, (method, params) => this.call(method, params))
   readonly figma = new CodexFigmaConnection((method, params) => this.call(method, params), async url => {
     const { shell } = await import('electron')
     await shell.openExternal(url)
@@ -98,22 +102,27 @@ export class DesktopCodexConversation extends NativeCodexConversation {
 
   async readQuota(reason: QuotaReadReason): Promise<void> {
     const thread = this.quotaThread
-    if (thread && this.quotaCwd && this.quotaProvider) await this.allowance.read(this.quotaCwd, reason, this.quotaProvider, this.quotaLaunch, async () => {
-      if (!this.transcriptPath) {
-        // A new rollout may acquire its path only after the first turn.
-        const result = await this.call('thread/read', { threadId: thread, includeTurns: false }).catch(() => null)
-        if (thread !== this.quotaThread || result?.thread?.id !== thread) return null
+    if (thread && this.quotaCwd && this.quotaProvider) await this.allowance.read(this.quotaCwd, reason, this.quotaProvider, this.quotaLaunch, async current => {
+      // Codex can rotate the rollout without reattaching the thread. Ask for
+      // metadata only on local report reads, never for an account quota.
+      const result = await this.call('thread/read', { threadId: thread, includeTurns: false }).catch(() => null)
+      if (!current() || thread !== this.quotaThread) return null
+      if (result) {
+        if (result.thread?.id !== thread || typeof result.thread.path !== 'string') return null
         this.transcriptPath = result.thread.path
       }
-      return this.transcriptPath ? readReportedQuota(this.transcriptPath, thread, this.reportSince) : null
+      if (!this.transcriptPath) return null
+      const report = await readReportedQuota(this.transcriptPath, thread, this.reportSince)
+      return !result && report ? { ...report, unavailable: true } : report
     })
     else this.onQuota?.({ id: this.id, quota: null })
   }
 
   protected override receive(message: CodexRpc, requestThreadId?: string): void {
+    this.predictions.observe(message)
     this.figma.receive(message)
     // The proxy has already forwarded these account callbacks to the TUI. Tracking their
-    // IDs as human requests would also block the TUI's reply. See .agents/notes/workbench/conversation/terminal-dialog-dual-mode.md.
+    // IDs as human requests would also block the TUI's reply. See weave:workbench-conversation-native-chat.
     if (message.id !== undefined &&
         (message.method === 'attestation/generate' || message.method === 'account/chatgptAuthTokens/refresh')) return
     if (message.method === 'thread/settings/updated' && message.params?.threadId === this.state.threadId &&
@@ -134,6 +143,16 @@ export class DesktopCodexConversation extends NativeCodexConversation {
       }, 500)
     }
     const turn = message.params?.turn
+    const params = message.params
+    if (codexLive && this.state.threadId && params?.threadId === this.state.threadId) {
+      if (message.method === 'item/completed' && this.state.turnId && params.turnId === this.state.turnId) {
+        codexLive.observe(this.id, this.state.turnId, params.item)
+      } else if (message.method === 'turn/completed' && turn?.id === this.state.turnId) {
+        codexLive.end(this.id, turn.status === 'completed')
+      } else if (message.method === 'turn/started' && turn?.id !== this.state.turnId) {
+        codexLive.end(this.id)
+      }
+    }
     if (message.method === 'turn/completed' && message.params?.threadId === this.state.threadId && (turn?.status === 'interrupted' || turn?.status === 'failed')) {
       recordUnsuccessfulTurn(this.state, turn.id)
     }
@@ -144,10 +163,25 @@ export class DesktopCodexConversation extends NativeCodexConversation {
       message.method === 'turn/completed' || message.method === 'error' ||
       (message.method === 'item/agentMessage/delta' && this.state.items.at(-1)?.id !== `${message.params.turnId}:${message.params.itemId}`)
     )) compactCodexWindow(this.state.items)
+    // A steer can be echoed in a later turn. Keep the original question IDs
+    // on the native row so identical answers never consume each other's preview.
+    if (params?.threadId === this.state.threadId && params?.item?.type === 'userMessage' &&
+        (message.method === 'item/started' || message.method === 'item/completed') && Array.isArray(params.item.content)) {
+      const text = params.item.content.filter((part: CodexRpc) => part.type === 'text').map((part: CodexRpc) => part.text).join('\n')
+      const id = `${params.turnId}:${params.item.id}`
+      const replies = text.length <= 32000 && codexAsyncReplies(text)
+      if (replies) {
+        this.liveReplies.set(id, replies)
+        const visible = new Set(this.state.items.map(item => item.id))
+        for (const key of this.liveReplies.keys()) if (key !== id && !visible.has(key)) this.liveReplies.delete(key)
+      } else this.liveReplies.delete(id)
+    }
     super.receive(message, requestThreadId)
   }
 
   override dispose(): Promise<void> {
+    this.predictions.reset()
+    codexLive?.end(this.id)
     this.figma.dispose()
     clearTimeout(this.reportTimer)
     this.quotaCwd = this.quotaThread = undefined
@@ -156,6 +190,7 @@ export class DesktopCodexConversation extends NativeCodexConversation {
     return super.dispose()
   }
 
+  private readonly liveReplies = new Map<string, NonNullable<ReturnType<typeof codexAsyncReplies>>>()
   private readonly projectPlans: (snapshot: ConversationSnapshot) => ConversationSnapshot
   private readonly plansFor: (threadId: string, turnIds: Iterable<string>) => ConversationPlan[]
   private restoring: Promise<void> = Promise.resolve()
@@ -176,7 +211,13 @@ export class DesktopCodexConversation extends NativeCodexConversation {
       if (snapshot.connection !== 'starting' || snapshot.threadId || snapshot.startup) this.updateMenu = undefined
       if (this.updateMenu) return { ...snapshot, codexUpdatePrompt: { ...this.updateMenu } }
       if (!snapshot.threadId || scope !== snapshot.threadId) return snapshot
-      const visible = new Set(snapshot.items.map(item => item.turnId))
+      const visible = new Set<string>()
+      for (const item of snapshot.items) {
+        visible.add(item.turnId)
+        if (item.type !== 'userMessage') continue
+        const replies = this.liveReplies.get(item.id)
+        if (replies) item.questionReplies = replies
+      }
       if (snapshot.turnId) visible.add(snapshot.turnId)
       if (snapshot.revision >= observedRevision) {
         observedRevision = snapshot.revision
@@ -204,6 +245,9 @@ export class DesktopCodexConversation extends NativeCodexConversation {
         })
       }
       if (scope !== threadId) {
+        this.predictions.reset()
+        codexLive?.end(id)
+        this.liveReplies.clear()
         scope = threadId; source = undefined; restored.clear(); observed.clear(); observedRevision = -1
         this.restoring = Promise.resolve()
       }

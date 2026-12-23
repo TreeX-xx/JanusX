@@ -115,7 +115,7 @@ export function RightDock({
     if (!panelVisible || !floating || companionToolId) return
     const outside = (event: globalThis.PointerEvent) => {
       if (insideEvents.current.has(event) || !(event.target instanceof Element)
-        || event.target.closest('.workbench-dock-trigger') || dockRef.current?.contains(event.target)) return
+        || event.target.closest('.workbench-dock-trigger, [data-id="tool-menu"], [data-quick-split], [data-quick-size]') || dockRef.current?.contains(event.target)) return
       hidePanel()
     }
     const escape = (event: globalThis.KeyboardEvent) => {

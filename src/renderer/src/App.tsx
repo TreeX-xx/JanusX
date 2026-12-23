@@ -12,7 +12,7 @@ import {
 } from 'react'
 import { useConversationWallpaper } from '@/stores/conversation-wallpaper'
 import { surfaceTransparency, useAppStore } from '@/stores/app'
-import { useWorkspaceStore } from '@/stores/workspace'
+import { projectSizingTree, useWorkspaceStore } from '@/stores/workspace'
 import { useThemeStore } from '@/stores/theme'
 import { useI18n } from '@/i18n/useI18n'
 import { useRightToolStore } from '@/stores/right-tools'
@@ -33,6 +33,7 @@ import { WorkbenchErrorBoundary } from '@/components/WorkbenchErrorBoundary'
 import { TerminalSelector } from '@/components/TerminalSelector'
 import { Panel, RightDockLayoutProvider } from '@/components/Panel'
 import { useWorkspaceDockLayout } from '@/hooks/useWorkspaceDockLayout'
+import { warmupEditorRuntime, warmupFileWindow } from '@/lib/editor-warmup'
 import { connectEditorToolPane } from '@/lib/editor-tool-pane'
 import { AgentNotificationHost } from '@/components/AgentNotificationHost'
 import { useHasOpenSuperAgent } from '@/lib/superagent-plugin'
@@ -52,7 +53,7 @@ import { useTeamStore } from '@/stores/team'
 import { TeamSetupGate } from '@/components/team/TeamSetupGate'
 import { useGlobalToolsStore } from '@/stores/global-tools'
 import { useDesignRequests } from '@/design/launcher'
-import { findPaneContent, hasSelectedExtension, WORKSPACE_BLUEPRINT } from '@/lib/workspace-pane'
+import { findPaneContent, hasSelectedBlueprint } from '@/lib/workspace-pane'
 import { shouldRenderWorkspacePane } from '@/lib/workspace-front-surface'
 import { OnboardingHost } from '@/components/onboarding/OnboardingHost'
 
@@ -145,9 +146,9 @@ export default function App() {
   const inspectorWidth = useRightToolStore(s => s.inspectorWidth)
   const rightToolActiveId = useRightToolStore((s) => s.activeToolId)
   const hasFilePreview = useGlobalToolsStore(s => !!findPaneContent(s.paneTree, 'file-preview').paneId)
-  const blueprintSelected = useGlobalToolsStore(s => hasSelectedExtension(s.paneTree, WORKSPACE_BLUEPRINT))
+  const blueprintSelected = useGlobalToolsStore(s => hasSelectedBlueprint(s.paneTree))
   const toolsCollapsed = useGlobalToolsStore(s => s.collapsed)
-  const projectTree = useWorkspaceStore(s => s.paneTree)
+  const projectTree = useWorkspaceStore(projectSizingTree)
   const [rightDockResizing, setRightDockResizing] = useState(false)
   const { gridRef: appGridRef, layout: rightDockLayout } = useWorkspaceDockLayout(sidebar.docked, sidebar.compact, {
     panelCollapsed: panelCollapsed || detailOpen, pinned, inspectorWidth,
@@ -157,21 +158,22 @@ export default function App() {
   })
   useLayoutEffect(connectEditorToolPane, [])
 
-  // Note: .agents/notes/workbench/files/unified-file-window.md
+  // weave:workbench-files-windows
   useEffect(() => {
     const unsubscribe = window.electron.window.onEditorEmbedded(async payload => {
-    try {
-      await useEditorStore.getState().acceptDelivery(payload)
-      if (payload.requestId) window.electron.window.editorReceived(payload.requestId, true)
-    } catch {
-      if (payload.requestId) window.electron.window.editorReceived(payload.requestId, false)
-    }
+      try {
+        if (payload.filePath) void warmupEditorRuntime(payload.filePath)
+        await useEditorStore.getState().acceptDelivery(payload)
+        if (payload.requestId) window.electron.window.editorReceived(payload.requestId, true)
+      } catch {
+        if (payload.requestId) window.electron.window.editorReceived(payload.requestId, false)
+      }
     })
     window.electron.window.editorHostReady()
     return unsubscribe
   }, [])
   useEffect(() => window.electron.fileTree.onChanged(payload => {
-    invalidateEditorFileCache(payload.workspacePath)
+    invalidateEditorFileCache(payload.changedFilePath || payload.workspacePath)
     void useEditorStore.getState().reloadOpenFiles(payload.workspacePath, payload.changedFilePath ?? null)
   }), [])
   useEffect(() => {
@@ -183,6 +185,7 @@ export default function App() {
     const idleWindow = window as IdleWindow
     const runWarmup = () => {
       if (useThemeStore.getState().preferences.memorySaver) return
+      void warmupFileWindow()
       warmDefaultShellCache()
       warmTerminalCreatePath()
       void loadSessionPanel().catch(() => {})
@@ -278,10 +281,10 @@ export default function App() {
             <Panel visible={!detailOpen} />
           </div>
         </RightDockLayoutProvider>
-        {page === 'history' && <section className="workbench-page workbench-history" aria-label={t('common:navigation.history')} hidden={detailOpen}>
+        {page === 'history' && <section className="workbench-page workbench-history"
+          aria-label={t('common:navigation.history')} hidden={detailOpen}>
           <Suspense fallback={<SessionListSkeleton />}>
-            <SessionPanel key={historyAll ? 'all' : 'workspace'} initialScope={historyAll ? 'all' : 'workspace'}
-              active={!detailOpen || !!sessionReader} onOpenTerminal={terminalId => useWorkbenchNavigation.getState().navigate('workspace', terminalId)} />
+            <SessionPanel key={historyAll ? 'all' : 'project'} initialScope={historyAll ? 'all' : 'project'} active={!detailOpen} />
           </Suspense>
         </section>}
         {sessionReader && <div className="workbench-page">

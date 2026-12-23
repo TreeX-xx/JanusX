@@ -1,4 +1,4 @@
-// Note: .agents/notes/agent/superagent/superagent-plugin-migration.md — isolated test trust and real Electron activation.
+// weave:agent-superagent-entry — isolated test trust and real Electron activation.
 import { generateKeyPairSync, randomUUID } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
@@ -70,7 +70,7 @@ try {
   await page.evaluate(() => window.dispatchEvent(new Event('janusx:open-worker-settings')))
   await expect(page.locator('[data-tab="extension:official.superagent/settings"]')).toHaveAttribute('aria-current', 'page')
   await expect.poll(() => app.context().pages().some(p => p.url().includes('settings.html'))).toBe(true)
-  let settings = app.context().pages().find(p => p.url().includes('settings.html'))
+  const settings = app.context().pages().find(p => p.url().includes('settings.html'))
   const scrollBody = settings.locator('[data-jx-settings-scroll]')
   await expect(scrollBody).toHaveCSS('overflow-y', 'auto')
   expect(await scrollBody.evaluate(el => getComputedStyle(el, '::-webkit-scrollbar').width)).toBe('12px')
@@ -78,7 +78,7 @@ try {
   const codex = settings.getByRole('region', { name: 'Codex', exact: true })
   const save = settings.getByRole('button', { name: /^(Save|保存)$/ })
   await expect(save).toHaveCount(0)
-  await expect(settings.locator('#worker-workflowx')).toBeDisabled()
+  await expect(settings.locator('#worker-weave')).toBeDisabled()
   await claude.getByRole('button', { name: /^(Set as default|设为默认)$/ }).click()
   await settings.locator('#worker-idle').fill('45')
   await settings.locator('#worker-capacity').fill('4')
@@ -92,11 +92,17 @@ try {
   await expect.poll(() => page.evaluate(() => window.electron.superAgent.workerIdleTimeoutMinutes())).toBe(45)
   await expect.poll(() => page.evaluate(id => window.electron.superAgent.schedule(id), workspaceId)).toMatchObject({ maxConcurrentWorkers: 4 })
   await page.locator('[data-tab="agent"]').click()
-  await expect.poll(() => settings.isClosed()).toBe(true)
+  // SuperAgent opts into views.settings.retain. Switching tabs detaches the
+  // native view, but disabling the plugin must still destroy its page.
+  const settingsAttached = () => app.evaluate(({ BrowserWindow }, url) =>
+    BrowserWindow.getAllWindows().some(window => window.contentView.children.some(child =>
+      child.webContents?.getURL() === url)), settings.url())
+  await expect.poll(settingsAttached).toBe(false)
+  expect(settings.isClosed()).toBe(false)
   await page.evaluate(() => window.dispatchEvent(new Event('janusx:open-worker-settings')))
-  await expect.poll(() => app.context().pages().some(p => p.url().includes('settings.html'))).toBe(true)
-  settings = app.context().pages().find(p => p.url().includes('settings.html'))
-  await expect(settings.locator('#worker-model-codex')).toContainText('fixture-model')
+  await expect.poll(settingsAttached).toBe(true)
+  expect(app.context().pages().find(p => p.url().includes('settings.html'))).toBe(settings)
+  await expect(codex.getByRole('textbox')).toHaveValue('fixture-model')
   await expect(settings.getByRole('region', { name: 'Claude Code' }).getByRole('button', { pressed: true })).toBeVisible()
   await settings.getByRole('button', { name: /Restore native defaults|恢复原生默认/ }).click()
   await settings.getByRole('region', { name: 'Codex' }).getByRole('button', { name: /^(Set as default|设为默认)$/ }).click()
@@ -107,6 +113,7 @@ try {
   const first = await submit()
   expect((await submit()).duplicate).toBe(true)
   expect(await request({ type: 'disable', id })).toMatchObject({ ok: true })
+  await expect.poll(() => settings.isClosed()).toBe(true)
   expect(await available()).toBe(false)
   await expect(submit()).rejects.toThrow()
   const read = () => page.evaluate(([workspace, resource]) => window.electron.superAgent.readResource(workspace, resource), [workspaceId, first.input.resourceId])

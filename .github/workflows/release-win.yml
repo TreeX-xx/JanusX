@@ -1,7 +1,7 @@
 # 手动 Windows 构建：验证后上传 Actions 附件，不创建或公开 Release。
-# tag 仅标记版本；本地 stage:win 与 publish:win 分别上传草稿和公开。
+# tag 仅标记版本。stage:win、stage:mac 上传同一草稿，publish:desktop 核对两端后公开。
 # 引擎使用仓库内 vendor/janus-agent 的固定构建包，安装后校验内容哈希。
-# Note: reproducible inputs and release naming — see .agents/notes/desktop/release/reproducible-verification.md
+# reproducible inputs and release naming — see weave:desktop-release-build-inputs
 name: release-win
 
 on:
@@ -87,9 +87,7 @@ jobs:
         working-directory: JanusX
         run: npm run check:package-boundary
 
-      # devDependencies 不进 archive。重新把 electron-builder.yml 的 dev-only
-      # 排除块对齐当前生产闭包再打包：清单本身已提交，这里同步只是保证
-      # 依赖变动后不会带着旧的排除集合发布。
+      # 使用目标平台实际安装的依赖层级同步桌面运行时文件清单。
       - name: Sync packaging exclusions
         working-directory: JanusX
         run: npm run exclusions:sync

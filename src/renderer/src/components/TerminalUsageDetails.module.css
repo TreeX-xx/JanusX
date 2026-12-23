@@ -1,5 +1,6 @@
 .ring { flex-shrink: 0; }
-.percent { min-width: 6ch; text-align: left; }
+.percent { min-width: 6ch; text-align: left; font-weight: 500; color: var(--shell-text); }
+@container terminal-project (max-width: 480px) { .contextLabel { display: none; } }
 @media (prefers-reduced-motion: no-preference) {
   .ring { transition: color 220ms cubic-bezier(.333, 1, .667, 1); }
 }

@@ -1,4 +1,4 @@
-// Note: repository browsing and writes — .agents/notes/plugins/repository/repository-sidebar.md
+// repository browsing and writes — weave:plugins-repository-repository-panel
 import type { HostedCheck, HostedComment, HostedDetail, HostedItem, HostedItemKind, HostedMutation, HostedPage, HostedQuery, HostedRepository, HostedTarget, HostedOverview } from '../../shared/ipc/hosted'
 import { gitRemoteUrl, parseGitRemote } from '../git/worktrees'
 import { runHostedCli } from './cli'

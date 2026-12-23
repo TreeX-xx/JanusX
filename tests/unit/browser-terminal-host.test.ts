@@ -29,3 +29,23 @@ describe('authenticated browser terminal bridge', () => {
     } finally { await connection?.close(); await host.close(); await rm(root, { recursive: true, force: true }) }
   })
 })
+
+it('passes the launching terminal binding through the authenticated computer connection', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'computer-preview-'))
+  const file = join(root, 'connection.json')
+  const open = vi.fn(async () => [])
+  const host = await startBrowserTerminalHost({ file, approve: async () => false, broker: {
+    open, release: async () => {}, call: async () => ({}), names: new Set(), readOnly: new Set(),
+  } })
+  const key = crypto.randomUUID()
+  vi.stubEnv('JANUSX_HOOK_PREVIEW', key)
+  try {
+    const client = await connectBrowserTerminal(file, 'codex', root)
+    try { expect(open).toHaveBeenCalledWith(expect.any(String), 'codex', key) }
+    finally { await client.close() }
+  } finally {
+    vi.unstubAllEnvs()
+    await host.close()
+    await rm(root, { recursive: true, force: true })
+  }
+})

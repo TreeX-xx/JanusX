@@ -8,6 +8,7 @@ const TAB_STRIP_HEIGHT_PX = 36
 const EDGE_ZONE_RATIO = 0.28
 const EDGE_ZONE_MIN_PX = 56
 const EDGE_ZONE_MAX_PX = 320
+const EDGE_SLOP_PX = 8
 
 /*-- 落点分屏固定平分（VS Code 同款）；非平分布局由分隔条拖拽微调 --*/
 export const SPLIT_RATIO_EQUAL = 0.5
@@ -16,7 +17,9 @@ export const SPLIT_RATIO_EQUAL = 0.5
  * 落点判定：边缘区触发分屏，其余区域（含 tab 条）为合并。
  * 左/右优先于上/下，保证横向分屏容易触发。
  */
-export function getPaneDropHint(element: HTMLElement, clientX: number, clientY: number): PaneDropHint {
+export function getPaneDropHint(
+  element: HTMLElement, clientX: number, clientY: number, previous?: PaneDropHint
+): PaneDropHint {
   const rect = element.getBoundingClientRect()
   const x = clientX - rect.left
   const y = clientY - rect.top
@@ -26,17 +29,17 @@ export function getPaneDropHint(element: HTMLElement, clientX: number, clientY: 
   const zoneX = Math.min(Math.max(rect.width * EDGE_ZONE_RATIO, EDGE_ZONE_MIN_PX), EDGE_ZONE_MAX_PX)
   const zoneY = Math.min(Math.max(rect.height * EDGE_ZONE_RATIO, EDGE_ZONE_MIN_PX), EDGE_ZONE_MAX_PX)
 
-  if (x <= zoneX) return 'left'
-  if (rect.width - x <= zoneX) return 'right'
-  if (y <= zoneY) return 'top'
-  if (rect.height - y <= zoneY) return 'bottom'
+  // Maintain the current intent near a boundary, including on the final release.
+  function threshold(edge: PaneDropEdge, size: number, extent: number) {
+    if (!previous) return size
+    const margin = Math.max(0, Math.min(EDGE_SLOP_PX, (extent / 2 - size) / 2))
+    return size + (previous === edge ? margin : -margin)
+  }
+  if (x <= threshold('left', zoneX, rect.width)) return 'left'
+  if (rect.width - x <= threshold('right', zoneX, rect.width)) return 'right'
+  if (y <= threshold('top', zoneY, rect.height)) return 'top'
+  if (rect.height - y <= threshold('bottom', zoneY, rect.height)) return 'bottom'
   return 'center'
-}
-
-export function paneDropHintLabel(hint: PaneDropHint): string {
-  if (hint === 'left' || hint === 'right') return '左右分屏'
-  if (hint === 'top' || hint === 'bottom') return '上下分屏'
-  return '合并到此面板'
 }
 
 /*-- tab 条排序插入位：指针 X 落在哪个 tab 中线左侧就插到它前面，全在右侧则追加。

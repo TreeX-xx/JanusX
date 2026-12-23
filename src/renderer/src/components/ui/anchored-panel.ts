@@ -1,4 +1,4 @@
-// Note: .agents/notes/workbench/workspace-row-actions-menu.md
+// weave:workbench-navigation
 import { getContextPopoverPosition } from '../context-popover-position'
 
 export type PanelPlacement = 'sidebar' | 'bottom-end'

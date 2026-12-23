@@ -14,11 +14,19 @@ export const TERMINAL_INVOKE_CHANNELS = {
   conversationHistory: 'terminal:conversation-history',
   conversationCommand: 'terminal:conversation-command',
   codexFigma: 'terminal:codex-figma',
+  codexPrediction: 'terminal:codex-prediction',
   readCodexQuota: 'terminal:read-codex-quota',
   sideChat: 'terminal:side-chat',
   inputHistory: 'terminal:input-history',
   saveConversationImage: 'terminal:save-conversation-image',
 } as const
+
+export interface CodexPredictionRequest {
+  threadId: string
+  turnId: string
+  controlEpoch: number
+  action: 'predict' | 'cancel'
+}
 
 export const TERMINAL_SEND_CHANNELS = {
   conversationInterest: 'terminal:conversation-interest',
@@ -42,7 +50,7 @@ export const TERMINAL_EVENT_CHANNELS = {
 
 export type TerminalAgentEngine = 'claude' | 'codex' | 'opencode' | 'janus' | 'pi' | 'dsh' | 'agy'
 
-// Note: six internal states route hooks and sort order; approval and input share one attention visual — see .agents/notes/terminal/terminal-status-display.md
+// six internal states route hooks and sort order; approval and input share one attention visual — see weave:terminal-status
 // Sidebar display status of a terminal entry.
 // - wait: idle / no active output stream (AI CLI back at prompt, or shell always)
 // - running: AI CLI turn open (UserPromptSubmit / session busy until Stop / session idle)
@@ -179,6 +187,7 @@ export interface TerminalReplayResult {
 
 export interface TerminalAPI {
   codexFigma?(id: string, threadId: string, epoch: number, action: CodexFigmaAction): Promise<CodexFigmaStatus>
+  codexPrediction?(id: string, request: CodexPredictionRequest): Promise<string | null>
   readCodexQuota?(id: string, reason: QuotaReadReason): Promise<void>
   onCodexQuota?(callback: (event: CodexQuotaEvent) => void): () => void
   sideChat?(command: NativeSideChatCommand): Promise<NativeSideChatResult | undefined>
@@ -201,6 +210,6 @@ export interface TerminalAPI {
   onFocus(callback: (event: TerminalFocusEvent) => void): () => void
   onCreated(callback: (event: TerminalCreatedEvent) => void): () => void
   onStatus(callback: (event: TerminalStatusEvent) => void): () => void
-  onTelemetry(callback: (event: TerminalTelemetryEvent) => void): () => void
+  onTelemetry(callback: (event: TerminalTelemetryEvent) => void, terminalId?: string): () => void
   onTurnChanges(callback: (event: TerminalTurnChangesEvent) => void): () => void
 }

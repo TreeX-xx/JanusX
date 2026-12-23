@@ -6,9 +6,11 @@ import { parsePluginManifest, pluginThemeSchema, PLUGIN_CAPABILITIES } from '../
 import { PluginService } from '../../src/main/plugins/service'
 import { syncPluginThemes } from '../../src/shared/theme/plugin-themes'
 import { getThemeDefinition, listThemeDefinitions } from '../../src/shared/theme/registry'
+import { DEFAULT_CONVERSATION_FONT_SIZE } from '../../src/renderer/src/stores/conversation-preferences'
 import { applyThemeToDocument } from '../../src/renderer/src/services/theme'
 import { useBrowserOcclusionStore } from '../../src/renderer/src/stores/browser-occlusion'
-import { defineJanusxThemes, getMonacoThemeName } from '../../src/renderer/src/lib/monaco-theme'
+import { editorColors } from '../../src/renderer/src/lib/editor/theme'
+import { subscribeThemeRegistry } from '../../src/shared/theme/registry'
 
 const colors = { canvas: '#102030', text: '#f5f5f5', muted: '#b0c0d0', card: '#203040', border: '#607080', accent: '#80c0ff' }
 const palette = () => ({ id: 'ocean', title: 'Ocean', base: 'dark' as const, colors: { ...colors } })
@@ -19,14 +21,18 @@ const cleanups: Array<() => unknown> = []
 afterEach(async () => { syncPluginThemes([]); vi.unstubAllGlobals(); vi.restoreAllMocks(); useBrowserOcclusionStore.setState({ count: 0 }); for (const cleanup of cleanups.splice(0).reverse()) await cleanup() })
 
 describe('P7 declarative palettes', () => {
-  it('registers palettes arriving after Monaco mounts and resolves revoked selections to builtin', () => {
-    const monaco = { editor: { defineTheme: vi.fn() } }
-    defineJanusxThemes(monaco)
-    syncPluginThemes([manifest()])
-    const name = getMonacoThemeName(id)
-    expect(monaco.editor.defineTheme).toHaveBeenCalledWith(name, expect.objectContaining({ colors: expect.objectContaining({ 'editor.background': colors.canvas }) }))
-    syncPluginThemes([])
-    expect(getMonacoThemeName(id)).toBe('janusx-dark')
+  it('updates a mounted editor palette on plugin arrival and falls back on revocation', () => {
+    const changes: string[] = []
+    const unsubscribe = subscribeThemeRegistry(() => changes.push(editorColors(getThemeDefinition(id))['--editor-bg']))
+    try {
+      syncPluginThemes([manifest()])
+      expect(changes.at(-1)).toBe(colors.canvas)
+      expect(editorColors(getThemeDefinition(id))).toMatchObject({
+        '--editor-cursor': colors.accent, '--editor-widget': colors.card, '--editor-field-text': colors.text,
+      })
+      syncPluginThemes([])
+      expect(changes.at(-1)).toBe(getThemeDefinition('dark').editor['editor.background'])
+    } finally { unsubscribe() }
   })
   it('accepts manifest-only themes and requires explicit capability and permission', () => {
     const data = manifest(); expect(data.contributes.views).toEqual([])
@@ -49,13 +55,13 @@ describe('P7 declarative palettes', () => {
     if (kind === 'empty') data.contributes.themes = []
     expect(() => parsePluginManifest(JSON.stringify(data))).toThrow()
   })
-  it('namespaces ids, preserves builtins, and derives terminal/editor colors with valid Monaco names', () => {
+  it('namespaces ids, preserves builtins, and derives terminal/editor colors for independent palette IDs', () => {
     const data = manifest(); const base = getThemeDefinition('dark')
     syncPluginThemes([data, { ...data, id: 'another.palette' }])
     const theme = getThemeDefinition(id)
     expect(theme.tokens['shell-canvas']).toBe(colors.canvas); expect(theme.xterm.background).toBe(colors.canvas)
-    expect(theme.monaco.colors['editor.foreground']).toBe(colors.text); expect(theme.monacoName).toMatch(/^[a-z0-9-]+$/)
-    expect(getThemeDefinition('plugin:another.palette/ocean').monacoName).not.toBe(theme.monacoName)
+    expect(theme.editor['editor.foreground']).toBe(colors.text); expect(theme.id).toBe(id)
+    expect(getThemeDefinition('plugin:another.palette/ocean').id).not.toBe(theme.id)
     expect(getThemeDefinition('dark')).toBe(base); expect(theme.tokens['dialog-backdrop']).toBe(base.tokens['dialog-backdrop'])
     syncPluginThemes([]); expect(getThemeDefinition(id).id).toBe('dark'); expect(listThemeDefinitions().map(item => item.id)).toEqual(['dark', 'planche', 'white'])
   })
@@ -72,7 +78,7 @@ describe('P7 declarative palettes', () => {
     useBrowserOcclusionStore.setState({ count: 1 }); expect(values.has('--shell-canvas')).toBe(false)
     useBrowserOcclusionStore.setState({ count: 0 }); expect(values.get('--shell-canvas')).toBe(colors.canvas)
     syncPluginThemes([]); applyThemeToDocument(id); expect(root.dataset.theme).toBe('dark'); expect(root.dataset.pluginTheme).toBe('')
-    expect(values).toEqual(new Map([['--unrelated', 'keep']]))
+    expect(values).toEqual(new Map([['--unrelated', 'keep'], ['--conversation-font-size', DEFAULT_CONVERSATION_FONT_SIZE + 'px']]))
   })
   it('requires renewed authorization when a palette changes and keeps configuration separate', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'janusx-palette-')); cleanups.push(() => rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }))

@@ -23,7 +23,7 @@ let internalEffortArgs = null
 
 // Native Mods has no runtime getSettings API. Read only the local command's
 // paired transcript output, never assistant text or terminal escape sequences.
-// Pinned native protocol and limits: .agents/notes/workbench/conversation/terminal-dialog-dual-mode.md
+// Pinned native protocol and limits: weave:workbench-conversation-native-chat
 async function effortCommand($, args) {
   const before = (await $.session.messages()).length
   internalEffortArgs = args
@@ -134,7 +134,7 @@ function record(type, data) {
 }
 
 // Completion belongs to the native lifecycle, not transcript visibility.
-// See .agents/notes/workbench/conversation/terminal-dialog-dual-mode.md.
+// See weave:workbench-conversation-native-chat.
 function finishTask(taskId, status, toolUseId) {
   if (typeof taskId !== 'string' || !['completed', 'failed', 'killed', 'missing'].includes(status)) return
   if (!finishedTasks.has(taskId) || (finishedTasks.get(taskId) === 'missing' && status !== 'missing')) {
@@ -477,8 +477,8 @@ export function register(on) {
     const target = [e.command, e.file_path ?? e.path, e.pattern ?? e.query, e.description, e.subject]
       .find(value => typeof value === 'string' && value.trim())
     const permissionTarget = e.tool === 'WebSearch' ? e.query : e.tool === 'WebFetch' ? e.url
-      : e.tool === 'mcp__workflowx__workflowx_note_write' ? e.reason
-      : e.tool === 'mcp__workflowx__workflowx_note_init' ? e.previewId ?? 'preview' : undefined
+      : e.tool === 'mcp__weave__weave_write' ? e.reason
+      : e.tool === 'mcp__weave__weave_init' ? e.previewId ?? 'preview' : undefined
     const activity = [e.tool, target].filter(Boolean).join(' · ').replace(/\s+/g, ' ').slice(0, 240)
     record('tool.start', { turnId, toolUseId: e.tool_use_id, tool: e.tool,
       activity,

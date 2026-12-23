@@ -101,7 +101,7 @@ export interface AuditQuery {
   limit?: number
 }
 
-// Note: audit pages bind filters and preserve event snapshots — see .agents/notes/knowledge/tasks/knowledge-review-status-audit-plan.md
+// audit pages bind filters and preserve event snapshots — see weave:knowledge-provenance
 export interface AuditPageQuery extends AuditQuery { cursor?: string }
 export interface AuditRecord extends AuditEvent { displayTitle?: string }
 export interface AuditPage extends AuditStats {

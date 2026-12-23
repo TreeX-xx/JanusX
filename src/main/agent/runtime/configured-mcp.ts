@@ -4,7 +4,7 @@ import { workspaceAgentRuntime } from './shell-runtime'
 import { mcpCatalog } from './mcp-catalog'
 
 // Note: configured servers belong to the shared tool registry, not a particular window.
-// .agents/notes/workbench/long-session-performance.md
+// weave:workbench-long-session
 let connection: Promise<McpToolManager> | undefined
 
 function connect(previous?: McpToolManager) {

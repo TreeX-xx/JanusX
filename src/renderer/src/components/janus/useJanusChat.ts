@@ -1,3 +1,4 @@
+import { reviewUnavailable } from './deliveryStatus'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import i18n from '@/i18n'
 import {
@@ -188,6 +189,7 @@ export interface UseJanusChatReturn {
 export interface UseJanusChatRegistryReturn {
   topicConversations: PersistedJanusConversation[]
   streamingIds: ReadonlySet<string>
+  attentionIds: ReadonlySet<string>
   topics: TopicScheduler
   islandConversationId: string
   persistenceReady: boolean
@@ -378,7 +380,7 @@ export function useJanusChat(): UseJanusChatRegistryReturn {
         if (!canRead()) return
         for (const work of records.works) {
           const review = work.review
-          if (!review || ['pending', 'reviewing'].includes(review.state)) continue
+          if (!review || reviewUnavailable(review) || ['pending', 'reviewing', 'report_passed'].includes(review.state)) continue
           const conversationId = scheduling.entries.find(row => row.workId === work.id)?.conversationId
             ?? records.inputs.find(row => row.id === work.sourceInputId)?.conversationId
           const conversation = conversationsRef.current.find(row => row.id === conversationId)
@@ -721,7 +723,7 @@ export function useJanusChat(): UseJanusChatRegistryReturn {
     })
   }, [getHandles, updateConversation])
 
-  // Note: bounded recovery preserves evidence and avoids replaying writes — see .agents/notes/blueprint/tasks/blueprint-dialog-separation.md
+  // bounded recovery preserves evidence and avoids replaying writes — see weave:blueprint-maintenance-discussion
   const startRequest = useCallback((id: string, history: Message[], userMessage: Message, recovery?: { startedAt: number; error: string }, compact?: { keepRecentUnits: number }, boundMemo?: { binding?: MemoBinding }) => {
     userMessage = { ...userMessage, workspaceId: userMessage.workspaceId === undefined ? useWorkspaceStore.getState().activeWorkspaceId : userMessage.workspaceId }
     if (!compact) routeIslandRequest(id, userMessage.content)
@@ -746,7 +748,7 @@ export function useJanusChat(): UseJanusChatRegistryReturn {
     handles.timeline = emptyChatTimeline()
     handles.usingAgentEvents = false
 
-    // Note: plugin-specific turns run in the plugin — see .agents/notes/blueprint/blueprint-official-plugin.md
+    // plugin-specific turns run in the plugin — see weave:blueprint-install
     const nextMessages = compact ? history : [...history, userMessage]
     if (!recovery) updateConversation(id, (current) => ({
       ...current,
@@ -1164,7 +1166,7 @@ export function useJanusChat(): UseJanusChatRegistryReturn {
     setRuntime(id, () => ({ ...emptyRuntime(), ...(panel ? { approvalMode: 'plan' as const } : {}) }))
   }, [invalidateRuntime, setRuntime, updateConversation, updateConversations])
 
-  // Note: workspace lifetime survives panel unmounts — see .agents/notes/blueprint/maintenance/tasks/blueprint-workspace-dialog.md
+  // workspace lifetime survives panel unmounts — see weave:blueprint-maintenance-discussion
   useEffect(() => useWorkspaceStore.subscribe((state) => {
     if (panelWorkspaceRef.current === null) return
     const workspace = state.workspaces.find(item => item.id === state.activeWorkspaceId)
@@ -1307,7 +1309,7 @@ export function useJanusChat(): UseJanusChatRegistryReturn {
   /* One session maintains exactly one memo. Picking a memo in a session that
    * has none just records it; switching to another memo or leaving the memo
    * ends this session and opens a fresh one, keeping the ended session in the
-   * list for later viewing. See .agents/notes/knowledge/memo/user-todo-janus.md */
+   * list for later viewing. See weave:knowledge-memo */
   const bindMemo = useCallback((id: string, memoId: string | null) => {
     const current = conversationsRef.current.find((item) => item.id === id)
     if (!current) return
@@ -1600,6 +1602,8 @@ export function useJanusChat(): UseJanusChatRegistryReturn {
     stop: id => topicPorts.current.stop(id),
   })
   const streamingIds = useMemo(() => new Set(Object.keys(runtimeStates).filter(id => runtimeStates[id].isStreaming)), [runtimeStates])
-  return { islandConversationId, getController, getProjectController, bindProject, bindPanelProject, persistenceReady, streamingIds,
+  const attentionIds = useMemo(() => new Set(Object.keys(runtimeStates).filter(id =>
+    runtimeStates[id].agent.pendingQuestions.length > 0 || runtimeStates[id].error)), [runtimeStates])
+  return { islandConversationId, getController, getProjectController, bindProject, bindPanelProject, persistenceReady, streamingIds, attentionIds,
     topicConversations: conversations.filter(c => c.topic), topics: topicSchedulerRef.current }
 }

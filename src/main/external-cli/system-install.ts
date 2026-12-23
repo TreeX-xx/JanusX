@@ -1,4 +1,4 @@
-// Note: .agents/notes/terminal/cli/macos-cli-sessions.md (system CLI installation)
+// weave:terminal-cli-cli-setup (system CLI installation)
 import { lstat, readFile, realpath, stat } from 'node:fs/promises'
 import { dirname, isAbsolute, join, normalize, relative, sep } from 'node:path'
 import { CliInstaller, type CliInstallOutcome } from './installer'

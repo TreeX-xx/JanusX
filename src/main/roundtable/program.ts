@@ -1,4 +1,4 @@
-// Note: .agents/notes/agent/roundtable/roundtable-plugin.md
+// weave:agent-roundtable
 import { z } from 'zod'
 import { validateWorkflowTemplate } from '../../shared/roundtable/workflow-template'
 

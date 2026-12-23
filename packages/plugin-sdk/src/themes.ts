@@ -10,7 +10,7 @@ function contrast(a: string, b: string): number {
   const values = [luminance(a), luminance(b)].sort((a, b) => b - a)
   return (values[0] + 0.05) / (values[1] + 0.05)
 }
-/** Note: .agents/notes/plugins/plugin-contract-v1.md — inert palettes, never CSS. */
+/** weave:plugins-sdk — inert palettes, never CSS. */
 export const pluginThemeSchema = z.object({
   id: z.string().min(1).max(64).regex(/^[a-z][a-z0-9-]*$/),
   title: z.string().min(1).max(80).refine(value => Boolean(value.trim())),

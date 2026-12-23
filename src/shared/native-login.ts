@@ -3,7 +3,7 @@ import type { LlmConsumer } from './llm-configuration'
 // Magpie-style "login first" for native bindings: detect whether the external
 // Agent already holds local credentials, and describe how to trigger its own
 // official login. JanusX never reads credential contents or manages tokens —
-// ownership stays with each CLI. See .agents/notes/terminal/terminal-provider-collections.md
+// ownership stays with each CLI. See weave:terminal-cli-providers
 
 export type NativeLoginStatus = 'logged-in' | 'logged-out' | 'unknown'
 

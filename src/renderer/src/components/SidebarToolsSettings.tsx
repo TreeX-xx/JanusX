@@ -27,7 +27,7 @@ export function SidebarToolsSettings() {
       const next = shortcuts[index + 1]
       const name = { name: tool.label }
       return <SettingsRow className={styles.shortcutRow} key={tool.id}>
-        <span className={styles.shortcutName}>{tool.icon}<span>{tool.label}</span></span>
+        <span className={styles.shortcutName} data-pinned-tool={tool.id}>{tool.icon}<span>{tool.label}</span></span>
         <div className={styles.shortcutActions}>
           <Button variant="ghost" size="icon" aria-label={t('general.sidebarTools.up', name)}
             title={t('general.sidebarTools.up', name)} disabled={!previous} onClick={() => swap(tool.id, previous.id)}>

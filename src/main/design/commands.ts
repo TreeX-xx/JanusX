@@ -1,4 +1,4 @@
-// Note: .agents/notes/plugins/design/requirements/design-plugin-live-preview.md
+// weave:plugins-design-design-preview
 import { z } from 'zod'
 import { pageChange, viewportSize } from '../../shared/design/panel'
 

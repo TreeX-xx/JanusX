@@ -1,4 +1,4 @@
-// Note: passive scope and explicit navigation stay separate — see .agents/notes/blueprint/navigation/requirements/module-focus-navigation.md
+// passive scope and explicit navigation stay separate — see weave:blueprint-navigation-focus-history
 import { create } from 'zustand'
 import type { NoteBrowserState, NoteFocusAction, NoteFocusEvent, NoteScopeItem } from '../../../shared/note-chat'
 import { sameCheckoutPath } from '../lib/checkout-path'

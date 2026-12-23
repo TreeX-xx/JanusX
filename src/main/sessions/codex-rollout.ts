@@ -1,5 +1,5 @@
 // Note: Codex paginated history identity and native resume — see
-// .agents/notes/sessions/records/session-resume-detail.md
+// weave:sessions-records-resume
 import { open, stat } from 'node:fs/promises'
 import { basename, dirname } from 'node:path'
 import { runtimePathKey, sameRuntimePath } from '../../shared/runtime/path-identity'

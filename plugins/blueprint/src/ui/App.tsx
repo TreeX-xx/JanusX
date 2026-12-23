@@ -521,7 +521,7 @@ export function App({ context, transitioning = false }: { context: PluginContext
               <button onClick={() => setInit(undefined)}>{t('收起')}</button>
             </ScrollArea>
           )}
-          {/* Keep the inspector and canvas in the same tracks throughout opening. See .agents/notes/blueprint/navigation/module.md */}
+          {/* Keep the inspector and canvas in the same tracks throughout opening. See weave:blueprint-navigation */}
           {(opening || blueprint) && (
             <div className="blueprint-workbench-body" data-detail-open={detailOpen ? 'true' : 'false'} data-janus-open={discussion ? 'true' : 'false'} aria-busy={opening || undefined}>
               {inspector && <div className="bp-inspector-switch">

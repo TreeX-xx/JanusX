@@ -1,4 +1,4 @@
-// Note: console configuration matching the reference terminal — see .agents/notes/terminal/ime-candidate-drift.md
+// console configuration matching the reference terminal — see weave:terminal-ime
 import { spawnLocalPty, normalizePtyDimension, DEFAULT_COLS, DEFAULT_ROWS, MAX_COLS, MAX_ROWS } from './pty-driver'
 import { assertLocalLaunch, localRuntimeContext } from '../platform/runtime-context'
 import { stopProcessTree } from '../shutdown/process-tree'

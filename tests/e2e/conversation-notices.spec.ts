@@ -81,8 +81,10 @@ test('Claude identifies a WebSearch approval and leaves its options in the messa
   const approval = page.getByRole('region', { name: 'Conversation history', exact: true }).getByRole('group', { name: 'Pending approval' })
   await expect(approval.getByText('Allow WebSearch?')).toBeVisible()
   await expect(approval.getByText('JanusX approval fixture')).toBeVisible()
-  await expect(approval.getByRole('button', { name: 'Allow once', exact: true })).toBeEnabled()
-  await expect(approval.getByRole('button', { name: 'Decline', exact: true })).toBeEnabled()
+  await expect(approval.getByRole('radio', { name: 'Allow once', exact: true })).toBeEnabled()
+  await approval.getByRole('radio', { name: 'Decline', exact: true }).check()
+  await approval.getByRole('button', { name: 'Confirm · Decline', exact: true }).click()
+  await expect(page.locator('[data-request-receipt]')).toContainText('Decline')
   await expect(page.locator('[data-conversation-interactions]')).toHaveCount(0)
 })
 
@@ -167,8 +169,7 @@ test('failure remains in its own turn, outside collapsed tools, while the next t
 for (const theme of ['dark', 'planche', 'white']) test(`retry and failure notices fit a narrow ${theme} pane`, async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 740 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  await page.goto(`/codex-conversation.html?initialView=conversation&theme=${theme}`)
-  await page.evaluate(() => (window as any).codexFixture.changeLanguage('zh-CN'))
+  await page.goto(`/codex-conversation.html?initialView=conversation&theme=${theme}&lang=zh-CN`)
   await page.evaluate(() => (window as any).codexFixture.retryStatus('retry', 'Reconnecting... 1/5\n' + 'connection-detail/'.repeat(40)))
   const retry = page.locator('[data-conversation-notice=retry]')
   await expect(retry.getByRole('status')).toHaveText('正在重试连接1/5')

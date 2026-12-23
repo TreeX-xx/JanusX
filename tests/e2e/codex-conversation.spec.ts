@@ -342,6 +342,7 @@ test('keeps history readable during streaming, returns to latest, and grows the 
   await expect(latest).toBeVisible()
   await page.evaluate(() => (window as any).codexFixture.delta('\n\nFinal review complete.'))
   await expect.poll(() => history.evaluate(el => el.scrollTop)).toBe(0)
+  await expect(latest).toHaveAttribute('data-unread', 'true')
   await latest.focus()
   await page.keyboard.press('Enter')
   await expect(latest).toBeHidden()
@@ -364,12 +365,14 @@ test('shows file changes and approval, opens the existing viewer, rejects sendin
   await page.evaluate(() => (window as any).codexFixture.fileApproval())
   await page.locator('.conversation-work-toggle').click()
   await page.locator('.conversation-work-body details > summary').click()
-  await expect(page.getByText('+<h1>Release report</h1>', { exact: true })).toBeVisible()
+  await expect(page.locator('.conversation-work-body').getByText('+<h1>Release report</h1>', { exact: true })).toBeVisible()
+  await expect(page.getByRole('group', { name: 'Pending approval' }).getByText('+<h1>Release report</h1>', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'C:/fixture/report.html', exact: true }).click()
   expect(await page.evaluate(() => (window as any).codexFixture.calls.opens)).toEqual(['C:/fixture/report.html'])
   await expect(page.getByRole('region', { name: 'Conversation history' }).getByRole('group', { name: 'Pending approval' })).toBeVisible()
   await page.screenshot({ path: 'artifacts/codex-dual-mode/conversation-approval-light.png' })
-  await page.getByRole('button', { name: 'Allow once', exact: true }).click()
+  await page.getByRole('radio', { name: 'Allow once', exact: true }).check()
+  await page.getByRole('button', { name: 'Confirm · Allow once', exact: true }).click()
   await expect(page.getByRole('group', { name: 'Pending approval' })).toHaveCount(0)
   await page.evaluate(() => (window as any).codexFixture.fail())
   await expect(page.getByRole('alert')).toHaveText('Session connection lost')
@@ -383,18 +386,73 @@ test('shows file changes and approval, opens the existing viewer, rejects sendin
   await expect(page.getByRole('button', { name: '切换到终端视图', exact: true })).toHaveCount(0)
 })
 
-for (const theme of ['dark', 'light']) test('completed work disclosure and shared typography: ' + theme, async ({ page }) => {
+for (const theme of ['dark', 'light']) test('completed work disclosure and shared typography: ' + theme, async ({ page }, testInfo) => {
   await page.goto('/codex-conversation.html?initialView=conversation&theme=' + theme)
   await page.evaluate(() => (window as any).codexFixture.designPreview())
   const toggle = page.locator('.conversation-work-toggle')
   await expect(toggle).toHaveAttribute('aria-expanded', 'false')
   await expect(page.locator('.conversation-markdown h2')).toBeVisible()
-  await expect(page.locator('.conversation-markdown h2')).toHaveCSS('font-size', '16px')
+  await expect(page.locator('.conversation-markdown h2')).toHaveCSS('font-size', '17px')
+  await expect(page.locator('.conversation-markdown h3')).toHaveCSS('font-size', '15px')
+  const reply = page.locator('.conversation-markdown p').first()
+  await expect(reply).toHaveCSS('font-size', '14px')
+  await expect(reply).toHaveCSS('line-height', '20px')
+  const input = page.getByRole('combobox', { name: 'Message Codex', exact: true })
+  await expect(input).toHaveCSS('font-size', '14px')
+  await expect(input).toHaveCSS('line-height', '20px')
+  await expect(input).toHaveCSS('font-weight', '400')
+  const placeholder = await input.evaluate(el => getComputedStyle(el, '::before').font)
+  expect(placeholder).toBeTruthy()
+  await expect(input).toHaveCSS('font', placeholder)
+  await expect(reply).toHaveCSS('font', placeholder)
+  await expect(page.locator('[data-user-message] [data-side-source="message"]')).toHaveCSS('font', placeholder)
   await toggle.click()
   await expect(toggle).toHaveAttribute('aria-expanded', 'true')
   await expect(page.locator('.conversation-work summary')).toHaveCount(3)
   await toggle.click()
   await page.screenshot({ path: 'artifacts/conversation-output-' + theme + '.png' })
+  await input.fill('帮我检查一下 JanusX 的对话界面。\n重点看看中文和 English 混排时的字号与行距。')
+  expect(await input.evaluate(el => el.scrollHeight)).toBe(40)
+  await page.locator('form').filter({ has: input }).screenshot({ path: testInfo.outputPath('composer-' + theme + '.png'), caret: 'hide' })
+  await page.evaluate(() => document.documentElement.style.setProperty('--conversation-font-size', '17px'))
+  await expect(input).toHaveCSS('font-size', '17px')
+  await expect(reply).toHaveCSS('font-size', '17px')
+  await expect(reply).toHaveCSS('line-height', await input.evaluate(el => getComputedStyle(el).lineHeight))
+})
+
+test('keeps the reading column aligned and scrolls only genuinely wide tables', async ({ page }) => {
+  await page.goto('/codex-conversation.html?initialView=conversation&theme=light')
+  await page.evaluate(() => (window as any).codexFixture.progressSnapshot({ turnId: null, items: [
+    { id: 'question', turnId: 'tables', type: 'userMessage', status: 'completed', text: '这次更新涉及哪些界面？' },
+    { id: 'reply', turnId: 'tables', type: 'agentMessage', status: 'completed', text: [
+      '主要调整了**对话阅读区**和 **Super Agent 规划**，让不同窗口下的内容都更容易浏览。',
+      '## 主要变化',
+      '| 位置 | 调整内容 | 字号 |\n| --- | --- | ---: |\n| 对话正文 | 统一输入和阅读的字号 | 15 px |\n| 数据表格 | 保留横向分隔线 | 14 px |\n| 规划步骤 | 突出当前进度 | 14 px |',
+      '打开右侧工具后，简单表格会随窗口自动调整。',
+    ].join('\n\n') },
+  ] }))
+  const output = page.locator('.conversation-markdown')
+  const table = output.locator('.md-table-wrap')
+  const cell = table.locator('td').first()
+  await expect(cell).toHaveCSS('font-size', '14px')
+  await expect(cell).toHaveCSS('border-right-width', '0px')
+  await expect(table.locator('td').last()).toHaveCSS('text-align', 'right')
+  const composer = page.getByRole('combobox', { name: 'Message Codex', exact: true }).locator('xpath=ancestor::form')
+  for (const width of [1280, 420]) {
+    await page.setViewportSize({ width, height: 800 })
+    await expect.poll(async () => {
+      const a = await output.boundingBox(), b = await composer.boundingBox()
+      return Math.max(Math.abs(a!.x - b!.x), Math.abs(a!.width - b!.width))
+    }).toBeLessThan(2)
+    expect(await table.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+    await page.screenshot({ path: 'artifacts/conversation-table-' + width + '.png' })
+  }
+  await page.evaluate(() => (window as any).codexFixture.progressSnapshot({ turnId: null, items: [
+    { id: 'wide', turnId: 'tables', type: 'agentMessage', status: 'completed', text: '|A|B|C|D|E|F|G|H|\n|-|-|-|-|-|-|-|-|\n|1|2|3|4|5|6|7|8|' },
+  ] }))
+  await expect(table.locator('th')).toHaveCount(8)
+  expect(await table.evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true)
+  expect(await output.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
 })
 
 for (const [button, choice] of [['Update now', 'update'], ['Skip for now', 'skip'], ['Skip this version', 'dismiss']]) {

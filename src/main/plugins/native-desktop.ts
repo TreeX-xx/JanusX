@@ -1,4 +1,4 @@
-// Note: .agents/notes/plugins/integrations/service-integrations.md — trusted native desktop services.
+// weave:plugins-integrations — trusted native desktop services.
 import { app, clipboard, safeStorage, shell } from 'electron'
 import { join, relative, resolve, isAbsolute, basename } from 'node:path'
 import type { JsonValue, NativeHandler } from '@janusx/plugin-sdk'

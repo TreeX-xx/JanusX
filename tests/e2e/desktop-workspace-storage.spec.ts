@@ -1,4 +1,4 @@
-// Note: .agents/notes/workspace/workspace-state-storage.md
+// weave:workspace-storage
 import { desktopWindowsVisible, electron, expect, test, type ElectronApplication, type Page } from './fixtures/desktop-test'
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -28,10 +28,10 @@ test('workspace migration survives a desktop crash, restarts and profile ownersh
     evidence.push({ stage, reportedVersion: await app.evaluate(({ app }) => app.getVersion()) })
     await seedIntroducedLearning(app.context())
     const page = await app.firstWindow()
-    await page.waitForLoadState('domcontentloaded')
+    await page.locator('[data-settings-trigger]').waitFor()
     await page.evaluate(() => (window as Host).electron.system.setLanguage('zh-CN'))
     await page.reload()
-    await page.waitForLoadState('domcontentloaded')
+    await page.locator('[data-settings-trigger]').waitFor()
     return page
   }
   async function close() { await app?.close(); app = undefined }

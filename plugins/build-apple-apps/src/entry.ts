@@ -1,4 +1,4 @@
-// Note: .agents/notes/plugins/integrations/build-apple-apps.md
+// weave:plugins-integrations-apple-build
 import { startNativePlugin } from '@janusx/plugin-sdk/native'
 import { createService } from './service'
 

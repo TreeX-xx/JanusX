@@ -1,5 +1,5 @@
-// Note: pane tree focus with island as sole subagent surface — see .agents/notes/workbench/island/pane-tree-subagent.md
-// Note: extension views use the same pane lifecycle — see .agents/notes/plugins/requirements/plugin-architecture-forms.md
+// pane tree focus with island as sole subagent surface — see weave:workbench-island-island
+// extension views use the same pane lifecycle — see weave:plugins-extensions
 import { extensionRegistry } from '@/extensions/registry'
 import type { ExtensionViewId, ExtensionViewScope } from '@/extensions/types'
 
@@ -88,12 +88,23 @@ export function createMarkdownPaneContent(panelId: string): MarkdownPaneContent 
   return { type: 'markdown', id: `markdown:${panelId}`, panelId }
 }
 
-// Note: .agents/notes/blueprint/navigation/module.md — Blueprint follows the selected project in the shared tool area.
+// weave:blueprint-navigation — Blueprint follows the selected project in the shared tool area.
 export const WORKSPACE_BLUEPRINT = 'extension:official.blueprint/blueprint'
+export const WORKSPACE_BLUEPRINT_PLUS = 'extension:official.blueprint/blueprint-plus'
+export function isBlueprintView(viewId: string) {
+  return viewId === WORKSPACE_BLUEPRINT || viewId === WORKSPACE_BLUEPRINT_PLUS
+}
+export function hasSelectedBlueprint(tree: WorkspacePaneNode | null) {
+  return hasSelectedExtension(tree, WORKSPACE_BLUEPRINT) || hasSelectedExtension(tree, WORKSPACE_BLUEPRINT_PLUS)
+}
+export const FILES_VIEW = 'extension:janusx.files/panel'
+export const GIT_VIEW = 'extension:janusx.git/panel'
+export const REMOTE_VIEW = 'extension:official.remote/inspector'
 export const AUTOMATIONS_VIEW = 'extension:official.automations/panel'
 
 export function usesToolPane(viewId: ExtensionViewId, scope: ExtensionViewScope): boolean {
-  return scope === 'application' || viewId === WORKSPACE_BLUEPRINT || viewId === 'extension:official.figma/design'
+  return scope === 'application' || viewId === FILES_VIEW || viewId === GIT_VIEW || viewId === REMOTE_VIEW
+    || isBlueprintView(viewId) || viewId === 'extension:official.figma/design'
 }
 
 export function createExtensionPaneContent(viewId: ExtensionViewId, projectId: string | null, instanceKey?: string): ExtensionPaneContent | null {
@@ -492,7 +503,7 @@ export function retainWorkspacePaneContent(
   return pruneEmptyPanes(retain(node))
 }
 
-// Note: tab reorder keeps insertion-index-after-removal so the gap preview matches the drop result — see .agents/notes/workbench/pane-tab-reorder.md
+// tab reorder keeps insertion-index-after-removal so the gap preview matches the drop result — see weave:workbench-splits
 function clampTabInsertIndex(length: number, index: number): number {
   if (!Number.isFinite(index)) return length
   return Math.min(length, Math.max(0, Math.floor(index)))

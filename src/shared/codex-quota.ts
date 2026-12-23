@@ -1,4 +1,4 @@
-// Note: .agents/notes/workspace/projects/runtime-drawer-cards-resize.md
+// weave:workspace-projects-monitor
 export type QuotaReadReason = 'visible' | 'details' | 'manual' | 'reset'
 export const QUOTA_FRESH_MS = 60_000
 export const QUOTA_DETAILS_MS = 5 * 60_000

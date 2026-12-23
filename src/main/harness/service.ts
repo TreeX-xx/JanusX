@@ -1,5 +1,5 @@
 import { runtimePathKey } from '../../shared/runtime/path-identity'
-// Note: .agents/notes/blueprint/blueprint-official-plugin.md — shared Note consumers do not load the blueprint plugin.
+// weave:blueprint-install — shared Note consumers do not load the blueprint plugin.
 import { resolve } from 'node:path'
 import { NoteService, type LoadedNoteEntry, type NoteIndex } from '@janus-agent/harness-node'
 import * as sharedHarness from '@janus-agent/harness-node'

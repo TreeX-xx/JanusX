@@ -1,5 +1,5 @@
 import { readPersonalForgettingBarrier } from './personal-forgetting-barrier'
-// Note: durable refinement survives observation cursors and rechecks snapshots — see .agents/notes/knowledge/requirements/unified-memory-laya-primary.md
+// durable refinement survives observation cursors and rechecks snapshots — see weave:knowledge
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'

@@ -2,8 +2,9 @@ import type { PluginUpdateTarget } from '../../shared/ipc/plugins'
 import { DESIGN_PLUGIN } from '../../shared/design/plugin'
 import { PERSONAL_PROFILE_PLUGIN } from '../../shared/personal-profile-plugin'
 import { runtimePathKey } from '../../shared/runtime/path-identity'
-// Note: .agents/notes/plugins/plugin-contract-v1.md — local development lifecycle and broker.
+// weave:plugins-sdk — local development lifecycle and broker.
 import { randomUUID, createHash } from 'node:crypto'
+import { remoteSessions, REMOTE_PLUGIN } from './remote-sessions'
 import { readFile, mkdir, writeFile, rm, realpath } from 'node:fs/promises'
 import { watch, type FSWatcher } from 'node:fs'
 import { join, resolve, relative, isAbsolute, sep } from 'node:path'
@@ -29,6 +30,8 @@ import { pluginSkillReadSchema, pluginWorkflowRunSchema, type PluginAgentSkill, 
 import type { PluginDraft } from '@janusx/plugin-sdk'
 import { assertPluginCompatibility, decodePluginArchive, decodeSignedPluginPackage, verifyPluginRelease, type SignedPluginPayload, type PluginTrustKeys } from './distribution/package'
 import { NativePluginService } from './native-service'
+import { WeaveWorkbench } from './weave-workbench'
+import { workflowMcp } from './session-mcp'
 import { NativeServiceError, nativeValueSchema, PLUGIN_ERROR_CODES, type PluginErrorCode } from '@janusx/plugin-sdk'
 import type { NativeModelCredentials } from './native-models'
 import { permissionFingerprint } from './permission-fingerprint'
@@ -53,6 +56,7 @@ export interface PluginServiceDeps {
   modelBackend?: PluginModelBackend
   resetHostData?(id: string): Promise<void>
   removeMcpClients?(id: string): Promise<void>
+  migrateWeaveClients?(legacyInstalled: boolean): Promise<boolean>
   protectedDirectories?: string[]
   legacyCredentials?: Readonly<Record<string, ReadonlyArray<{ slot: string; origin: string; path: string }>>>
   official?: { keys: PluginTrustKeys; hostVersion: string; platform: string; nativePlugins?: Readonly<Record<string, readonly string[]>> }
@@ -84,6 +88,7 @@ export class PluginService {
   private activations = new WeakMap<RecordData, number>()
   private packages = new Map<string, PluginPackage>()
   private nativeServices = new Map<string, NativePluginService>()
+  private weave = new WeaveWorkbench()
   private nativeStops = new Map<string, Promise<void>>()
   private instances = new Map<string, Instance>()
   private recoveryTimers = new Map<string, ReturnType<typeof setTimeout>>()
@@ -140,6 +145,8 @@ export class PluginService {
         const record: RecordData = { ...raw, manifest, projectScope: 'all', failures: 0, state: 'disabled' }
         this.records.set(manifest.id, record)
         try {
+          // Linked sources still need a validated watch root. Enabling always re-reads the package.
+          if (!record.enabled && record.source.kind !== 'linked') continue
           if (isStandaloneRoundtable(manifest)) {
             // The registry can advertise availability. Execution always rechecks the package and grant.
             if (record.enabled) {
@@ -162,8 +169,39 @@ export class PluginService {
     }
     for (const record of this.records.values()) if (record.enabled && record.state === 'ready' && record.manifest.native) {
       try { await this.startNative(record) }
-      catch { record.enabled = false; record.state = 'error'; record.error = 'SOURCE_UNAVAILABLE'; await this.persist() }
+      catch { this.disableRecord(record, 'SOURCE_UNAVAILABLE'); record.state = 'error'; await this.persist() }
     }
+    await this.finishWeaveUpgrade()
+  }
+  // Keep the previous installation until Weave has a fresh grant, a working
+  // signed launcher and a successful migration of host-owned registrations.
+  private async finishWeaveUpgrade() {
+    const current = this.records.get('official.weave')
+    const id = 'official.workflowx'
+    const legacy = this.records.get(id)
+    if (!this.deps.migrateWeaveClients || !current?.enabled || current.state !== 'ready'
+      || current.source.kind !== 'official' || current.manifest.native?.mcp?.command !== 'weave') return
+    try {
+      if (!await this.deps.migrateWeaveClients(!!legacy)) { this.log('WEAVE_REGISTRATION_CONFLICT'); return }
+      if (legacy?.source.kind !== 'official' || legacy.manifest.native?.mcp?.command !== 'workflowx') return
+      const old = await this.readPackage(legacy)
+      if (old.manifest.id !== id || old.manifest.native?.dataVersion !== current.manifest.native.dataVersion) return
+      await withPluginPackageLock(this.deps.directory, async () => {
+        if (!current.enabled || current.state !== 'ready') return
+        if (legacy.enabled) {
+          this.disableRecord(legacy)
+          await this.nativeStops.get(id)
+          await this.persist()
+        }
+        if (await pluginDataInUse(this.deps.directory, id)) { this.log('WEAVE_MIGRATION_PENDING'); return }
+        this.records.delete(id)
+        try { await this.persist() } catch (cause) { this.records.set(id, legacy); throw cause }
+        this.stopWatch(id)
+        this.packages.delete(id)
+        await this.collectPackages()
+        this.log('WEAVE_MIGRATED')
+      })
+    } catch { this.log('WEAVE_MIGRATION_PENDING') }
   }
   snapshot(): PluginHostSnapshot {
     return { developmentMode: this.developmentMode, plugins: [...this.records.values()].map(({ packageDirectory: _directory, grant: _grant, release: _release, previous: _previous, ...record }) => {
@@ -213,15 +251,15 @@ export class PluginService {
         if (kind === 'copied') await rm(packageDirectory, { recursive: true, force: true })
         throw cause
       }
-      this.rememberPackage(pkg)
       this.watchSource(record)
       this.log('IMPORTED', { pluginId: pkg.manifest.id })
       this.publish()
     })
   }
   private rememberPackage(pkg: PluginPackage): void {
-    if (isStandaloneRoundtable(pkg.manifest)) this.packages.delete(pkg.manifest.id)
-    else this.packages.set(pkg.manifest.id, pkg)
+    const id = pkg.manifest.id
+    if (this.records.get(id)?.enabled && !isStandaloneRoundtable(pkg.manifest)) this.packages.set(id, pkg)
+    else this.packages.delete(id)
   }
   async acquireRoundtable(): Promise<RoundtableAccess> {
     await this.initialize()
@@ -381,8 +419,19 @@ export class PluginService {
     const legacyRoot = id === PERSONAL_PROFILE_PLUGIN ? process.env.JANUSX_KNOWLEDGE_ROOT?.trim() || selectedLegacyRoot : undefined
     await this.nativeStops.get(id)
     const directory = join(this.deps.directory, 'data', id, 'native')
-    await mkdir(directory, { recursive: true })
     const importLegacy = await allowLegacyImport(this.deps.directory, id)
+    if (id === 'official.weave' && record.source.kind === 'official' && importLegacy) {
+      const prior = this.records.get('official.workflowx')
+      if (prior?.source.kind === 'official' && prior.manifest.native?.dataVersion === record.manifest.native.dataVersion) {
+        // A corrupt or untrusted old package must not block a fresh, verified install.
+        const previous = await this.readPackage(prior).catch(() => undefined)
+        if (previous?.manifest.id === 'official.workflowx' && previous.manifest.native?.mcp?.command === 'workflowx') {
+          const { importWeaveData } = await import('./weave-migration')
+          await importWeaveData(this.deps.directory)
+        }
+      }
+    }
+    await mkdir(directory, { recursive: true })
     if (importLegacy) for (const source of this.deps.legacyCredentials?.[id] ?? []) {
       if (!record.manifest.permissions.some(permission => permission.name === 'credentials.use')
         || !record.manifest.contributes.credentials?.some(slot => slot.id === source.slot && slot.origin === source.origin)) continue
@@ -444,6 +493,87 @@ export class PluginService {
     if (!record?.manifest.capabilities.required.includes('design.preview.v1') || !this.officialNative(DESIGN_PLUGIN, projectId)) return
     return this.packages.get(DESIGN_PLUGIN)
   }
+  blueprintViews(projectId: string, path: string, extended = false) {
+    const plugin = 'official.blueprint'
+    const blueprint = this.officialNative(plugin, projectId, 'plugin.storage')
+    const weave = this.officialNative('official.weave', projectId)
+    const methods = this.records.get(plugin)?.manifest.native?.methods
+    if (!blueprint || !weave || !methods?.includes('views.plan') || (extended && !methods.includes('views.brief'))) return
+    return async (command: JsonValue, expected: number | undefined, signal: AbortSignal, current: () => boolean) => {
+      const valid = () => {
+        signal.throwIfAborted()
+        if (!current() || this.officialNative(plugin, projectId, 'plugin.storage') !== blueprint ||
+            this.officialNative('official.weave', projectId) !== weave) throw Error('View access expired')
+      }
+      valid()
+      const project = await this.deps.resolveProject(projectId, path)
+      const { op, id } = command as { op: string; id?: string }
+      if (op === 'brief') {
+        const owner = randomUUID()
+        try {
+          valid()
+          const result = await this.nativeCall(plugin, 'weave.workbench', command, projectId, project.root, signal, owner)
+          valid()
+          if (!result || typeof result !== 'object' || !('revision' in result)) throw Error('Blueprint brief unavailable. Check the Weave index and retry.')
+          const brief = await this.nativeCall(plugin, 'views.brief', result, projectId, project.root, signal)
+          valid()
+          if (!brief || typeof brief !== 'object' || !('revision' in brief)) throw Error('Invalid brief response')
+          return { revision: 0, result: brief }
+        } finally { this.weave.release(owner) }
+      }
+      const scope = projectId + ':' + createHash('sha256').update(project.root).digest('hex')
+      const scenario = op === 'scenario-read' || op === 'scenario-preview'
+      const reading = op === 'read' || op === 'scenario-read'
+      let key = 'weave-views-v1'
+      let catalog: JsonValue | undefined
+      let stored: PluginStoredValue
+      if (scenario) {
+        const keys = Array.from({ length: 12 }, (_, i) => 'weave-scenario-v1-' + (i + 1))
+        const { file } = command as { file?: number }
+        if (file === undefined && reading) {
+          const slots = await this.storage.getMany(plugin, scope, keys)
+          const next = slots.findIndex(s => !s.found)
+          catalog = slots.flatMap(({ value }, i) => {
+            if (!value || typeof value !== 'object' || !('title' in value) || typeof value.title !== 'string') return []
+            return [{ file: i + 1, title: value.title.slice(0, 100), archived: 'archived' in value && !!value.archived }]
+          })
+          valid()
+          if (next < 0) return { revision: 0, result: { catalog, full: true } as JsonValue }
+          command = { op, file: next + 1 }
+          key = keys[next]
+          stored = slots[next]
+        } else {
+          if (!file || !Number.isInteger(file) || !keys[file - 1]) throw Error('Invalid scenario file')
+          key = keys[file - 1]
+          stored = await this.storage.get(plugin, scope, key)
+        }
+      } else stored = await this.storage.get(plugin, scope, key)
+      if (!reading && stored.revision !== expected) throw Error('View changed. Read the latest revision.')
+      let topics: JsonValue = []
+      if (!reading || id || (scenario && stored.found)) {
+        const owner = randomUUID()
+        try {
+          const snapshot = await this.nativeCall(plugin, 'weave.workbench', { op: 'snapshot', readOnly: true }, projectId, project.root, signal, owner)
+          if (!snapshot || typeof snapshot !== 'object' || !('topics' in snapshot) || !Array.isArray(snapshot.topics)) throw Error('Weave index unavailable')
+          if (op === 'scenario-preview' && (!('revision' in snapshot) || snapshot.revision !== (command as { snapshot: string }).snapshot)) {
+            throw Error('Evidence changed. Refresh blueprint_brief before preview.')
+          }
+          topics = snapshot.topics
+        } finally { this.weave.release(owner) }
+      }
+      valid()
+      const plan = await this.nativeCall(plugin, 'views.plan', { command, topics, book: stored.value ?? null },
+        projectId, project.root, signal) as { result: JsonValue; error?: string; next?: JsonValue }
+      valid()
+      if (plan.error) throw Error(plan.error)
+      if (reading) return { revision: stored.revision, result: catalog ? { ...plan.result as Record<string, JsonValue>, catalog } : plan.result }
+      if (!plan.next) throw Error('Invalid view plan')
+      validatePluginCall(this.record(plugin).manifest, 'storage.set', { key, value: plan.next, expectedRevision: expected })
+      const saved = await this.storage.mutate(plugin, scope, key, plan.next, expected, valid)
+      this.storageChanged({ plugin, scope }, key, saved)
+      return { revision: saved.revision, result: plan.result }
+    }
+  }
   async figmaProjectLink(projectId: string, scopePath?: string): Promise<string | undefined> {
     const plugin = 'official.figma'
     if (!this.officialNative(plugin, projectId, 'plugin.storage')) return
@@ -465,6 +595,21 @@ export class PluginService {
     const native = this.nativeServices.get(id)
     if (!native) error('SOURCE_UNAVAILABLE', 'Native service is unavailable.')
     signal?.throwIfAborted()
+    if (id === 'official.blueprint' && method === 'weave.workbench') {
+      if (!project || !instanceId || !this.officialNative(id, project.id)) throw new PluginError('PATH_NOT_GRANTED', 'Blueprint requires a project view.')
+      const weave = this.records.get('official.weave')
+      if (!weave?.enabled) return { state: weave ? 'disabled' : 'missing' }
+      const provider = this.officialNative('official.weave', project.id)
+      if (!provider) return { state: 'denied' }
+      const launch = await workflowMcp(project.id)
+      signal?.throwIfAborted()
+      if (!launch || provider !== this.officialNative('official.weave', project.id)
+        || native !== this.officialNative(id, project.id)) return { state: 'disconnected' }
+      return this.weave.call({ owner: instanceId, project: project.id, root: project.root, launch,
+        version: async path => (await this.readText(project.root, path)).version,
+        media: (path, limit) => this.readBytes(project.root, path, limit),
+        lifetime: AbortSignal.any([native!.signal, provider.signal]) }, input, signal)
+    }
     try { return await native!.call(method, { input, project, ...(instanceId ? { instanceId } : {}) }, signal) }
     catch (cause) {
       if (cause instanceof NativeServiceError && (PLUGIN_ERROR_CODES as readonly string[]).includes(cause.code)) error(cause.code as PluginErrorCode, cause.code)
@@ -472,7 +617,7 @@ export class PluginService {
       throw cause
     }
   }
-  enable(id: string, projects: string[] = [], selectedLegacyRoot?: string): Promise<void> {
+  enable(id: string, projects?: string[], selectedLegacyRoot?: string): Promise<void> {
     return this.queue.run(async () => {
       const record = this.record(id)
       if (!this.sourceAllowed(record)) error('DEVELOPMENT_MODE_REQUIRED', 'Enable local development mode first.')
@@ -480,14 +625,20 @@ export class PluginService {
       if (pkg.manifest.id !== id) error('MANIFEST_INVALID', 'Plugin identity changed.')
       this.requiredDependencies(pkg.manifest)
       const old = { ...record }
-      record.manifest = pkg.manifest; record.digest = pkg.digest; record.projectScope = 'all'; record.projects = [...new Set(projects)]
+      const previous = id === 'official.weave' ? this.records.get('official.workflowx') : undefined
+      const selection = projects ?? (previous?.source.kind === 'official' ? previous.projects : [])
+      record.manifest = pkg.manifest; record.digest = pkg.digest; record.projectScope = 'all'; record.projects = [...new Set(selection)]
       record.grant = permissionFingerprint(pkg.manifest); record.enabled = true; record.failures = 0; record.state = 'ready'; delete record.error
       this.revokePlugin(id)
-      try { await this.persist() } catch (cause) { Object.assign(record, old); record.enabled = false; record.state = 'disabled'; this.publish(); throw cause }
+      try { await this.persist() } catch (cause) {
+        Object.assign(record, old); record.enabled = false; record.state = 'disabled'
+        this.packages.delete(id); this.publish(); throw cause
+      }
       this.rememberPackage(pkg)
       try { await this.startNative(record, selectedLegacyRoot) } catch (cause) {
         this.disableRecord(record, 'SOURCE_UNAVAILABLE'); await this.persist(); this.publish(); throw cause
       }
+      if (id === 'official.weave') await this.finishWeaveUpgrade()
       this.log('ENABLED', { pluginId: id }); this.publish()
     })
   }
@@ -503,6 +654,7 @@ export class PluginService {
   }
   private disableRecord(record: RecordData, reason?: string): void {
     this.revokePlugin(record.manifest.id)
+    this.packages.delete(record.manifest.id)
     record.enabled = false; record.state = 'disabled'; record.error = reason
   }
   reload(id: string, force = false): Promise<void> {
@@ -671,6 +823,7 @@ export class PluginService {
     instance.subscriptions.delete(id)
   }
   private releaseNativeOwner(instance: Instance): void {
+    if (instance.plugin === 'official.blueprint') this.weave.release(instance.nativeOwner ?? instance.id)
     void this.nativeServices.get(instance.plugin)?.call('lifecycle.release', { instanceId: instance.nativeOwner ?? instance.id }, AbortSignal.timeout(3000))
       .catch(() => this.log('NATIVE_CONTEXT_RELEASE_FAILED', { pluginId: instance.plugin }))
   }
@@ -853,13 +1006,16 @@ export class PluginService {
       return { protocol: 1, requestId, type: 'response', ok: false, error: { code, message: code } }
     } finally { if (pending) instance.requests.delete(requestId) }
   }
-  private async readText(root: string, path: string, limit = 1024 * 1024): Promise<{ text: string; bytes: number; version: string }> {
+  private async readBytes(root: string, path: string, limit: number) {
     if (isSensitivePluginPath(path)) error('SENSITIVE_PATH_DENIED', 'Sensitive files are unavailable.')
     for (const directory of this.deps.protectedDirectories ?? []) {
       const part = relative(await realpath(directory).catch(() => resolve(directory)), resolve(root, path))
       if (!isAbsolute(part) && part !== '..' && !part.startsWith(`..${sep}`)) error('SENSITIVE_PATH_DENIED', 'Host data is unavailable.')
     }
-    const bytes = await readPluginFile(root, path, limit)
+    return readPluginFile(root, path, limit)
+  }
+  private async readText(root: string, path: string, limit = 1024 * 1024): Promise<{ text: string; bytes: number; version: string }> {
+    const bytes = await this.readBytes(root, path, limit)
     try {
       const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
       if (text.includes('\0')) error('NOT_TEXT', 'Binary files are unavailable.')
@@ -874,6 +1030,16 @@ export class PluginService {
 
   private async dispatch(instance: Instance, method: string, params: Record<string, unknown>, valid: () => void, signal: AbortSignal): Promise<unknown> {
     const record = this.record(instance.plugin)
+    if (method === 'native.call' && instance.plugin === REMOTE_PLUGIN) {
+      const projectId = instance.context.project?.projectId
+      const native = this.officialNative(REMOTE_PLUGIN, projectId)
+      if (!projectId || !instance.root || !native || params.method !== 'remote.panel') throw new PluginError('PERMISSION_DENIED', 'Remote requires a signed project panel.')
+      const input = params.input as JsonValue
+      if (!instance.context.active && (!input || typeof input !== 'object' || Array.isArray(input) || input.op !== 'snapshot')) {
+        throw new PluginError('CONTEXT_UNAVAILABLE', 'Remote requires an active panel.')
+      }
+      return remoteSessions.panel(native, { projectId, root: instance.root }, instance.nativeOwner ?? instance.id, input, signal)
+    }
     if (method === 'native.call') return this.nativeCall(instance.plugin, params.method as string, params.input as JsonValue, instance.context.project?.projectId ?? null, instance.root, signal, instance.nativeOwner ?? instance.id)
     if (method === 'native.watch') {
       const native = this.nativeServices.get(instance.plugin)
@@ -950,9 +1116,14 @@ export class PluginService {
       if (previous !== undefined && Date.now() - previous < (method === 'workspace.openDocument' ? 1000 : 10_000)) error('RATE_LIMITED', 'Workspace handoff limit reached.')
       this.workspaceHandoffs.set(key, Date.now())
       if (method === 'workspace.openDocument') {
-        const path = params.path as string, source = await this.readText(root!, path)
+        const path = params.path as string
+        // Handoff only, without sending file contents to the plugin.
+        const asset = instance.plugin === 'official.blueprint' && path.startsWith('.weave/') && path.includes('/assets/')
+          && this.officialNative(instance.plugin, projectId!) && this.officialNative('official.weave', projectId!)
+        const version = asset ? createHash('sha256').update(await this.readBytes(root!, path, 32 * 1024 * 1024)).digest('hex')
+          : (await this.readText(root!, path)).version
         active()
-        if (source.version !== params.expectedVersion) error('RESOURCE_CHANGED', 'The source file changed.')
+        if (version !== params.expectedVersion) error('RESOURCE_CHANGED', 'The source file changed.')
         this.deps.workspaceHandoff!({ type: 'openDocument', pluginId: instance.plugin, projectId: projectId!, root: root!, path })
         return { requested: true }
       }
@@ -1115,7 +1286,8 @@ export class PluginService {
       if (instance.subscriptions.size >= 64) error('RATE_LIMITED', 'Too many subscriptions.')
       const keys = params.keys as string[]
       const values: Record<string, PluginStoredValue> = Object.create(null)
-      for (const key of keys) values[key] = await this.storage.get(instance.plugin, instance.scope, key)
+      const stored = await this.storage.getMany(instance.plugin, instance.scope, keys)
+      keys.forEach((key, i) => { values[key] = stored[i] })
       valid()
       const subscriptionId = randomUUID()
       instance.subscriptions.set(subscriptionId, { kind: 'storage', keys })
@@ -1160,7 +1332,7 @@ export class PluginService {
     validatePluginCall(manifest, 'views.open', { view: command!.action.view })
     this.deps.openView(pluginId, command!.action.view)
   }
-  private storageChanged(source: Instance, key: string, value: PluginStoredValue): void {
+  private storageChanged(source: Pick<Instance, 'plugin' | 'scope'>, key: string, value: PluginStoredValue): void {
     for (const instance of this.instances.values()) if (instance.plugin === source.plugin && instance.scope === source.scope) {
       for (const [subscriptionId, sub] of instance.subscriptions) if (sub.kind === 'storage' && sub.keys.includes(key)) {
         const id = `${instance.id}:${subscriptionId}`
@@ -1270,7 +1442,7 @@ export class PluginService {
     }
     valid(); return valid
   }
-  // Note: .agents/notes/plugins/plugin-contract-v1.md — UI and Agent share fixed-file context reads.
+  // weave:plugins-sdk — UI and Agent share fixed-file context reads.
   private documentContext(record: RecordData, id: string, projectId: string): PluginDocumentContext {
     this.allowed(record)
     const manifest = record.manifest
@@ -1343,7 +1515,7 @@ export class PluginService {
     }
     valid(); return services
   }
-  // Note: .agents/notes/plugins/plugin-contract-v1.md — skills are inert, versioned plugin data.
+  // weave:plugins-sdk — skills are inert, versioned plugin data.
   private agentSkill(record: RecordData, id: string, projectId: string): PluginAgentSkillResource {
     this.allowed(record)
     if (!record.manifest.permissions.some(item => item.name === 'agent.skills') || !record.manifest.capabilities.required.includes('agent.skills')) error('PERMISSION_DENIED', 'Plugin skill permission is missing.')

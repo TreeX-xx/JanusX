@@ -1,5 +1,5 @@
-// Note: direct usage content and terminal lifetime — see .agents/notes/terminal/usage/requirements/usage-panel-direct-content.md
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+// direct usage content and terminal lifetime — see weave:terminal-usage-usage-panel
+import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { useI18n } from '@/i18n/useI18n'
 import type { Terminal } from '@/types'
@@ -29,6 +29,10 @@ export function formatRuntimeDuration(terminal: Terminal, now: number = Date.now
     : `${Math.floor(seconds / 3600)}:${String(Math.floor(seconds / 60) % 60).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`
 }
 
+// One tick for the whole drawer lets React commit all running clocks together.
+const runtimeClocks = new Set<(now: number) => void>()
+let runtimeTimer: number | undefined
+
 export function TerminalRuntime({ terminal, live = true }: { terminal: Terminal; live?: boolean }) {
   const { t } = useI18n('terminal')
   const [now, setNow] = useState(Date.now)
@@ -36,8 +40,20 @@ export function TerminalRuntime({ terminal, live = true }: { terminal: Terminal;
   useEffect(() => {
     if (!live || startedAt === undefined || terminal.exitCode !== undefined) return
     setNow(Date.now())
-    const timer = window.setInterval(() => setNow(Date.now()), 1000)
-    return () => window.clearInterval(timer)
+    runtimeClocks.add(setNow)
+    if (runtimeTimer === undefined) {
+      runtimeTimer = window.setInterval(() => {
+        const now = Date.now()
+        for (const update of runtimeClocks) update(now)
+      }, 1000)
+    }
+    return () => {
+      runtimeClocks.delete(setNow)
+      if (!runtimeClocks.size) {
+        window.clearInterval(runtimeTimer)
+        runtimeTimer = undefined
+      }
+    }
   }, [startedAt, terminal.exitCode, live])
   return <span className="shrink-0 tabular-nums text-[10px] text-[var(--shell-muted)]">{t('terminal:context.row.runtime')} {formatRuntimeDuration(terminal, now)}</span>
 }
@@ -174,7 +190,7 @@ function useContextProgress(target: number) {
   return progress
 }
 
-/** Footer context ring — see .agents/notes/workspace/projects/runtime-drawer-cards-resize.md */
+/** Footer context ring — see weave:workspace-projects-monitor */
 export function TerminalContextIndicator({ terminal }: { terminal: Terminal }) {
   const { t } = useI18n('terminal')
   const popover = useFooterUsagePopover()
@@ -183,27 +199,33 @@ export function TerminalContextIndicator({ terminal }: { terminal: Terminal }) {
   const color = useContextRatioColor(ratio)
   return <FooterUsagePopover state={popover} kind="context" label={`${t('terminal:context.row.context')} · ${contextPercentLabel(terminal)}`}
     trigger={<>
-      <svg className={styles.ring} width="18" height="18" viewBox="0 0 20 20" aria-hidden="true" style={{ color }}>
+      <svg className={styles.ring} width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"
+        style={{ color: ratio !== undefined && ratio <= 0.7 ? 'var(--shell-muted)' : color }}>
         <circle className={styles.ringTrack} cx="10" cy="10" r="7" />
         {progress > 0 && <circle className={styles.ringValue} cx="10" cy="10" r="7" pathLength="100"
           strokeDasharray={`${progress * 100} 100`} />}
       </svg>
-      <span className={styles.percent}>{ratio === undefined ? '–' : `${(progress * 100).toFixed(1)}%`}</span>
+      <span className={styles.contextLabel}>{t('terminal:context.row.context')}</span>
+      <span className={styles.percent} data-context-percent="">{ratio === undefined ? '–' : `${(progress * 100).toFixed(1)}%`}</span>
     </>}>
     <TerminalContextDetails terminal={terminal} />
   </FooterUsagePopover>
 }
 
-export function TerminalUsageCard({ terminal, active, visible, workspaceName, onSelect }: {
-  terminal: Terminal; active: boolean; visible: boolean; workspaceName?: string; onSelect: () => void
+export const TerminalUsageCard = memo(function TerminalUsageCard({ terminal, active, visible, mounted, workspaceName, onSelect }: {
+  terminal: Terminal; active: boolean; visible: boolean; mounted: boolean; workspaceName?: string; onSelect: (id: string) => void
 }) {
+  // Preserve disclosure state per terminal, but release the metrics and their
+  // subscriptions once the drawer's exit animation finishes.
+  const [expanded, setExpanded] = useState(false)
   const { t } = useI18n('terminal')
+  if (!mounted) return null
   const ratio = contextRatio(terminal)
   const windows = resolveContextWindows(terminal.preset, terminal.detectedModel, terminal.contextWindowTokens)
   const status = t(getTerminalStatusVisual(terminal.status).labelKey)
   return <article className={styles.card} data-runtime-card="" data-current={active}>
     <button type="button" className={styles.cardMain} aria-current={active ? 'true' : undefined}
-      aria-label={`${providerLabel(terminal.preset, t)} · ${status} · ${terminal.cwd}`} onClick={onSelect}>
+      aria-label={`${providerLabel(terminal.preset, t)} · ${status} · ${terminal.cwd}`} onClick={() => onSelect(terminal.id)}>
       <span className={styles.cardTop}>
         <span className={styles.identity}>
           <TerminalPresetIcon preset={terminal.preset} className="h-[19px] w-[19px] shrink-0" />
@@ -220,9 +242,9 @@ export function TerminalUsageCard({ terminal, active, visible, workspaceName, on
       <TerminalUsageStats terminal={terminal} layout="grid" />
       <span className={styles.cardFoot}><span title={terminal.cwd}>{workspaceName ?? terminal.cwd}</span><TerminalRuntime terminal={terminal} live={visible} /></span>
     </button>
-    <details className={styles.more}>
+    <details className={styles.more} open={expanded} onToggle={event => setExpanded(event.currentTarget.open)}>
       <summary><ChevronRight size={11} aria-hidden="true" />{t('terminal:context.moreStats')}</summary>
-      <TerminalContextFacts terminal={terminal} moreOnly />
+      {expanded && <TerminalContextFacts terminal={terminal} moreOnly />}
     </details>
   </article>
-}
+})

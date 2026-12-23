@@ -41,7 +41,7 @@ Universal bundles are not supported; build separate x64 and arm64 packages.
 The current distribution configuration requires macOS 15.0 or later. The resource
 check also verifies node-pty's Mach-O architecture and deployment target; it does
 not load Mac binaries when run on Windows. The dependency rationale and pending
-minimum-version acceptance are recorded in [macOS compatibility](../../.agents/notes/desktop/macos-compatibility.md).
+minimum-version acceptance are recorded in [macOS compatibility](../../.weave/desktop/platforms.md).
 
 The macOS signing configuration preserves OfficeCLI's upstream signature because
 re-signing it changes the bytes checked by the broker. App signing and notarization
@@ -53,5 +53,5 @@ Development resolves the same layout under the checkout's `resources` directory.
 `JANUSX_OFFICECLI_BINARY` accepts an absolute development override; the version,
 capability and broker checksum checks still apply. The app never downloads,
 installs, or prompts for OfficeCLI at runtime. See the
-[bundling decision](../../.agents/notes/workbench/files/officecli-bundled.md) for ownership
+[bundling decision](../../.weave/workbench/files/office.md) for ownership
 and validation boundaries.

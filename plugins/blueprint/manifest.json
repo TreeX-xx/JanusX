@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "id": "official.blueprint",
   "name": "Blueprint",
-  "description": "Visualize WorkflowX Notes and maintain them with the built-in Janus conversation.",
-  "version": "1.0.12",
+  "description": "Explore project modules, decisions and verification evidence with Blueprint Plus and Weave.",
+  "version": "1.1.1",
   "engines": {
     "pluginApi": ">=1.0.0 <2.0.0"
   },
@@ -99,8 +99,11 @@
       "settings.credential-status",
       "settings.credential-set",
       "models.catalog",
-      "workflowx.status",
-      "workflowx.open",
+      "weave.workbench",
+      "views.plan",
+      "views.brief",
+      "weave.status",
+      "weave.open",
       "jobs.read",
       "jobs.cancel",
       "maintenance.list",
@@ -119,6 +122,16 @@
   },
   "contributes": {
     "views": [
+      {
+        "id": "blueprint-plus",
+        "title": "蓝图 Plus",
+        "location": "workbench",
+        "frame": "plugin",
+        "scope": "project",
+        "entry": "dist/ui/plus.html",
+        "instancePolicy": "single",
+        "icon": "chart"
+      },
       {
         "id": "blueprint",
         "title": "蓝图",
@@ -141,6 +154,11 @@
     ],
     "commands": [
       {
+        "id": "open-blueprint-plus",
+        "title": "蓝图 Plus",
+        "action": { "type": "openView", "view": "blueprint-plus" }
+      },
+      {
         "id": "open-blueprint",
         "title": "蓝图",
         "action": {
@@ -158,6 +176,7 @@
       }
     ],
     "menus": [
+      { "location": "toolbox", "command": "open-blueprint-plus", "when": "projectOpen" },
       {
         "location": "toolbox",
         "command": "open-blueprint",

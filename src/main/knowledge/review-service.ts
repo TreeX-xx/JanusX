@@ -298,7 +298,7 @@ export class KnowledgeReviewService {
   }
 
   async applyCandidate(input: ReviewCandidateInput): Promise<ReviewResult> {
-    // Note: offline candidates always require explicit review — see .agents/notes/knowledge/requirements/unified-memory-laya-primary.md
+    // offline candidates always require explicit review — see weave:knowledge
     if (input.actor === 'auto-policy') throw new Error('Automatic acceptance is unavailable; explicit review is required')
     const commit = () => withMutationLock(candidateRelativePath(input.type), async () => {
       try { return await this.applyLocked(input) }

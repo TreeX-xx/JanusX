@@ -12,7 +12,7 @@ for (const name of ['responsive', 'fixed', 'clipped'] as const) {
     await installHtmlPreviewFixture(page)
     await page.setViewportSize({ width: 1100, height: 760 })
     await page.goto('/editor-preview.html')
-    await expect(page.locator('.monaco-editor')).toBeVisible({ timeout: 20_000 })
+    await expect(page.locator('.cm-editor')).toBeVisible({ timeout: 20_000 })
     await page.evaluate(html => (window as any).previewHarness.open('sample.html', html), samples[name])
     await page.getByRole('radio', { name: '双栏', exact: true }).click()
     const frame = page.frameLocator('iframe')
@@ -43,7 +43,7 @@ for (const name of ['responsive', 'fixed', 'clipped'] as const) {
 test('HTML loads relative CSS and JS, updates drafts, disables scripts and releases the preview', async ({ page }) => {
   const state = await installHtmlPreviewFixture(page)
   await page.goto('/editor-preview.html')
-  await expect(page.locator('.monaco-editor')).toBeVisible({ timeout: 20_000 })
+  await expect(page.locator('.cm-editor')).toBeVisible({ timeout: 20_000 })
   const html = '<!doctype html><link rel="stylesheet" href="./theme.css"><main id="page">Initial</main><script src="./page.js"></script>'
   await page.evaluate(content => (window as any).previewHarness.open('docs/external.html', content), html)
   const main = page.frameLocator('iframe').locator('#page')
@@ -70,7 +70,7 @@ test('HTML loads relative CSS and JS, updates drafts, disables scripts and relea
 
 test('HTML fallback keeps executable documents isolated from the application', async ({ page }) => {
   await page.goto('/editor-preview.html')
-  await expect(page.locator('.monaco-editor')).toBeVisible({ timeout: 20_000 })
+  await expect(page.locator('.cm-editor')).toBeVisible({ timeout: 20_000 })
   const html = '<!doctype html><main id="page">Fallback</main><script>try{document.getElementById("page").dataset.parent=typeof parent.electron}catch{document.getElementById("page").dataset.parent="isolated"}</script>'
   await page.evaluate(content => (window as any).previewHarness.open('fallback.html', content), html)
   await expect(page.getByRole('status')).toBeVisible()
@@ -81,7 +81,7 @@ for (const failure of ['open', 'update'] as const) {
   test('refresh restores styles and the latest unsaved HTML after ' + failure + ' fails', async ({ page }) => {
     await installHtmlPreviewFixture(page, failure)
     await page.goto('/editor-preview.html')
-    await expect(page.locator('.monaco-editor')).toBeVisible()
+    await expect(page.locator('.cm-editor')).toBeVisible()
     const html = '<link rel="stylesheet" href="./theme.css"><main id="page">First</main>'
     await page.evaluate(content => (window as any).previewHarness.open('docs/retry.html', content), html)
     const main = page.frameLocator('iframe').locator('#page')

@@ -1,0 +1,6 @@
+{
+  "sample": true,
+  "cases": {
+    "restore-session": { "result": "pass", "observed": "恢复原会话，未显示配对页" }
+  }
+}

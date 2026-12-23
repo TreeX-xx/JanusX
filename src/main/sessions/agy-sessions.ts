@@ -1,4 +1,4 @@
-// Note: .agents/notes/terminal/cli/agy-cli-integration.md
+// weave:terminal-cli-antigravity
 import { DatabaseSync } from 'node:sqlite'
 import { basename, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'

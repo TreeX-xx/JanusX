@@ -1,7 +1,7 @@
-// Note: Janus extends the shared agentX runtime — see .agents/notes/blueprint/agentx-harness-inheritance.md
+// Janus extends the shared agentX runtime — see weave:blueprint-documents-legacy-reader
 export type { NoteChatChange } from '@janus-agent/harness-node'
 
-// Note: explicit UI intent is separate from working Notes — see .agents/notes/blueprint/navigation/requirements/module-focus-navigation.md
+// explicit UI intent is separate from working Notes — see weave:blueprint-navigation-focus-history
 export type NoteFocusAction = 'preview' | 'enter' | 'locate'
 
 export interface NoteBrowserState {

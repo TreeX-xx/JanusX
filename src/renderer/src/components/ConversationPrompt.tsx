@@ -6,7 +6,7 @@ import { TerminalPresetIcon } from './ui/TerminalPresetIcon'
 import { getFileName } from '../lib/file-classification'
 import { capabilityPromptParts } from '../../../shared/conversation-capabilities'
 
-// Display contract: .agents/notes/workbench/conversation/terminal-dialog-dual-mode.md
+// Display contract: weave:workbench-conversation-native-chat
 // Native history contains the expanded prompt, not the editor's reference IDs.
 // Recognize only the quoted path syntax emitted by conversationPrompt; keep the
 // original message untouched for copying, editing and delivery reconciliation.

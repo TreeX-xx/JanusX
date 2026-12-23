@@ -3,7 +3,7 @@ import { useEffect, useRef } from 'react'
 import { WINDOW_RESIZE_EDGES } from '../../../shared/ipc/system'
 import styles from './MainWindowResize.module.css'
 
-// Note: .agents/notes/desktop/window-controls.md
+// weave:desktop-window-controls
 export function MainWindowResize() {
   const stop = useRef<(() => void) | null>(null)
   const resize = window.electron.window.dragMainResize

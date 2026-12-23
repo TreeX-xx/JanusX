@@ -561,7 +561,7 @@ export async function runDeterministicStage(
     })
   }
   candidates = await proposeFactCandidates(candidates)
-  // Note: habit promotion shares the queue and Inbox review — see .agents/notes/knowledge/user-memory-m1.md
+  // habit promotion shares the queue and Inbox review — see weave:knowledge-capture
   // Frequency reinforces explicit preferences only; incomplete evidence cannot establish a habit.
   const habitInputs = prepared.filter(item => !item.truncated && !item.observation.truncated).map((item) => ({
     ...item.observation,
@@ -599,7 +599,7 @@ export async function runDeterministicStage(
         fileRefs: [], actor: 'habit-aggregator', createdAt: nowIso },
     })
   }
-  // Note: shared-file links do not create review work — see .agents/notes/knowledge/tasks/knowledge-review-status-audit-plan.md
+  // shared-file links do not create review work — see weave:knowledge-provenance
   if (candidates.length > 0 || habitCandidates.length > 0) {
     await knowledgeAuditService.record({
       action: 'candidate_proposed',

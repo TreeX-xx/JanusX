@@ -1,4 +1,4 @@
-// Note: .agents/notes/workbench/appearance/settings-layout.md
+// weave:workbench-appearance-settings
 import { execFileSync } from 'node:child_process'
 import { generateKeyPairSync } from 'node:crypto'
 import { copyFile, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
@@ -134,7 +134,7 @@ if (action === 'build') {
           if (!guest) throw new Error('No attached settings page for ' + id)
           const ready = await guest.waitForFunction(id => {
             const layout = document.querySelector('[data-jx-settings-layout]')
-            if (!layout || (id === 'official.workflowx' && !layout.querySelector('#codex-state'))) return false
+            if (!layout || (id === 'official.weave' && !layout.querySelector('#codex-state'))) return false
             const control = [...layout.querySelectorAll('input:enabled,button:enabled,select:enabled,textarea:enabled')].find(el => el.checkVisibility() && el.getBoundingClientRect().height > 0)
             if (!control || control.getBoundingClientRect().top >= innerHeight) return false
             return new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(performance.timeOrigin + performance.now()))))

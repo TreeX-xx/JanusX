@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef } from 'react'
 import { useWorkbenchNavigation } from '@/stores/workbench-navigation'
 import { prefersReducedMotion, subscribeReducedMotion } from '@/lib/motion-preference'
 
-// Note: .agents/notes/workbench/files/file-tree-reveal-race.md
+// weave:workbench-files-tree
 export function useSessionEntryMotion() {
   const root = useRef<HTMLDivElement>(null)
   const playing = useRef<Animation | null>(null)

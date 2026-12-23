@@ -1,4 +1,4 @@
-// Note: repair tools cannot write outside the selected Note — see .agents/notes/blueprint/navigation/note-updates-and-suggestion-navigation.md
+// repair tools cannot write outside the selected Note — see weave:blueprint-navigation-reading
 import { createToolManifests, type ToolDefinition, type ToolResult } from '@janus-agent/agent-core'
 import type { ChatTurnPorts } from '@janus-agent/janus-agent'
 import { resolve } from 'node:path'

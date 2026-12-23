@@ -20,6 +20,62 @@ async function expandFirst(page: Page) {
   })
 }
 
+test('sidebar reveals Add across the panel and Blueprint only for the targeted or selected project', async ({ page }) => {
+  await page.goto('/sidebar.html?blueprint')
+  const add = page.locator('[data-onboarding="add-workspace"]')
+  const first = page.locator('[data-workspace-blueprint="ws-0"]')
+  const second = page.locator('[data-workspace-blueprint="ws-1"]')
+  const name = page.locator('.ws').getByText('JanusX', { exact: true })
+  const outside = page.locator('[data-terminal-drop-target]')
+  await outside.hover()
+  await expect(add).toHaveCSS('opacity', '0')
+  await expect(first).toHaveCSS('opacity', '0')
+  const bounds = await name.boundingBox()
+  await page.locator('[data-new-session-entry]').hover()
+  await expect(add).toHaveCSS('opacity', '1')
+  await expect(first).toHaveCSS('opacity', '0')
+  await name.hover()
+  await expect(first).toHaveCSS('opacity', '1')
+  await expect(second).toHaveCSS('opacity', '0')
+  expect(await name.boundingBox()).toEqual(bounds)
+  await page.locator('.ws').getByText('Agent runtime').hover()
+  await expect(first).toHaveCSS('opacity', '0')
+  await expect(second).toHaveCSS('opacity', '1')
+  await outside.hover()
+  await expect(add).toHaveCSS('opacity', '0')
+  await expect(second).toHaveCSS('opacity', '0')
+  await add.focus()
+  await page.keyboard.press('Tab')
+  await expect(add).toHaveCSS('opacity', '1')
+  await expect(first).toHaveCSS('opacity', '1')
+  await first.click()
+  await outside.hover()
+  await expect(first).toHaveAttribute('aria-current', 'true')
+  await expect(first).toHaveCSS('opacity', '1')
+  await expect(add).toHaveCSS('opacity', '0')
+})
+
+test('Add remains available without projects and during the guided tour', async ({ page }) => {
+  const add = page.locator('[data-onboarding="add-workspace"]')
+  await page.goto('/sidebar.html?tour')
+  await expect(add).toHaveCSS('opacity', '1')
+  await page.goto('/sidebar.html')
+  await expect(add).toHaveCSS('opacity', '0')
+  await page.evaluate(() => {
+    for (const id of ['ws-0', 'ws-1', 'ws-2']) (window as any).sidebarFixture.removeWorkspace(id)
+  })
+  await expect(add).toHaveCSS('opacity', '1')
+})
+
+test.describe('non-hover sidebar', () => {
+  test.use({ hasTouch: true })
+  test('exposes both actions directly', async ({ page }) => {
+    await page.goto('/sidebar.html?blueprint')
+    await expect(page.locator('[data-onboarding="add-workspace"]')).toHaveCSS('opacity', '1')
+    await expect(page.locator('[data-workspace-blueprint="ws-1"]')).toHaveCSS('opacity', '1')
+  })
+})
+
 test('six worktree sessions renumber on close, preview without navigation and reset on native selection', async ({ page }) => {
   await page.goto('/sidebar.html?recognition')
   await expandFirst(page)
@@ -501,7 +557,7 @@ for (const theme of ['planche', 'dark', 'white']) {
     for (const target of [
       branch, disclosure,
       sidebar.locator('[data-sidebar-terminal="shell"]'), sidebar.locator('.ws').nth(1),
-      sidebar.getByRole('button', { name: '会话历史', exact: true }), sidebar.locator('[data-id="tool-menu"]'),
+      sidebar.getByRole('button', { name: '会话历史', exact: true }),
     ]) {
       await target.hover()
       await expect(target).toHaveCSS('background-color', clear)
@@ -572,26 +628,49 @@ for (const theme of ['dark', 'white', 'planche']) {
     const sidebar = page.locator('.workspace-sidebar')
     const settings = sidebar.getByRole('button', { name: '设置', exact: true })
     const brand = settings.getByRole('img', { name: 'JanusX' })
-    const layers = () => brand.evaluate(el => ['::before', '::after'].map(layer => {
-      const style = getComputedStyle(el, layer)
-      return { mask: style.maskImage, color: style.backgroundColor }
+    const layers = () => brand.evaluate(el => ({
+      mask: getComputedStyle(el, '::before').maskImage,
+      ink: getComputedStyle(el, '::before').backgroundColor,
+      accent: getComputedStyle(el.firstElementChild!, '::after').backgroundColor,
     }))
     await expect(brand).toHaveCSS('width', '84px')
-    const [wordmark, accent] = await layers()
+    const wordmark = await layers()
     expect(wordmark.mask).toMatch(/url\(/)
-    expect(accent.mask).toMatch(/url\(/)
-    expect(accent.mask).not.toBe(wordmark.mask)
-    const [red, green, blue] = accent.color.match(/\d+/g)!.map(Number)
+    const [red, green, blue] = wordmark.accent.match(/\d+/g)!.map(Number)
     expect(Math.max(red, green, blue) - Math.min(red, green, blue)).toBeGreaterThan(0)
-    expect(accent.color).not.toBe(wordmark.color)
-    const strokes = () => brand.locator('[aria-hidden]').evaluate(el => {
-      const upper = getComputedStyle(el, '::after')
-      const lower = getComputedStyle(el, '::before')
-      return [upper.opacity, upper.transform, lower.transform]
-    })
+    expect(wordmark.accent).not.toBe(wordmark.ink)
+    const strokes = () => brand.evaluate(el => ({
+      handles: getComputedStyle(el, '::after').opacity,
+      upper: getComputedStyle(el.firstElementChild!, '::after').clipPath,
+      lower: getComputedStyle(el.firstElementChild!, '::before').clipPath,
+    }))
     const rest = await strokes()
-    expect(rest[0]).toBe('0')
-    const parallel = ['1', 'matrix(1, 0, 0, 1, 0, -2.5)', 'matrix(1, 0, 0, 1, 0, 2.5)']
+    expect(rest.handles).toBe('0')
+    const parallel = {
+      handles: '1',
+      upper: 'polygon(13px 4px, 13px 6px, 1px 6px, 1px 4px)',
+      lower: 'polygon(1px 10px, 1px 12px, 13px 12px, 13px 10px)',
+    }
+    const bounds = await settings.boundingBox()
+    await brand.hover()
+    await expect.poll(strokes).toEqual(parallel)
+    expect(await settings.boundingBox()).toEqual(bounds)
+    await settings.screenshot({ path: testInfo.outputPath('sliders.png') })
+    await page.mouse.move(0, 0)
+    await brand.evaluate(el => {
+      for (const animation of el.getAnimations({ subtree: true })) {
+        if (!(animation instanceof CSSTransition) || animation.transitionProperty !== 'clip-path') continue
+        const { delay, duration } = animation.effect!.getTiming()
+        animation.pause()
+        animation.currentTime = delay + Number(duration) / 2
+      }
+    })
+    const returning = await strokes()
+    for (const key of ['upper', 'lower'] as const) {
+      expect(returning[key]).not.toBe(parallel[key])
+      expect(returning[key]).not.toBe(rest[key])
+    }
+    // Re-enter during recovery, then let the second exit finish.
     await brand.hover()
     await expect.poll(strokes).toEqual(parallel)
     await page.mouse.move(0, 0)
@@ -600,15 +679,20 @@ for (const theme of ['dark', 'white', 'planche']) {
 
     await page.getByRole('button', { name: '收起工作区侧栏', exact: true }).click()
     await expect(brand).toHaveCSS('width', '15px')
-    expect((await layers())[1]).toEqual(accent)
+    expect(await layers()).toEqual(wordmark)
+    expect(await strokes()).toEqual(rest)
     await sidebar.screenshot({ path: testInfo.outputPath('compact.png') })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
     await brand.hover()
-    await expect.poll(strokes).toEqual(parallel)
+    expect(await strokes()).toEqual(parallel)
+    expect(await settings.evaluate(el => el.getAnimations({ subtree: true }).length)).toBe(0)
     await page.mouse.move(0, 0)
+    expect(await strokes()).toEqual(rest)
     await page.keyboard.press('Tab')
     await settings.focus()
     await expect.poll(strokes).toEqual(parallel)
     await settings.press('Enter')
     await expect(settings).toHaveAttribute('aria-current', 'page')
+    expect(await strokes()).toEqual(parallel)
   })
 }

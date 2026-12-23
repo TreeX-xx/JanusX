@@ -1,4 +1,4 @@
-// Note: personal habits require attributable evidence, including engineering conversations — see .agents/notes/knowledge/requirements/unified-memory-laya-primary.md
+// personal habits require attributable evidence, including engineering conversations — see weave:knowledge
 import type { MemoryFact, MemoryScope, MemorySourceEvidence, Observation } from '../../shared/knowledge'
 import { redactHighConfidenceSecrets } from '@janus-agent/agent-core'
 import { isRuntimeNotification } from './personal-memory-content'

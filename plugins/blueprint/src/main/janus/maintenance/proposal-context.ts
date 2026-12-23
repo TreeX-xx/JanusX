@@ -1,4 +1,4 @@
-// Note: preserve required context without treating unknown windows as 16K — see .agents/notes/blueprint/maintenance/blueprint-maintenance-approval-gap.md
+// preserve required context without treating unknown windows as 16K — see weave:blueprint-maintenance-proposal
 import { ChatSessionRuntime, estimateContextTokens } from '@janus-agent/chat-core'
 import { matchAiModel } from '@janusx/llm-core/model-registry'
 

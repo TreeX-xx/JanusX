@@ -2,7 +2,7 @@ import { ScrollArea } from '@janusx/ui'
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
-import { ChevronRight, ClipboardList, Maximize2, Minimize2, X } from 'lucide-react'
+import { ChevronRight, ClipboardList, Code2, FileText, Maximize2, Minimize2, X } from 'lucide-react'
 import { scopedWorkKey, useSuperAgentHighlight, useSuperAgentPresentation, workerReportKey, type ReportTarget } from './SuperAgentPresentation'
 import { useSuperAgentUIStore } from '../../stores/superagent-ui'
 import { isUserFacingReportSummary, parseWorkerReport, type WorkerReportDocument } from '@janus-agent/janus-agent/superagent/contracts/worker-report'
@@ -11,48 +11,50 @@ import { MarkdownContent } from '../chat/ChatContent'
 import { useAnimatedOpen } from '../shared/CardFrame'
 import styles from './WorkerReportCard.module.css'
 
-interface Props extends ReportTarget { workId?: string; buttonOnly?: boolean | 'icon' }
+interface Props extends ReportTarget { workId?: string; buttonOnly?: boolean | 'icon' | 'action' }
 
 /** Full reports stay in immutable resources / persisted messages; only their compact summary enters the feed. */
 export function WorkerReportCard({ title, summary, content, workspaceId, resourceId, workId, buttonOnly }: Props) {
   const { t } = useTranslation('janus'), presentation = useSuperAgentPresentation()
-  const [open, setOpen] = useState(false), trigger = useRef<HTMLElement | null>(null)
+  const [open, setOpen] = useState(false)
+  const trigger = useRef<HTMLButtonElement>(null)
   const bodyId = useId()
-  const host = useRef<HTMLElement>(null), register = presentation?.registerReport
   const cardReport = useMemo(() => parseWorkerReport(content ?? ''), [content])
   const target = useMemo(() => ({ title, summary, content, workspaceId, resourceId }), [title, summary, content, workspaceId, resourceId])
-  const key = workId ? workerReportKey(workId, target) : ''
-  useLayoutEffect(() => {
-    if (!key || buttonOnly || !register) return
-    register(key, host.current)
-    return () => register(key, null)
-  }, [key, buttonOnly, register])
+  const report = useMemo(() => open ? { workId, target } : null, [open, workId, target])
   const highlight = useSuperAgentHighlight(!buttonOnly && workspaceId && workId ? { workIds: [scopedWorkKey(workspaceId, workId)] } : null)
-  const shown = workId && presentation ? presentation.report?.workId === workId
-    && presentation.report.target.workspaceId === workspaceId
-    && (resourceId ? presentation.report.target.resourceId === resourceId : presentation.report.target.content === content) : open
-  const managedReport = presentation?.report
-  const localReader = !buttonOnly || !workId || !presentation
-  const report = useMemo(() => shown && localReader ? workId && managedReport ? managedReport : { workId, target } : null,
-    [shown, localReader, workId, managedReport, target])
-  const show = (element: HTMLElement) => {
-    trigger.current = element
-    if (workId && presentation) { if (shown) presentation.closeReport(); else presentation.openReport(workId, target, element) }
-    else setOpen(value => !value)
+  const close = () => {
+    setOpen(false)
+    requestAnimationFrame(() => trigger.current?.focus({ preventScroll: true }))
   }
+  if (buttonOnly) return <>
+    <button ref={trigger} type="button" className={buttonOnly === 'icon' ? styles.iconButton : undefined}
+      data-report-action={buttonOnly === 'action' || undefined} title={t('superagent.viewReport')} aria-label={t('superagent.viewReport')} aria-haspopup="dialog"
+      aria-expanded={open || (!!presentation?.report && presentation.report.trigger === trigger.current)}
+      onClick={event => {
+        if (workId && presentation) presentation.openReport(workId, target, event.currentTarget)
+        else setOpen(true)
+      }}>
+      {buttonOnly !== true && <ClipboardList size={14} aria-hidden="true" />}
+      {buttonOnly !== 'icon' && <span>{t('superagent.viewReport')}</span>}
+    </button>
+    {open && <WorkerReportReader {...target} workId={workId} standalone onClose={close} />}
+  </>
   return <>
-    {buttonOnly ? <button type="button" className={buttonOnly === 'icon' ? styles.iconButton : undefined} title={t('superagent.viewReport')} aria-label={t('superagent.viewReport')} aria-expanded={!!shown} aria-controls={localReader ? bodyId : undefined} onClick={event => show(event.currentTarget)}>
-      {buttonOnly === 'icon' ? <ClipboardList size={14} aria-hidden="true" /> : t('superagent.viewReport')}</button> :
-      <article ref={host} className={styles.card} data-worker-report="" data-report-key={key || undefined} {...highlight}>
-        <small>{t('superagent.report')}</small><h2>{title}</h2>
-        {cardReport ? <><p>{isUserFacingReportSummary(cardReport.summary) ? cardReport.summary : t('superagent.reportLegacyCard')}</p><ReportCardChecks document={cardReport} /></>
-          : <p>{content || !isUserFacingReportSummary(summary) ? t('superagent.reportLegacyCard') : summary}</p>}
-        <footer><button type="button" aria-expanded={!!shown} aria-controls={bodyId} onClick={event => show(event.currentTarget)}><ChevronRight size={12} aria-hidden="true" />{t(shown ? 'superagent.collapseReport' : 'superagent.viewReport')}</button>
-          {workspaceId && workId && presentation && <button type="button" onClick={() => presentation.focusWork(workspaceId, workId)}>{t('superagent.expandWorker')}</button>}
-        </footer>
-      </article>}
-    {localReader && <WorkerReportDisclosure id={bodyId} report={report} onClose={workId && presentation ? presentation.closeReport
-      : () => { setOpen(false); requestAnimationFrame(() => trigger.current?.focus({ preventScroll: true })) }} />}
+    <article className={styles.card} data-worker-report="" {...highlight}>
+      <div className={styles.reportCopy}>
+        <div className={styles.reportHeading}>
+          <h2>{title}</h2>
+          {cardReport ? <ReportCardChecks document={cardReport} /> : <small>{t('superagent.report')}</small>}
+        </div>
+        <p>{cardReport ? isUserFacingReportSummary(cardReport.summary) ? cardReport.summary : t('superagent.reportLegacyCard')
+          : content || !isUserFacingReportSummary(summary) ? t('superagent.reportLegacyCard') : summary}</p>
+      </div>
+      <footer><button ref={trigger} type="button" aria-expanded={open} aria-controls={bodyId} onClick={() => setOpen(value => !value)}><ChevronRight size={12} aria-hidden="true" />{t(open ? 'superagent.collapseReport' : 'superagent.viewReport')}</button>
+        {workspaceId && workId && presentation && <button type="button" onClick={() => presentation.focusWork(workspaceId, workId)}>{t('superagent.expandWorker')}</button>}
+      </footer>
+    </article>
+    <WorkerReportDisclosure id={bodyId} report={report} onClose={close} />
   </>
 }
 
@@ -68,13 +70,15 @@ function WorkerReportDisclosure({ id, report, onClose }: { id?: string; report: 
   </div>
 }
 
-/** In-place by default. Enlarging is explicit, with the same fetched document and original-view state. */
-export function WorkerReportReader({ title, content, workspaceId, resourceId, workId, visible = true, onClose }: ReportTarget & { workId?: string; visible?: boolean; onClose(): void }) {
+/** Messages expand inline. Actions elsewhere go straight to the same reader without navigating. */
+export function WorkerReportReader({ title, content, workspaceId, resourceId, workId, visible = true, standalone = false, onClose }: ReportTarget & { workId?: string; visible?: boolean; standalone?: boolean; onClose(): void }) {
   const { t } = useTranslation('janus')
-  const [enlarged, setEnlarged] = useState(false), [body, setBody] = useState(content ?? ''), [error, setError] = useState('')
-  const [loading, setLoading] = useState(false), [original, setOriginal] = useState(false)
+  const [enlarged, setEnlarged] = useState(standalone)
+  const [body, setBody] = useState(content ?? ''), [error, setError] = useState('')
+  const [loading, setLoading] = useState(content === undefined && !!workspaceId && !!resourceId), [original, setOriginal] = useState(false)
   const [retry, setRetry] = useState(0)
   const dialog = useRef<HTMLDialogElement>(null), reader = useRef<HTMLElement>(null), heading = useId()
+  const viewport = useRef<HTMLDivElement>(null), positions = useRef({ result: 0, source: 0 })
   const structured = useMemo(() => parseWorkerReport(body), [body])
   useEffect(() => {
     if (!visible) return
@@ -104,25 +108,59 @@ export function WorkerReportReader({ title, content, workspaceId, resourceId, wo
       reader.current.focus({ preventScroll: true })
     }
   }, [enlarged, visible])
+  const mode = original ? 'source' : 'result'
+  useLayoutEffect(() => {
+    if (viewport.current && visible && !loading) viewport.current.scrollTop = positions.current[mode]
+  }, [mode, enlarged, loading, visible])
+  const toggleLabel = t(original ? 'superagent.reportBack' : 'superagent.reportOriginal')
+  const resizeLabel = t(enlarged ? 'superagent.shrinkReport' : 'superagent.enlargeReport')
+  const status = structured && t(structured.kind === 'ready' ? 'superagent.reportReady' : structured.kind === 'question' ? 'superagent.reportQuestion' : 'superagent.reportFailure')
   const contents = <>
-      <header><div><small>{t('superagent.report')}</small><h2 id={heading}>{title}</h2></div><div className={styles.readerActions}>
-        <button type="button" aria-label={t(enlarged ? 'superagent.shrinkReport' : 'superagent.enlargeReport')} title={t(enlarged ? 'superagent.shrinkReport' : 'superagent.enlargeReport')} onClick={() => setEnlarged(value => !value)}>{enlarged ? <Minimize2 size={15} /> : <Maximize2 size={15} />}</button>
-        <button type="button" aria-label={t('superagent.closeReport')} onClick={onClose}><X size={16} /></button></div></header>
-      <div className={styles.toolbar}><span>{t('superagent.reportDetails')}</span>
-        <button type="button" aria-pressed={original} onClick={() => setOriginal(value => !value)}>{t(original ? 'superagent.reportBack' : 'superagent.reportOriginal')}</button></div>
-      <ScrollArea className={styles.body} data-worker-report-body="">{loading ? <p role="status">{t('superagent.loadingContent')}</p> : error ? <><p role="alert">{error}</p><button onClick={() => setRetry(value => value + 1)}>{t('superagent.retryContent')}</button></>
-        : original ? <pre className={styles.original}>{body}</pre> : structured ? <WorkerReportContent document={structured} />
-          : <><p className={styles.caption}>{t('superagent.reportLegacy')}</p><MarkdownContent content={body} variant="conversation" /></>}</ScrollArea>
+    <header>
+      <div>
+        <small>{t('superagent.report')}{status && <span data-kind={structured?.kind}> · {status}</span>}</small>
+        <h2 id={heading} title={title}>{title}</h2>
+      </div>
+      <div className={styles.readerActions}>
+        {!loading && !error && <button type="button" className={styles.toggle} aria-label={toggleLabel} title={toggleLabel}
+          aria-pressed={original} onClick={() => setOriginal(value => !value)}>
+          {original ? <FileText size={14} /> : <Code2 size={14} />}<span>{toggleLabel}</span>
+        </button>}
+        {!standalone && <button type="button" aria-label={resizeLabel} title={resizeLabel} onClick={() => setEnlarged(value => !value)}>
+          {enlarged ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+        </button>}
+        <button type="button" aria-label={t('superagent.closeReport')} title={t('superagent.closeReport')} onClick={onClose}><X size={16} /></button>
+      </div>
+    </header>
+    <ScrollArea ref={viewport} className={styles.body} data-worker-report-body="" tabIndex={0}
+      onScroll={event => { positions.current[mode] = event.currentTarget.scrollTop }}>
+      {loading ? <p role="status">{t('superagent.loadingContent')}</p> : error ? <>
+        <p role="alert">{error}</p><button type="button" onClick={() => setRetry(value => value + 1)}>{t('superagent.retryContent')}</button>
+      </> : <>
+        <div hidden={original}>{structured ? <WorkerReportContent document={structured} />
+          : <><MarkdownContent content={body} variant="conversation" /><p className={styles.caption}>{t('superagent.reportLegacy')}</p></>}</div>
+        {original && <pre className={styles.original}>{body}</pre>}
+      </>}
+    </ScrollArea>
   </>
-  return enlarged ? createPortal(<dialog ref={dialog} className={styles.dialog} aria-labelledby={heading} onCancel={event => { event.preventDefault(); setEnlarged(false) }} onClose={() => setEnlarged(false)}>{contents}</dialog>, document.body)
+  const dismiss = () => standalone ? onClose() : setEnlarged(false)
+  return enlarged ? createPortal(<dialog ref={dialog} className={styles.dialog} aria-labelledby={heading}
+      onCancel={event => { event.preventDefault(); dismiss() }}
+      onClick={event => {
+        if (event.target !== event.currentTarget) return
+        const rect = event.currentTarget.getBoundingClientRect()
+        if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) dismiss()
+      }}>{contents}</dialog>, document.body)
     : <section ref={reader} className={styles.drawer} role="region" aria-label={t('superagent.reportDetails')} tabIndex={-1} data-worker-report-drawer="" data-worker-report-inline=""
         onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); onClose() } }}>{contents}</section>
 }
 
-/** A sidebar report may arrive before its persisted conversation message is visible. */
-export function SuperAgentReportFallback() {
-  const presentation = useSuperAgentPresentation(), report = presentation?.report
-  return <WorkerReportDisclosure report={report && !report.inline ? report : null} onClose={() => presentation?.closeReport()} />
+/** Keep the reader mounted across live card updates, including removal of an unread notification. */
+export function WorkerReportDialog() {
+  const presentation = useSuperAgentPresentation()
+  const report = presentation?.report
+  return report && presentation ? <WorkerReportReader key={workerReportKey(report.workId, report.target)}
+    {...report.target} workId={report.workId} standalone onClose={presentation.closeReport} /> : null
 }
 
 function ReportCardChecks({ document }: { document: WorkerReportDocument }) {

@@ -15,10 +15,10 @@ import icoPath from '../../../resources/icon.ico?asset'
 import pngPath from '../../../resources/icon.png?asset'
 import macDockIconPath from '../../../resources/macos/dock-icon.png?asset'
 
-// Note: build-owned assets — see .agents/notes/desktop/release/reproducible-verification.md
+// build-owned assets — see weave:desktop-release-build-inputs
 export function createMainWindow(onClosed: () => void): BrowserWindow {
   // Bootstrap loads the profile before creating any main window.
-  // Note: .agents/notes/workbench/appearance/standalone-editor-initial-theme.md
+  // weave:workbench-appearance-theme
   syncNativeAppearance()
   const theme = getThemeDefinition(configService.getCachedTheme())
   const mac = process.platform === 'darwin'
@@ -74,7 +74,7 @@ export function createMainWindow(onClosed: () => void): BrowserWindow {
     }
   }
   if (mac) {
-    // Note: .agents/notes/desktop/window-controls.md
+    // weave:desktop-window-controls
     const publishFullScreen = () => {
       if (!window.webContents.isDestroyed()) {
         window.webContents.send(SYSTEM_CHANNELS.fullScreenChanged, window.isFullScreen())

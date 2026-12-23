@@ -1,4 +1,5 @@
 import { describe, it, expect, onTestFinished, vi } from 'vitest'
+import { registerCodexLive } from '../../src/main/computer/codex-preview'
 import { CodexConversation, DesktopCodexConversation, codexLoopbackEnv } from '../../src/main/terminal/codex-conversation'
 import { parseConversationSlashCommand } from '../../src/shared/conversation-display'
 import { EventEmitter, once } from 'node:events'
@@ -23,6 +24,101 @@ describe('desktop Codex reading window', () => {
   }
   const prompt = { id: 'input', type: 'userMessage', content: [{ type: 'text', text: 'Same question' }] }
   const answer = { id: 'reply', type: 'agentMessage', phase: 'final_answer', text: 'Final answer' }
+
+  function predictionTurn(status = 'completed') {
+    const { controller, wire, emit, complete } = desktop()
+    controller.state.mode = 'conversation'
+    emit('turn/started', { turn: { id: 'source' } })
+    complete('source', prompt)
+    complete('source', answer)
+    emit('turn/completed', { turn: { id: 'source', status } })
+    const owner = { threadId: 'main', turnId: 'source', controlEpoch: controller.state.controlEpoch, action: 'predict' as const }
+    return { controller, wire, emit, owner, predictions: controller.predictions }
+  }
+
+  it('samples only the completed live turn once, leaving the transcript and draft alone', async () => {
+    const { controller, wire, owner, predictions } = predictionTurn()
+    const before = controller.snapshot()
+    expect(before.codexPredictionTurnId).toBe('source')
+    const call = vi.spyOn(wire, 'call').mockResolvedValue({ sourceTurnId: 'source', text: '  跑一下测试  ' })
+    expect(await predictions.request({ ...owner, threadId: 'foreign' })).toBeNull()
+    expect(await predictions.request({ ...owner, controlEpoch: -1 })).toBeNull()
+    expect(await predictions.request({ ...owner, turnId: 'stale' })).toBeNull()
+    expect(await predictions.request(owner)).toBe('跑一下测试')
+    expect(await predictions.request(owner)).toBeNull()
+    expect(call).toHaveBeenCalledTimes(1)
+    expect(call).toHaveBeenCalledWith('thread/sample', expect.objectContaining({ threadId: 'main', expectedTurnId: 'source', disableMcp: true }))
+    expect(controller.snapshot()).toEqual(before)
+  })
+
+  it.each(['failed', 'interrupted'])('never samples a %s turn', async status => {
+    const { wire, owner, predictions } = predictionTurn(status)
+    const call = vi.spyOn(wire, 'call')
+    expect(await predictions.request(owner)).toBeNull()
+    expect(call).not.toHaveBeenCalled()
+  })
+
+  it.each([null, 'NONE', '/review', '[[ref:abc]]', 'first\nsecond', 'x'.repeat(180)])('ignores unusable predictions (%s)', async text => {
+    const { wire, owner, predictions } = predictionTurn()
+    vi.spyOn(wire, 'call').mockResolvedValue({ sourceTurnId: 'source', text })
+    expect(await predictions.request(owner)).toBeNull()
+  })
+
+  it('drops late output and cancels only the JanusX sample when the user starts typing', async () => {
+    const { wire, emit, owner, predictions } = predictionTurn()
+    const call = vi.spyOn(wire, 'call').mockResolvedValue({ sourceTurnId: 'source', text: 'Late' })
+    const pending = predictions.request(owner)
+    void predictions.request({ ...owner, action: 'cancel' })
+    emit('thread/sample/textDelta', { requestId: 'native' })
+    emit('thread/sample/textDelta', { requestId: 'janusx:42' })
+    expect(await pending).toBeNull()
+    expect(call).toHaveBeenCalledTimes(2)
+    expect(call).toHaveBeenLastCalledWith('thread/sample/cancel', { requestId: 'janusx:42' })
+  })
+
+  it('silently skips unsupported sampling without submitting a fallback turn', async () => {
+    const { wire, predictions, owner } = predictionTurn()
+    const call = vi.spyOn(wire, 'call').mockRejectedValue(Object.assign(new Error('not supported'), { code: -32601 }))
+    expect(await predictions.request(owner)).toBeNull()
+    expect(call).toHaveBeenCalledTimes(1)
+  })
+
+  it('preserves async question IDs on the first live echo and never carries them to another thread', () => {
+    const publish = vi.fn()
+    const controller = new DesktopCodexConversation('desktop', publish)
+    onTestFinished(() => controller.dispose())
+    const wire = controller as any
+    wire.attach({ id: 'main', turns: [] })
+    const replies = ['First', 'Second'].map((answer, index) => ({
+      questionItemId: JSON.stringify(['request_user_input_async', 'ask', index]), question: 'Choose', answer,
+    }))
+    const text = '<send_user_message_question_reply>\n' + JSON.stringify(replies) + '\n</send_user_message_question_reply>'
+    const item = { ...prompt, content: [{ type: 'text', text }] }
+    for (const method of ['item/started', 'item/completed']) {
+      wire.receive({ method, params: { threadId: 'main', turnId: 'next', item } })
+      expect(publish.mock.calls.at(-1)?.[0].items[0].questionReplies).toEqual(replies)
+      expect(controller.snapshot().items[0]).toMatchObject({ questionReplies: replies, text: '> Choose\n\nFirst\n\n> Choose\n\nSecond' })
+    }
+    wire.attach({ id: 'other', turns: [] })
+    wire.receive({ method: 'item/completed', params: { threadId: 'other', turnId: 'next', item: prompt } })
+    expect(controller.snapshot().items[0].questionReplies).toBeUndefined()
+  })
+
+  it('routes live Computer Use to its own terminal only during the active turn', () => {
+    const { complete, emit } = desktop()
+    const host = { list: vi.fn(), show: vi.fn(), close: vi.fn() }
+    registerCodexLive(host)
+    const item = { id: 'cua', type: 'mcpToolCall', server: 'cua_repl', tool: 'js', status: 'completed', result: { content: [] } }
+    complete('history', item)
+    emit('turn/started', { turn: { id: 'work' } })
+    emit('item/completed', { threadId: 'elsewhere', turnId: 'work', item })
+    complete('history', item)
+    expect(host.show).not.toHaveBeenCalled()
+    complete('work', item)
+    expect(host.show.mock.calls).toEqual([['terminal:desktop', 'codex:work']])
+    emit('turn/completed', { turn: { id: 'work', status: 'interrupted' } })
+    expect(host.close).toHaveBeenCalledWith('terminal:desktop', 'codex:work')
+  })
 
   it('keeps prompts, steers and answers after both native limits, with failures and active output intact', () => {
     const { controller, complete, emit } = desktop()

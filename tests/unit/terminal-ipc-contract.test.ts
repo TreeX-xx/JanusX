@@ -286,6 +286,27 @@ describe('Terminal IPC contract', () => {
     expect(mocks.removeListener).toHaveBeenCalledWith(TERMINAL_EVENT_CHANNELS.telemetry, handler)
   })
 
+  it('shares one telemetry listener and crosses the bridge only for matching panes and global subscribers', () => {
+    const panes = Array.from({ length: 40 }, () => vi.fn())
+    const off = panes.map((callback, i) => terminalApi.onTelemetry(callback, 'term-' + i))
+    const global = vi.fn()
+    const stop = terminalApi.onTelemetry(global)
+    const listeners = mocks.onRenderer.mock.calls.filter(([channel]) => channel === TERMINAL_EVENT_CHANNELS.telemetry)
+    expect(listeners).toHaveLength(1)
+    const handler = listeners[0][1]
+    const event = { id: 'term-17', telemetry: { contextTokens: 15000, observedAt: 1000 } }
+    handler({}, event)
+    expect(panes[17]).toHaveBeenCalledWith(event)
+    expect(panes.filter(callback => callback.mock.calls.length)).toEqual([panes[17]])
+    off.forEach(unsubscribe => unsubscribe())
+    expect(mocks.removeListener).not.toHaveBeenCalledWith(TERMINAL_EVENT_CHANNELS.telemetry, handler)
+    handler({}, event)
+    expect(panes[17]).toHaveBeenCalledTimes(1)
+    expect(global).toHaveBeenCalledTimes(2)
+    stop()
+    expect(mocks.removeListener).toHaveBeenCalledWith(TERMINAL_EVENT_CHANNELS.telemetry, handler)
+  })
+
   it('forwards turn-change events', () => {
     const callback = vi.fn()
     const unsubscribe = terminalApi.onTurnChanges(callback)

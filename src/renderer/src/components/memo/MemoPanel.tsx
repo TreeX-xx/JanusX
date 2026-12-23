@@ -19,7 +19,7 @@ import './memoIsland.css'
 
 type MemoPanelProps = { onBindMemo: (memoId: string | null) => void; compactTrigger?: boolean }
 
-// Note: memos are available by default — see .agents/notes/workbench/appearance/experimental-preview-features.md
+// memos are available by default — see weave:workbench-appearance-experiments
 export function MemoPanel({ onBindMemo, compactTrigger = false }: MemoPanelProps) {
   const { t } = useI18n('janus')
   const state = useMemoStore()
@@ -57,7 +57,7 @@ export function MemoPanel({ onBindMemo, compactTrigger = false }: MemoPanelProps
     if (!actionHost || !present) return
     return () => closeIslandCompanion('memo')
   }, [actionHost, present])
-  // Docked memo placement and focus switching: .agents/notes/knowledge/memo/user-todo-janus.md
+  // Docked memo placement and focus switching: weave:knowledge-memo
   const { placement, active, pane, setPane } = useMemoIslandLayout(trigger, actionHost, present, open && !(actionHost && otherCompanion))
   const switchViews = open && active && placement?.mode === 'focus'
   const constrainedFiles = placement?.constrainedFiles ?? false

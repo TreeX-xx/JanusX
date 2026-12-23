@@ -1,4 +1,4 @@
-// Note: .agents/notes/workbench/browser/browser-computer-use.md
+// weave:workbench-browser-control
 import { z } from 'zod'
 import { toolSchemaToZod } from '@janus-agent/agent-core'
 import type { ChatTurnPorts } from '@janus-agent/janus-agent'

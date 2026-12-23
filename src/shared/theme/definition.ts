@@ -1,8 +1,8 @@
 ﻿/**
  * 主题契约（M1 统一结构的核心）。
  *
- * 一个主题 = 一份 ThemeDefinition：id + 语义令牌 + xterm palette + Monaco theme。
- * 调色只改这里；CSS 变量 / xterm / Monaco 由 scripts/generate-theme-css.mjs
+ * 一个主题 = 一份 ThemeDefinition：id + 语义令牌 + xterm palette + editor palette。
+ * 调色只改这里；CSS 变量 / xterm / editor 由 scripts/generate-theme-css.mjs
  * 从同一份 definition 生成，三端不可能漂移。
  * 扩展新主题：复制 PLANCHE_THEME_DEFINITION 改值 + registry.defineTheme()，详见 README。
  */
@@ -12,12 +12,7 @@ import type { SemanticToken } from './tokens'
 
 export type ThemeBase = 'dark' | 'light'
 
-export interface MonacoThemeDefinition {
-  base: string
-  inherit: boolean
-  rules: readonly unknown[]
-  colors: Record<string, string>
-}
+export type EditorPalette = Record<keyof typeof DARK_EDITOR, string>
 
 export type TerminalStatusKind = 'running' | 'wait' | 'attention' | 'degraded' | 'error'
 
@@ -50,10 +45,7 @@ export interface ThemeDefinition {
   selection: string
   /** 中部工作区 xterm 全量 palette。 */
   xterm: Record<string, string>
-  /** Monaco 注册名。 */
-  monacoName: string
-  /** Monaco 主题体（只允许 #RRGGBB / #RRGGBBAA，Monaco 会静默丢弃 rgba()）。 */
-  monaco: MonacoThemeDefinition
+  editor: EditorPalette
   /** 终端状态点（侧栏圆环/徽标/attention 排序共用，禁止各处自建色值）。 */
   status: Record<TerminalStatusKind, TerminalStatusDefinition>
   /** 上下文用量条三段刻度（宽裕→正常→警告→逼近）。 */
@@ -65,14 +57,16 @@ export interface ThemeDefinition {
 // Shared visual roles follow the active palette; masks retain their alpha geometry.
 const SHARED_UI_TOKENS = {
   ...outfitTokens,
-  'session-preview-muted': '#c5c5c5',
-  'session-preview-border': '#535353',
-  'session-preview-background': '#292929',
-  'session-preview-shadow': 'rgb(0 0 0 / 22%)',
-  'session-preview-text': '#f5f5f5',
-  'review-marker': '#e88a4c',
-  'review-slip-text': '#332219',
-  'review-slip-background': '#f5a16c',
+  'chart-blue': '#3566ad', 'chart-teal': '#19765f', 'chart-gold': '#99611c',
+  'chart-purple': '#8653b1', 'chart-rose': '#b03d63', 'chart-cyan': '#20718c',
+  'session-preview-muted': 'var(--shell-muted)',
+  'session-preview-border': 'var(--control-border)',
+  'session-preview-background': 'var(--popover-background)',
+  'session-preview-shadow': 'color-mix(in srgb, var(--shadow-color) 22%, transparent)',
+  'session-preview-text': 'var(--shell-text)',
+  'review-marker': 'var(--workbench-neutral)',
+  'review-slip-text': 'var(--shell-canvas)',
+  'review-slip-background': 'var(--shell-text)',
   'vendor-icon-background': '#f5f5f5',
   'roundtable-seat': '#aa9978',
   'roundtable-seat-active': '#c4ac82',
@@ -176,6 +170,40 @@ const SHARED_UI_TOKENS = {
   'focus-progress': '0',
 }
 
+// weave:workbench-appearance-theme
+// Built-in neutral palettes use one opaque ink. Alpha variants stay hex so
+// selection colors are identical in CSS, xterm and editor.
+function neutralControls(ink: string, strong: string, selection: string) {
+  return {
+    'workbench-neutral': ink,
+    'shell-accent': ink,
+    'shell-accent-strong': strong,
+    'shell-accent-soft': ink + '14',
+    'shell-accent-border': ink + '66',
+    'primary': ink,
+    'accent-soft': ink + '14',
+    'accent-mid': ink + '24',
+    'accent-glow': ink + '2e',
+    'selection-background': ink + selection,
+  }
+}
+
+function editorControls(tokens: ReturnType<typeof neutralControls>) {
+  const ink = tokens['shell-accent']
+  return {
+    'editorCursor.foreground': ink,
+    'editor.selectionBackground': tokens['selection-background'],
+    'editor.inactiveSelectionBackground': ink + '1a',
+    'focusBorder': ink,
+    'inputOption.activeBackground': ink + '1f',
+    'inputOption.activeBorder': tokens['shell-accent-border'],
+    'inputOption.activeForeground': tokens['shell-accent-strong'],
+    'editor.findMatchBackground': ink + '40',
+    'editor.findMatchBorder': ink,
+    'editor.findMatchHighlightBackground': ink + '20',
+  }
+}
+
 const DARK_TOKENS = {
   'interaction-accent': '#a1a1aa',
   'design-create-mark': '#c4ace7',
@@ -191,8 +219,11 @@ const DARK_TOKENS = {
   'island-chat-input-surface': 'var(--workbench-composer)',
   'workbench-sidebar-skin': 'radial-gradient(ellipse 165% 91% at 112% -7%, #29162e 0%, #2d152e 54%, transparent 72%), radial-gradient(ellipse 150% 92% at -6% 2%, #2e132c 0%, #251520 50%, transparent 70%), radial-gradient(ellipse 110% 72% at -14% 101%, #391e15 3%, #251a1b 63%, transparent 86%), linear-gradient(137deg, #24151f 5%, #191822 77%, #181822)',
   'workbench-composer': '#1d1d1d',
-  'workbench-neutral': '#cecece',
+  ...neutralControls('#cecece', '#fafafa', '38'),
+  'wordmark-accent': '#f47d43',
   'workbench-field-opacity': '1',
+  'chart-blue': '#538ce5', 'chart-teal': '#1ba68b', 'chart-gold': '#e29540',
+  'chart-purple': '#aa75dc', 'chart-rose': '#df6881', 'chart-cyan': '#409ebc',
   'usage-trend': '#2873f5',
   'usage-cache-read': '#9bd5a2',
   'usage-cache-write': '#c29adb',
@@ -212,7 +243,6 @@ const DARK_TOKENS = {
   'surface-tint': '#ffffff',
   'surface-shade': '#000000',
   'shadow-color': '#000000',
-  'selection-background': 'rgba(38, 79, 120, 0.35)',
   'status-info': '#58a6ff',
   'status-degraded': '#c9a0ff',
   'role-coder': '#38bdf8',
@@ -232,6 +262,11 @@ const DARK_TOKENS = {
   'shell-chrome': '#1e1e20',
   'shell-chrome-raised': '#252527',
   'shell-card': '#1c1c1f',
+  'split-accent': '#d3b4ff',
+  'split-heading': '#1a1a1c',
+  'split-heading-active': '#26212e',
+  'split-composer': '#202023',
+  'split-composer-border': '#38373d',
   'shell-drawer': '#0c0c0e',
   'tool-canvas': '#1e1e20',
   'tool-card': '#1c1c1f',
@@ -254,11 +289,6 @@ const DARK_TOKENS = {
   'status-success': '#6bd89b',
   'status-warning': '#f0a35e',
   'status-danger': '#ff7474',
-  'shell-accent': '#f47d43',
-  'shell-accent-strong': '#ff9159',
-  'shell-accent-soft': 'rgb(244 125 67 / 0.08)',
-  'shell-accent-border': 'rgb(244 125 67 / 0.42)',
-  'primary': '#ff7830',
   'bg-app': 'var(--shell-void)',
   'bg-deep': 'var(--shell-canvas)',
   'bg-dark': 'var(--shell-pane)',
@@ -273,17 +303,14 @@ const DARK_TOKENS = {
   'text-dim': '#555',
   'border': 'rgba(255, 255, 255, 0.055)',
   'border-soft': 'rgba(255, 255, 255, 0.04)',
-  'accent-soft': 'rgba(255, 120, 48, 0.1)',
-  'accent-mid': 'rgba(255, 120, 48, 0.18)',
-  'accent-glow': 'rgba(255, 120, 48, 0.3)',
 } as const
 
 const DARK_XTERM = {
   background: '#000000',
   foreground: '#d4d4d4',
-  cursor: '#ff7830',
+  cursor: DARK_TOKENS['shell-accent'],
   cursorAccent: '#000000',
-  selectionBackground: 'rgba(255, 120, 48, 0.18)',
+  selectionBackground: DARK_TOKENS['selection-background'],
   black: '#1f1f23',
   red: '#e06c75',
   green: '#4ec9b0',
@@ -302,41 +329,27 @@ const DARK_XTERM = {
   brightWhite: '#f2f2f3',
 } as const
 
-const DARK_MONACO: MonacoThemeDefinition = {
-  base: 'vs-dark',
-  inherit: true,
-  rules: [],
-  colors: {
-    'editor.background': '#151517',
-    'editor.foreground': '#d4d4d4',
-    'editor.lineHighlightBackground': '#1c1c1e',
-    'editorCursor.foreground': '#ff7830',
-    'editor.selectionBackground': '#264f7859',
-    'editor.inactiveSelectionBackground': '#264f782e',
-    'editorLineNumber.foreground': '#444444',
-    'editorLineNumber.activeForeground': '#888888',
-    'editorWidget.background': '#1e1e1f',
-    'editorWidget.foreground': '#e0e0e0',
-    'editorWidget.border': '#2b2b2e',
-    'input.background': '#151517',
-    'input.foreground': '#e0e0e0',
-    'input.border': '#2b2b2e',
-    'focusBorder': '#f47d43',
-    'inputOption.activeBackground': '#f47d431f',
-    'inputOption.activeBorder': '#f47d436b',
-    'inputOption.activeForeground': '#ff9159',
-    'toolbar.hoverBackground': '#2b2b2e',
-    'editor.findMatchBackground': '#ff783059',
-    'editor.findMatchBorder': '#ff7830',
-    'editor.findMatchHighlightBackground': '#ff78302e',
-    // preview-editor-display-style A：正文薄纱（8%）、gutter 色带（30%）、词强调 1:4（32%）
-    'diffEditor.insertedLineBackground': '#37633f14',
-    'diffEditor.removedLineBackground': '#713a3a14',
-    'diffEditor.insertedTextBackground': '#4d8a5852',
-    'diffEditor.removedTextBackground': '#9a4d4d52',
-    'diffEditorGutter.insertedLineBackground': '#5a9d644d',
-    'diffEditorGutter.removedLineBackground': '#bd62624d',
-  },
+const DARK_EDITOR = {
+  'editor.background': '#151517',
+  'editor.foreground': '#d4d4d4',
+  'editor.lineHighlightBackground': '#1c1c1e',
+  ...editorControls(DARK_TOKENS),
+  'editorLineNumber.foreground': '#444444',
+  'editorLineNumber.activeForeground': '#888888',
+  'editorWidget.background': '#1e1e1f',
+  'editorWidget.foreground': '#e0e0e0',
+  'editorWidget.border': '#2b2b2e',
+  'input.background': '#151517',
+  'input.foreground': '#e0e0e0',
+  'input.border': '#2b2b2e',
+  'toolbar.hoverBackground': '#2b2b2e',
+  // preview-editor-display-style A：正文薄纱（8%）、gutter 色带（30%）、词强调 1:4（32%）
+  'diffEditor.insertedLineBackground': '#37633f14',
+  'diffEditor.removedLineBackground': '#713a3a14',
+  'diffEditor.insertedTextBackground': '#4d8a5852',
+  'diffEditor.removedTextBackground': '#9a4d4d52',
+  'diffEditorGutter.insertedLineBackground': '#5a9d644d',
+  'diffEditorGutter.removedLineBackground': '#bd62624d',
 }
 
 export const DARK_THEME_DEFINITION: ThemeDefinition = {
@@ -345,10 +358,9 @@ export const DARK_THEME_DEFINITION: ThemeDefinition = {
   base: 'dark',
   notes: 'Default. Surface ramp keeps canvas below chrome (~9pt gap) so panes read sunk, not punched.',
   tokens: { ...DARK_TOKENS },
-  selection: 'rgba(38, 79, 120, 0.35)',
+  selection: DARK_TOKENS['selection-background'],
   xterm: { ...DARK_XTERM },
-  monacoName: 'janusx-dark',
-  monaco: DARK_MONACO,
+  editor: DARK_EDITOR,
   status: {
     running: { color: '#6bd89b', background: 'rgba(70, 190, 125, 0.1)' },
     wait: { color: '#8a8a93', background: 'rgba(255,255,255,0.05)' },
@@ -462,6 +474,11 @@ const PLANCHE_TOKENS = {
   'shell-chrome': '#EFE4C5',
   'shell-chrome-raised': '#DCCFA8',
   'shell-card': '#EFE4C5',
+  'split-accent': '#8054ab',
+  'split-heading': 'var(--shell-card)',
+  'split-heading-active': '#f1eaf8',
+  'split-composer': 'var(--shell-card)',
+  'split-composer-border': 'var(--shell-border)',
   'shell-drawer': '#E7D9B4',
   'tool-canvas': '#EFE4C5',
   'tool-card': '#F2E9D2',
@@ -485,6 +502,7 @@ const PLANCHE_TOKENS = {
   'status-success': '#2E6B5E',
   'status-warning': '#8A5A12',
   'status-danger': '#D43D2A',
+  'wordmark-accent': '#D43D2A',
   'shell-accent': '#D43D2A',
   'shell-accent-strong': '#D43D2A',
   'shell-accent-soft': 'rgba(212, 61, 42, 0.1)',
@@ -533,41 +551,36 @@ const PLANCHE_XTERM = {
   brightWhite: '#1C343B',
 } as const
 
-const PLANCHE_MONACO: MonacoThemeDefinition = {
-  base: 'vs',
-  inherit: true,
-  rules: [],
-  colors: {
-    'editor.background': '#EFE4C5',
-    'editor.foreground': '#1C343B',
-    'editor.lineHighlightBackground': '#E7D9B4',
-    'editorCursor.foreground': '#D43D2A',
-    'editor.selectionBackground': '#D43D2A2E',
-    'editor.inactiveSelectionBackground': '#D43D2A1F',
-    'editorLineNumber.foreground': '#7a8b90',
-    'editorLineNumber.activeForeground': '#1C343B',
-    'editorWidget.background': '#EFE4C5',
-    'editorWidget.foreground': '#1C343B',
-    'editorWidget.border': '#1C343B',
-    'input.background': '#EFE4C5',
-    'input.foreground': '#1C343B',
-    'input.border': '#1C343B',
-    'focusBorder': '#D43D2A',
-    'inputOption.activeBackground': '#D43D2A1F',
-    'inputOption.activeBorder': '#D43D2A6B',
-    'inputOption.activeForeground': '#D43D2A',
-    'toolbar.hoverBackground': '#DCCFA8',
-    'editor.findMatchBackground': '#D43D2A59',
-    'editor.findMatchBorder': '#D43D2A',
-    'editor.findMatchHighlightBackground': '#D43D2A2E',
-    // preview-editor-display-style A：正文薄纱（8%）、gutter 色带（30%）、词强调 1:4（32%）
-    'diffEditor.insertedLineBackground': '#2E6B5E14',
-    'diffEditor.removedLineBackground': '#D43D2A14',
-    'diffEditor.insertedTextBackground': '#2E6B5E52',
-    'diffEditor.removedTextBackground': '#D43D2A52',
-    'diffEditorGutter.insertedLineBackground': '#2E6B5E4D',
-    'diffEditorGutter.removedLineBackground': '#D43D2A4D',
-  },
+const PLANCHE_EDITOR = {
+  'editor.background': '#EFE4C5',
+  'editor.foreground': '#1C343B',
+  'editor.lineHighlightBackground': '#E7D9B4',
+  'editorCursor.foreground': '#D43D2A',
+  'editor.selectionBackground': '#D43D2A2E',
+  'editor.inactiveSelectionBackground': '#D43D2A1F',
+  'editorLineNumber.foreground': '#7a8b90',
+  'editorLineNumber.activeForeground': '#1C343B',
+  'editorWidget.background': '#EFE4C5',
+  'editorWidget.foreground': '#1C343B',
+  'editorWidget.border': '#1C343B',
+  'input.background': '#EFE4C5',
+  'input.foreground': '#1C343B',
+  'input.border': '#1C343B',
+  'focusBorder': '#D43D2A',
+  'inputOption.activeBackground': '#D43D2A1F',
+  'inputOption.activeBorder': '#D43D2A6B',
+  'inputOption.activeForeground': '#D43D2A',
+  'toolbar.hoverBackground': '#DCCFA8',
+  'editor.findMatchBackground': '#D43D2A59',
+  'editor.findMatchBorder': '#D43D2A',
+  'editor.findMatchHighlightBackground': '#D43D2A2E',
+  // preview-editor-display-style A：正文薄纱（8%）、gutter 色带（30%）、词强调 1:4（32%）
+  'diffEditor.insertedLineBackground': '#2E6B5E14',
+  'diffEditor.removedLineBackground': '#D43D2A14',
+  'diffEditor.insertedTextBackground': '#2E6B5E52',
+  'diffEditor.removedTextBackground': '#D43D2A52',
+  'diffEditorGutter.insertedLineBackground': '#2E6B5E4D',
+  'diffEditorGutter.removedLineBackground': '#D43D2A4D',
 }
 
 export const PLANCHE_THEME_DEFINITION: ThemeDefinition = {
@@ -578,8 +591,7 @@ export const PLANCHE_THEME_DEFINITION: ThemeDefinition = {
   tokens: { ...PLANCHE_TOKENS },
   selection: 'rgba(212, 61, 42, 0.22)',
   xterm: { ...PLANCHE_XTERM },
-  monacoName: 'janusx-planche',
-  monaco: PLANCHE_MONACO,
+  editor: PLANCHE_EDITOR,
   status: {
     running: { color: '#2E6B5E', background: 'rgba(46, 107, 94, 0.12)' },
     wait: { color: 'rgba(28, 52, 59, 0.45)', background: 'rgba(28, 52, 59, 0.06)' },
@@ -607,7 +619,8 @@ const WHITE_TOKENS = {
   ].join(', '),
   'workbench-sidebar-skin': 'radial-gradient(ellipse 155% 86% at 105% -8%, #e8d8ed, transparent 79%), radial-gradient(ellipse 120% 65% at -12% 103%, #f2e4dd, transparent 83%), linear-gradient(148deg, #eee7ee, #eef0f3 59%, #e3e6ef)',
   'workbench-composer': '#f3f4f6',
-  'workbench-neutral': '#464b50',
+  ...neutralControls('#464b50', '#202936', '2e'),
+  'wordmark-accent': '#b94a18',
   'workbench-field-opacity': '.55',
   'usage-trend': '#2866c9',
   'usage-cache-read': '#4e8f61',
@@ -656,7 +669,6 @@ const WHITE_TOKENS = {
   'surface-tint': '#17212f',
   'surface-shade': '#e9edf3',
   'shadow-color': 'rgba(16,24,40,0.18)',
-  'selection-background': 'rgba(185,74,24,0.18)',
   'status-info': '#175fbd',
   'status-degraded': '#7650a5',
   'role-coder': '#175fbd',
@@ -692,6 +704,11 @@ const WHITE_TOKENS = {
   'shell-chrome': '#f4f5f7',
   'shell-chrome-raised': '#ffffff',
   'shell-card': '#ffffff',
+  'split-accent': '#8054ab',
+  'split-heading': 'var(--shell-card)',
+  'split-heading-active': '#f1eaf8',
+  'split-composer': 'var(--shell-card)',
+  'split-composer-border': 'var(--shell-border)',
   'shell-drawer': '#f7f8fa',
   'tool-canvas': '#f4f5f7',
   'tool-card': '#ffffff',
@@ -714,11 +731,6 @@ const WHITE_TOKENS = {
   'status-success': '#19744e',
   'status-warning': '#865b0a',
   'status-danger': '#be343e',
-  'shell-accent': '#b94a18',
-  'shell-accent-strong': '#963b12',
-  'shell-accent-soft': 'rgba(185,74,24,0.07)',
-  'shell-accent-border': 'rgba(185,74,24,0.4)',
-  'primary': 'var(--shell-accent)',
   'bg-app': 'var(--shell-void)',
   'bg-deep': 'var(--shell-canvas)',
   'bg-dark': 'var(--shell-pane)',
@@ -733,9 +745,6 @@ const WHITE_TOKENS = {
   'text-dim': 'var(--shell-dim)',
   'border': 'var(--shell-border)',
   'border-soft': 'var(--shell-border-soft)',
-  'accent-soft': 'var(--shell-accent-soft)',
-  'accent-mid': 'rgba(185,74,24,0.14)',
-  'accent-glow': 'rgba(185,74,24,0.18)',
 } as const
 
 export const WHITE_THEME_DEFINITION: ThemeDefinition = {
@@ -754,39 +763,26 @@ export const WHITE_THEME_DEFINITION: ThemeDefinition = {
     brightBlack: '#677384', brightRed: '#be343e', brightGreen: '#176b49', brightYellow: '#78520a',
     brightBlue: '#1455ab', brightMagenta: '#763b94', brightCyan: '#116471', brightWhite: '#202936',
   },
-  monacoName: 'janusx-white',
-  monaco: {
-    base: 'vs', inherit: true, rules: [],
-    colors: {
-      'editor.background': WHITE_TOKENS['shell-canvas'],
-      'editor.foreground': WHITE_TOKENS['shell-text'],
-      'editor.lineHighlightBackground': '#f7f8fa',
-      'editorCursor.foreground': WHITE_TOKENS['shell-accent'],
-      'editor.selectionBackground': '#b94a182e',
-      'editor.inactiveSelectionBackground': '#b94a181a',
-      'editorLineNumber.foreground': '#677384',
-      'editorLineNumber.activeForeground': '#202936',
-      'editorWidget.background': '#ffffff',
-      'editorWidget.foreground': '#202936',
-      'editorWidget.border': '#d3d9e2',
-      'input.background': '#ffffff',
-      'input.foreground': '#202936',
-      'input.border': '#d3d9e2',
-      'focusBorder': '#b94a18',
-      'inputOption.activeBackground': '#b94a181a',
-      'inputOption.activeBorder': '#b94a1866',
-      'inputOption.activeForeground': '#963b12',
-      'toolbar.hoverBackground': '#e9edf3',
-      'editor.findMatchBackground': '#b94a1840',
-      'editor.findMatchBorder': '#b94a18',
-      'editor.findMatchHighlightBackground': '#b94a1820',
-      'diffEditor.insertedLineBackground': '#19744e0f',
-      'diffEditor.removedLineBackground': '#be343e0f',
-      'diffEditor.insertedTextBackground': '#19744e30',
-      'diffEditor.removedTextBackground': '#be343e30',
-      'diffEditorGutter.insertedLineBackground': '#19744e40',
-      'diffEditorGutter.removedLineBackground': '#be343e40',
-    },
+  editor: {
+    'editor.background': WHITE_TOKENS['shell-canvas'],
+    'editor.foreground': WHITE_TOKENS['shell-text'],
+    'editor.lineHighlightBackground': '#f7f8fa',
+    ...editorControls(WHITE_TOKENS),
+    'editorLineNumber.foreground': '#677384',
+    'editorLineNumber.activeForeground': '#202936',
+    'editorWidget.background': '#ffffff',
+    'editorWidget.foreground': '#202936',
+    'editorWidget.border': '#d3d9e2',
+    'input.background': '#ffffff',
+    'input.foreground': '#202936',
+    'input.border': '#d3d9e2',
+    'toolbar.hoverBackground': '#e9edf3',
+    'diffEditor.insertedLineBackground': '#19744e0f',
+    'diffEditor.removedLineBackground': '#be343e0f',
+    'diffEditor.insertedTextBackground': '#19744e30',
+    'diffEditor.removedTextBackground': '#be343e30',
+    'diffEditorGutter.insertedLineBackground': '#19744e40',
+    'diffEditorGutter.removedLineBackground': '#be343e40',
   },
   status: {
     running: { color: '#19744e', background: 'rgba(25,116,78,0.09)' },

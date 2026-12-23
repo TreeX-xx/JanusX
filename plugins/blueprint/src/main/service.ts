@@ -1,4 +1,4 @@
-// Note: .agents/notes/plugins/plugin-contract-v1.md - the host validates each workspace context.
+// weave:plugins-sdk - the host validates each workspace context.
 import { randomUUID } from 'node:crypto'
 import { readMarkdownView } from '@janus-agent/harness-core'
 import { join, resolve } from 'node:path'
@@ -22,6 +22,8 @@ import { WorkspaceBlueprintService } from './notes/workspace-blueprint'
 import { BlueprintDiscussion, discussionRequest } from './blueprint/discussion'
 import { migrateLegacyData } from './legacy-data'
 import { GraphTransfers } from './graph-transfer'
+import { blueprintBrief } from './brief'
+import { planView } from './view-plan'
 import { LegacyBlueprints } from './notes/legacy-blueprints'
 
 const id = z.string().uuid(), hash = z.string().regex(/^[a-f0-9]{64}$/)
@@ -100,7 +102,7 @@ export async function createBlueprintService(raw: JsonValue, host: Pick<NativePe
     return job
   }
   // Note: each actual worktree owns its maintenance state and immutable root binding;
-  // see .agents/notes/blueprint/blueprint-official-plugin.md#worktree-显示切换.
+  // see weave:blueprint-install.
   const maintenance = new Map<string, ReturnType<typeof nativeMaintenance>>()
   const maintenanceFor = (project: z.infer<typeof nativeProjectSchema>) => {
     const checkout = project.id + '\0' + key(project.root)
@@ -122,12 +124,20 @@ export async function createBlueprintService(raw: JsonValue, host: Pick<NativePe
       if (method === 'agent.tool') return models.tool(value)
       if (method === 'agent.progress') return models.progress(value)
       const request = requestSchema.parse(value), input = request.input
+      if (method === 'views.plan' || method === 'views.brief') {
+        if (!request.project || request.instanceId) throw new NativeServiceError('PATH_NOT_GRANTED')
+        try { return json(method === 'views.brief' ? blueprintBrief(input) : await planView(input)) }
+        catch (e) {
+          const issue = e instanceof z.ZodError ? e.issues[0] : undefined
+          return json({ error: issue ? issue.path.join('.') + ' ' + issue.message : String(e).slice(0, 240) })
+        }
+      }
       const scopeSignal = AbortSignal.any([signal, lifetime.signal, owner().controller.signal])
       scopeSignal.throwIfAborted()
       // Application configuration has no file target and can be read from the settings view.
       switch (method) {
         case 'migration.status': return json(migration)
-        case 'workflowx.status': case 'workflowx.open': return host.call(method, null, scopeSignal)
+        case 'weave.status': case 'weave.open': return host.call(method, null, scopeSignal)
         case 'settings.read': return json(await review.settings.read())
         case 'settings.snapshot': return json(await review.settings.snapshot())
         case 'settings.update': {

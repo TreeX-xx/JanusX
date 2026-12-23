@@ -19,7 +19,7 @@ export function useFooterUsagePopover() {
   const close = useCallback(() => select(current => current?.id === id ? null : current), [id, select])
   return {
     id, open: selection?.id === id, pinned: selection?.id === id && selection.pinned,
-    preview: () => select(current => current?.id === id ? current : { id, pinned: false }),
+    preview: () => select(current => current?.pinned || current?.id === id ? current : { id, pinned: false }),
     togglePin: () => select(current => current?.id === id && current.pinned ? null : { id, pinned: true }),
     close,
   }

@@ -1,9 +1,9 @@
 // Launch only an isolated test profile; leave running user instances untouched.
 import { _electron as electron, expect } from '@playwright/test'
-import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { resolve, join } from 'node:path'
 import { randomUUID } from 'node:crypto'
-import { pathToFileURL } from 'node:url'
+import { seedIntroducedLearning } from '../../tests/e2e/desktop-test-env.ts'
 
 const label = process.argv[2] ?? 'candidate'
 if (!/^[a-z0-9-]+$/.test(label)) throw Error('Use a simple label')
@@ -13,13 +13,19 @@ await mkdir(join(root, 'profile', 'janusx'), { recursive: true })
 await writeFile(join(root, 'profile', 'janusx', 'config.json'), JSON.stringify({
   notificationSettings: { desktopEnabled: true, remote: { enabled: false } },
 }))
+// The window resolves the platform icon relative to the frozen build root.
+await mkdir(join(directory, 'resources'), { recursive: true })
+for (const name of ['icon.ico', 'icon.png']) await copyFile(resolve('resources', name), join(directory, 'resources', name))
 const started = performance.now()
 let application
 const environment = { ...process.env }
 delete environment.ELECTRON_RUN_AS_NODE
 try {
   application = await electron.launch({
-    args: [join(directory, `${label}-app/main/index.js`), `--user-data-dir=${join(root, 'profile')}`],
+    args: [
+      ...(process.argv.includes('--checks-only') ? ['-r', resolve('tests/e2e/fixtures/desktop-background.cjs')] : []),
+      join(directory, `${label}-app/main/index.js`), `--user-data-dir=${join(root, 'profile')}`,
+    ],
     env: { ...environment, ELECTRON_RENDERER_URL: '', NODE_ENV: 'production',
       JANUSX_KNOWLEDGE_ROOT: join(root, 'knowledge'), CODEX_HOME: join(root, '.codex'),
       XDG_DATA_HOME: join(root, '.local/share'), OPENCODE_DB: join(root, 'unused-opencode.db'),
@@ -103,31 +109,23 @@ try {
       await window.electron.system.setLanguage('zh-CN')
       await window.electron.workspace.create({ name: 'Performance fixture', path })
     }, workspacePath)
+    await seedIntroducedLearning(page)
     await page.reload()
     const row = page.locator('.ws').filter({ hasText: 'Performance fixture' }).first()
+    await row.hover()
     await row.getByRole('button', { name: '更多操作' }).click()
     await page.getByRole('button', { name: '运行配置…', exact: true }).click()
     const modal = page.locator('[data-run-config-page]')
     await modal.getByRole('button', { name: '高级编辑', exact: true }).click()
-    await expect(modal.locator('.monaco-editor')).toBeVisible({ timeout: 30_000 })
+    await expect(modal.locator('.cm-content')).toBeVisible({ timeout: 30_000 })
     const config = await page.evaluate(async path => {
       const result = await window.electron.project.createDefaultConfig(path, 'vite', 'Lazy editor verified')
       if (!result.success || !result.data) throw Error('No default config')
       return result.data
     }, workspacePath)
-    // Exercise the real Monaco model -> onChange -> validation -> approval ->
-    // disk path. Native EditContext keyboard auto-pairing is tested separately
-    // by the file editor flow below, not by inserting an entire JSON document.
-    const assets = join(directory, `${label}-app/renderer/assets`)
-    const runtimeFile = (await readdir(assets)).find(name => /^monaco-runtime-.*\.js$/.test(name))
-    if (!runtimeFile) throw Error('Missing Monaco runtime chunk')
-    await page.evaluate(async ({ config, url }) => {
-      const runtime = await import(url)
-      const api = Object.values(runtime).find(value => typeof value?.getModels === 'function')
-      const model = api?.getModels().find(model => model.getLanguageId() === 'json')
-      if (!model) throw Error('Missing JSON model')
-      model.setValue(JSON.stringify(config, null, 2))
-    }, { config, url: pathToFileURL(join(assets, runtimeFile)).href })
+    await modal.locator('.cm-content').click()
+    await page.keyboard.press('ControlOrMeta+a')
+    await page.keyboard.insertText(JSON.stringify(config, null, 2))
     await expect(modal.getByTitle('保存运行配置', { exact: true })).toBeEnabled({ timeout: 10000 })
     await modal.getByTitle('保存运行配置', { exact: true }).click()
     const approve = modal.getByRole('button', { name: '批准', exact: true })
@@ -140,11 +138,11 @@ try {
     editorUrl.searchParams.set('editorFile', filePath)
     editorUrl.searchParams.set('workspacePath', workspacePath)
     await page.goto(editorUrl.toString())
-    const editor = page.locator('.monaco-editor').first()
+    const editor = page.locator('.cm-content').first()
     await expect(editor).toBeVisible({ timeout: 30_000 })
     await editor.click()
     await page.keyboard.press('Control+f')
-    await expect(page.locator('.find-widget')).toBeVisible()
+    await expect(page.locator('.cm-search')).toBeVisible()
     await page.keyboard.press('Escape')
     await page.keyboard.press('Control+a')
     await page.keyboard.insertText('saved after lazy loading\n')

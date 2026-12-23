@@ -68,7 +68,7 @@ function reconcileSessions(previous: AgentSessionSummary[], incoming: AgentSessi
 }
 
 // Cache only first pages. Full prompts and older scroll pages stay owned by the
-// active view. See .agents/notes/sessions/records/session-open-stall.md
+// active view. See weave:sessions-records-history
 const firstPages = new Map<string, { page: SessionHistoryPage; at: number }>()
 const pendingLists = new Map<string, Promise<SessionHistoryPage>>()
 let generation = 0
@@ -186,7 +186,6 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
   },
 
   continueSession: async (sessionId, engine, mode) => {
-    set({ error: null })
     try {
       // External rows carry no workspace; the new terminal must show in the
       // workspace the user is looking at, so pass the active one as fallback.
@@ -199,9 +198,8 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
       await get().fetchSessions(get().lastFilter ?? {}, { silent: true })
       return result
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err)
-      set({ error: message })
-      return { error: message }
+      // Continuation failures belong to the confirmation dialog, not list pagination.
+      return { error: err instanceof Error ? err.message : String(err) }
     }
   },
 
@@ -219,7 +217,7 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
     // coalescing, each event refetched the whole card list with a loading
     // banner, which read as constant flicker. One trailing refresh per burst
     // keeps cards live without the strobe, mirroring the timeline tick.
-    // See .agents/notes/sessions/records/session-flicker-storm.md
+    // See weave:sessions-records-history
     let timer: ReturnType<typeof setTimeout> | null = null
     const unsubscribe = window.electron.session.onEvent(() => {
       cacheVersion++

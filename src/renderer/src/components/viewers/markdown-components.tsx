@@ -1,5 +1,6 @@
 // Desktop previews supply file links, local assets and clipboard access around the shared document typography.
-import { MarkdownCodeBlock, markdownLinkStyle, markdownPreviewElements } from '@janusx/ui'
+import './reading.css'
+import { ScrollArea, MarkdownCodeBlock, markdownLinkStyle, markdownPreviewElements } from '@janusx/ui'
 import { isValidElement, useContext, useState, type ReactNode, type ImgHTMLAttributes, type ComponentPropsWithoutRef } from 'react'
 import type { Components, ExtraProps } from 'react-markdown'
 import { MarkdownAssetContext, useLocalAssetAbsolutePath, useLocalAssetUrl, useLocalAssetSrcSet } from './local-asset'
@@ -101,7 +102,21 @@ export const MARKDOWN_COMPONENTS: Components = {
   pre: ({ children }) => <MarkdownCodeBlock action={<CopyButton text={getCodeText(children)} />}>{children}</MarkdownCodeBlock>,
 }
 
-// Note: .agents/notes/workbench/files/markdown-preview-local-assets.md
+// Leave prose and inline emphasis to the shared reading stylesheet. Keep the
+// document asset renderers separate from conversation citations and actions.
+export const READING_COMPONENTS: Components = {
+  img: MARKDOWN_COMPONENTS.img,
+  source: MARKDOWN_COMPONENTS.source,
+  pre: MARKDOWN_COMPONENTS.pre,
+  hr: MARKDOWN_COMPONENTS.hr,
+  input: MARKDOWN_COMPONENTS.input,
+  del: MARKDOWN_COMPONENTS.del,
+  tr: MARKDOWN_COMPONENTS.tr,
+  table: ({ children }) => <ScrollArea axis="x" className="md-table-wrap"><table>{children}</table></ScrollArea>,
+  th: ({ children, style }) => <th scope="col" style={style}>{children}</th>,
+}
+
+// weave:workbench-files-markdown
 function FileMarkdownLink({ href, children, node: _node, ...props }: ComponentPropsWithoutRef<'a'> & ExtraProps) {
   const scope = useContext(MarkdownAssetContext)
   const { t } = useI18n('editor')
@@ -127,7 +142,7 @@ function FileMarkdownLink({ href, children, node: _node, ...props }: ComponentPr
     }
   }
   return <>
-    <a {...props} href={fragment || external || (filePath && workspacePath) ? destination : undefined} style={markdownLinkStyle}
+    <a {...props} href={fragment || external || (filePath && workspacePath) ? destination : undefined}
       onClick={event => {
         if (fragment) return
         event.preventDefault()
@@ -143,6 +158,6 @@ function FileMarkdownLink({ href, children, node: _node, ...props }: ComponentPr
 }
 
 export const FILE_MARKDOWN_COMPONENTS: Components = {
-  ...MARKDOWN_COMPONENTS,
+  ...READING_COMPONENTS,
   a: FileMarkdownLink,
 }

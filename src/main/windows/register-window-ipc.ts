@@ -18,7 +18,7 @@ export function registerWindowIpc(editorWindows: EditorWindowManager, getMainWin
   })
   ipcMain.on(SYSTEM_CHANNELS.editorHostReady, event => routing.embeddedReady(event.sender))
   ipcMain.on(SYSTEM_CHANNELS.editorReceived, (event, payload: { requestId: string; success: boolean }) => routing.received(event.sender, payload.requestId, payload.success))
-  // Note: .agents/notes/desktop/window-controls.md
+  // weave:desktop-window-controls
   const observed = new WeakSet<BrowserWindow>()
   ipcMain.handle(SYSTEM_CHANNELS.getMaximized, event => {
     const window = BrowserWindow.fromWebContents(event.sender)
@@ -89,7 +89,7 @@ export function registerWindowIpc(editorWindows: EditorWindowManager, getMainWin
   })
   ipcMain.on(SYSTEM_CHANNELS.editorReady, (event) => editorWindows.ready(event.sender))
   ipcMain.handle(SYSTEM_CHANNELS.confirmEditorClose, event => editorWindows.confirmClose(event.sender))
-  // Note: learning verifies a loaded file, not merely creation of an editor window — see .agents/notes/workbench/appearance/first-run-learning.md
+  // learning verifies a loaded file, not merely creation of an editor window — see weave:workbench-appearance-onboarding
   ipcMain.on(SYSTEM_CHANNELS.editorViewed, (event, payload: { filePath?: unknown; workspacePath?: unknown }) => {
     if (getMainWindow()?.webContents !== event.sender && !editorWindows.list().some(window => window.webContents === event.sender)) return
     if (typeof payload?.filePath !== 'string' || typeof payload?.workspacePath !== 'string') return

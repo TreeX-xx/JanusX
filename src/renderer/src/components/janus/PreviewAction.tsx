@@ -1,14 +1,26 @@
-import { Eye } from 'lucide-react'
+import { Button } from '@janusx/ui'
+import { ArrowUpRight } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { type PreviewChoice } from '@/design/resolve-preview'
+import { DesignIcon } from '@/design/DesignIcon'
+import type { PreviewChoice } from '@/design/resolve-preview'
 import styles from './PreviewAction.module.css'
 
-export function PreviewAction({ item, open, detail }: { item: PreviewChoice; open(): void; detail?: boolean }) {
+export function PreviewAction({ item, open, detail, image }: {
+  item: PreviewChoice; open(): void; detail?: boolean; image?: string
+}) {
   const { t } = useTranslation('terminal')
-  return <div className={styles.row}>
-    <span className={styles.label}>{item.label}{detail && <small>{item.target.branch || item.target.worktree} · {item.source}</small>}</span>
-    <button type="button" className={styles.action} onClick={open} aria-label={[t('conversation.capabilities.openPreview'), item.label, detail && item.source].filter(Boolean).join(' · ')}>
-      <Eye size={14} aria-hidden="true" />{t('conversation.capabilities.openPreview')}
-    </button>
-  </div>
+  const path = detail && [item.target.branch || item.target.worktree, item.source].filter(Boolean).join(' · ')
+  return <Button variant="plain" type="button" className={styles.action} onClick={open}
+    title={path ? item.label + '\n' + path : item.label}
+    aria-label={[t('conversation.capabilities.openPreview'), item.label, detail && item.source].filter(Boolean).join(' · ')}>
+    {image && <img className={styles.capture} src={image} alt="" loading="lazy" />}
+    <span className={styles.caption}>
+      <DesignIcon size={17} aria-hidden="true" />
+      <span className={styles.label}>
+        <span>{item.label}</span>
+        {path && <small>{path}</small>}
+      </span>
+      <ArrowUpRight size={15} aria-hidden="true" />
+    </span>
+  </Button>
 }

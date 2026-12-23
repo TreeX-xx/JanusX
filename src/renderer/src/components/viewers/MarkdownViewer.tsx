@@ -1,6 +1,6 @@
 import { readFileViewState, saveFileViewState } from '@/lib/file-view-state'
 import { ScrollArea } from '@janusx/ui'
-import { useState, useCallback, useRef, useEffect, useMemo } from 'react'
+import { useLayoutEffect, useState, useCallback, useRef, useEffect, useMemo } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { Button } from '@janusx/ui'
@@ -11,14 +11,14 @@ import { PreviewModeToggle, type PreviewMode } from './PreviewModeToggle'
 import { FILE_MARKDOWN_COMPONENTS } from './markdown-components'
 import { MarkdownAssetContext } from './local-asset'
 import { dirnameOfAbsolutePath } from '@/lib/local-asset-resolver'
-import { MonacoViewer } from './MonacoViewer'
+import { CodeEditor } from './CodeEditor'
 import type { FindableEditor } from '@/lib/editor-find'
-import type { editor as MonacoEditor } from 'monaco-editor'
 import { scrollingMarkdownPlugins, previewUrlTransform } from '@/lib/markdown-preview'
 import { useMarkdownScrollSync } from './useMarkdownScrollSync'
 import { useI18n } from '@/i18n/useI18n'
 
 interface MarkdownViewerProps {
+  requestedMode?: PreviewMode
   content: string
   originalContent?: string
   onChange: (value: string) => void
@@ -28,16 +28,17 @@ interface MarkdownViewerProps {
   documentPath?: string
 }
 
-export function MarkdownViewer({ content, originalContent, onChange, onEditorMount, modelPath, workspacePath, documentPath }: MarkdownViewerProps) {
+export function MarkdownViewer({ requestedMode, content, originalContent, onChange, onEditorMount, modelPath, workspacePath, documentPath }: MarkdownViewerProps) {
   const { t } = useI18n('editor')
   const [syncScroll, setSyncScroll] = useState(true)
-  const [editor, setEditor] = useState<MonacoEditor.IStandaloneCodeEditor | null>(null)
+  const [editor, setEditor] = useState<FindableEditor | null>(null)
   const handleEditorMount = useCallback((instance: FindableEditor | null) => {
-    setEditor(instance as MonacoEditor.IStandaloneCodeEditor | null)
+    setEditor(instance)
     onEditorMount?.(instance)
   }, [onEditorMount])
   const [splitRatio, setSplitRatio] = useState(50)
   const [previewMode, setPreviewMode] = useState<PreviewMode>(() => readFileViewState(modelPath).previewMode ?? 'preview')
+  useLayoutEffect(() => { if (requestedMode) setPreviewMode(requestedMode) }, [requestedMode])
   const documentDir = useMemo(
     () => dirnameOfAbsolutePath(documentPath ?? modelPath),
     [documentPath, modelPath],
@@ -77,6 +78,15 @@ export function MarkdownViewer({ content, originalContent, onChange, onEditorMou
   const showEditor = previewMode !== 'preview'
   const showPreview = previewMode !== 'editor'
   const isSplit = previewMode === 'split'
+  const viewport = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const element = viewport.current
+    if (!element || !showPreview || !modelPath) return
+    element.scrollTop = readFileViewState(modelPath).previewScrollTop ?? 0
+    return () => {
+      if (element.clientHeight) saveFileViewState(modelPath, { previewScrollTop: element.scrollTop }, workspacePath)
+    }
+  }, [modelPath, showPreview, workspacePath])
   useMarkdownScrollSync(containerRef, editor, syncScroll && isSplit, content)
 
   return (
@@ -92,16 +102,17 @@ export function MarkdownViewer({ content, originalContent, onChange, onEditorMou
       </ViewerToolbar>
       <div className="flex min-h-0 flex-1 overflow-hidden">
         {showEditor && <div aria-label={t('editor:previewMode.code')} className="min-w-0 overflow-hidden" style={{ width: isSplit ? splitRatio + '%' : '100%' }}>
-          <MonacoViewer content={content} language="markdown" originalContent={originalContent} modelPath={modelPath}
+          <CodeEditor content={content} language="markdown" originalContent={originalContent} modelPath={modelPath}
             onChange={onChange} onEditorMount={handleEditorMount} />
         </div>}
         {isSplit && <div className="viewer-divider shrink-0 h-full" style={{ width: 3, cursor: 'col-resize', background: 'var(--shell-border-soft)' }} onMouseDown={handleDividerMouseDown} />}
         {showPreview && <ScrollArea
           aria-label={t('editor:previewMode.preview')}
-          className="preview-scroll-viewport min-w-0"
+          ref={viewport}
+          className="preview-scroll-viewport document-viewport min-w-0"
           style={{ width: isSplit ? (100 - splitRatio) + '%' : '100%' }}
         >
-          <div className="markdown-preview min-h-full p-4" style={{ background: 'var(--shell-canvas)', color: 'var(--shell-text)' }}>
+          <div className="markdown-preview chat-markdown conversation-markdown document-reading min-h-full">
             <MarkdownAssetContext.Provider value={assetScope}>
               <ReactMarkdown
                 remarkPlugins={[remarkGfm]}

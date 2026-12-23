@@ -1,4 +1,4 @@
-// Note: .agents/notes/workbench/local-skills-mcp.md
+// weave:workbench-skills-mcp
 export const LOCAL_INTEGRATION_CLIENTS = ['claude', 'codex', 'agy', 'opencode', 'janus'] as const
 export type LocalIntegrationClient = typeof LOCAL_INTEGRATION_CLIENTS[number]
 export type LocalIntegrationKind = 'skill' | 'mcp'

@@ -1,4 +1,4 @@
-// Note: .agents/notes/plugins/design/requirements/design-plugin-live-preview.md
+// weave:plugins-design-design-preview
 import { realpath } from 'node:fs/promises'
 import type { DesignScope } from '../../shared/ipc/design'
 import { isStandalone } from '../../shared/design/standalone'

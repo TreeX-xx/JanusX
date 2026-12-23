@@ -1,4 +1,15 @@
 {
+  "quickSplit": {
+    "reply": "回复 {{agent}}…",
+    "pair": "双屏",
+    "quad": "四格",
+    "six": "六格",
+    "layout": "分屏布局",
+    "swap": "与当前窗格交换",
+    "title": "快速分屏",
+    "restore": "还原分屏前的布局",
+    "maximize": "单独查看"
+  },
   "recentSessions": {
     "viewAll": "查看全部",
     "closed": "已关闭",
@@ -14,6 +25,16 @@
     "you": "你"
   },
   "design": {
+    "comments": "画布批注",
+    "unavailableComment": "目标元素已更改或移除",
+    "comment": "元素批注",
+    "pinComment": "固定批注",
+    "updateComment": "更新批注",
+    "removeComment": "删除批注",
+    "closeComment": "收起批注",
+    "openComment": "打开批注 {{number}}",
+    "commentLimit": "当前会话最多固定 20 条批注",
+    "commentHint": "写下你对这个元素的想法…",
     "turn": "Agent 改稿",
     "viewVersion": "查看版本",
     "viewNamed": "查看「{{name}}」",
@@ -163,15 +184,14 @@
     "title": "帮助与学习",
     "introTitle": "首次入门",
     "welcomeTitle": "从第一个项目开始",
-    "welcomeBody": "用四个小操作熟悉 JanusX：选项目、开终端、试分屏、看文件。无需配置模型，随时可以退出。",
-    "centerBody": "跟着实际操作熟悉工作区。退出后可以继续，也可以从头再学一次。",
-    "finishTitle": "这一轮入门学习已结束",
-    "finishBody": "已验证和跳过的步骤分别记录。你可以继续工作，或再学一次补上未练习的内容。",
-    "duration": "4 步 · 约 3 分钟 · 无需模型",
+    "welcomeBody": "用本地文件夹和普通 Shell 试一遍工作台。无需配置模型，可随时退出。",
+    "centerBody": "用当前工作区练习，退出后可以从上次停下的地方继续。",
+    "finishTitle": "本轮入门练习已结束",
+    "finishBody": "项目和会话都留在工作台。你可以继续工作，或到进阶指南看看下一步能做什么。",
+    "duration": "{{total}} 步 · 约 3 分钟",
     "previouslyCompleted": "曾完成全部实操",
     "summary": "本轮已验证 {{completed}} 项，跳过 {{skipped}} 项。",
-    "returnHint": "可随时从设置中的「帮助与学习」继续或重学。",
-    "savedHint": "退出后保留进度，从「帮助与学习」继续。",
+    "returnHint": "可在「设置 → 帮助与学习」继续",
     "start": "开始学习",
     "resume": "继续学习",
     "restart": "从头开始",
@@ -184,44 +204,86 @@
     "finish": "结束学习",
     "done": "已验证",
     "skipped": "已跳过",
-    "verified": "已检测到操作结果，可以继续。",
     "stepCount": "首次入门 · {{current}} / {{total}}",
     "chooseProject": "返回选择项目",
     "chooseFolder": "选择项目文件夹",
-    "openShell": "打开 Shell",
-    "addShell": "添加一个 Shell 终端",
     "openFiles": "打开文件工具",
-    "projectMissing": "当前没有活动项目。先返回选择项目，再继续学习；已经记录的进度会保留。",
-    "cliHint": "Shell 无需模型。Claude、Codex 等外部 CLI 需要各自安装和登录；Island 的模型配置另行设置。",
-    "actionError": "操作未成功。请检查目录或终端配置后重试，也可以跳过这一步。",
+    "projectMissing": "当前没有活动工作区。请先选择项目，已完成的练习会保留。",
+    "actionError": "工作区未能打开。请检查文件夹或连接后重试。",
+    "explore": "进阶指南",
+    "tryHistory": "补学会话历史",
+    "collapse": "收起导引",
+    "expand": "展开导引",
+    "away": "当前正在查看会话历史。返回工作区后，可以继续操作项目和会话。",
+    "first": "点击「新建会话」，确认项目和分支后，选一个普通 Shell 练习。",
+    "second": "再建一个会话，保持项目和分支不变。两个会话都启动后就能分屏。",
+    "launch": "确认工作区和分支，选择 Zsh、PowerShell 等普通 Shell，再点「启动会话」。已登录的 CLI 也可以使用。",
+    "chooseFile": "双击 README、代码或图片。文件会在工作台或已有的独立文件窗口打开。空文件夹可跳过。",
+    "arrange": "并排显示",
+    "openHistory": "打开会话历史",
     "steps": {
       "workspace": {
-        "title": "选择一个项目",
-        "summary": "一个文件夹，就是一个工作区。",
-        "body": "选择本地项目文件夹，文件仍留在原处。已有项目时，直接使用当前工作区即可。",
-        "waiting": "等待选择项目；取消文件夹选择不会推进步骤。"
+        "title": "打开工作区",
+        "summary": "从本机文件夹开始，了解项目和工作树。",
+        "body": "选择 Local，再选择一个熟悉的文件夹，文件会留在原处。已有远程环境也可以选择 WSL 或 SSH。",
+        "result": "工作区已就绪。左侧按项目和工作树整理会话，文件工具会跟随当前工作树。"
       },
       "terminal": {
-        "title": "打开第一个终端",
-        "summary": "在项目目录中启动 Shell 或已配置的 CLI。",
-        "body": "点击「打开 Shell」，或使用工作区中的终端入口。新终端会从下方项目目录（或当前任务盘）启动；已有可用终端可直接继续。",
-        "waiting": "等待终端成功启动；启动失败不会计为完成。"
+        "title": "启动第一个会话",
+        "summary": "选择分支和引擎，用 Shell 进入项目。",
+        "result": "当前工作树已有可用会话。普通 Shell 可以直接运行命令，支持对话的 CLI 还可以切换到对话视图。"
       },
       "split": {
-        "title": "让两个终端并排工作",
-        "summary": "将终端拖到工作区边缘即可分屏。",
-        "body": "打开两个终端，从左侧会话列表或窗格标签拖动其中一个到工作区的任一边缘，看到分屏预览后松手。",
-        "waiting": "等待两个可用终端分别出现在两个分屏中。拖拽不方便时可以先跳过。"
+        "title": "让两个会话并排工作",
+        "summary": "从左侧拖动会话，或用按钮分屏。",
+        "body": "点「并排显示」即可分屏。也可以从左侧栏拖动会话到终端区的左、右边缘，看到预览后松手。",
+        "result": "两个会话已在不同窗格显示。点击窗格即可切换操作焦点。"
       },
       "files": {
-        "title": "在旁边查看项目文件",
-        "summary": "打开右侧文件工具，选择一个文件。",
-        "body": "打开右侧文件工具，双击一个文本、代码或图片文件，在独立窗口查看后回到这里继续。无需编辑或保存；空文件夹可以跳过。",
-        "waiting": "等待当前项目中的文件成功打开；仅展开文件工具不会计为完成。"
+        "title": "在会话旁预览文件",
+        "summary": "从右侧文件工具打开项目文件。",
+        "body": "打开右侧的「文件」，浏览当前工作树。文件默认在工作台内预览，已有独立窗口时会在那里打开。",
+        "result": "文件已成功打开。你可以在会话旁查看内容，无需编辑或保存。"
+      },
+      "history": {
+        "title": "找回之前的会话",
+        "summary": "打开会话历史，了解如何查看和续接对话。",
+        "body": "从左侧打开「会话历史」。这里可以按项目筛选，也能搜索标题、目录或模型。",
+        "result": "点选记录即可阅读，想接着做时再选「在新会话中继续」。只用过普通 Shell 时，列表可能为空。"
+      }
+    },
+    "topics": {
+      "ai": {
+        "title": "在终端和对话之间切换",
+        "body": "安装并登录 Codex 或 Claude Code 后，在「新建会话」中选它作为引擎。支持时，可选择「对话」视图阅读回复和处理审批。"
+      },
+      "branches": {
+        "title": "用工作树并行开发",
+        "body": "在「新建会话」中切换分支，分别启动会话。展开左侧项目，把不同工作树的会话拖到窗格边缘并排比较。"
+      },
+      "janus": {
+        "title": "用 Janus 查看待办和提问",
+        "body": "单击顶栏的 Janus 查看待办，双击打开对话。问答模型可在设置中配置。启用 SuperAgent 后，可在「新建会话」中选择它。"
+      },
+      "tools": {
+        "title": "用工具箱检查改动",
+        "body": "在右侧打开「文件」查看代码，切到 Git 查看差异。查看设计时，可用「设计」工具预览组件。"
+      },
+      "automation": {
+        "title": "运行项目与定时任务",
+        "body": "从项目菜单打开「运行配置」，设置启动命令。需要定期处理的工作可在「自动化」中创建任务，确认执行时间和目录后再启用。"
       }
     }
   },
   "action": {
+    "expandHtml": "在右侧展开",
+    "htmlActions": "更多 HTML 操作",
+    "openHtmlBrowser": "在内置浏览器打开",
+    "useHtmlHere": "在这里操作",
+    "returnToChat": "回到对话中操作",
+    "runHtml": "运行交互",
+    "inlineUnavailable": "无法预览。可重试，或从更多操作中选择在内置浏览器打开。",
+    "interactivePreview": "HTML 交互预览",
     "openPreview": "打开预览",
     "confirm": "确认",
     "cancel": "取消",
@@ -354,8 +416,8 @@
     "toolLoadFailed": "工具内容加载失败",
     "tool": {
       "files": {
-        "title": "文件",
-        "shortTitle": "文件",
+        "title": "文件树",
+        "shortTitle": "文件树",
         "ariaLabel": "打开文件工具"
       },
       "git": {
@@ -418,6 +480,9 @@
     "badgeTitle": "{{count}} 项待处理需求"
   },
   "toolGroup": {
+    "documents": "已打开的文档",
+    "project": "当前项目",
+    "global": "全局工具",
     "auxiliaryPanels": "文件预览",
     "resizeRegions": "调整项目与工具区宽度",
     "noOpenTools": "先从工具箱打开一个工具",
@@ -435,7 +500,7 @@
     "markdown": "Markdown",
     "markdownAction": "打开 Markdown 文稿",
     "markdownOpened": "Markdown 文稿已打开",
-    "pinned": "已常驻侧栏",
+    "pinned": "常用工具",
     "openedBadge": "已打开",
     "returnToTool": "返回{{name}}"
   },

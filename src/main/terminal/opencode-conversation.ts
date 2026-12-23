@@ -22,7 +22,7 @@ import { NativeSideTurnError, sideChatPolicy, type NativeSideSession } from './n
 type Json = Record<string, any> // Native API boundary; validate actual responses rather than CLI versions.
 const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
 
-// Note: .agents/notes/workbench/conversation/terminal-dialog-dual-mode.md
+// weave:workbench-conversation-native-chat
 // JanusX owns the outer tabs. Restoring shared native tabs mixes other panes'
 // sessions into this one; override only the launched TUI, never its saved state.
 export function openCodeTerminalConfig(content?: string): string {
@@ -101,7 +101,7 @@ export class OpenCodeConversation extends NativeConversation {
       this.updateSettings(info.data.model)
     }
     void this.loadModels()
-    // Note: .agents/notes/workbench/conversation/terminal-dialog-dual-mode.md
+    // weave:workbench-conversation-native-chat
     // History reads may be previews. Only successful create/view operations
     // establish selection; read back identity before handing control to dialog.
     this.proxy = createServer((request, response) => {

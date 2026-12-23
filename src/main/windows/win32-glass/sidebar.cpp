@@ -1,4 +1,4 @@
-// Note: .agents/notes/workbench/appearance/standalone-editor-initial-theme.md
+// weave:workbench-appearance-theme
 #include <windows.h>
 #include <commctrl.h>
 #include <dispatcherqueue.h>

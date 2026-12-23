@@ -1,5 +1,5 @@
 // Note: Janus 眼睛行为系统内核（凝视调度 / 眨眼生理 / 事件原语 / 摸头循环）—
-// 设计定稿见 .agents/notes/workbench/island/tasks/island-behavior-system.md（P1）。
+// 设计定稿见 weave:workbench-island-island（P1）。
 // 纯逻辑、无 DOM：时间与随机数可注入，单测覆盖；rAF 桥在 useJanusGaze.ts。
 
 export type JanusBehaviorMode = 'sleep' | 'order' | 'analytics' | 'running'
@@ -242,7 +242,7 @@ const JANUS_ACTS: Record<JanusActKind, ActDef> = {
   },
 }
 
-/** 生产池只含待机动作；当前动作范围见 .agents/notes/workbench/module.md。事件反应由真实事件驱动，不自发。 */
+/** 生产池只含待机动作；当前动作范围见 weave:workbench。事件反应由真实事件驱动，不自发。 */
 const JANUS_ACT_POOL: { kind: JanusActKind; weight: number }[] = [
   { kind: 'stretch', weight: 3 },
   { kind: 'lookaround', weight: 3 },

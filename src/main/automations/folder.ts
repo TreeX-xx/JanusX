@@ -1,4 +1,4 @@
-// Note: .agents/notes/plugins/automations/automation-platform.md
+// weave:plugins-automations
 import { createHash } from 'node:crypto'
 import { constants } from 'node:fs'
 import { lstat, open, realpath, stat } from 'node:fs/promises'

@@ -657,7 +657,7 @@ test('Island Chat switches conversations while the current thread is streaming',
   await page.keyboard.press('Tab')
   await expect(sidebar.getByRole('button', { name: /Rename.*Streaming thread/i })).toBeFocused()
   await expect(sidebar.locator('[data-active="true"] .janus-chat-sidebar-actions')).toHaveCSS('opacity', '1')
-  await expect(chat.locator('.janus-chat-message.assistant .conversation-markdown').last()).toHaveCSS('font-size', '15px')
+  await expect(chat.locator('.janus-chat-message.assistant .conversation-markdown').last()).toHaveCSS('font-size', '14px')
   await expect(harness(page)).toHaveAttribute('data-provider-streaming', 'true')
   await expect(harness(page)).toHaveAttribute('data-provider-abort-count', '0')
 })
@@ -1108,4 +1108,22 @@ test.describe('run-orb budding', () => {
       }
     }
   })
+})
+
+test('Janus model search can switch gateways directly and shows the selected source', async ({ page }) => {
+  const island = page.locator('.janus-island')
+  await tap(island)
+  await page.waitForTimeout(50)
+  await pointer(island, 'pointerdown', { x: 104, y: 22, pointerId: 2 })
+  await pointer(island, 'pointerup', { x: 104, y: 22, pointerId: 2 })
+  const chat = island.locator('.janus-chat')
+  const trigger = chat.locator('[data-selection-trigger="model"]')
+  await trigger.click()
+  const search = chat.getByRole('combobox', { name: 'Search options' })
+  await search.fill('provider-b model-b1')
+  await expect(chat.getByRole('option', { name: 'model-b1 · Provider B' })).toHaveCount(1)
+  await search.press('Enter')
+  await expect(harness(page)).toHaveAttribute('data-active-provider', 'provider-b')
+  await expect(trigger).toContainText('Provider B')
+  await expect(trigger).toContainText('model-b1')
 })

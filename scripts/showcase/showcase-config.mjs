@@ -1,4 +1,4 @@
-// Note: one script owns each demo; visual defaults are shared — see .agents/notes/desktop/readme-showcase.md
+// one script owns each demo; visual defaults are shared — see weave:desktop-readme-media
 export const layout = {
   width: 1920, height: 1080,
   appWidth: 1760, appHeight: 884, appX: 80, appY: 28,

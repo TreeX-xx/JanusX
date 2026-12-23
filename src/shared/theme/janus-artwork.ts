@@ -1,4 +1,4 @@
-// Note: .agents/notes/workbench/appearance/theme-system.md
+// weave:workbench-appearance-theme
 // Fixed SVG paint and native color-input defaults for the built-in outfits.
 export const outfitColors = {
   treeBack: '#86483d',

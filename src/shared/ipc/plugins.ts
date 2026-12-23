@@ -33,7 +33,7 @@ export interface PluginDistributionSnapshot {
 }
 export interface PluginHostSnapshot { pendingMemories?: number; developmentMode: boolean; plugins: InstalledPlugin[]; logs: PluginLog[]; island?: PluginIslandEntry[]; tasks?: PluginTaskRun[]; distribution?: PluginDistributionSnapshot }
 export interface PluginMount { instanceId: string; binding: string; url: string; location: PluginView['location']; context: PluginContext }
-export interface PluginBounds { x: number; y: number; width: number; height: number }
+export interface PluginBounds { x: number; y: number; width: number; height: number; bottomLeftRadius?: number }
 export type PluginManageRequest =
   | { type: 'taskStart'; id: string; task: string; projectId: string | null; scopePath: string | null; input: PluginMessage }
   | { type: 'taskCancel'; runId: string }
@@ -41,6 +41,7 @@ export type PluginManageRequest =
   | { type: 'credentialSet'; id: string; slot: string; projectId: string | null; scopePath: string | null; value: string | null }
   | { type: 'windowOpen'; id: string; view: string; projectId: string | null; scopePath: string | null }
   | { type: 'windowCover'; covered: boolean }
+  | { type: 'remoteFocus'; terminalId: string | null }
   | { type: 'list' }
   | { type: 'catalogRefresh' | 'installCancel' | 'importPackage' }
   | { type: 'installOfficial'; id: string }
@@ -51,7 +52,7 @@ export type PluginManageRequest =
   | { type: 'disable' | 'reload' | 'uninstall' | 'deleteData' | 'rollback'; id: string }
   | { type: 'context'; projectId: string | null; scopePath: string | null; locale: string; theme: { id: string; tokens: Record<string, string> } }
   | { type: 'mount'; id: string; view: string; projectId: string | null; scopePath: string | null; document?: PluginDocument; instanceKey?: string }
-  | { type: 'close' | 'devtools'; instanceId: string; binding: string }
+  | { type: 'close' | 'devtools' | 'freeze'; instanceId: string; binding: string }
   | { type: 'active'; instanceId: string; binding: string; active: boolean }
   | { type: 'bounds'; instanceId: string; binding: string; bounds: PluginBounds }
   | { type: 'call'; instanceId: string; binding: string; packet: unknown }

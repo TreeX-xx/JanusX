@@ -129,7 +129,7 @@ export function JanusIslandExpandedShell({
     sidebarFold.current?.skipTransition()
     body.style.setProperty('--rt-sidebar-width', width + 'px')
     body.dataset.sidebarFold = ''
-    // Note: .agents/notes/agent/roundtable/ideas/roundtable-discussion-mode.md — only the outgoing list is captured.
+    // weave:agent-roundtable — only the outgoing list is captured.
     const fold = body.startViewTransition({ update: () => {
       if (sidebarFold.current === fold && body.closest('[data-stage="expanded"]')) flushSync(open)
     } })

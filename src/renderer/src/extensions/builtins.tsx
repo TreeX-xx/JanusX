@@ -1,4 +1,4 @@
-// Note: built-in right-hand views and compatibility — see .agents/notes/workbench/right-dock.md
+// built-in right-hand views and compatibility — see weave:workbench-sidebar
 import { lazy, Suspense, type ComponentType } from 'react'
 import { Files, GitBranch } from 'lucide-react'
 import { AutomationIcon } from '@/components/ui/AutomationIcon'
@@ -18,6 +18,7 @@ function hostRightExtension(
   extensionId = `janusx.${tool.id}`,
 ): BuiltinRightExtension {
   // Defer tool imports: stores consult contribution metadata during hydration.
+  const projectTool = tool.id === 'files' || tool.id === 'git'
   const Tool = lazy(load)
   function View({ active }: ExtensionViewProps) {
     return <Suspense fallback={null}><Tool active={active} /></Suspense>
@@ -28,15 +29,16 @@ function hostRightExtension(
     } },
     definition: {
       id: extensionId,
+      // Preserve the built-in toolbox IDs, translations and user pin order.
+      commands: [],
       views: [{
-        id: 'panel', title: tool.title, location: 'right', scope: 'application',
+        id: 'panel', title: tool.title, location: projectTool ? 'workspace' : 'right', scope: projectTool ? 'project' : 'application',
         icon: tool.iconComponent, order: tool.order, component: View,
       }],
     },
   }
 }
 
-// Application-scoped shells preserve existing local UI state across project switches.
 // The tools retain their existing project/worktree subscriptions and host services.
 export const BUILTIN_RIGHT_EXTENSIONS: readonly BuiltinRightExtension[] = [
   hostRightExtension({
@@ -66,7 +68,7 @@ export const repositoryExtension = hostRightExtension({
   panelWidth: { min: 340, default: 380, max: 520 },
 }, () => import('@/components/RepositoryPanel').then(({ RepositoryPanel }) => ({ default: RepositoryPanel })), 'official.repository')
 
-// Note: .agents/notes/workbench/global-tool-layout.md — a schedule owns its project independently of the sidebar.
+// weave:workbench-aux-panels — a schedule owns its project independently of the sidebar.
 const Automations = lazy(() => import('@/components/automations/AutomationPanel').then(({ AutomationPanel }) => ({ default: AutomationPanel })))
 export const AUTOMATIONS_EXTENSION: ExtensionDefinition = {
   id: 'official.automations',

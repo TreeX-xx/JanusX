@@ -1,9 +1,125 @@
 import { electron, expect, test, visibleDesktopStep, type ElectronApplication } from './fixtures/desktop-test'
-import { mkdtemp, mkdir, rename, writeFile, rm } from 'node:fs/promises'
+import { mkdtemp, mkdir, realpath, rename, writeFile, rm } from 'node:fs/promises'
+import { execFileSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { createServer } from 'node:http'
 import { createDesktopTestEnv, seedIntroducedLearning } from './desktop-test-env'
+
+test('PowerShell output opens a Windows file at the requested line in the embedded editor', async () => {
+  test.skip(process.platform !== 'win32', 'Windows PowerShell PTY and native drive letters')
+  const root = await mkdtemp(join(tmpdir(), 'jx-links-'))
+  let app: ElectronApplication | undefined
+  try {
+    const workspacePath = join(root, 'project files')
+    await mkdir(workspacePath)
+    const filePath = join(workspacePath, 'worker.docker.json')
+    await writeFile(filePath, '{\r\n  "first": 1,\r\n  "target": 2\r\n}\r\n')
+    app = await electron.launch({
+      args: [resolve(process.env.JANUSX_WINDOW_TEST_ENTRY ?? 'out/main/index.js'), '--user-data-dir=' + join(root, 'data')],
+      env: createDesktopTestEnv(root),
+    })
+    await seedIntroducedLearning(app.context())
+    const main = await app.firstWindow()
+    await main.waitForFunction(() => !!window.electron?.workspace)
+    await main.evaluate(async path => {
+      await window.electron.system.setLanguage('en')
+      await window.electron.workspace.create({ path, name: 'Links' })
+    }, workspacePath)
+    await main.reload()
+    await main.locator('.ws').filter({ hasText: 'Links' }).first().click()
+    const launcher = main.locator('[data-session-launcher]:visible')
+    await launcher.getByRole('combobox', { name: /Choose terminal/i }).click()
+    await main.getByRole('option', { name: /PowerShell/i }).first().click()
+    await launcher.locator('button[type="submit"]').click()
+    const rows = main.locator('.xterm-rows').first()
+    await expect(rows).toContainText(/[>$#]\s*$/, { timeout: 25000 })
+    const input = main.locator('.xterm-helper-textarea').first()
+    const printAndClick = async (path: string) => {
+      await input.focus()
+      await main.keyboard.insertText("Write-Output '" + path.replaceAll("'", "''") + "'")
+      await input.press('Enter')
+      const line = rows.locator(':scope > div').filter({ hasText: path }).last()
+      await expect(line).toHaveText(path, { timeout: 15_000 })
+      // xterm renders its text on a pointer-transparent layer. Click the
+      // real screen at the location of the visible path.
+      const bounds = (await line.boundingBox())!
+      const x = bounds.x + 45
+      const y = bounds.y + bounds.height / 2
+      await main.mouse.move(x, y)
+      await expect(main.locator('.xterm-cursor-pointer').first()).toBeVisible()
+      await main.mouse.click(x, y)
+    }
+    await printAndClick(filePath.replaceAll('\\', '/') + ':3:3')
+    const editor = main.locator('[data-editor-host="embedded"]')
+    await expect(editor.locator('.cm-content .cm-activeLine')).toContainText('target')
+    await expect(editor.locator('[data-editor-tab]')).toHaveCount(1)
+    await printAndClick('worker.docker.json:2:3')
+    await expect(editor.locator('.cm-content .cm-activeLine')).toContainText('first')
+    await expect(editor.locator('[data-editor-tab]')).toHaveCount(1)
+  } finally {
+    await app?.close()
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test('one file change reads one snapshot and leaves the other tabs cached', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'jx-editor-watch-'))
+  let app: ElectronApplication | undefined
+  try {
+    const workspacePath = join(root, 'project')
+    const cached = join(workspacePath, 'cached.txt')
+    const changed = join(workspacePath, 'changed.txt')
+    await mkdir(workspacePath)
+    await writeFile(cached, 'cached text')
+    await writeFile(changed, 'initial text')
+    app = await electron.launch({
+      args: [resolve(process.env.JANUSX_WINDOW_TEST_ENTRY ?? 'out/main/index.js'), '--user-data-dir=' + join(root, 'data')],
+      env: createDesktopTestEnv(root),
+    })
+    await seedIntroducedLearning(app.context())
+    const main = await app.firstWindow()
+    await main.waitForFunction(() => !!window.electron?.workspace)
+    await main.evaluate(path => window.electron.workspace.create({ path, name: 'Watch' }), workspacePath)
+    await main.reload()
+    await expect(main.locator('.ws').filter({ hasText: 'Watch' }).first()).toBeVisible()
+    const host = main.locator('[data-editor-host="embedded"]')
+    const text = host.locator('.cm-content')
+    const open = (filePath: string) => main.evaluate(payload => window.electron.window.openEditor(payload), { filePath, workspacePath })
+    await open(cached)
+    await expect(text).toHaveText('cached text')
+    await open(changed)
+    await expect(text).toHaveText('initial text')
+    const tab = host.locator('[data-editor-tab]').filter({ hasText: 'cached.txt' })
+    await tab.hover()
+    await tab.locator('.filetab-close').click()
+    await expect(tab).toHaveCount(0)
+
+    // Count IPC reads for one synthetic notification without a filesystem's
+    // variable number of change and rename events.
+    const reads = await app.evaluateHandle(({ ipcMain }) => {
+      const paths: string[] = []
+      ipcMain.removeHandler('file:read')
+      ipcMain.handle('file:read', (_, path: string) => {
+        paths.push(path)
+        return { content: 'changed text', version: 'a'.repeat(64) }
+      })
+      return paths
+    })
+    const windowHandle = await app.browserWindow(main)
+    await windowHandle.evaluate((win, change) => win.webContents.send('filetree:changed', change),
+      { workspacePath, changedFilePath: changed })
+    await expect(text).toHaveText('changed text')
+    expect(await reads.jsonValue()).toEqual([changed])
+    await open(cached)
+    await expect(text).toHaveText('cached text')
+    expect(await reads.jsonValue()).toEqual([changed])
+    await reads.dispose()
+  } finally {
+    await app?.close()
+    await rm(root, { recursive: true, force: true })
+  }
+})
 
 test('linked Markdown images open in the workbench and leave the main window recoverable', async () => {
   const root = await mkdtemp(join(tmpdir(), 'janusx-markdown-link-'))
@@ -111,9 +227,9 @@ test('default embedded opens, whole-session float and re-embed preserve drafts a
     await expect(embedded).toBeVisible()
     await expect(embedded.getByRole('button', { name: '最小化', exact: true })).toHaveCount(0)
     await expect(embedded.locator('[data-editor-window-drag-strip]')).toHaveCount(0)
-    await expect(embedded.locator('.monaco-editor')).toBeVisible()
-    const retained = await embedded.locator('.monaco-editor').elementHandle()
-    await embedded.locator('.monaco-editor').click()
+    await expect(embedded.locator('.cm-editor')).toBeVisible()
+    const retained = await embedded.locator('.cm-editor').elementHandle()
+    await embedded.locator('.cm-editor').click()
     await main.keyboard.press('Control+End')
     await main.keyboard.type('// unsaved migration')
     await main.locator('[data-tools-toggle]').click()
@@ -121,7 +237,10 @@ test('default embedded opens, whole-session float and re-embed preserve drafts a
     expect(await retained!.evaluate(el => el.isConnected)).toBe(true)
     await main.locator('[data-tools-toggle]').click()
     await expect(embedded).toBeVisible()
-    await expect(embedded.locator('.view-lines')).toContainText('// unsaved migration')
+    await expect(embedded.locator('.cm-content')).toContainText('// unsaved migration')
+    // The full-width toolbar is already mounted while the tools pane slides in.
+    // Clicking it through the clipping region scrolls the anchor and closes its menu.
+    await expect(main.locator('[data-global-tools-layout]')).toHaveAttribute('data-moving', 'false')
     const more = embedded.getByRole('button', { name: '更多文件操作' })
     const menu = main.getByRole('dialog', { name: '更多文件操作' })
     const themeWrites = await main.evaluateHandle(() => {
@@ -143,7 +262,7 @@ test('default embedded opens, whole-session float and re-embed preserve drafts a
     await expect(more).toBeFocused()
     await open(second)
     await expect(embedded.locator('.preview-scroll-viewport')).toContainText('Hello file window')
-    await expect(embedded.locator('.monaco-editor')).toHaveCount(0)
+    await expect(embedded.locator('.cm-editor')).toHaveCount(0)
     await expect(embedded.locator('[data-editor-tab]')).toHaveCount(2)
     await main.screenshot({ path: testInfo.outputPath('embedded.png') })
     await embedded.getByRole('button', { name: '更多文件操作' }).click()
@@ -153,7 +272,13 @@ test('default embedded opens, whole-session float and re-embed preserve drafts a
     const floating = app.windows().find(page => page.url().includes('editorWindow=1'))!
     await expect(floating.locator('[data-editor-tab]')).toHaveCount(2)
     await floating.locator('[data-editor-tab]').filter({ hasText: 'first.ts' }).click()
-    await expect(floating.locator('.view-lines')).toContainText('// unsaved migration')
+    await expect(floating.locator('.cm-content')).toContainText('// unsaved migration')
+    await floating.locator('.cm-content').focus()
+    await floating.keyboard.press('ControlOrMeta+z')
+    await expect(floating.locator('.cm-content')).not.toContainText('// unsaved migration')
+    await expect(floating.getByRole('button', { name: '保存', exact: true })).not.toHaveAttribute('data-on', 'true')
+    await floating.keyboard.press('ControlOrMeta+Shift+z')
+    await expect(floating.locator('.cm-content')).toContainText('// unsaved migration')
     if (process.platform === 'darwin') {
       const restore = main.getByRole('button', { name: /恢复文件浮窗.*first\.ts/ })
       const native = await app.browserWindow(floating)
@@ -166,20 +291,25 @@ test('default embedded opens, whole-session float and re-embed preserve drafts a
       })
       await expect(restore).toHaveCount(0)
       await expect(floating.locator('[data-editor-tab]')).toHaveCount(2)
-      await expect(floating.locator('.view-lines')).toContainText('// unsaved migration')
+      await expect(floating.locator('.cm-content')).toContainText('// unsaved migration')
     }
     await open(third)
     await expect(floating.locator('[data-editor-tab]')).toHaveCount(3)
     await open(first)
     await expect(floating.locator('[data-editor-tab]')).toHaveCount(3)
-    await expect(floating.locator('.view-lines')).toContainText('// unsaved migration')
+    await expect(floating.locator('.cm-content')).toContainText('// unsaved migration')
     await floating.screenshot({ path: testInfo.outputPath('floating.png') })
     await floating.getByRole('button', { name: '更多文件操作' }).click()
     await floating.getByRole('dialog', { name: '更多文件操作' }).getByRole('button', { name: /嵌入主/ }).click()
     await expect(embedded).toBeVisible()
     await expect(embedded.locator('[data-editor-tab]')).toHaveCount(3)
-    await expect(embedded.locator('.view-lines')).toContainText('// unsaved migration')
+    await expect(embedded.locator('.cm-content')).toContainText('// unsaved migration')
     await expect.poll(() => app!.windows().filter(page => page.url().includes('editorWindow=1')).length).toBe(0)
+    await embedded.locator('.cm-content').focus()
+    await main.keyboard.press('ControlOrMeta+z')
+    await expect(embedded.locator('.cm-content')).not.toContainText('// unsaved migration')
+    await main.keyboard.press('ControlOrMeta+Shift+z')
+    await expect(embedded.locator('.cm-content')).toContainText('// unsaved migration')
     await open(office)
     await expect(embedded.locator('[data-editor-tab]')).toHaveCount(4)
     await expect(embedded.getByRole('button', { name: '重试', exact: true })).toBeVisible()
@@ -188,7 +318,7 @@ test('default embedded opens, whole-session float and re-embed preserve drafts a
     await expect(embedded).toBeHidden()
     await open(first)
     await expect(embedded.locator('[data-editor-tab]')).toHaveCount(4)
-    await expect(embedded.locator('.view-lines')).toContainText('// unsaved migration')
+    await expect(embedded.locator('.cm-content')).toContainText('// unsaved migration')
   } finally {
     if (app && process.platform === 'darwin') {
       // The macOS crash reporter inherits the pipes and can outlive the Electron process.
@@ -266,16 +396,18 @@ test('native browser yields to preview menus and survives auxiliary collapse in 
     await main.getByRole('button', { name: 'Disable scripts', exact: true }).click()
     await expect(frame.locator('#page')).not.toHaveAttribute('data-ready', 'yes')
     await expect.poll(nativeViews).toHaveLength(1)
-    await main.locator('[data-id="tool-menu"]').click()
-    await main.getByRole('menuitem', { name: 'Collapse tools' }).click()
+    const toggle = main.locator('[data-tools-toggle]')
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    await toggle.click()
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false')
     await expect.poll(nativeViews).toHaveLength(0)
-    await main.locator('[data-id="tool-menu"]').click()
-    await main.getByRole('menuitem', { name: 'Show tools' }).click()
+    await toggle.click()
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true')
     await expect.poll(nativeViews).toHaveLength(1)
     expect(await main.evaluate(id => (window as any).electron.browser.getState(id).then((state: any) => state.surfaceId), surfaceId)).toBe(surfaceId)
-    await main.locator('[data-tools-toggle]').click()
+    await toggle.click()
     await expect(editor).toBeHidden()
-    await main.locator('[data-tools-toggle]').click()
+    await toggle.click()
     await expect(editor).toBeVisible()
     await expect(editor.getByRole('radio', { name: 'Preview', exact: true })).toBeChecked()
     await main.screenshot({ path: testInfo.outputPath('native-and-preview.png') })
@@ -299,6 +431,7 @@ test('clicking the HTML preview dismisses Island and the toolbox, then restores 
     await main.waitForFunction(() => Boolean(window.electron?.window?.openEditor))
     await seedIntroducedLearning(main)
     await main.reload()
+    await expect(main.locator('button[data-id="tool-menu"]')).toBeVisible({ timeout: 40_000 })
     await main.evaluate(async ({ workspacePath, filePath }) => {
       await window.electron.workspace.create({ path: workspacePath, name: 'Preview' })
       await window.electron.window.openEditor({ filePath, workspacePath })
@@ -345,16 +478,98 @@ test('clicking the HTML preview dismisses Island and the toolbox, then restores 
   }
 })
 
-test('a single HTML file click opens the native browser and edit preview keeps the draft', async () => {
+test('conversation HTML follows its workspace and returns to Island with the same running page', async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'janusx-chat-html-')))
+  let app: ElectronApplication | undefined
+  try {
+    const paths = [join(root, 'first'), join(root, 'second')]
+    for (const [i, path] of paths.entries()) {
+      await mkdir(path)
+      await writeFile(join(path, 'demo.html'), `<input value="project-${i}"><button onclick="this.textContent='1'">0</button>`)
+    }
+    app = await electron.launch({
+      args: [resolve(process.env.JANUSX_WINDOW_TEST_ENTRY ?? 'out/main/index.js'), `--user-data-dir=${join(root, 'data')}`],
+      env: createDesktopTestEnv(root),
+    })
+    const page = await app.firstWindow()
+    await seedIntroducedLearning(page)
+    await page.waitForFunction(() => !!window.electron?.workspace)
+    await page.locator('.workspace-sidebar').waitFor()
+    await page.evaluate(async paths => {
+      const api = window.electron
+      await api.system.setLanguage('en')
+      const first = await api.workspace.create({ name: 'First', path: paths[0] })
+      const second = await api.workspace.create({ name: 'Second', path: paths[1] })
+      await api.janusChat.save({ version: 1, activeConversationId: 'html', conversations: [{
+        id: 'html', title: 'HTML', createdAt: 1, updatedAt: 4, attachedWorkspaceIds: [first.id, second.id], toolTraces: [],
+        messages: [
+          { id: '1', timestamp: 1, role: 'user', content: 'First project', workspaceId: first.id },
+          { id: '2', timestamp: 2, role: 'assistant', content: 'See [first](demo.html).' },
+          { id: '3', timestamp: 3, role: 'user', content: 'Second project', workspaceId: second.id },
+          { id: '4', timestamp: 4, role: 'assistant', content: 'See [second](demo.html).\n\n[Try](./demo.html)' },
+        ],
+      }] })
+    }, paths)
+    await page.reload()
+    const island = page.locator('.janus-island')
+    await island.dblclick()
+    const card = page.locator('.janus-chat-message.assistant [data-interactive-html]:visible')
+    const inline = card.frameLocator('iframe').frameLocator('iframe')
+    await expect(inline.getByRole('textbox')).toHaveValue('project-1')
+    await inline.getByRole('textbox').fill('keep this input')
+    await inline.getByRole('button').press('Enter')
+    await card.getByRole('button', { name: 'Expand on right' }).click()
+    const detail = page.locator('[data-pane-region="tools"] [data-html-detail]')
+    const live = detail.frameLocator('iframe').frameLocator('iframe')
+    await expect(island).toHaveAttribute('data-stage', 'collapsed')
+    await expect(live.getByRole('button')).toHaveText('1')
+    await detail.getByRole('button', { name: 'Return to chat' }).click()
+    await expect(island).toHaveAttribute('data-stage', 'expanded')
+    await expect(inline.getByRole('textbox')).toHaveValue('keep this input')
+    await page.getByRole('link', { name: 'first', exact: true }).click()
+    await expect(live.getByRole('textbox')).toHaveValue('project-0')
+    await expect(island).toHaveAttribute('data-stage', 'collapsed')
+    await island.dblclick()
+    await page.getByRole('link', { name: 'second', exact: true }).click()
+    await expect(live.getByRole('textbox')).toHaveValue('keep this input')
+    await expect(live.getByRole('button')).toHaveText('1')
+    await expect(page.locator('[data-browser-surface]')).toHaveCount(0)
+    await detail.getByRole('button', { name: 'More HTML actions' }).click()
+    await page.getByRole('button', { name: 'Open in built-in browser' }).click()
+    await expect(page.getByRole('button', { name: 'Edit preview', exact: true })).toBeVisible()
+    await expect(page.locator('[data-browser-tab]')).toHaveCount(1)
+    await island.dblclick()
+    const more = page.locator('.janus-chat-message.assistant').last().getByRole('button', { name: 'More HTML actions' })
+    await expect(island).toHaveAttribute('data-stage', 'expanded')
+    await island.evaluate(el => Promise.allSettled(el.getAnimations({ subtree: true })
+      .filter(animation => animation.effect?.getTiming().iterations !== Infinity).map(animation => animation.finished)))
+    await more.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
+    await more.click()
+    await expect(page.getByRole('button', { name: 'Open in built-in browser' })).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(more).toBeFocused()
+    await expect(island).toHaveAttribute('data-stage', 'expanded')
+    await more.click()
+    await page.getByRole('button', { name: 'Open in built-in browser' }).click()
+    await expect(island).toHaveAttribute('data-stage', 'collapsed')
+    await expect(page.locator('[data-browser-tab]')).toHaveCount(1)
+  } finally {
+    await app?.close()
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test('double-clicking an HTML file opens the native browser and edit preview keeps the draft', async () => {
   const root = await mkdtemp(join(tmpdir(), 'janusx-html-reading-'))
   const workspacePath = join(root, 'site')
   const filePath = join(workspacePath, 'page.html')
   let app: ElectronApplication | undefined
   try {
     await mkdir(workspacePath)
-    await writeFile(filePath, '<title>Reading fixture</title><link rel="stylesheet" href="theme.css"><main>Saved</main>')
+    execFileSync('git', ['init', '-b', 'main'], { cwd: workspacePath })
+    await writeFile(filePath, '<title>Reading fixture</title><link rel="stylesheet" href="theme.css"><main>Saved</main><button onclick="document.querySelector(\'main\').textContent = 42">Try</button>')
     await writeFile(join(workspacePath, 'theme.css'), 'main { color: rgb(18, 52, 86) }')
-    app = await electron.launch({ args: [resolve('out/main/index.js'), '--user-data-dir=' + join(root, 'data')], env: createDesktopTestEnv(root) })
+    app = await electron.launch({ args: [resolve(process.env.JANUSX_WINDOW_TEST_ENTRY ?? 'out/main/index.js'), '--user-data-dir=' + join(root, 'data')], env: createDesktopTestEnv(root) })
     const page = await app.firstWindow()
     await page.waitForFunction(() => !!window.electron?.workspace)
     await seedIntroducedLearning(page)
@@ -364,15 +579,27 @@ test('a single HTML file click opens the native browser and edit preview keeps t
     }, workspacePath)
     await page.reload()
     const row = page.locator('[data-file-path="page.html"]')
-    const dock = page.locator('button[aria-controls="right-tool-panel"]')
-    await expect(dock).toBeVisible()
-    if (await dock.getAttribute('aria-expanded') !== 'true') await dock.click()
-    const files = page.locator('[data-rail-tool="files"]')
-    if (await files.getAttribute('aria-pressed') !== 'true') await files.click()
-    await row.click()
+    await page.locator('button[data-id="tool-menu"]').click()
+    await page.locator('[role="menuitem"][data-id="files"]').click()
+    await expect(page.locator('[data-pane-region="tools"] [data-file-path="page.html"]')).toBeVisible()
+    await row.locator('[data-git-status]').click()
+    const git = page.locator('[data-pane-region="tools"] [data-git-list]')
+    await expect(git.getByTestId('git-diff-detail')).toContainText('Reading fixture')
+    await git.getByRole('button', { name: 'page.html', exact: true }).click()
+    await expect(git.getByTestId('git-diff-detail')).toHaveCount(0)
+    await page.locator('button[data-id="tool-menu"]').click()
+    await page.locator('[role="menuitem"][data-id="files"]').click()
+    await expect(row).toBeVisible()
+    await page.locator('[data-tools-toggle]').click()
+    await expect(page.locator('[data-tools-toggle]')).toHaveAttribute('aria-expanded', 'false')
+    await page.locator('[data-tools-toggle]').click()
     const edit = page.getByRole('button', { name: 'Edit preview', exact: true })
+    await row.click()
+    await expect(row).toHaveAttribute('data-selected', 'true')
+    await expect(edit).toBeHidden()
+    await row.dblclick()
     await expect(edit).toBeVisible()
-    await expect(page.locator('.monaco-editor')).toHaveCount(0)
+    await expect(page.locator('.cm-editor')).toHaveCount(0)
     const read = () => page.evaluate(payload => window.electron.window.openEditor(payload), { filePath, workspacePath, intent: 'read' as const })
     await read()
     await expect(page.locator('[data-browser-tab]')).toHaveCount(1)
@@ -385,12 +612,16 @@ test('a single HTML file click opens the native browser and edit preview keeps t
       const guest = webContents.getAllWebContents().find(contents => contents.getURL() === url)
       return guest?.executeJavaScript("document.querySelector('main') && getComputedStyle(document.querySelector('main')).color")
     }, tab.url)).toBe('rgb(18, 52, 86)')
+    expect(await app.evaluate(async ({ webContents }, url) => {
+      const guest = webContents.getAllWebContents().find(contents => contents.getURL() === url)
+      return guest?.executeJavaScript("document.querySelector('button').click(); document.querySelector('main').textContent")
+    }, tab.url)).toBe('42')
     await edit.click()
     const editor = page.locator('[data-editor-host="embedded"]')
     await expect(editor.getByRole('radio', { name: 'Split', exact: true })).toBeChecked()
     const preview = editor.frameLocator('[data-preview-frame]').locator('main')
     await expect(preview).toHaveCSS('color', 'rgb(18, 52, 86)')
-    await editor.locator('.monaco-editor').click()
+    await editor.locator('.cm-editor').click()
     await page.keyboard.press(process.platform === 'darwin' ? 'Meta+a' : 'Control+a')
     await page.keyboard.insertText('<main>Unsaved</main>')
     await expect(preview).toHaveText('Unsaved')

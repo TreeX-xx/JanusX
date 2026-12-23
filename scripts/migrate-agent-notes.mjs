@@ -1,4 +1,4 @@
-// Note: migration preserves source facts — see .agents/notes/blueprint/documents/tasks/note-blueprint-r2-read.md
+// migration preserves source facts — see weave:blueprint-documents-legacy-reader
 import { createHash } from 'node:crypto'
 import { readFile, mkdir, writeFile, lstat } from 'node:fs/promises'
 import { basename, dirname, resolve, relative, join } from 'node:path'
@@ -489,6 +489,11 @@ export async function main(args = process.argv.slice(2)) {
   if (values.commit && !values.flatten) fail('--commit requires --flatten')
   if (values.flatten && (values.apply || values.select)) fail('--flatten cannot be combined with --apply/--select')
   const root = resolve(values.root)
+  // A historical migration must never bootstrap a legacy tree in a Weave project.
+  const notes = await lstat(join(root, '.agents/notes')).catch(error => {
+    if (error.code !== 'ENOENT') throw error
+  })
+  if (!notes?.isDirectory()) fail('Legacy migration requires an existing .agents/notes directory. Select a legacy checkout with --root.')
   if (values.flatten) {
     const report = await flattenNotes(root)
     if (values.report) {

@@ -4,11 +4,11 @@ export default {
   theme: {
     extend: {
       colors: {
-        primary: '#ff7830',
-        'bg-dark': '#121212',
-        'bg-darker': '#0a0a0a',
-        'surface': '#1a1a1a',
-        'border-subtle': 'rgba(255, 120, 48, 0.08)',
+        primary: 'var(--primary)',
+        'bg-dark': 'var(--bg-dark)',
+        'bg-darker': 'var(--bg-darker)',
+        'surface': 'var(--surface)',
+        'border-subtle': 'var(--shell-border-soft)',
       },
       fontFamily: {
         mono: ['SF Mono', 'Consolas', 'Monaco', 'monospace'],

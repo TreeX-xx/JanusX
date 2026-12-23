@@ -10,7 +10,7 @@ import { FILE_CHANNELS, MAX_LOCAL_STL_BYTES } from '../../shared/ipc/workspace'
 import { authorizeRendererAction, type RendererActionAuthorizer } from '../agent/runtime/shell-runtime'
 import { janusWorkspaceFs } from '@janus-agent/agent-core'
 import { htmlPreviewServer } from '../preview/html-preview-server'
-import { saveEditorText } from '../lib/editor-save'
+import { editorTextVersion, saveEditorText } from '../lib/editor-save'
 import type { ConversationAttachmentImport, FilePreviewLease, HtmlPreviewRequest, StlReadResult } from '../../shared/ipc/workspace'
 import { editorTextByteLimit } from '../../shared/editor'
 import { externalLinkUrl } from '../../shared/external-link'
@@ -87,19 +87,25 @@ export function registerFileHandlers(authorize: RendererActionAuthorizer = autho
   })
   ipcMain.handle(FILE_CHANNELS.closeHtmlPreview, (event, id: string) => htmlPreviewServer.release(event.sender.id, id))
   workspaceFileIpc.handle(FILE_CHANNELS.read, async (_event, filePath: string) => {
-    const result = await janusWorkspaceFs.readText(filePath, editorTextByteLimit(filePath))
-    return result.ok
-      ? { content: result.value.content, encoding: 'utf-8', size: result.value.size, mtime: result.value.mtime }
-      : { error: result.error.message || 'Failed to read file' }
+    const limit = editorTextByteLimit(filePath)
+    const result = await janusWorkspaceFs.readText(filePath, limit)
+    if (!result.ok) return { error: result.error.message || 'Failed to read file' }
+    // readText verifies UTF-8 and preserves the BOM, so this hashes the exact
+    // bytes we display without reopening a file that may already have changed.
+    const { content, mtime } = result.value
+    const size = Buffer.byteLength(content)
+    if (size > limit) return { error: `File exceeds ${limit} bytes` }
+    return { content, encoding: 'utf-8', size, mtime, version: editorTextVersion(content) }
   })
 
   workspaceFileIpc.handle(FILE_CHANNELS.save, async (event, filePath: string, content: string, expectedVersion?: string) => {
     try {
       if (!await authorize(event, { workspaceRoot: filePath, toolName: 'legacy.file.save', actionRisk: 'write', source: 'renderer-user', preview: { summary: 'Save file changes', paths: [filePath], detail: `${content.length} characters`, truncated: false } })) return { error: 'File save denied by workspace policy' }
-      return await saveEditorText(filePath, content, expectedVersion, async () => {
+      const saved = await saveEditorText(filePath, content, expectedVersion, async () => {
         const result = await janusWorkspaceFs.writeText(filePath, content)
         if (!result.ok) throw result.error
       })
+      return saved.success ? { ...saved, size: Buffer.byteLength(content) } : saved
     } catch (err: any) {
       return { error: err.message || 'Failed to save file' }
     }

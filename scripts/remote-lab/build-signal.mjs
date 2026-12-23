@@ -2,7 +2,7 @@ import { build } from 'esbuild'
 import { fileURLToPath } from 'node:url'
 import { resolve } from 'node:path'
 
-// Note: .agents/notes/remote/mobile/android-pairing-handshake.md
+// weave:remote-mobile-pairing
 const root = fileURLToPath(new URL('../../', import.meta.url))
 await build({
   absWorkingDir: root,

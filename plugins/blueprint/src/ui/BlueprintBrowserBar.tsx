@@ -1,4 +1,4 @@
-// Note: one navigation model for canvas, search and Chat — see .agents/notes/blueprint/navigation/requirements/module-browsing.md
+// one navigation model for canvas, search and Chat — see weave:blueprint-navigation-module-browsing
 import { Button, ScrollArea } from '@janusx/ui'
 import { ArrowLeft, ChevronRight } from './WorkbenchIcons'
 import type { Blueprint } from '../shared/janus/types'

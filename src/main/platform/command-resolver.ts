@@ -1,4 +1,4 @@
-// Note: .agents/notes/desktop/platform-runtime-boundaries.md
+// weave:desktop-platforms
 import { accessSync, constants, statSync } from 'node:fs'
 import { envValue, targetPath } from './environment'
 import { runtimePathKey } from '../../shared/runtime/path-identity'

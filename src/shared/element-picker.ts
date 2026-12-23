@@ -1,4 +1,4 @@
-// Note: .agents/notes/workbench/browser/requirements/element-picker-ai-edit.md
+// weave:workbench-browser-picker
 import type { ConversationReference } from './conversation-context'
 
 export interface PickedElement {

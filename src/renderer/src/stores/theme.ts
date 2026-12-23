@@ -74,12 +74,12 @@ export function useThemeInit(): void {
   }
 }
 
-/** JS 侧令牌读取：返回当前主题的 token→value 表（xterm/Monaco 之外的动态色走这里）。 */
+/** JS 侧令牌读取：返回当前主题的 token→value 表（xterm/CodeMirror 之外的动态色走这里）。 */
 export function useThemeTokens(): Record<string, string> {
   return useThemeDefinition().tokens
 }
 
-// Note: .agents/notes/plugins/plugin-contract-v1.md — catalog arrival/revocation can change a theme without changing its saved ID.
+// weave:plugins-sdk — catalog arrival/revocation can change a theme without changing its saved ID.
 export function useThemeDefinition() {
   const theme = useThemeStore(s => s.theme)
   useSyncExternalStore(subscribeThemeRegistry, themeRegistryRevision)

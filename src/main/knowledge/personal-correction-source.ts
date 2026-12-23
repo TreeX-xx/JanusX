@@ -1,4 +1,4 @@
-// Note: personal corrections replace only the exact source version the user reviewed — see .agents/notes/knowledge/requirements/unified-memory-laya-primary.md
+// personal corrections replace only the exact source version the user reviewed — see weave:knowledge
 import type { CandidateFact, MemoryFact } from '../../shared/knowledge'
 import { factScope } from './memory-evidence'
 import { profileContentHash, reviewedFactHash } from './profile-projection'

@@ -30,3 +30,4 @@
 .resource { padding: 8px; font-size: 12px; }
 .resource[aria-expanded=true] > svg:last-child { transform: rotate(90deg); }
 .text { margin: 6px 0 10px; padding: 14px 16px; border: 1px solid var(--shell-border); border-radius: 8px; background: var(--shell-chrome-raised); font: inherit; line-height: 1.75; white-space: pre-wrap; }
+.archive { margin: 24px 8px 8px; font-size: 13px; font-weight: 550; color: var(--shell-muted); }

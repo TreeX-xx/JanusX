@@ -1,4 +1,4 @@
-// Note: .agents/notes/plugins/plugin-contract-v1.md — declarative user configuration.
+// weave:plugins-sdk — declarative user configuration.
 import { z } from 'zod'
 
 export type PluginSettingValue = string | number | boolean

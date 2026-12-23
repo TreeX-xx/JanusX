@@ -10,7 +10,7 @@ import { nativeModelsHost, type NativeModelCredentials } from './native-models'
 
 // These signed releases perform work only inside an RPC and persist their state.
 // New releases keep eager activation until their background behavior is reviewed.
-// Note: .agents/notes/workbench/long-session-performance.md
+// weave:workbench-long-session
 const requestScopedReleases = new Set([
   'official.design@0.1.0', 'official.design@0.1.0-local.1', 'official.figma@0.1.0',
   'official.workflowx@0.1.0', 'official.workflowx@0.1.1',

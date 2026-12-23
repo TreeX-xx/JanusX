@@ -12,7 +12,7 @@
  *  untouched. Nothing is dropped or merged, so tool-call pairing stays intact.
  */
 
-// Note: mid-loop system follow-ups break strict providers — see .agents/notes/agent/chat-system-mid-conversation.md
+// mid-loop system follow-ups break strict providers — see weave:agent-system-messages
 
 export interface LoopMessage {
   role: string

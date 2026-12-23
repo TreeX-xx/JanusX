@@ -10,7 +10,7 @@ export type ParallelView = 'panes' | 'history' | 'conversation'
 type Phase = 'preparing' | 'splitting' | 'analyzing' | 'gathering' | 'held' | 'merging' | 'merged'
 
 /** Layout only: every pane continues to render its real conversation controller.
- * Reading modes: .agents/notes/agent/superagent/superagent-interface.md#多输入话题与调度
+ * Reading modes: weave:agent-superagent-work-items
  */
 export function SuperAgentParallel({ id, active, busy, attention, continued, branches, toolbarHost, onViewChange, locating, children }: {
   id: string; active: boolean; busy: boolean; attention: boolean; continued: boolean

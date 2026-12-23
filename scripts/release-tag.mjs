@@ -140,7 +140,7 @@ function buildNotes(version, prevTag) {
   const lines = [
     `# v${version}`,
     '',
-    `> 本地构建并通过 stage:win 上传草稿后填写 Highlights，用 gh release edit v${version} --notes-file <本文件>更新正文；审核后单独运行 publish:win 公开。`,
+    `> 用 stage:win 和 stage:mac 上传同一草稿，填写 Highlights 后用 gh release edit v${version} --notes-file <本文件> 更新正文。审核后运行 publish:desktop 核对两端并公开。`,
     '',
     '## Highlights',
     '',
@@ -246,9 +246,9 @@ async function main() {
   }
   run('git', ['push', 'origin', 'main'])
   run('git', ['push', 'origin', tag])
-  console.log(`已推送 ${tag}，未触发构建或发布。本地构建并运行 stage:win 后执行：`)
+  console.log(`已推送 ${tag}，未触发构建或发布。分别构建并运行 stage:win 和 stage:mac 后执行：`)
   console.log(`  gh release edit ${tag} --notes-file ${notesPath}`)
-  console.log('  npm run publish:win')
+  console.log('  npm run publish:desktop')
   console.log('  再按 CONTRIBUTING 把 main 同步回 dev：git switch dev && git merge --ff-only origin/main && git push origin dev')
 }
 

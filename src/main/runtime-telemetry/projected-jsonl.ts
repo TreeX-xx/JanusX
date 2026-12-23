@@ -9,7 +9,7 @@ const CHUNK_BYTES = 256 * 1024
 /** Visit validated records in order. Callers publish their private accumulator only
  * when completeBytes is positive. A corrupt completed row invalidates the scan;
  * an unfinished final row is retried on the next scan.
- * Note: .agents/notes/workbench/long-session-performance.md */
+ * weave:workbench-long-session */
 export async function scanJsonl(
   path: string,
   visit: (value: JsonRecord) => void,

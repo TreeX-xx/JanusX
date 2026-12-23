@@ -8,6 +8,7 @@ import type { SuperAgentWorkerSnapshot } from '../../../../shared/superagent-wor
 import type { SuperAgentWorkflow, SuperAgentWorkflowNode } from '../../../../shared/superagent-workflow'
 import { useSuperAgentWorkspaceIds, useSuperAgentWorkspaces } from '@/lib/superagent-plugin'
 import { useSuperAgentUIStore } from '../../stores/superagent-ui'
+import { indexWorkDetails } from './workDetailSnapshot'
 import { workerHeadline } from './workerPresentation'
 import { useSuperAgentAvailability } from './useSuperAgentAvailability'
 
@@ -64,8 +65,9 @@ async function readProjectWork(api: SuperAgentAPI, workspaceId: string, limit: n
       || live.some(row => row.workId === work.id && !row.restored && !row.stopConfirmed &&
         (row.conversation.approvals.length || row.conversation.questions?.some(question => question.status === 'pending')
           || row.commitRequest?.status === 'pending' || row.conversation.startup || row.conversation.needsTerminal)))
+  const project = selected.length ? indexWorkDetails(snapshot, workspaceId) : undefined
   const cards = await Promise.all(selected.map(async work => {
-    const detail = await api.workDetail(workspaceId, work.id)
+    const detail = project ? project(work) : await api.workDetail(workspaceId, work.id)
     const report = detail.reports.find(row => row.id === work.latestReportId)
     const workflow = flows.find(flow => flow.nodes.some(node => node.workId === work.id))
     return { detail, report: report?.summary,
@@ -95,7 +97,10 @@ export function useSuperAgentWorkFeed(enabled: boolean) {
       return
     }
     let active = true
-    const sources = new Map(workspaceIds.map(id => [id, { read: 0, runtime: 0, visible: new Set<string>(), poll: true }]))
+    type Source = { read: number; streaming?: Set<string>; dirty: boolean; visible: Set<string>; poll: boolean }
+    const sources = new Map<string, Source>(workspaceIds.map(id => [id, { read: 0, dirty: false, visible: new Set<string>(), poll: true }]))
+    const pending = new Map<string, number>()
+    const lastRead = new Map<string, number>()
     setProjects(previous => new Map([...previous].filter(([id]) => sources.has(id))))
     const update = (id: string, change: (previous: ProjectWork) => ProjectWork) => setProjects(previous => {
       if (!active) return previous
@@ -104,18 +109,34 @@ export function useSuperAgentWorkFeed(enabled: boolean) {
     const read = async (id: string, focusWorkId?: string) => {
       const source = sources.get(id)
       if (!active || !source || (focusWorkId && source.visible.has(focusWorkId))) return
-      const revision = ++source.read, runtime = source.runtime, order = ++sequence.current
+      const revision = ++source.read, order = ++sequence.current
+      const streaming = new Set<string>()
+      source.streaming = streaming
+      source.dirty = false
+      const timer = pending.get(id)
+      if (timer !== undefined) window.clearTimeout(timer)
+      pending.delete(id)
       const current = () => active && source.read === revision
       try {
         const result = await readProjectWork(api, id, limit, current)
         if (!result || !current()) return
         source.visible = new Set(result.views.map(row => row.detail.work.id))
         source.poll = !!(result.total || result.workflows.length || result.error)
-        update(id, previous => ({ ...result, order, workers: runtime === source.runtime ? result.workers : previous.workers }))
+        // A turn can stream while this project snapshot is in flight. Preserve
+        // only those Workers, so a sibling's fresh result is still published.
+        update(id, previous => ({ ...result, order, workers: streaming.size ? [
+          ...result.workers.filter(row => !streaming.has(row.workId)),
+          ...previous.workers.filter(row => streaming.has(row.workId)),
+        ] : result.workers }))
       } catch (reason) {
         if (!current()) return
         source.poll = true
         update(id, previous => ({ ...previous, error: String(reason) }))
+      } finally {
+        if (current()) {
+          source.streaming = undefined
+          if (source.dirty) onChange({ workspaceId: id })
+        }
       }
     }
     refreshProject.current = read
@@ -123,17 +144,35 @@ export function useSuperAgentWorkFeed(enabled: boolean) {
     const readBatch = async (ids: string[]) => {
       for (let i = 0; active && i < ids.length; i += 4) await Promise.all(ids.slice(i, i + 4).map(id => read(id)))
     }
-    const onChange = (change: { workspaceId: string }) => { void read(change.workspaceId) }
-    const records = api.onChanged(onChange), environments = api.onEnvironmentsChanged(onChange)
+    // Keep original inputs, reports and manual actions immediate. Only combine
+    // schedule, workflow and environment notifications for the same workspace.
+    const onRecord = ({ workspaceId }: { workspaceId: string }) => {
+      if (!active || !sources.has(workspaceId)) return
+      lastRead.set(workspaceId, performance.now())
+      void read(workspaceId)
+    }
+    const onChange = ({ workspaceId }: { workspaceId: string }) => {
+      const source = sources.get(workspaceId)
+      if (!active || !source) return
+      // Keep one trailing metadata read per project. If IPC is slower than
+      // the event stream, superseding every in-flight read starves the board.
+      if (source.streaming) { source.dirty = true; return }
+      if (pending.has(workspaceId)) return
+      const delay = 32 - (performance.now() - (lastRead.get(workspaceId) ?? -Infinity))
+      if (delay <= 0) onRecord({ workspaceId })
+      else pending.set(workspaceId, window.setTimeout(() => onRecord({ workspaceId }), Math.ceil(delay)))
+    }
+    const records = api.onChanged(onRecord), environments = api.onEnvironmentsChanged(onChange)
     const scheduling = api.onScheduleChanged(onChange), workflows = api.onWorkflowsChanged?.(onChange)
     const runtime = api.onWorkerChanged(worker => {
       const source = sources.get(worker.workspaceId)
       if (!active || !source) return
-      source.runtime++
+      source.streaming?.add(worker.workId)
       update(worker.workspaceId, previous => ({ ...previous, workers: worker.retiredAt !== undefined
         ? previous.workers.filter(row => row.workId !== worker.workId || row.executionId !== worker.executionId)
         : [...previous.workers.filter(row => row.workId !== worker.workId), worker] }))
-      if (worker.retiredAt !== undefined || !source.visible.has(worker.workId)) void read(worker.workspaceId)
+      if (worker.retiredAt !== undefined) void read(worker.workspaceId)
+      else if (!source.visible.has(worker.workId)) onChange(worker)
     })
     void readBatch(workspaceIds)
     const timer = window.setInterval(() => {
@@ -143,6 +182,8 @@ export function useSuperAgentWorkFeed(enabled: boolean) {
       active = false
       refreshProject.current = undefined
       window.clearInterval(timer)
+      for (const timer of pending.values()) window.clearTimeout(timer)
+      pending.clear()
       records(); environments(); scheduling(); workflows?.(); runtime()
     }
   }, [api, workspaceIds, limit])

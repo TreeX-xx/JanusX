@@ -1,5 +1,6 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { join, normalize } from 'node:path'
+import { createHash } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { mkdir, mkdtemp, writeFile, truncate, rm } from 'node:fs/promises'
 import { MAX_EDITOR_TEXT_BYTES, MAX_HTML_PREVIEW_BYTES } from '../../src/shared/editor'
@@ -121,6 +122,22 @@ describe('Workspace/File IPC contract', () => {
 
     unsubscribe()
     expect(removeListener).toHaveBeenCalledWith(FILE_TREE_CHANNELS.changed, handler)
+  })
+
+  it('versions the exact bytes of local UTF-8 text including a BOM and distinguishes equal-size changes', async () => {
+    const read = handle.mock.calls.find(([channel]) => channel === FILE_CHANNELS.read)![1]
+    const directory = await mkdtemp(join(tmpdir(), 'janusx-text-version-'))
+    try {
+      const path = join(directory, '100% C# 中文.json')
+      for (const content of ['\uFEFF{"a":1}\r\n', '\uFEFF{"a":2}\r\n', '{"a":2}\r\n', '']) {
+        await writeFile(path, content)
+        await expect(read({}, path)).resolves.toMatchObject({
+          content, version: createHash('sha256').update(content).digest('hex'), size: Buffer.byteLength(content),
+        })
+      }
+      await writeFile(path, Buffer.from([0xc0, 0x80]))
+      await expect(read({}, path)).resolves.toEqual({ error: 'File is not UTF-8 text' })
+    } finally { await rm(directory, { recursive: true, force: true }) }
   })
 
   it('reads complete HTML above 1 MiB and accepts the editor ceiling while rejecting larger files', async () => {

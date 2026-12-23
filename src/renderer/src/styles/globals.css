@@ -7,7 +7,7 @@
 :root[data-memory-saver] { --janusx-lightweight: on; }
 
 /* Foreground loads, scoped to the content being replaced.
-   Note: .agents/notes/workbench/files/file-tree-reveal-race.md */
+   weave:workbench-files-tree */
 @media (prefers-reduced-motion: no-preference) {
   [data-refresh-content] {
     transition: filter 180ms cubic-bezier(.2, .75, .3, 1);
@@ -41,7 +41,7 @@ body {
   height: 100vh;
 }
 
-/* Note: .agents/notes/workbench/appearance/standalone-editor-initial-theme.md
+/* weave:workbench-appearance-theme
    Windows keeps the theme canvas until a surface needs alpha. AppKit also uses it for clear corners. */
 @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
   html[data-sidebar-material]:has(.workbench-shell:is([data-platform='darwin'], [data-sidebar-glass], [data-conversation-glass])) {
@@ -72,14 +72,32 @@ body.desktop-toast-body {
 
 :root {
   --conversation-emphasis: color-mix(in srgb, var(--status-info) 70%, var(--shell-text));
-  /* Shared focus cues for native conversation and SuperAgent inputs. */
-  --conversation-input-font-size: 13px;
-  --conversation-input-line-height: 1.85;
-  --conversation-user-light-background: color-mix(in srgb, var(--shell-text) 11%, var(--shell-canvas));
+  /* One reading column across native sessions, Janus and SuperAgent. */
+  --conversation-width: 800px;
+  --conversation-font-size: 14px;
+  --conversation-line-height: calc(20 / 14);
+  --conversation-input-font-size: var(--conversation-font-size);
+  --conversation-input-line-height: var(--conversation-line-height);
+  --conversation-input-min-height: 40px;
+  --conversation-bubble-padding: 9px 15px;
+  --conversation-bubble-radius: 17px;
+  --conversation-user-light-background: color-mix(in srgb, var(--shell-text) 7%, var(--shell-canvas));
   --conversation-user-background: light-dark(var(--conversation-user-light-background), color-mix(in srgb, var(--shell-chrome-raised) 65%, var(--bg-deep)));
   --conversation-focus-ring: color-mix(in srgb, var(--shell-muted) 30%, transparent);
   --conversation-focus-border: color-mix(in srgb, var(--shell-muted) 30%, var(--shell-border));
   --conversation-focus-shadow: color-mix(in srgb, var(--shell-text) 5%, transparent);
+}
+
+/* Shared system text for drafts and replies. See weave:workbench-conversation-reading. */
+.conversation-markdown,
+.janus-chat[data-conversation-style] .janus-chat-message-content,
+[data-agent-session] [data-side-source="message"],
+[data-conversation-input],
+[data-question-answer-input],
+:is(.janus-chat[data-conversation-style], .rt-room) .janus-chat-input {
+  font-weight: 400;
+  letter-spacing: normal;
+  -webkit-font-smoothing: antialiased;
 }
 
 /* 输入提示色走主题 dim 令牌：行内样式输入（会话搜索、Git 提交框、文件树搜索等）
@@ -90,88 +108,6 @@ input::placeholder,
 textarea::placeholder {
   color: var(--shell-dim);
   opacity: 1;
-}
-
-/* Monaco 编辑器选中颜色 — CSS 层面兜底 */
-.monaco-editor .selected-text,
-.monaco-editor .focused .selected-text {
-  background-color: var(--selection-background) !important;
-}
-
-/* Keep Monaco's find controls in a stable hit-test layer inside draggable/translucent editor windows. */
-.monaco-editor .find-widget {
-  z-index: 100 !important;
-  pointer-events: auto !important;
-  -webkit-app-region: no-drag;
-  transition: none !important;
-}
-
-.monaco-editor .find-widget:not(.visible),
-.monaco-editor .find-widget[aria-hidden='true'] {
-  visibility: hidden !important;
-  pointer-events: none !important;
-}
-
-.monaco-editor .find-widget .button,
-.monaco-editor .find-widget .monaco-inputbox,
-.monaco-editor .find-widget .monaco-findInput > .controls,
-.monaco-editor .find-widget .monaco-custom-toggle {
-  z-index: 1;
-  pointer-events: auto;
-  -webkit-app-region: no-drag;
-}
-
-.monaco-editor .find-widget > .find-part .find-actions > .button,
-.monaco-editor .find-widget > .button.codicon-widget-close {
-  width: 22px;
-  height: 22px;
-  padding: 3px;
-  box-sizing: border-box;
-}
-
-/* Monaco pins the close button to the widget corner, while every other action sits inside the
-   25px .find-actions row that starts 3px down (.find-part margin-top). Centering the 22px close
-   box in that same band is what makes it read level with the prev/next controls. */
-.monaco-editor .find-widget > .button.codicon-widget-close {
-  top: calc(3px + (25px - 22px) / 2);
-  right: 4px;
-  z-index: 2;
-}
-
-/* Monaco shows each find control's label ("Escape", "Alt+L", …) through the hover service, which
-   renders into a ContextView. The full overlay chain is:
-
-     .context-view.monaco-component[.fixed]        <- absolutely positioned wrapper
-       +- .workbench-hover-container[.locked]
-            +- .workbench-hover-pointer            <- Monaco already sets pointer-events: none
-            +- .monaco-hover.workbench-hover
-
-   Near a window edge that wrapper gets repositioned over the very control it describes. Because it
-   is hit-testable, the pointer lands on the overlay instead of the button: the control loses
-   :hover, the overlay hides, :hover returns - the label bar flickers and the click never arrives.
-   The right-hand controls (case/word/regex toggles, corner close) sit closest to that edge, which
-   is why prev/next kept working and they did not.
-
-   The fix has to sit at the TOP of that chain, not on the hover itself - that was the earlier
-   miss. pointer-events inherits, so one rule on the wrapper takes the whole subtree out of
-   hit-testing (nothing inside Monaco sets it back to auto). `.context-view.fixed` declares
-   `all: initial`, which resets pointer-events to auto, hence !important.
-
-   The label is hidden as well: even click-through, it still covered the very control you were
-   aiming at. `visibility` rather than `display` keeps the box measurable, so Monaco's hover layout
-   pass has something to measure and does not thrash. Explanatory text is not lost - the controls
-   carry native `title` attributes instead (see labelFindWidgetControls in lib/editor-find.ts).
-   The OS draws those outside the document, so they can neither cover a control nor take a click.
-   Hovers the user pinned (.locked) are left alone.
-
-   Content/symbol hovers in the code area are a different widget (.monaco-resizable-hover, never
-   wrapped in .workbench-hover-container) and are unaffected by this rule.
-
-   tests/unit/monaco-theme.test.ts pins the Monaco class names this rule depends on, so an upgrade
-   that renames them fails loudly instead of silently bringing the flicker back. */
-.context-view:has(> .workbench-hover-container:not(.locked)) {
-  visibility: hidden !important;
-  pointer-events: none !important;
 }
 
 /* xterm.js 覆盖 — 不要强制 .xterm-screen 宽高 100%，否则会与 FitAddon 像素网格脱节，右侧留黑 */
@@ -424,7 +360,16 @@ textarea::placeholder {
   pointer-events: none;
 }
 
+/* 侧栏旋转整层，避免逐帧重算渐变。8px 环保留原来的角度动画，防止细边闪烁。 */
 @keyframes term-status-orbit {
+  to { transform: rotate(1turn); }
+}
+
+:where(.term-status-ring--compact) > .term-status-orbit {
+  animation-name: term-status-orbit-compact;
+}
+
+@keyframes term-status-orbit-compact {
   to { --term-orbit-angle: 360deg; }
 }
 
@@ -490,7 +435,7 @@ textarea::placeholder {
 }
 
 /* App dialog close controls: visible X on both platforms. */
-/* Note: .agents/notes/desktop/window-controls.md */
+/* weave:desktop-window-controls */
 .modal-close-light,
 .panel-header-action {
   width: 28px;
@@ -517,7 +462,7 @@ textarea::placeholder {
 
 .agent-notification-stack {
   position: fixed;
-  top: calc(anchor(--janus-pet-request bottom, 34px) + 8px);
+  top: calc(anchor(--janus-title-panel bottom, 34px) + 8px);
   right: 14px;
   z-index: 10000;
   display: flex;
@@ -534,7 +479,7 @@ textarea::placeholder {
   border: 1px solid var(--shell-border);
   border-radius: 8px;
   /* 实色卡片：去掉毛玻璃，半透底 + blur 在主窗口上就是灰色玻璃壳，与桌面 Toast 同口径
-     Note: solid card without backdrop-filter — see .agents/notes/workbench/island/desktop-toast.md
+     solid card without backdrop-filter — see weave:workbench-island-notifications
      颜色走主题统一令牌（默认 planche 纸面、dark 经典黑），禁止硬编码色。 */
   background: var(--shell-card);
   box-shadow: 0 16px 42px color-mix(in srgb, var(--shadow-color) 35%, transparent), inset 0 1px 0 var(--shell-border-soft);
@@ -736,13 +681,15 @@ textarea::placeholder {
   initial-value: 0;
 }
 
-/* Note: .agents/notes/workbench/terminal-sidebar-states.md
+/* weave:workbench-navigation
    The workspace canvas slides over the glass beneath both the titlebar and the compact rail. */
 .workbench-shell {
   --workbench-expanded-width: round(nearest, clamp(216px, calc((100vw - 2 * var(--window-frame-inset)) * .1875), 280px), 1px);
   --sidebar-fold-motion: 260ms cubic-bezier(.35, .04, .18, 1);
   --workbench-page: var(--shell-canvas);
   --workbench-material: var(--workbench-sidebar-skin, var(--shell-chrome));
+  --workspace-radius: 16px;
+  --workspace-corner: var(--workspace-radius);
   --interaction-accent: var(--workbench-neutral);
   isolation: isolate;
   position: relative;
@@ -760,7 +707,7 @@ html[data-sidebar-material] .workbench-shell:has(.window-controls[data-platform=
 @media (forced-colors: none) {
   .workbench-shell[data-platform='win32'] { --window-edge-width: 0px; }
 }
-/* Note: .agents/notes/desktop/window-controls.md */
+/* weave:desktop-window-controls */
 .workbench-shell:not([data-platform='darwin']):has(> .workbench-titlebar .window-controls[data-maximized='true']),
 .workbench-shell:has(> .workbench-titlebar .window-controls[data-fullscreen='true']) { --window-edge-width: 0px; }
 @media (display-mode: fullscreen) { .workbench-shell { --window-edge-width: 0px; } }
@@ -784,7 +731,30 @@ html[data-sidebar-material] .workbench-shell:has(.window-controls[data-platform=
   z-index: -1;
   pointer-events: none;
 }
-.workbench-shell::before { grid-column: 1 / 2; background: var(--workbench-material); }
+/* The workspace owns the two left corners. Continue the sidebar skin into
+   their cutouts without widening the navigation or covering transparent panes. */
+.workbench-shell:is([data-sidebar-folded], [data-sidebar-narrow]) { --workspace-corner: 0px; }
+.workbench-shell::before {
+  grid-column: 1 / 2;
+  box-sizing: content-box;
+  width: 100%;
+  padding-right: var(--workspace-radius);
+  --edge: calc(100% - var(--workspace-radius) - var(--compact-rail-cover, 0px));
+  /* Feather only the background, following the same radius through both corners. */
+  --edge-fade: 5px;
+  --edge-tint: color-mix(in srgb, var(--workbench-page) 80%, transparent);
+  --corner-fade: var(--edge-tint) var(--workspace-radius), transparent calc(var(--workspace-radius) + var(--edge-fade));
+  background:
+    radial-gradient(circle at right bottom, var(--corner-fade)) top / 100% var(--workspace-radius) no-repeat,
+    radial-gradient(circle at right top, var(--corner-fade)) bottom / 100% var(--workspace-radius) no-repeat,
+    linear-gradient(to left, var(--edge-tint), transparent) right var(--workspace-radius) center / var(--edge-fade) calc(100% - 2 * var(--workspace-radius)) no-repeat,
+    var(--workbench-material);
+  clip-path: shape(from 0 0, hline to calc(var(--edge) + var(--workspace-corner)),
+    arc to var(--edge) var(--workspace-corner) of var(--workspace-corner) ccw,
+    vline to calc(100% - var(--workspace-corner)),
+    arc to calc(var(--edge) + var(--workspace-corner)) 100% of var(--workspace-corner) ccw,
+    hline to 0, close);
+}
 .workbench-shell::after {
   grid-column: 2 / -1;
   --rail-overlap: calc(var(--workbench-compact-width, 48px) * var(--sidebar-fold));
@@ -793,16 +763,29 @@ html[data-sidebar-material] .workbench-shell:has(.window-controls[data-platform=
   background: var(--workspace-underlay, var(--workbench-page));
 }
 .workbench-shell[data-sidebar-narrow]::after { --rail-overlap: 0px; }
+.workbench-shell:is([data-sidebar-glass], [data-conversation-glass], [data-conversation-wallpaper])::after {
+  border-radius: var(--workspace-corner) 0 0 var(--workspace-corner);
+}
+/* Only the last visible row reaches the lower window edge. */
+.workbench-grid:not(:has(> [data-background-cli-install])) > :is(main, .workbench-page),
+.workbench-grid > [data-background-cli-install] {
+  border-bottom-left-radius: var(--workspace-corner);
+}
+.workbench-grid > .workbench-page { overflow: clip; }
 .workbench-grid { grid-area: 2 / 1 / 3 / -1; grid-template-columns: subgrid; }
 @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
   /* Paint the session tint once, behind the active pane and its titlebar.
-     See .agents/notes/workbench/appearance/standalone-editor-initial-theme.md. */
+     See weave:workbench-appearance-theme. */
   html[data-sidebar-material] .workbench-shell[data-conversation-glass]:has(.workbench-grid > main:not([aria-hidden=true]) [data-session-canvas]) {
     --workspace-layer: transparent;
     --workspace-underlay: color-mix(in srgb, var(--workbench-page) calc(100% - var(--conversation-transparency)), transparent);
   }
   html[data-sidebar-material] .workbench-shell::before {
     opacity: calc(100% - var(--sidebar-transparency));
+  }
+  /* Continue the fade as the sidebar skin itself becomes transparent. */
+  html[data-sidebar-material] .workbench-shell[data-sidebar-glass]:not([data-sidebar-folded], [data-sidebar-narrow], [data-conversation-wallpaper])::after {
+    box-shadow: -2px 0 4px color-mix(in srgb, var(--workspace-underlay, var(--workbench-page)) var(--sidebar-transparency), transparent);
   }
 }
 /* Session panes and the settings preview share one theme-tinted image. Fade the
@@ -844,7 +827,6 @@ html[data-sidebar-material] .workbench-shell:has(.window-controls[data-platform=
   transition: none;
 }
 .workbench-shell:not([data-sidebar-glass], [data-conversation-glass], [data-conversation-wallpaper])::before {
-  clip-path: inset(0 var(--compact-rail-cover, 0px) 0 0);
   transition: clip-path var(--sidebar-fold-motion);
 }
 /* Explicitly cancel any unfinished transition so it cannot hold an intermediate width. */
@@ -853,7 +835,9 @@ html[data-sidebar-material] .workbench-shell:has(.window-controls[data-platform=
 .workbench-shell:not([data-sidebar-moving]) :is(.workbench-sidebar-slot, .workbench-location) {
   transition: none;
 }
-.workbench-shell[data-sidebar-folded] { --compact-rail-cover: var(--workbench-compact-width, 48px); }
+.workbench-shell[data-sidebar-folded]:not([data-sidebar-glass], [data-conversation-glass], [data-conversation-wallpaper]) {
+  --compact-rail-cover: var(--workbench-compact-width, 48px);
+}
 .workbench-shell[data-sidebar-narrow] :is(.workbench-sidebar-slot, .workbench-location) {
   --sidebar-live-width: 0px;
   transition: none;
@@ -964,9 +948,6 @@ html[data-sidebar-material] .workbench-shell:has(.window-controls[data-platform=
 .workbench-grid > [data-workbench-covered=true] { visibility: hidden; pointer-events: none; }
 .workbench-page { position: absolute; grid-column: 2 / -1; grid-row: 1; inset: 0; min-width: 0; min-height: 0; background: var(--workbench-page); }
 .workbench-page:not(.workbench-settings, .workbench-run-config) { grid-column: 2 / 3; }
-.workbench-history { padding: 12px clamp(16px, 4vw, 60px) 0; }
-.workbench-history > div { max-width: 920px; margin-inline: auto; }
-
 /* Picker menus are portalled outside the compact controls. */
 .workbench-option-list .jx-select-icon {
   display: inline-grid;

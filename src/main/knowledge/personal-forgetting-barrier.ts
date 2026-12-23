@@ -1,4 +1,4 @@
-// Note: durable personal forgetting blocks replay without deleting engineering sources — see .agents/notes/knowledge/requirements/unified-memory-laya-primary.md
+// durable personal forgetting blocks replay without deleting engineering sources — see weave:knowledge
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'

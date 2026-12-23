@@ -1,4 +1,4 @@
-// Note: verified per-shard migration preserves backups and resumes after interruption — see .agents/notes/knowledge/requirements/unified-memory-laya-primary.md
+// verified per-shard migration preserves backups and resumes after interruption — see weave:knowledge
 import { createHash } from 'node:crypto'
 import { mkdir, readFile, readdir, rename } from 'node:fs/promises'
 import { join } from 'node:path'

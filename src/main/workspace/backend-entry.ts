@@ -1,4 +1,4 @@
-// Note: .agents/notes/workspace/workspace-runtime-import.md
+// weave:workspace-runtime
 // Bundled without Electron; this process runs on the Linux workspace host.
 import { createInterface } from 'node:readline'
 import { realpath, stat } from 'node:fs/promises'

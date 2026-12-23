@@ -1,5 +1,5 @@
-// Note: custom desktop toast delivery on Windows and Linux — see .agents/notes/workbench/island/desktop-toast.md
-// Note: transparent toast needs pre-paint transparent page, solid card, shadowless window — see .agents/notes/workbench/island/desktop-toast.md
+// custom desktop toast delivery on Windows and Linux — see weave:workbench-island-notifications
+// transparent toast needs pre-paint transparent page, solid card, shadowless window — see weave:workbench-island-notifications
 import { BrowserWindow, app, ipcMain, screen, type IpcMainEvent } from 'electron'
 import { join } from 'node:path'
 import { SYSTEM_CHANNELS } from '../../shared/ipc/system'

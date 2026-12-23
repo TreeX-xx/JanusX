@@ -1,4 +1,4 @@
-// Note: .agents/notes/knowledge/personal-profile-plugin-migration.md
+// weave:knowledge-profile-plugin
 import type { NativePluginService } from '../plugins/native-service'
 import type { JsonValue } from '@janusx/plugin-sdk'
 import type { UserMemoryDelivery } from '../../shared/memory-strength'

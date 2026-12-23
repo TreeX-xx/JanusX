@@ -1,6 +1,6 @@
 import { HistorySourcesButton } from './HistorySourcesButton'
 import { Button as SettingsButton, Input as SettingsInput } from '@janusx/ui'
-// Note: persistent native-session usage — see .agents/notes/terminal/usage/requirements/usage-telemetry-single-source.md
+// persistent native-session usage — see weave:terminal-usage-single-source
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useI18n } from '@/i18n/useI18n'
 import { loadUsageLedger } from '@/services/usage'

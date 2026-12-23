@@ -1,4 +1,4 @@
-// Note: .agents/notes/plugins/plugin-contract-v1.md - all registered workspaces.
+// weave:plugins-sdk - all registered workspaces.
 import type { InstalledPlugin } from './ipc/plugins'
 
 /** Old snapshots retain their list until the host restores their all-workspace policy. */

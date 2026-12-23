@@ -2,7 +2,8 @@
 .project, .tools { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; contain: paint; background: var(--workspace-layer, var(--shell-canvas)); }
 .project { container: terminal-project / inline-size; }
 .regionContent { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; }
-.tools[data-visible='false'] { visibility: hidden; pointer-events: none; transition: visibility 0s linear var(--tools-motion); }
+.tools[data-visible='false'] { pointer-events: none; }
+.layout[data-moving='false'] > .tools[data-visible='false'] { visibility: hidden; }
 .project[data-visible='false'], .rail[data-visible='false'] { visibility: hidden; pointer-events: none; }
 .divider { position: relative; min-width: 0; overflow: hidden; cursor: col-resize; touch-action: none; outline: none; }
 .divider[data-visible='false'] { visibility: hidden; pointer-events: none; }
@@ -17,7 +18,7 @@
 .toggle { display: flex; flex-shrink: 0; align-items: center; justify-content: center; width: 23px; height: 23px; border-radius: 4px; color: var(--shell-muted); background: var(--shell-canvas); }
 .toggle:hover:not(:disabled), .toggle:focus-visible { color: var(--shell-text); background: var(--shell-chrome-raised); }
 .toggle:disabled { opacity: 0.45; cursor: not-allowed; }
-.layout[data-resizing='true'] { transition: none; }
+.layout[data-resizing='true'], .layout[data-reduced-motion='true'] { transition: none; }
 @media (prefers-reduced-motion: reduce) {
   .layout, .tools[data-visible='false'] { transition: none; }
 }

@@ -1,4 +1,4 @@
-// Note: .agents/notes/workbench/browser/browser-computer-use.md
+// weave:workbench-browser-control
 import type { Tool } from '@modelcontextprotocol/sdk/types.js'
 import { z } from 'zod'
 

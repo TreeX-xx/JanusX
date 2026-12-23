@@ -1,4 +1,4 @@
-/* Note: .agents/notes/blueprint/documents/module.md — match the editor window's content accent inside the reader. */
+/* weave:blueprint-documents — match the editor window's content accent inside the reader. */
 .bp-node-detail {
   --shell-accent: var(--conversation-emphasis, color-mix(in srgb, var(--status-info) 70%, var(--shell-text)));
   --shell-accent-strong: var(--shell-accent);

@@ -1,0 +1,109 @@
+/* weave:blueprint-knowledge-to-delivery */
+.wv-assets { padding: 4px 20px 20px; }
+.wv-map[data-mode=assets] .wv-head h1 { display: block; }
+.wv-assets .wv-filters { gap: 8px; border-color: var(--shell-border); }
+.wv-assets .wv-filters > [data-jx-control=select] { max-width: min(160px, 33%); margin: 0; }
+.wv-layout { display: flex; gap: 2px; }
+.wv-assets .wv-layout button:not([data-jx-control=select]) { padding: 7px; border-radius: 6px; box-shadow: none; }
+
+/* Cap column widths so opening the reader never stretches a sparse grid. */
+.wv-files {
+  display: grid; grid-template-columns: repeat(auto-fill, min(280px, 100%)); gap: 14px;
+  padding-top: 16px; align-items: start;
+}
+.wv-file-card {
+  min-width: 0; position: relative; display: flex; flex-direction: column; background: var(--tool-card);
+  border: 1px solid var(--shell-border); border-radius: 10px; scroll-margin-top: 70px;
+  transition: background-color .12s, border-color .12s;
+}
+.wv-files[data-list=false] .wv-file-card { min-height: 162px; }
+.wv-file-card:hover { background: var(--tool-hover); }
+.wv-files[data-reading=true] .wv-file-card:has(.wv-file-open[aria-pressed=true]) {
+  background: var(--shell-active); border-color: color-mix(in srgb, var(--shell-text) 31%, transparent);
+}
+.wv .wv-files .wv-file-open:not([data-jx-control=select]) {
+  display: flex; flex-direction: column; align-items: stretch; justify-content: start; gap: 10px;
+  padding: 15px 15px 12px; background: transparent; color: var(--shell-text);
+  text-align: left; border-radius: inherit; scroll-margin-top: 70px;
+}
+/* The file and references are sibling buttons with independent keyboard focus. */
+.wv-file-open::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
+.wv .wv-files button.wv-file-open:focus-visible { outline: none; }
+.wv-file-open:focus-visible::after { outline: 2px solid var(--interaction-accent); outline-offset: 2px; }
+.wv-file-name { display: grid; grid-template-columns: 17px minmax(0, 1fr); gap: 2px 8px; align-items: center; }
+.wv-file-name svg { color: var(--shell-muted); }
+.wv-file-card[data-file=pdf] .wv-file-name svg { color: var(--status-danger); }
+.wv-file-card[data-file=json] .wv-file-name svg { color: var(--wv-violet); }
+.wv-file-card[data-file=md] .wv-file-name svg { color: var(--wv-green); }
+.wv-file-name strong { font-size: 14px; font-weight: 600; line-height: 1.55; }
+.wv-file-name small { grid-column: 2; font-size: 12px; }
+.wv-file-card small { min-width: 0; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+.wv .wv-files .wv-abstract {
+  display: -webkit-box; grid-column: 1 / -1; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+  white-space: normal; text-wrap: balance; overflow-wrap: anywhere; margin-top: 9px; height: 40px;
+  font: 400 12.5px/20px system-ui, sans-serif; color: color-mix(in srgb, var(--shell-text) 65%, var(--shell-muted));
+}
+.wv-file-meta {
+  display: flex; align-items: center; gap: 6px; min-height: 40px; padding-block: 4px;
+  border-top: 1px solid var(--shell-border); margin: auto 15px 0;
+}
+.wv-file-meta > :first-child { flex: 1; }
+.wv-file-meta > :last-child { flex: none; }
+.wv-file-meta .wv-file-changed { color: var(--status-warning); }
+.wv .wv-file-meta button.wv-file-refs {
+  position: relative; font-size: 12px; font-weight: 450; line-height: 18px; color: var(--shell-text);
+  margin-right: -6px; gap: 5px; padding: 5px 6px; white-space: nowrap;
+}
+.wv .wv-file-meta .wv-file-refs:hover { background: color-mix(in srgb, var(--shell-text) 9%, transparent); }
+.wv-files[data-list=true] { grid-template-columns: minmax(0,1fr); gap: 3px; padding-top: 10px; }
+.wv-files[data-list=true] .wv-file-card {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(200px, 40%); align-items: center;
+  border-radius: 7px;
+}
+.wv-files[data-list=true] .wv-file-card:not(:hover) { background: transparent; border-color: transparent; }
+.wv .wv-files[data-list=true] .wv-file-open:not([data-jx-control=select]) { padding: 10px 12px; }
+.wv-files[data-list=true] .wv-file-name strong { font-size: 13px; }
+.wv .wv-files[data-list=true] .wv-abstract { display: none; }
+.wv-files[data-list=true] .wv-file-meta { border: none; min-height: 0; margin: 0 12px; }
+.wv-thumb, .wv-media { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; color: var(--shell-muted); }
+.wv .wv-thumb {
+  width: 100%; height: 61px; background: var(--shell-canvas); border-radius: 5px;
+  border: 1px solid var(--wv-edge); text-align: start; overflow: hidden;
+}
+.wv .wv-thumb .wv-excerpt { white-space: normal; height: 100%; width: 100%; overflow-wrap: anywhere; padding: 10px; font: 12px/1.6 system-ui, sans-serif; }
+.wv-excerpt b { display: block; color: var(--shell-text); margin-bottom: 4px; }
+.wv-thumb :is(canvas,img) { width: 100%; height: 100%; object-fit: contain; }
+.wv-thumb canvas { object-fit: cover; object-position: top; }
+.wv-media { margin-block: 16px; }
+.wv-media :is(canvas,img) { max-height: 48vh; max-width: 100%; border-radius: 6px; }
+.wv-pages { display: flex; align-items: center; gap: 12px; }
+.wv-card .wv-entity > .wv-thumb { height: 104px; margin-block: 3px; }
+.wv-assets .wv-empty { padding-top: 15vh; text-align: center; }
+.wv-editor .wv-file { display: flex; gap: 10px; align-items: center; }
+.wv-file [data-jx-control=select] { flex: 1; }
+/* The resizable reader and sidebar can leave fractional pixels. Use one
+   breakpoint per column count, with room for 240px cards and 14px gaps. */
+@container (width < 1202px) {
+  .wv-files[data-list=false] { grid-template-columns: repeat(4, minmax(0, 280px)); }
+}
+@container (width < 1042px) {
+  .wv-files[data-list=false] { grid-template-columns: repeat(3, minmax(0, 280px)); }
+}
+@container (width < 788px) {
+  .wv-files[data-list=false] { grid-template-columns: repeat(2, minmax(0, 280px)); }
+}
+@container (width < 534px) {
+  .wv-assets { padding-inline: 12px; }
+  .wv-files[data-list=false] { grid-template-columns: minmax(0, 1fr); }
+  .wv-files[data-list=true] .wv-file-card { grid-template-columns: minmax(0, 1fr); }
+  .wv .wv-files[data-list=true] .wv-file-open:not([data-jx-control=select]) { padding-bottom: 0; }
+  .wv-files[data-list=true] .wv-file-meta { margin-left: 37px; }
+}
+@container (max-width: 350px) {
+  .wv-assets .wv-filters { gap: 4px; }
+  .wv-assets .wv-filters > [data-jx-control=select] { flex: 1; min-width: 0; max-width: none; }
+  .wv-map[data-mode=assets] .wv-head > small { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wv-file-card { transition: none; }
+}

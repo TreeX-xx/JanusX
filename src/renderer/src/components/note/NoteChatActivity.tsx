@@ -1,4 +1,4 @@
-// Note: chat edits are displayed after the committed write — see .agents/notes/blueprint/maintenance/requirements/blueprint-conversation-development.md
+// chat edits are displayed after the committed write — see weave:blueprint-maintenance-discussion
 import { ScrollArea } from '@janusx/ui'
 import { useEffect, useState } from 'react'
 import { useNoteChatStore } from '@/stores/note-chat'

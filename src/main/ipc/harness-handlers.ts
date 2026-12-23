@@ -1,4 +1,4 @@
-// Note: .agents/notes/blueprint/workflowx-v2-adoption.md
+// weave:blueprint-documents-legacy-reader
 import { ipcMain, type BrowserWindow } from 'electron'
 import { registerHarnessDocumentHandlers } from '../harness/document-handlers'
 import { registerRemoteHarnessHandler } from '../workspace/remote-harness'
@@ -122,7 +122,7 @@ export function registerHarnessHandlers(getWindow: () => BrowserWindow | null): 
   )
 
   handle(HARNESS_COMMAND_CHANNELS.noteChatChanges, async (_e, cwd: string, conversationId: string) => {
-    // Note: preserve useful diagnostics through Electron's Error serialization — see .agents/notes/blueprint/workspaces/requirements/blueprint-empty-init.md
+    // preserve useful diagnostics through Electron's Error serialization — see weave:blueprint-workspaces-workspace-init
     try {
       if (typeof conversationId !== 'string' || !conversationId.trim() || conversationId.length > 128) throwFailure('SCHEMA_INVALID', 'Invalid conversation id')
       return await listNoteChatChanges(await withRoot(cwd), conversationId)
