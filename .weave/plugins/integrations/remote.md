@@ -1,7 +1,7 @@
 ---
 progress:
-  stage: active
-  summary: "用户已要求提交推送并交付到官方插件仓库。正在合入最新 dev 并复测 Remote 0.2.0，现有公开桌面版缺少宿主支持，按候选包流程核对签名与兼容范围。"
+  stage: done
+  summary: "Remote 0.2.0 源码与宿主改动已推送到 dev，Windows x64 签名包已在 JanusX-Plugins 预发布并回读验签。兼容桌面版公开后再评估上架。"
 id: plugins-integrations-remote
 role: requirement
 state: confirmed
@@ -86,6 +86,10 @@ checks:
       - src/main/plugins/remote-sessions.ts
       - src/main/ipc/plugin-handlers.ts
   release:
+    proof:
+      basis: 4cf571718a26e5cf6528840dd4c2bbab717fcf21034a426f8edda146d35d52e7
+      method: "核对 dev 的 26bd079d 和 main 的候选清单。GitHub Actions 51241012644 构建与独立签名通过，使用 JanusX 内置公钥和原生插件许可校验官方签名、发布者、清单、下载地址、五个文件及内容摘要。验证 Windows x64 的 0.9.14 版本条件通过，0.9.13 和 macOS arm64 被拒绝。隔离开发宿主模拟 0.9.14 安装签名包并实测 Codex 会话调用。JanusX-Plugins 的 remote-v0.2.0 为单附件预发布，草稿和公开下载的 SHA-256 均与 Actions 产物一致。验签正式目录，未收录 Remote。"
+      result: pass
     expect: Remote 源码推送到 JanusX 的 dev。插件管理仓库按版本交付独立签名包，下载后核对发布方、清单、宿主范围、平台和实际文件摘要。兼容桌面版尚未公开时保留为预发布，避免向旧宿主提供安装入口。
     inputs:
       - plugins/remote/manifest.json
@@ -157,6 +161,8 @@ inputs:
 
 - 已公开的 JanusX 0.9.13 缺少 Remote 的原生插件授权和会话接口。Remote 0.2.0 的候选范围为 Windows x64、JanusX 0.9.14 至 1.0.0 之前，要求宿主已包含对应改动。最低版本是候选兼容边界，实际安装需等待对应桌面版发布。
 - 源码和宿主开发在 JanusX 的 dev。候选工作流在 main 按已审核源码、固定构建提交和内容摘要生成签名包。Remote 的独立依赖在构建阶段按自己的锁文件安装。签名包单独交付到 JanusX-Plugins，兼容桌面版公开后再评估上架。
+- 2026-12-23 将 [Remote 0.2.0](https://github.com/TreeX-xx/JanusX-Plugins/releases/tag/remote-v0.2.0) 作为预发布版交付到 JanusX-Plugins。[源码与宿主改动](https://github.com/TreeX-xx/JanusX/commit/26bd079d630421ce141b0b96f962734efea374b2) 已推送到 dev。[候选清单](https://github.com/TreeX-xx/JanusX/pull/23) 和 [Remote 单独构建选项](https://github.com/TreeX-xx/JanusX/pull/24) 已合入 main。仅含 Remote 的批次可选 Ubuntu 构建，默认仍使用 macOS，签名继续由独立作业执行。
+- [官方签名构建](https://github.com/TreeX-xx/JanusX/actions/runs/51241012644) 的 `official.remote-0.2.0.jxp` 文件 SHA-256 为 `daa2251a21754b865901ea228152a3d5cda5fe718ca38849e8a66056057f5d21`。公开下载与签名产物一致，包内五个文件均与 Windows 本地构建一致。在隔离的 Windows x64 开发宿主中模拟 0.9.14 版本，实测安装、启用、会话调用、目录授权、SFTP 传输、审批和停用。使用真实 Codex 客户端、模拟模型和回环 SSH，未连接业务服务器。兼容性检查拒绝 0.9.13，正式市场目录未加入 Remote。
 
 ## 界面设计稿
 
