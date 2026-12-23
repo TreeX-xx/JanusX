@@ -10,6 +10,12 @@ const asset = (kind, arch = 'x64') => ({ name: `JanusX-1.2.3-${arch}-${kind}.exe
 const release = { tag_name: 'v1.2.3', published_at: '2026-09-18T00:00:00Z', assets: [asset('setup'), asset('portable')] };
 
 (async () => {
+  const icon = fs.readFileSync(path.resolve(__dirname, '../icon.png'));
+  const iconUrl = 'icon.png?v=' + createHash('sha256').update(icon).digest('hex').slice(0, 12);
+  if (process.env.JANUSX_APP_ROOT) {
+    const source = fs.readFileSync(path.join(process.env.JANUSX_APP_ROOT, 'resources/icon.png'));
+    assert.ok(icon.equals(source), 'Run scripts/import-current-ui.mjs to sync the desktop icon');
+  }
   const assetsPath = path.resolve(__dirname, '../assets/workspace');
   const capture = JSON.parse(fs.readFileSync(path.join(assetsPath, 'current-ui.json')));
   assert.equal(capture.language, 'zh-CN');
@@ -37,6 +43,14 @@ const release = { tag_name: 'v1.2.3', published_at: '2026-09-18T00:00:00Z', asse
   }
   try {
     await scenario('exact x64 downloads and metadata', {}, async page => {
+      for (const rel of ['icon', 'apple-touch-icon']) {
+        assert.equal(await page.locator(`link[rel="${rel}"]`).getAttribute('href'), iconUrl);
+      }
+      for (const place of ['header', 'footer']) {
+        const logo = page.locator(`${place} .brand img`);
+        assert.equal(await logo.getAttribute('src'), iconUrl);
+        await logo.evaluate(img => img.decode());
+      }
       assert.equal(await page.locator('#download-setup').getAttribute('href'), asset('setup').browser_download_url);
       assert.equal(await page.locator('#download-portable').getAttribute('href'), asset('portable').browser_download_url);
       assert.match(await page.locator('#setup-meta').innerText(), /100.0 MB/);
@@ -58,7 +72,6 @@ const release = { tag_name: 'v1.2.3', published_at: '2026-09-18T00:00:00Z', asse
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `overflow at ${width}`);
         const boxes = await page.locator('.download-option').evaluateAll(nodes => nodes.map(node => { const r = node.getBoundingClientRect(); return { x: r.x, y: r.y, right: r.right, bottom: r.bottom }; }));
         assert.ok(width <= 640 ? boxes[1].y >= boxes[0].bottom : boxes[1].x >= boxes[0].right);
-        assert.equal(await page.locator('.brand img').first().evaluate(img => img.complete && img.naturalWidth > 0), true);
         if (process.env.JANUSX_SCREENSHOTS) {
           fs.mkdirSync(process.env.JANUSX_SCREENSHOTS, { recursive: true });
           await page.screenshot({ path: path.join(process.env.JANUSX_SCREENSHOTS, `download-${width}.png`), fullPage: true });

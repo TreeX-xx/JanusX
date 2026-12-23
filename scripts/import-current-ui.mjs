@@ -1,4 +1,4 @@
-// Copy the Chinese README media and derive a still of the final Git review frame.
+// Sync the desktop icon and Chinese README media, including a still of the final Git review frame.
 import { createHash } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -9,6 +9,10 @@ const siteRoot = fileURLToPath(new URL('../', import.meta.url));
 const appRoot = resolve(process.env.JANUSX_APP_ROOT || resolve(siteRoot, '../JanusX'));
 const require = createRequire(join(appRoot, 'package.json'));
 const { chromium } = require(process.env.JANUSX_PLAYWRIGHT || 'playwright');
+const icon = await readFile(join(appRoot, 'resources/icon.png'));
+const iconVersion = createHash('sha256').update(icon).digest('hex').slice(0, 12);
+const indexPath = join(siteRoot, 'index.html');
+const html = await readFile(indexPath, 'utf8');
 const directory = 'docs/assets/readme/zh-CN';
 const assets = [];
 for (const file of ['workbench.png', 'git-review.gif', 'roundtable.png']) {
@@ -49,6 +53,8 @@ const manifest = assets.map(({ file, source, frame, bytes }) => {
     height: gif ? bytes.readUInt16LE(8) : bytes.readUInt32BE(20) };
 });
 const destination = join(siteRoot, 'assets/workspace');
+await writeFile(join(siteRoot, 'icon.png'), icon);
+await writeFile(indexPath, html.replaceAll(/"icon\.png(?:\?v=[a-f0-9]+)?"/g, `"icon.png?v=${iconVersion}"`));
 for (const { file, bytes } of assets) await writeFile(join(destination, file), bytes);
 await writeFile(join(destination, 'current-ui.json'), JSON.stringify({
   sourceNote: '.agents/notes/desktop/readme-showcase.md',
