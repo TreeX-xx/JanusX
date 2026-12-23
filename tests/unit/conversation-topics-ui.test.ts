@@ -56,6 +56,7 @@ beforeAll(async () => {
     window.closeProjectTool=()=>{const tools=useGlobalToolsStore.getState()
       for(const pane of getLeafPanes(tools.paneTree))if(pane.tabs.some(tab=>tab.type==='extension'&&tab.id===pane.activeTabId))tools.closePaneTab(pane.id,pane.activeTabId)}
     window.activeCheckout=()=>useWorktreeStore.getState().activePaths.preview
+    window.selectCheckout=path=>useWorktreeStore.getState().setActivePath('preview',path)
     window.setSidebarProjects=(workspaces,activeWorkspaceId)=>useWorkspaceStore.setState({workspaces,activeWorkspaceId})
     window.focusSidebar=id=>useWorkspaceStore.getState().setActiveWorkspace(id)
     window.sidebarFocus=()=>useWorkspaceStore.getState().activeWorkspaceId
@@ -2444,6 +2445,57 @@ it('honors an explicit request to show a design after editing only once, even ac
   } finally { await page.close() }
 })
 
+it('keeps all distinct designs in one Worker report clickable without a display switch', async () => {
+  const page = await open()
+  try {
+    await page.evaluate(() => {
+      const w = window as any
+      w.previewWorkers()
+      w.installDesignView()
+      w.previewWork.conversationId = w.previewWorker.conversationId = w.registry.getController().conversationId
+      const listeners = new Set<(worker: unknown) => void>()
+      w.emitReport = (worker: unknown) => listeners.forEach(fn => fn(worker))
+      w.electron.superAgent.onWorkerChanged = (fn: (worker: unknown) => void) => {
+        listeners.add(fn)
+        return () => listeners.delete(fn)
+      }
+      w.electron.superAgent.workerPolicy = async () => ({ enabled: ['codex'], defaultBackend: 'codex' })
+    })
+    const composer = page.locator('.janus-chat-input:visible')
+    await composer.fill('调整登录页面，完成后给我看看')
+    await composer.press('Enter')
+    await page.waitForFunction(() => (window as any).requests.length === 1)
+    await page.evaluate(() => {
+      const w = window as any, api = w.electron.superAgent
+      const text = w.requests[0].messages.at(-1).content
+      const prefix = /janusx-preview:[\da-f-]+:/.exec(text)![0]
+      const worker = w.previewWorker, work = w.previewWork
+      const report = { id: 'done', resourceId: 'results', workId: work.id, executionId: worker.executionId, availableInputIds: [work.sourceInputId] }
+      const artifacts = ['Dark', 'Light', 'Dark'].map(label => ({ label, reference: prefix + label + '.tsx' }))
+      api.readResource = async (_: string, id: string) => ({ text: id === 'input' ? text : JSON.stringify({
+        schema: 'janus-worker-report/1', kind: 'ready', summary: 'Ready', report: { completed: [], artifacts,
+          checks: [{ method: 'Design', status: 'passed', result: 'Rendered', evidence: [] }], limitations: [], questions: [], details: '' },
+      }) })
+      api.workDetail = async () => ({
+        work: { ...work, latestReportId: report.id, latestExecutionId: worker.executionId }, reports: [report], deliveries: [],
+        inputs: [{ id: work.sourceInputId, resourceId: 'input' }], executions: [{ id: worker.executionId, workId: work.id, cwd: '/fixture' }],
+      })
+      w.emitReport({ ...worker, report })
+    })
+    await page.waitForFunction(() => (window as any).workerDesignTarget()?.worktree === '/fixture')
+    const card = page.locator('[data-board-work="W-01"]')
+    const actions = card.locator('[data-worker-previews] button')
+    await expect.poll(() => actions.allInnerTexts()).toEqual(['Dark', 'Light'])
+    expect(await card.locator('[data-worker-previews] [aria-pressed]').count()).toBe(0)
+    await page.setViewportSize({ width: 390, height: 800 })
+    expect(await actions.evaluateAll(rows => rows.every(row => row.clientWidth === rows[0].clientWidth && row.scrollWidth <= row.clientWidth))).toBe(true)
+    await actions.last().press('Enter')
+    expect(await page.evaluate(() => (window as any).previewSource())).toBe('Light.tsx')
+    await actions.first().click()
+    expect(await page.evaluate(() => (window as any).previewSource())).toBe('Dark.tsx')
+  } finally { await page.close() }
+}, 20000)
+
 it('carries a Design tag to the coordinator and opens only the preview for that submission', async () => {
   const page = await openTranscript()
   try {
@@ -2645,7 +2697,8 @@ it('opens a named design in SuperAgent without starting work and offers separate
     await action.waitFor()
     expect(await page.evaluate(() => (window as any).workerDesignTarget())).toMatchObject({ worktree: '/fixture', title: 'Workbench.tsx' })
     expect(await page.evaluate(() => (window as any).previewSource())).toBe('design/iphone-workbench/Workbench.tsx')
-    expect(await action.evaluate(el => getComputedStyle(el).color !== getComputedStyle(el.parentElement!).color)).toBe(true)
+    expect(await action.innerText()).toBe('Workbench.tsx')
+    expect(await action.evaluate(el => getComputedStyle(el).borderTopWidth)).toBe('0px')
     expect(await action.evaluate(el => el.closest('[data-work-id]') === null)).toBe(true)
     await page.evaluate(() => {
       (window as any).electron.design.list = async () => ['a', 'b'].map(dir => ({ name: '同名很长的设计稿'.repeat(6), source: dir + '/View.tsx' }))
@@ -2654,6 +2707,8 @@ it('opens a named design in SuperAgent without starting work and offers separate
     await send('同名很长的设计稿')
     const buttons = page.getByRole('button', { name: /View preview · 同名/ })
     await buttons.nth(1).waitFor()
+    expect(await buttons.nth(1).innerText()).toContain('b/View.tsx')
+    expect(await buttons.nth(1).evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
     const first = await buttons.first().boundingBox(), second = await buttons.nth(1).boundingBox()
     expect(second!.y).toBeGreaterThanOrEqual(first!.y + first!.height)
     await buttons.nth(1).click()
@@ -3089,7 +3144,7 @@ it.each(['interrupted', 'verification'] as const)('restores a %s Worker without 
     }
     await tile.getByRole('button', { name: /管理/ }).click()
     const menu = page.locator('[data-worker-management]:visible')
-    const history = menu.getByRole('button', { name: '执行记录' })
+    const history = menu.getByRole('button', { name: '查看原生会话' })
     await history.waitFor()
     await history.hover()
     expect((await menu.boundingBox())!.y).toBeGreaterThan((await tile.locator('footer').boundingBox())!.y)
@@ -3106,6 +3161,14 @@ it.each(['interrupted', 'verification'] as const)('restores a %s Worker without 
     await page.screenshot({ path: artifactRoot + '/board/' + kind + '-session.png', animations: 'disabled' })
     expect(await tile.innerText()).not.toContain('Wrong turn')
     await tile.getByRole('button', { name: '工作详情' }).click()
+    if (kind === 'verification') {
+      const details = tile.locator('[data-worker-details]')
+      await details.getByText('已适配空状态布局和主题颜色。').waitFor()
+      expect(await details.innerText()).toContain('浏览器未获启动权限，未验证主题切换。')
+      expect(await details.locator('[data-check=failed]').innerText()).toContain('Permission denied')
+      expect(await details.innerText()).toContain('src/WorkflowLibrary.tsx')
+      await page.screenshot({ path: artifactRoot + '/board/verification-details.png', animations: 'disabled' })
+    }
     await tile.getByRole('button', { name: '原生会话' }).click()
     await tile.locator('header > button[aria-pressed=true]').click()
     await page.setViewportSize({ width: 390, height: 720 })
@@ -3259,6 +3322,24 @@ it('opens the chosen board report directly, keeps its resource stable and restor
     await body.getByText('第二轮结果').waitFor()
     await dialog.getByRole('button', { name: '关闭报告' }).click()
     await dialog.waitFor({ state: 'detached' })
+    await page.evaluate(() => { const w = window as any; w.testFlow.nodes[0].reportId = 'report-1'; w.notify() })
+    await hero.getByRole('button', { name: '放大工作卡' }).click()
+    await hero.getByRole('button', { name: '工作详情', exact: true }).click()
+    const inspection = hero.locator('[data-worker-details]')
+    await inspection.getByText('标题与正文共用左侧边距。').waitFor()
+    expect(await inspection.innerText()).toContain('尚未在真机上检查')
+    expect(await inspection.innerText()).not.toContain('通过证据复核')
+    await inspection.locator('[data-check=passed] summary').click()
+    expect(await inspection.innerText()).toContain('三种宽度均通过布局检查')
+    const reads = await page.evaluate(() => (window as any).reportReads.length)
+    await hero.getByRole('button', { name: '原生会话', exact: true }).click()
+    await hero.getByRole('button', { name: '工作详情', exact: true }).click()
+    expect(await inspection.innerText()).toContain('三种宽度均通过布局检查')
+    expect(await page.evaluate(() => (window as any).reportReads.length)).toBe(reads)
+    await page.screenshot({ path: artifactRoot + '/board/inspection-delivered.png', animations: 'disabled' })
+    await page.evaluate(() => { const w = window as any; w.testFlow.nodes[0].reportId = 'report-2'; w.notify() })
+    await expect.poll(() => inspection.innerText()).not.toContain('标题与正文共用左侧边距')
+    expect(await input.textContent()).toBe('等验证结束再发布。')
     expect(await page.evaluate(() => (window as any).requests)).toEqual([])
   } finally { await page.close() }
 }, 25000)
@@ -3353,6 +3434,13 @@ it('keeps overlapping independent work together, delivers passive previews to th
       w.workerRecordChanged({ workspaceId: 'preview' })
     })
     await expect.poll(() => cards.first().innerText()).toContain('已交付')
+    const result = cards.first().locator('[data-tile-output] [data-worker-previews] button')
+    await result.waitFor()
+    expect(await result.innerText()).toBe('原图设计')
+    const image = result.locator('img')
+    await image.evaluate(el => (el as HTMLImageElement).decode())
+    expect((await image.boundingBox())!.y).toBeGreaterThan((await cards.first().getByText('已完成标题调整。').boundingBox())!.y)
+    await page.screenshot({ path: artifactRoot + '/board/preview-complete.png', animations: 'disabled' })
     expect(await cards.first().innerText()).not.toContain('验证未完成')
     expect(await cards.last().innerText()).toContain('打开方式')
     expect(await composer.innerText()).toContain('请保留操作记录')
@@ -3600,6 +3688,59 @@ it('uses the native conversation stream in Worker cards and isolates turns and t
     await hero.locator('[data-worker-turn="next"]').waitFor()
     expect(await hero.textContent()).not.toMatch(/Passed|通过|PRIVATE DISPATCH/)
     expect(await hero.locator('.conversation-work-toggle').getAttribute('aria-expanded')).toBe('false')
+  } finally { await page.close() }
+}, 20000)
+
+it('summarizes a Worker turn without a preview and jumps to the exact failed attempt', async () => {
+  const page = await openWorkBoard()
+  try {
+    await page.setViewportSize({ width: 1190, height: 875 })
+    const tile = page.locator('[data-board-work="task-hero"]')
+    await tile.getByRole('button', { name: '放大工作卡' }).click()
+    const details = tile.getByRole('button', { name: '工作详情', exact: true })
+    await details.click()
+    const inspection = tile.locator('[data-worker-details]')
+    await inspection.getByText('正在核对 390 px 下的标题位置和主峰裁剪。').waitFor()
+    await page.evaluate(() => {
+      const w = window as any, worker = w.live[0], conversation = worker.conversation
+      conversation.plans = [{ turnId: 'current', outcome: 'running', steps: [
+        { step: '定位问题', status: 'completed' }, { step: '检查窄屏', status: 'inProgress' }] }]
+      conversation.items.push(
+        { type: 'commandExecution', id: 'old', turnId: 'old', text: 'old command', status: 'failed' },
+        ...Array.from({ length: 12 }, (_, id) => ({ type: 'commandExecution', id: 'cmd' + id, turnId: 'current',
+          text: 'rg -n hero src/layout' + id + '.tsx', status: 'completed' })),
+        { type: 'commandExecution', id: 'fail', turnId: 'current', text: 'npm run test:layout\nError: mobile header overlaps at 390px', status: 'failed' },
+        { type: 'agentMessage', id: 'update', turnId: 'current', text: '390px 标题遮挡，正在复测。', status: 'completed' },
+        { type: 'commandExecution', id: 'retry', turnId: 'current', text: 'npm run test:layout\nRunning 2 tests', status: 'inProgress' })
+      w.workerRuntimeChanged(structuredClone(worker))
+    })
+    await inspection.getByText('390px 标题遮挡，正在复测。').waitFor()
+    expect(await inspection.innerText()).toContain('执行 × 14')
+    expect(await inspection.innerText()).toContain('检查窄屏')
+    expect(await inspection.innerText()).not.toMatch(/old command|rg -n|PRIVATE DISPATCH|主峰裁剪/)
+    const panel = tile.locator('[data-tile-output]')
+    const failure = inspection.locator('[data-last-failure]')
+    expect(await failure.innerText()).toContain('mobile header overlaps')
+    expect(await failure.evaluate(el => el.getBoundingClientRect().bottom <= el.closest('[data-tile-output]')!.getBoundingClientRect().bottom)).toBe(true)
+    await page.screenshot({ path: artifactRoot + '/board/inspection-progress.png', animations: 'disabled' })
+    await failure.getByRole('button', { name: '查看原始输出' }).click()
+    const attempt = tile.locator('[data-worker-event=fail]')
+    await attempt.locator('pre').waitFor()
+    expect(await attempt.evaluate(el => el.contains(document.activeElement))).toBe(true)
+    expect(await tile.locator('[data-worker-event=retry] pre').count()).toBe(0)
+    await details.click()
+    await inspection.getByRole('button', { name: /npm run test:layout/ }).click()
+    await tile.locator('[data-worker-event=retry] pre').waitFor()
+    await details.click()
+    await page.setViewportSize({ width: 390, height: 740 })
+    expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
+    await page.screenshot({ path: artifactRoot + '/board/inspection-progress-mobile.png', animations: 'disabled' })
+    await page.evaluate(() => {
+      const w = window as any, worker = w.live[0]
+      worker.conversation.turnId = 'next'
+      w.workerRuntimeChanged(structuredClone(worker))
+    })
+    await expect.poll(() => inspection.innerText()).not.toMatch(/检查窄屏|390px|执行 ×|test:layout/)
   } finally { await page.close() }
 }, 20000)
 
@@ -4053,8 +4194,19 @@ it('promotes a unique matching preview in a three-Worker group without losing st
     await page.screenshot({ path: artifactRoot + '/board/inspection-native.png', animations: 'disabled' })
     await details.click()
     expect(await hero.locator('img[src^="data:image/jpeg"]:visible').count()).toBe(1)
-    expect(await hero.locator('[data-worker-details]').innerText()).toContain('object-position: 82%')
+    const inspection = hero.locator('[data-worker-details]')
+    expect(await inspection.innerText()).toContain('已调整手机端图片焦点。现在检查桌面构图。')
+    expect(await inspection.innerText()).not.toMatch(/old.css|执行记录|object-position: 82%/)
     await page.screenshot({ path: artifactRoot + '/board/inspection-details.png', animations: 'disabled' })
+    await inspection.locator('summary').filter({ hasText: 'styles/home.css' }).click()
+    expect(await inspection.innerText()).toContain('object-position: 82%')
+    await page.evaluate(() => (window as any).selectCheckout('/fixture/other-worker'))
+    await inspection.getByRole('button', { name: '查看文件与变更' }).click()
+    await expect.poll(() => page.evaluate(() => (window as any).activeProjectTool())).toBe('extension:janusx.git/panel')
+    expect(await page.evaluate(() => (window as any).activeCheckout())).toBe('/fixture')
+    await page.evaluate(() => (window as any).closeProjectTool())
+    await inspection.waitFor()
+    expect(await inspection.innerText()).toContain('object-position: 82%')
     await chat.click()
     expect(await command.getAttribute('aria-expanded')).toBe('true')
     await details.click()

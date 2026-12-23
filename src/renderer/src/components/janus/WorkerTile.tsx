@@ -10,7 +10,7 @@ import { TerminalPresetIcon } from '../ui/TerminalPresetIcon'
 import { WorkCard, useWorkContext } from './SuperAgentWork'
 import { WorkerBranch, WorkerElapsed } from './WorkerMetadata'
 import { WorkerManagement } from './WorkerManagement'
-import { RecoveryAction, RecoveryChanges, RecoveryReport, SavedWorkerTurn, useWorkerRecovery } from './WorkerRecovery'
+import { RecoveryAction, RecoveryChanges, RecoveryReport, SavedWorkerTurn, useWorkerEvidence } from './WorkerRecovery'
 import { WorkerReportCard } from './WorkerReportCard'
 import { WorkerAnswerDetails } from './WorkerQuestionCard'
 import { WorkerPreviewActions } from './WorkerPreviewActions'
@@ -100,14 +100,14 @@ function TileOutput({ item, items, locate, mode }: Pick<TileProps, 'item' | 'ite
   return <>
     {native && <div className={styles.assignment}><small>{t('board.assignment')}</small>{goal}</div>}
     {done && (!native || !current) && <MarkdownContent reply variant="conversation" content={summary || t('board.state.done')} workspacePath={workspacePath} />}
-    {mode === 'details' ? !done && <p>{goal}</p>
+    {mode === 'details' ? !done && <p className={styles.workGoal}>{goal}</p>
       : current ? <WorkerTurnOutput key={JSON.stringify([current.worker.executionId, current.turnId])} worker={current.worker} turnId={current.turnId}
         done={done} workspacePath={workspacePath} goal={goal} native={native} />
         : !done && <p className={styles.goal}>{native ? t('board.awaitOutput') : goal}</p>}
     {handoff}
     {state === 'checking' && <small>{t('board.verifying')}</small>}
-    {mode === 'details' && review && (reviewUnavailable(review) || review.state === 'report_passed') &&
-      <small>{reviewUnavailable(review) ? t('superagent.review.unavailable') : t('superagent.review.report_passed') + ' · ' + review.summary}</small>}
+    {mode === 'details' && review &&
+      <small>{reviewUnavailable(review) ? t('superagent.review.unavailable') : t(`superagent.review.${review.state}`) + ' · ' + review.summary}</small>}
     {review?.criteria?.map((row, index) => <details key={index} className={styles.criterion}>
       <summary>{row.status === 'verified' ? <Check size={12} /> : <CircleAlert size={12} />}<span>{row.criterion}</span>
         <small>{t(`superagent.reviewCriterion.${row.status}`)}</small></summary>
@@ -142,10 +142,13 @@ export function WorkerTile({ placement, item, items, rootId, followUp, hidden, e
   const engine = worker?.conversation.engine ?? work?.workerBackend ?? node?.workerBackend
   const checkout = view?.environment?.checkout
   const report = view && currentReport(view)
-  const evidence = useWorkerRecovery(item), recovery = evidence?.kind
+  const [selection, setSelection] = useState<'native' | 'details'>()
+  const details = expanded && selection === 'details'
+  // Keep the inspected report and open checks mounted while reading the native turn.
+  const { kind: recovery, doc } = useWorkerEvidence(item, expanded && !!selection)
   const [shownReport, showReport] = useState<string>()
   const disclosureId = useId()
-  const inlineReport = !expanded && evidence?.doc && report
+  const inlineReport = !expanded && recovery && doc && report
   const reportOpen = !!inlineReport && shownReport === inlineReport.id
   const decision = !recovery && view && needsDecision(view) && state !== 'waiting' && state !== 'done' && state !== 'stopped'
   const flow = view?.workflow
@@ -161,9 +164,7 @@ export function WorkerTile({ placement, item, items, rootId, followUp, hidden, e
   const readableReport = questionReport ?? report
   const highlight = useSuperAgentHighlight({ workIds:[id] })
   const panel = useRef<HTMLDivElement>(null), follow = useRef(true)
-  // Mount patches on first visit only. Keep both views mounted until collapse.
-  const [selection, setSelection] = useState<'native' | 'details'>()
-  const details = expanded && selection === 'details'
+  const reveal = useRef<HTMLElement | null>(null)
   const positions = useRef({ native: 0, details: 0 })
   const tail = worker?.conversation.items.at(-1)
   useLayoutEffect(() => {
@@ -175,8 +176,25 @@ export function WorkerTile({ placement, item, items, rootId, followUp, hidden, e
     positions.current[details ? 'details' : 'native'] = panel.current.scrollTop
     setSelection(next ? 'details' : 'native')
   }
+  function showNative(eventId?: string) {
+    // Select only a mounted event from this tile. A replaced turn invalidates the target.
+    const body = panel.current
+    if (body && eventId) {
+      reveal.current = body.querySelector<HTMLElement>(`[data-worker-event="${CSS.escape(eventId)}"]`)
+    }
+    selectView(false)
+  }
   useLayoutEffect(() => {
-    if (expanded && panel.current) panel.current.scrollTop = positions.current[details ? 'details' : 'native']
+    const body = panel.current, target = reveal.current
+    reveal.current = null
+    if (!expanded || !body) return
+    if (!details && target && body.contains(target)) {
+      follow.current = false
+      const toggle = target.querySelector<HTMLElement>('summary.conversation-tool-toggle')
+      if (toggle?.getAttribute('aria-expanded') === 'false') toggle.click()
+      ;(toggle ?? target).focus({ preventScroll: true })
+      body.scrollTop += target.getBoundingClientRect().top - body.getBoundingClientRect().top - 16
+    } else body.scrollTop = positions.current[details ? 'details' : 'native']
   }, [details, expanded])
   const requestKey = decision && view ? workerRequestKey(view) : undefined
   useLayoutEffect(() => {
@@ -210,6 +228,8 @@ export function WorkerTile({ placement, item, items, rootId, followUp, hidden, e
   const progress = messages?.at(questionReport ? -1 : -2)?.text
   const supplementButton = promptable && <Button variant="plain" type="button" data-supplement="" aria-label={t('board.followUp', { title })} title={t('board.followUp', { title })} onClick={supplement}>
         <AtSign size={13} /><span>{t('board.add')}</span></Button>
+  // Keep running output independently scrollable. Completed work leads with its summary.
+  const pinnedPreview = featured && state !== 'done' && !recovery
   const preview = !hidden && work && <WorkerPreviewActions thumbnail reportOnly={showPreview} workspaceId={work.workspaceId} workId={work.id}
     conversationId={rootId} executionId={execution} resourceId={showPreview ? report?.resourceId : undefined} />
   return <article data-worker-view={expanded ? details ? 'details' : 'native' : undefined} className={styles.tile} style={placement} tabIndex={-1} hidden={hidden} data-board-key={id} data-board-work={work?.id}
@@ -234,9 +254,7 @@ export function WorkerTile({ placement, item, items, rootId, followUp, hidden, e
       {project && <span title={project}>{project}</span>}
       {checkout && <WorkerBranch path={checkout.path} branch={checkout.branch} />}
     </div>
-    {!expanded && !recovery && featured && work && <div className={styles.featuredPreview}>
-      <WorkerPreviewActions thumbnail workspaceId={work.workspaceId} workId={work.id} conversationId={rootId} executionId={execution} />
-    </div>}
+    {!expanded && pinnedPreview && <div className={styles.featuredPreview}>{preview}</div>}
     <ScrollArea ref={panel} className={styles.output} data-tile-output="" tabIndex={0} role="region" aria-label={decision ? t('superagent.decisions') : t('superagent.latestOutput')}
       onScrollCapture={event => { if (!details) pauseFollowOnOutputScroll(event, follow) }}
       onScroll={event => { const el = event.currentTarget; if (!details) follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 22 }}>
@@ -253,23 +271,24 @@ export function WorkerTile({ placement, item, items, rootId, followUp, hidden, e
             <TileOutput item={item} items={items} locate={locate} mode="native" />}
         </div>
         {selection && <div hidden={!details}>
-          <WorkerDetails item={item}>
+          <WorkerDetails key={JSON.stringify([execution, worker?.conversation.turnId])} item={item} doc={doc} showNative={showNative}
+            viewChanges={!recovery && work && checkout && context?.onViewChanges ? () => context.onViewChanges!(work.workspaceId, checkout.path) : undefined}>
             {recovery ? <p>{recoveryCopy}</p> : <TileOutput item={item} items={items} locate={locate} mode="details" />}
             {preview}
           </WorkerDetails>
         </div>}
       </> : (!decision || (state === 'blocked' && !view?.schedule?.diagnostic && !worker?.diagnostic)) &&
           <TileOutput item={item} items={items} locate={locate} />}
-      {reportOpen && view && evidence?.doc && <RecoveryReport doc={evidence.doc} view={view} id={disclosureId} />}
+      {reportOpen && view && doc && <RecoveryReport doc={doc} view={view} id={disclosureId} />}
       {view && <WorkerAnswerDetails view={view} />}
       {followUp && <SupplementReceipt message={followUp} item={item} />}
       {view?.workflow?.knowledge?.length ? <WorkflowEvidence workspaceId={view.workflow.workspaceId}
         refs={view.workflow.knowledge.map(row => row.ref)} pinned={view.workflow.knowledge} /> : null}
-      {!expanded && !showPreview && !featured && preview}
+      {!expanded && !showPreview && !pinnedPreview && preview}
     </ScrollArea>
     <footer>
       {!recovery && (worker ? <WorkerElapsed worker={worker} /> : <Clock3 size={11} aria-hidden="true" />)}
-      {recovery && work && checkout && context?.onViewChanges && <RecoveryChanges item={item} doc={evidence?.doc}
+      {recovery && work && checkout && context?.onViewChanges && <RecoveryChanges item={item} doc={doc}
         viewChanges={() => context.onViewChanges!(work.workspaceId, checkout.path)} />}
       <span className={styles.spacer} />
       {!expanded && resume}

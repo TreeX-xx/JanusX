@@ -1,9 +1,9 @@
 {
   "publisher": "JanusX",
-  "host": ">=0.9.13 <1.0.0",
+  "host": ">=0.9.14 <1.0.0",
   "platforms": [
     "win32-x64",
     "darwin-arm64"
   ],
-  "url": "https://github.com/TreeX-xx/JanusX-Plugins/releases/download/blueprint-v1.1.0/official.blueprint-1.1.0.jxp"
+  "url": "https://github.com/TreeX-xx/JanusX-Plugins/releases/download/blueprint-v1.1.1/official.blueprint-1.1.1.jxp"
 }

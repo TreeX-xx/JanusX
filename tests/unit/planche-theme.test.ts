@@ -199,10 +199,10 @@ describe('planche theme contract', () => {
     expect(css).toContain('--shell-diff-add: #2E6B5E')
     // 右 Dock 面板 + 左栏：文字走 shell 令牌，不再硬编码白/灰字
     for (const panel of [
-      'components/SessionPanel.tsx',
+      'components/SessionPanel.module.css',
       'components/GitPanel.module.css',
-      'components/FileExplorerTool.tsx',
-      'components/TurnChangeIsland.tsx',
+      'components/file-tree/file-tree.module.css',
+      'components/TurnChangeIsland.css',
       'components/Sidebar.tsx',
       'components/WorktreeDialogs.tsx',
     ]) {
@@ -216,22 +216,16 @@ describe('planche theme contract', () => {
     for (const hex of ['#d4d4d4', '#ddd', '#e06c75', '#4ec9b0']) {
       expect(session, hex).not.toContain(`'${hex}'`)
     }
-    expect(read('components/SessionContinueDialog.tsx')).toContain('var(--shell-diff-del)')
-    // Card edges and selected surfaces stay legible on both paper and dark themes.
+    expect(read('components/SessionContinueDialog.tsx')).toContain('role="alert"')
+    expect(read('components/SessionPanel.module.css')).toContain('.dialogBody [role=alert] { color: var(--status-danger)')
+    // The session list uses the same selection, hover and focus tokens in every theme.
     const sessionMod = read('components/SessionPanel.module.css')
     expect(sessionMod).toContain('background: var(--shell-canvas)')
     expect(sessionMod).not.toContain('#E8E6E2')
-    expect(sessionMod).toContain('--session-card-surface: var(--shell-card)')
-    expect(sessionMod).toMatch(/--session-card-surface:.*var\(--tool-card\).*var\(--shell-active\)/)
-    expect(sessionMod).toMatch(/\.cardSurface \{[^}]*border: 1px solid var\(--shell-border\)/s)
-    expect(sessionMod).toContain('background: var(--session-card-surface)')
-    expect(sessionMod).toContain('color-mix(in srgb, var(--session-card-surface) var(--session-sheet-base-weight), var(--shell-text))')
-    expect(sessionMod).not.toContain(":global([data-theme='dark']) .sheet")
-    expect(getThemeDefinition('planche').tokens['session-sheet-base-weight']).toBe('84%')
-    expect(getThemeDefinition('dark').tokens['session-sheet-base-weight']).toBe('96%')
-    expect(sessionMod).toContain(".cardHeader[aria-expanded='true'] .foldIcon")
-    expect(sessionMod).toContain('.cardHeader:focus-visible')
-    expect(sessionMod).toContain('var(--shell-accent-border)')
+    expect(sessionMod).toMatch(/\.row\[aria-current\] \{[^}]*background: var\(--shell-active\)/)
+    expect(sessionMod).toMatch(/\.row:hover \{[^}]*background: var\(--shell-hover\)/)
+    expect(sessionMod).toMatch(/button:focus-visible \{[^}]*outline: 1px solid var\(--shell-muted\)/)
+    expect(sessionMod).toContain('border: 1px solid var(--shell-border)')
     expect(session).not.toMatch(/background: 'rgba\(255,\s*255,\s*255/)
     expect(session).not.toMatch(/background: 'rgba\(0,\s*0,\s*0,\s*0\.[1-5]\d\)'/)
     expect(session).not.toMatch(/(solid|dashed) rgba\(255,\s*255,\s*255/)

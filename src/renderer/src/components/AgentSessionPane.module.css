@@ -463,8 +463,8 @@
     width: calc(100% - 20px);
     margin: 6px auto 10px;
     padding: 5px 6px 6px 10px;
-    background: light-dark(var(--shell-card), #202023);
-    border-color: light-dark(var(--shell-border), #38373d);
+    background: var(--split-composer);
+    border-color: var(--split-composer-border);
   }
   [data-pane-id] .conversation .composer:focus-within { border-color: var(--split-accent); }
   [data-pane-id] .composer [data-conversation-input] { max-height: 6lh; }

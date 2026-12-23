@@ -9,10 +9,8 @@ import { designSessionKey, initialDesignSession, setDesignSession, useDesignScop
 import { DESIGN_VIEW as designViewId } from '../../../shared/design/plugin'
 import PackagePanel from './PackagePanel'
 import { useSuperAgentDesignTarget, superAgentDesignSessionKey, type SuperAgentDesignTarget } from './session-state'
-import { returnToSuperAgent } from './open-preview'
 import { invalidateDesignLibrary } from './library-cache'
 import { readCanvas } from './canvas'
-import { useTranslation } from 'react-i18next'
 import { useGlobalToolsStore } from '@/stores/global-tools'
 
 // weave:plugins-design-design-preview
@@ -54,7 +52,6 @@ function ResidentPanel({ item, active, evict }: { item: Resident; active: boolea
 }
 
 export function DesignSlot({ active: visible }: ExtensionViewProps) {
-  const { t } = useTranslation('terminal')
   const scope = useDesignScope()
   const currentWorkspace = useWorkspaceStore(s => s.activeWorkspaceId)
   const worker = useSuperAgentDesignTarget(s => s.target?.workspaceId === currentWorkspace ? s.target : undefined)
@@ -82,13 +79,7 @@ export function DesignSlot({ active: visible }: ExtensionViewProps) {
   }, [key, workspaceId, worktree, terminalId, worker, active, available, source, previewing])
   // Moving an existing iframe's DOM ancestor reloads its document in Chromium.
   // LRU order controls eviction; the physical order stays stable across focus changes.
-  return <div style={{ display: 'flex', flexDirection: 'column', height: '100%', width: '100%' }}>
-    {worker && <div className="flex items-center gap-2 px-3 py-1">
-      <button type="button" data-companion-return="" onClick={returnToSuperAgent}>{t('conversation.capabilities.returnToChat')}</button>
-      <span className="truncate">{[worker.title, worker.branch].filter(Boolean).join(' · ')}</span>
-    </div>}
-    <div style={{ position: 'relative', flex: 1, minHeight: 0 }}>
-      {[...recent].sort((a, b) => a.key.localeCompare(b.key)).map(item => <ResidentPanel key={item.key} item={item} active={active && item.key === key} evict={evict} />)}
-    </div>
+  return <div style={{ position: 'relative', height: '100%', width: '100%' }}>
+    {[...recent].sort((a, b) => a.key.localeCompare(b.key)).map(item => <ResidentPanel key={item.key} item={item} active={active && item.key === key} evict={evict} />)}
   </div>
 }

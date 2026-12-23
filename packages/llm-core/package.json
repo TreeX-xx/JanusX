@@ -41,7 +41,7 @@
     "@ai-sdk/google-vertex": "^4.0.147",
     "@ai-sdk/openai": "^3.0.71",
     "google-auth-library": "^10.7.0",
-    "proxy-agent": "^8.0.2",
+    "https-proxy-agent": "^7.0.6",
     "undici": "^7.30.1"
   },
   "peerDependencies": {

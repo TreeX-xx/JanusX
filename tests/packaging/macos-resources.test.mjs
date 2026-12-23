@@ -67,3 +67,37 @@ test('requires Mac signing and rejects a valid signature for a different applica
   sign(config.appId)
   verify(context)
 })
+
+test('the staged Mac ZIP must carry the right signed bundle, version, architecture and feed', { skip: process.platform !== 'darwin' }, async t => {
+  const cwd = await mkdtemp(join(tmpdir(), 'janusx-mac-release-test-'))
+  t.after(() => rm(cwd, { recursive: true, force: true }))
+  const app = join(cwd, 'JanusX.app'), contents = join(app, 'Contents'), zip = join(cwd, 'candidate.zip')
+  await mkdir(join(contents, 'MacOS'), { recursive: true })
+  await mkdir(join(contents, 'Resources'))
+  await copyFile(join(root, 'electron-builder.yml'), join(cwd, 'electron-builder.yml'))
+  const { appId, publish } = parse(await readFile(join(cwd, 'electron-builder.yml'), 'utf8'))
+  await writeFile(join(cwd, 'package.json'), JSON.stringify({ version: '1.0.0' }))
+  async function pack({ arch = 'arm64', version = '1.0.0', repo = publish.repo, channel = 'latest' } = {}) {
+    await copyFile(join(root, 'node_modules/node-pty/prebuilds/darwin-' + arch + '/spawn-helper'), join(contents, 'MacOS/JanusX'))
+    await writeFile(join(contents, 'Info.plist'), `<plist version="1.0"><dict>
+      <key>CFBundlePackageType</key><string>APPL</string>
+      <key>CFBundleExecutable</key><string>JanusX</string>
+      <key>CFBundleIdentifier</key><string>${appId}</string>
+      <key>CFBundleShortVersionString</key><string>${version}</string>
+    </dict></plist>`)
+    await writeFile(join(contents, 'Resources/app-update.yml'), JSON.stringify({ provider: 'github', owner: publish.owner, repo, channel }))
+    execFileSync('/usr/bin/codesign', ['--force', '--sign', '-', app], { stdio: 'pipe' })
+    execFileSync('/usr/bin/ditto', ['-c', '-k', '--keepParent', app, zip])
+  }
+  const verify = () => execFileSync(process.execPath, [join(root, 'scripts/check-mac-release.mjs'), zip], { cwd, stdio: 'pipe' })
+  await pack()
+  verify()
+  await pack({ version: '0.9.0' })
+  assert.throws(verify, /application version/)
+  await pack({ repo: 'another-repo' })
+  assert.throws(verify, /update repository/)
+  await pack({ channel: 'beta' })
+  assert.throws(verify, /update channel/)
+  await pack({ arch: 'x64' })
+  assert.throws(verify, /lipo/)
+})

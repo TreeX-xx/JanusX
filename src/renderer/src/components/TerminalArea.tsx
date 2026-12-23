@@ -2165,14 +2165,15 @@ export function TerminalArea({ auxiliaryControls = false, visible = true, workbe
           <div className={styles.drawerBar} onClick={(event) => {
             if (!(event.target as Element).closest('button')) setDrawerOpen(value => !value)
           }}>
-            <button ref={drawerToggleRef} type="button" className={styles.drawerToggle}
-              aria-expanded={drawerOpen} aria-controls={getDrawerPanelId()}
-              title={footerWorkspace?.path ?? t('terminal:tab.runtimeAria')}
-              aria-label={t('terminal:tab.runtimePanelToggle')} onClick={() => setDrawerOpen(value => !value)}>
-              <PanelsTopLeft size={15} strokeWidth={1.6} aria-hidden="true" />
-              <span>{footerWorkspace?.name ?? t('terminal:tab.runtimeAria')}</span>
-              <ChevronUp size={12} strokeWidth={1.6} aria-hidden="true" className={styles.drawerChevron} />
-            </button>
+            <ThemedTooltip label={footerWorkspace?.path ?? t('terminal:tab.runtimeAria')}>
+              <button ref={drawerToggleRef} type="button" className={styles.drawerToggle}
+                aria-expanded={drawerOpen} aria-controls={getDrawerPanelId()}
+                aria-label={t('terminal:tab.runtimePanelToggle')} onClick={() => setDrawerOpen(value => !value)}>
+                <PanelsTopLeft size={15} strokeWidth={1.6} aria-hidden="true" />
+                <span>{footerWorkspace?.name ?? t('terminal:tab.runtimeAria')}</span>
+                <ChevronUp size={12} strokeWidth={1.6} aria-hidden="true" className={styles.drawerChevron} />
+              </button>
+            </ThemedTooltip>
             {activeTerminal ? <>
               <span className={styles.drawerDetails}>
                 {footerTerminals.map(terminal => {

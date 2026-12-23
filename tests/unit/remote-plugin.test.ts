@@ -238,7 +238,19 @@ it.skipIf(!existsSync(bash))('executes Linux scripts in an isolated directory wi
   const shell: Shell = { close() {}, async sftp() { return false }, async run(script, data) {
     expect(script).toBe(wslScript)
     const source = Buffer.from((data as { payload: string }).payload, 'base64').toString()
-    const shim = String.raw`unset DOCKER_CONTEXT DOCKER_HOST
+    // The macOS test host provides BSD utilities while the guest uses GNU flags.
+    const bsd = process.platform === 'darwin' ? String.raw`
+stat() {
+  case "$2" in
+    %s) /usr/bin/stat -f %z "$4" ;;
+    %u:%g:%a) /usr/bin/stat -f '%u:%g:%Lp' "$4" ;;
+    *) return 1 ;;
+  esac
+}
+sha256sum() { /usr/bin/shasum -a 256 "$@"; }
+mv() { [ "$1" = -fT ] && [ ! -d "$4" ] && /bin/mv -f "$3" "$4"; }
+` : ''
+    const shim = bsd + String.raw`unset DOCKER_CONTEXT DOCKER_HOST
 docker() {
   if [ "$1" = context ]; then echo unix:///var/run/docker.sock
   elif [ "$1" = --host ] && [ "$2" = unix:///var/run/docker.sock ] && [ "$3" = version ]; then echo '28.0.0'

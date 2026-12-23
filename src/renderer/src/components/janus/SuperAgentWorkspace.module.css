@@ -152,6 +152,8 @@
   .workspace .body .chat[data-superagent-design] :global(.janus-chat[data-conversation-style] .janus-chat-status-bar) { flex-wrap: wrap; gap: 6px; }
 }
 
+.previewChoices, .conversationPreviews { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.previewChoices > button, .conversationPreviews > button { flex: none; }
 .previewChoices { width:calc(100% - 32px); max-width:800px; max-height:30vh; overflow:auto; margin:0 auto; }
 .conversationPreviews { min-width:0; max-height:30vh; overflow:auto; flex-shrink:0; }
 

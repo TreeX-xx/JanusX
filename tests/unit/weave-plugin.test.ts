@@ -31,7 +31,8 @@ it('installs a signed market package, connects chat and terminals through the re
   const legacy = new PluginMcpClients(join(root, 'old.json'), 'workflowx', paths, {
     ...launch, args: [launcher, legacyId, 'workflowx'],
   })
-  const service = new PluginService({ directory, official: { ...trust, hostVersion: '0.9.13', platform },
+  const hostVersion = '0.9.14'
+  const service = new PluginService({ directory, official: { ...trust, hostVersion, platform },
     migrateWeaveClients: async () => {
       const probe = await openWorkflowChat(launch, AbortSignal.timeout(10_000))
       await probe.close()
@@ -63,6 +64,8 @@ it('installs a signed market package, connects chat and terminals through the re
     await writeFile(paths.claude, '{"mcpServers":{"weave":{"command":"my-own"}}}')
     await build({ entryPoints: ['src/main/plugins/plugin-mcp-entry.ts'], outfile: launcher, bundle: true, platform: 'node', mainFields: ['module', 'main'], format: 'cjs',
       plugins: [{ name: 'test-signing-identity', setup(b) {
+        b.onResolve({ filter: /^\.\.\/\.\.\/\.\.\/package\.json$/ }, () => ({ path: 'desktop', namespace: 'test-host' }))
+        b.onLoad({ filter: /.*/, namespace: 'test-host' }, () => ({ contents: JSON.stringify({ version: hostVersion }), loader: 'json' }))
         b.onResolve({ filter: /plugins\/catalog\/trust\.json$/ }, () => ({ path: 'keys', namespace: 'fixture' }))
         b.onLoad({ filter: /.*/, namespace: 'fixture' }, () => ({ contents: JSON.stringify(trust), loader: 'json' }))
       } }] })

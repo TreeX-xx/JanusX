@@ -1,7 +1,7 @@
 {
   "publisher": "JanusX",
   "firstRelease": "0.1.0",
-  "host": ">=0.9.12 <1.0.0",
+  "host": ">=0.9.13 <1.0.0",
   "platforms": [
     "darwin-arm64"
   ],

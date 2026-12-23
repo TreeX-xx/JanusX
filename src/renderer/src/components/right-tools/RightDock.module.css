@@ -24,7 +24,6 @@
 }
 
 .panel {
-  --git-reader-motion: 220ms cubic-bezier(.2, .8, .2, 1);
   position: absolute;
   top: 0;
   right: 0;
@@ -41,7 +40,7 @@
   border-radius: 0;
   background: var(--shell-canvas);
   box-shadow: none;
-  transition: opacity 160ms ease, transform 180ms ease-out, --git-reader-progress var(--git-reader-motion);
+  transition: opacity 160ms ease, transform 180ms ease-out;
   border-inline-start-color: var(--shell-border-soft);
 }
 
@@ -253,36 +252,4 @@
 .panel[data-float-gesture=corner] { cursor: nesw-resize; }
 .panel[data-transient='true'] .resizeHandle { display: none; }
 
-
-/* weave:workspace-git — the list remains the drag/resize anchor. */
-@property --git-reader-progress {
-  syntax: '<number>';
-  inherits: false;
-  initial-value: 0;
-}
 .toolPanel:has(> [data-git-reader-layout]) { position: relative; }
-.panel:has([data-git-reader-layout=split]) {
-  --git-reader-extent: calc(var(--git-reader-width) * var(--git-reader-progress));
-  overflow: visible;
-  isolation: isolate;
-  background: transparent;
-  border-color: transparent;
-  box-shadow: none;
-}
-.panel:has([data-git-reader-layout=split][data-visible=true]) { --git-reader-progress: 1; }
-.panel:has([data-git-reader-layout=split])::before {
-  content: '';
-  position: absolute;
-  inset: -1px -1px -1px calc(-1px - var(--git-reader-extent));
-  z-index: -1;
-  border: 1px solid var(--shell-border);
-  border-radius: inherit;
-  background: var(--shell-canvas);
-  box-shadow: var(--popover-shadow);
-}
-.panel:has([data-git-reader-layout=split]) > header {
-  align-self: flex-end;
-  width: calc(100% + var(--git-reader-extent));
-}
-.host:has([data-git-reader-layout=split]), .toolPanel:has(> [data-git-reader-layout=split]) { overflow: visible; }
-.panel:has([data-git-reader-layout=split]) :is(.floatCorner, .floatLeft) { left: calc(-1 * var(--git-reader-extent)); }

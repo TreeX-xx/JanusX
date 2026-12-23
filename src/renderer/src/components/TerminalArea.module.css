@@ -1,7 +1,6 @@
 /* Ordinary panes share one continuous workspace. */
 .area {
   --pane-tab-gap: 4px;
-  --split-accent: light-dark(#8054ab, #d3b4ff);
   --pane-divider-size: 9px;
   container: workspace-surface / inline-size;
   position: relative;
@@ -43,10 +42,10 @@
   gap: 4px;
 }
 [data-quick-split-layout=grid] .paneHeading {
-  background: light-dark(var(--shell-card), #1a1a1c);
+  background: var(--split-heading);
 }
 [data-quick-split-layout=grid] .pane[data-focused=true] .paneHeading {
-  background: light-dark(#f1eaf8, #26212e);
+  background: var(--split-heading-active);
 }
 [data-quick-split-layout] .headingMenu,
 [data-quick-split-layout] .headingMenu > span,
