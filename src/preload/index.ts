@@ -599,9 +599,14 @@ const superAgentAPI: SuperAgentAPI = {
   onScheduleChanged: callback => subscribeIpcEvent(SUPERAGENT_CHANNELS.scheduleChanged, callback),
   projectWorkflows: workspaceId => ipcRenderer.invoke(SUPERAGENT_CHANNELS.projectWorkflows, workspaceId),
   projectWorkflow: (workspaceId, id, version) => ipcRenderer.invoke(SUPERAGENT_CHANNELS.projectWorkflow, workspaceId, id, version),
+  saveProjectWorkflow: input => ipcRenderer.invoke(SUPERAGENT_CHANNELS.saveProjectWorkflow, input),
+  deleteProjectWorkflow: input => ipcRenderer.invoke(SUPERAGENT_CHANNELS.deleteProjectWorkflow, input),
+  projectWorkflowTopics: (workspaceId, query) => ipcRenderer.invoke(SUPERAGENT_CHANNELS.projectWorkflowTopics, workspaceId, query),
+  projectWorkflowSources: (workspaceId, refs) => ipcRenderer.invoke(SUPERAGENT_CHANNELS.projectWorkflowSources, workspaceId, refs),
   onProjectWorkflowsChanged: callback => subscribeIpcEvent(SUPERAGENT_CHANNELS.projectWorkflowsChanged, callback),
   workflows: workspaceId => ipcRenderer.invoke(SUPERAGENT_CHANNELS.workflows, workspaceId),
   controlWorkflow: control => ipcRenderer.invoke(SUPERAGENT_CHANNELS.controlWorkflow, control),
+  decideWorkflow: selection => ipcRenderer.invoke(SUPERAGENT_CHANNELS.decideWorkflow, selection),
   onWorkflowsChanged: callback => subscribeIpcEvent(SUPERAGENT_CHANNELS.workflowsChanged, callback),
 }
 

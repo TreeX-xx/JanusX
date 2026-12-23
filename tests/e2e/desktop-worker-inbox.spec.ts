@@ -54,9 +54,9 @@ test('recovers a saved Worker result across restarts, then keeps it read without
 
     for (const step of ['unread', 'open', 'read']) {
       const page = await launch()
-      const toggle = page.locator('#superagent-workers-toggle')
+      const toggle = page.locator('[data-work-history]')
       await expect(toggle).toBeVisible()
-      if (step === 'unread') await expect(toggle).toHaveText('2')
+      if (step === 'unread') await expect(toggle.locator('i')).toBeVisible()
       if (await toggle.getAttribute('aria-expanded') !== 'true') await toggle.click()
       const panel = page.locator('[data-worker-inbox]')
       const row = panel.locator('[data-inbox-kind="ready"]')
@@ -66,6 +66,7 @@ test('recovers a saved Worker result across restarts, then keeps it read without
         return [!!item?.receivedAt, !!item?.readAt]
       }, { id: workspaceId, kind })
       if (step === 'unread') {
+        await expect(panel.locator('summary strong')).toHaveText('2')
         await expect(blockedRow).toContainText('Workspace is occupied')
         await expect(row).toBeVisible()
         await panel.screenshot({ path: test.info().outputPath('worker-inbox.png') })
@@ -78,11 +79,18 @@ test('recovers a saved Worker result across restarts, then keeps it read without
       if (step === 'open') {
         await expect(row).toContainText('Saved before shutdown')
         await row.getByRole('button', { name: 'Go to work' }).click()
-        await expect(page.locator('[data-work-id="' + work.id + '"]').first()).toBeVisible()
+        await expect(page.locator('[data-work-id="' + work.id + '"]:visible, [data-saved-work][aria-expanded="true"]:visible').first()).toBeVisible()
+        await expect(page.locator('#superagent-workers, #superagent-workers-toggle')).toHaveCount(0)
         await row.getByRole('button', { name: 'View report' }).click()
-        await expect(page.locator('[data-worker-report-body]').first()).toContainText('Exact original evidence')
+        const reader = page.getByRole('dialog', { name: 'Offline result' })
+        await expect(reader.locator('[data-worker-report-body]')).toContainText('Exact original evidence')
         await expect.poll(() => status()).toEqual([true, true])
         await expect(row).toHaveCount(0)
+        await expect(reader).toBeVisible()
+        await page.keyboard.press('Escape')
+        await expect(reader).not.toBeVisible()
+        await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+        await expect(page.locator('[data-history-back]')).toBeFocused()
       }
       const records = await page.evaluate(id => window.electron.superAgent!.snapshot(id), workspaceId)
       expect(records.executions.map(row => row.id)).toEqual([execution.id])

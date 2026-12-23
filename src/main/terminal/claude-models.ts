@@ -2,9 +2,11 @@ import { spawnProcess as spawn, stopOwnedProcess } from '../platform/process-hos
 import { randomUUID } from 'node:crypto'
 import type { ConversationModelOption, ConversationCatalogEntry } from '../../shared/conversation-display'
 
-export function claudeModelOptions(rows: unknown): ConversationModelOption[] {
+type ClaudeModelOption = ConversationModelOption & { isDefault?: boolean }
+
+export function claudeModelOptions(rows: unknown): ClaudeModelOption[] {
   if (!Array.isArray(rows)) throw new Error('Claude returned no model catalog')
-  const models = new Map<string, ConversationModelOption>()
+  const models = new Map<string, ClaudeModelOption>()
   for (const row of rows.slice(0, 200)) {
     if (!row || row.disabled || typeof row.resolvedModel !== 'string' || !row.resolvedModel || row.resolvedModel.length > 200) continue
     const efforts: string[] = row.supportsEffort && Array.isArray(row.supportedEffortLevels)
@@ -12,7 +14,9 @@ export function claudeModelOptions(rows: unknown): ConversationModelOption[] {
     const model = row.resolvedModel
     // Alias rows carry the native account/provider capabilities; do not invent
     // newer models or copy Codex's effort levels into this catalog.
-    models.set(model, { model, displayName: String(row.displayName || model).slice(0, 200), description: String(row.description || '').slice(0, 2000),
+    const isDefault = row.value === 'default' || models.get(model)?.isDefault
+    models.set(model, { model, ...(isDefault && { isDefault: true }), displayName: String(row.displayName || model).slice(0, 200),
+      description: String(row.description || '').slice(0, 2000),
       defaultEffort: null, efforts: [...new Set(efforts)].map(effort => ({ effort, description: '' })) })
   }
   if (!models.size) throw new Error('Claude returned no selectable models')
@@ -20,11 +24,11 @@ export function claudeModelOptions(rows: unknown): ConversationModelOption[] {
 }
 
 /** Read-only native initialization, no user prompt/model call or saved session. */
-export function readClaudeCatalog(options: { binary: string; cwd: string; env: NodeJS.ProcessEnv; settings: string; signal: AbortSignal }): Promise<{ models: ConversationModelOption[]; commands: ConversationCatalogEntry[] }> {
+export function readClaudeCatalog(options: { binary: string; cwd: string; env: NodeJS.ProcessEnv; settings: string; signal: AbortSignal }): Promise<{ models: ClaudeModelOption[]; commands: ConversationCatalogEntry[] }> {
   return new Promise((resolve, reject) => {
     if (options.signal.aborted) { reject(new Error('Claude session closed')); return }
     const id = randomUUID()
-    let result: { models: ConversationModelOption[]; commands: ConversationCatalogEntry[] } | undefined
+    let result: { models: ClaudeModelOption[]; commands: ConversationCatalogEntry[] } | undefined
     let failure: Error | undefined
     let buffer = '', size = 0
     const child = spawn(options.binary, ['--print', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose',

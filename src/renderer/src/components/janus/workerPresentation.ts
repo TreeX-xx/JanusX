@@ -49,8 +49,9 @@ export function workerStream(worker?: SuperAgentWorkerSnapshot) {
 
 /** Keep the latest assistant reply visible independently of command activity. */
 export function workerReply(worker?: SuperAgentWorkerSnapshot) {
-  const item = worker?.conversation.items.filter(item => item.type === 'agentMessage' && item.text.trim()).at(-1)
-  return { text: item?.text || '', truncated: !!item?.truncated }
+  const turn = worker?.conversation.turnId
+  const item = worker?.conversation.items.filter(item => item.type === 'agentMessage' && (!turn || item.turnId === turn) && item.text.trim()).at(-1)
+  return { text: item?.text || '', truncated: !!item?.truncated, streaming: !!turn && item?.status === 'inProgress' }
 }
 
 /** Pending/unknown deliveries are not a prompt the Worker has received. */

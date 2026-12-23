@@ -1,6 +1,6 @@
-import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type FocusEvent, type PointerEvent, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useId, useMemo, useState, type FocusEvent, type PointerEvent, type ReactNode } from 'react'
 import type { SuperAgentWorkDetail } from '../../../../shared/superagent'
-import { useSuperAgentUIStore } from '../../stores/superagent-ui'
+import { usePendingWorkFocus, useSuperAgentUIStore } from '../../stores/superagent-ui'
 
 export interface ReportTarget { title: string; summary: string; content?: string; workspaceId?: string; resourceId?: string }
 export const scopedWorkKey = (workspaceId: string, id: string) => JSON.stringify([workspaceId, id])
@@ -16,8 +16,7 @@ interface Presentation {
   releaseHighlight(owner: string): void
   worksForInputs(ids: string[]): string[]
   reportSource(reportId: string, workspaceId?: string): ReportSource | undefined
-  registerReport(key: string, element: HTMLElement | null): void
-  report: { workId: string; target: ReportTarget; trigger: HTMLElement; inline: boolean } | null
+  report: { workId: string; target: ReportTarget; trigger: HTMLElement; origin: HTMLElement | null } | null
   openReport(workId: string, target: ReportTarget, trigger: HTMLElement): void
   closeReport(): void
 }
@@ -25,14 +24,11 @@ const Context = createContext<Presentation | null>(null)
 export const useSuperAgentPresentation = () => useContext(Context)
 
 /** Only explicit source/delivery identities link a round to work; never infer from log text. */
-export function SuperAgentPresentationProvider({ details, children, revealWork, revealConversation, workspaces }: { details: SuperAgentWorkDetail[]; children: ReactNode; revealWork?(): void; revealConversation?(): void; workspaces: readonly { id: string }[] }) {
+export function SuperAgentPresentationProvider({ details, children, revealConversation, workspaces }: { details: SuperAgentWorkDetail[]; children: ReactNode; revealConversation?(): void; workspaces: readonly { id: string }[] }) {
   const [hovered, hover] = useState<Highlight>(null), [focused, focus] = useState<Highlight>(null)
   const [report, setReport] = useState<Presentation['report']>(null)
-  const anchors = useRef(new Map<string, HTMLElement>())
-  const registerReport = useCallback((key: string, element: HTMLElement | null) => {
-    if (element) anchors.current.set(key, element); else anchors.current.delete(key)
-    setReport(current => current && workerReportKey(current.workId, current.target) === key && current.inline !== !!element ? { ...current, inline: !!element } : current)
-  }, [])
+  const workRequest = usePendingWorkFocus()
+  useEffect(() => { if (workRequest) setReport(null) }, [workRequest])
   useEffect(() => {
     setReport(current => current?.target.workspaceId && !workspaces.some(row => row.id === current.target.workspaceId) ? null : current)
   }, [workspaces])
@@ -78,27 +74,28 @@ export function SuperAgentPresentationProvider({ details, children, revealWork, 
   return <Context.Provider value={{ active, highlight, refreshHighlight, releaseHighlight, worksForInputs,
     focusWork: (workspaceId, workId, target) => {
       if (!workspaces.some(row => row.id === workspaceId)) return
-      if (target === 'decisions') revealConversation?.()
-      else revealWork?.()
+      setReport(null)
+      revealConversation?.()
       useSuperAgentUIStore.setState({ workFocus: { workspaceId, workId, target } })
     },
     reportSource: (id, workspaceId) => {
       const matches = links.reports.get(id)
       return workspaceId ? matches?.find(row => row.workspaceId === workspaceId) : matches?.length === 1 ? matches[0] : undefined
-    }, registerReport, report,
+    }, report,
     openReport: (workId, target, trigger) => {
-      const anchor = anchors.current.get(workerReportKey(workId, target))
-      for (let fold = anchor?.closest('details'); fold; fold = fold.parentElement?.closest('details') ?? null) {
-        if (!fold.open) fold.querySelector<HTMLElement>(':scope > summary')?.click()
-      }
-      setReport({ workId, target, trigger, inline: !!anchor }); revealConversation?.()
+      // The inbox can remove its row as soon as a report is marked read.
+      // Keep the selected resource and its return location above the row.
+      const origin = trigger.closest<HTMLElement>('[data-superagent-workspace]')
+      setReport({ workId, target, trigger, origin })
     },
     closeReport: () => {
-      const trigger = report?.trigger, anchor = report && anchors.current.get(workerReportKey(report.workId, report.target))
-      const workspace = trigger?.closest('[data-superagent-workspace]') ?? anchor?.closest('[data-superagent-workspace]')
-      setReport(null); requestAnimationFrame(() => {
-        const visible = trigger?.isConnected && trigger.checkVisibility() && !trigger.closest('[inert]')
-        const fallback = anchor?.querySelector<HTMLButtonElement>('button') ?? workspace?.querySelector<HTMLElement>('.janus-chat-input')
+      setReport(null)
+      if (!report) return
+      const { trigger, origin } = report
+      requestAnimationFrame(() => {
+        const visible = trigger.isConnected && trigger.checkVisibility() && !trigger.closest('[inert]')
+        const fallback = origin?.querySelector<HTMLElement>('[data-history-back], [data-board-open=true] [data-selected][data-board-key], [data-board-open=true] nav button[aria-pressed=true]')
+          ?? origin?.querySelector<HTMLElement>('.janus-chat-input')
         ;(visible ? trigger : fallback)?.focus({ preventScroll: true })
       })
     },

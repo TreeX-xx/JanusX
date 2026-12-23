@@ -12,6 +12,26 @@ const MIN_VISIBLE_MS = 2600
 const EXIT_MS = 420
 const wordmarkMask = { maskImage: `url(${JSON.stringify(wordmark)})` }
 
+/** A quiet, non-interactive surface. The live editor stays in the same flex slot in all three states. */
+export function SuperAgentStandby({ loading }: { loading: boolean }) {
+  const { t } = useTranslation('janus')
+  return <div className={styles.standby} data-superagent-standby="" aria-busy={loading}>
+    <div className={styles.mark} role="img" aria-label="JanusX">
+      {/* Registration lines share the 420 × 80 wordmark's cap height and the 3:4 slope of its X. */}
+      <svg className={styles.guides} viewBox="-420 -240 1260 560" preserveAspectRatio="xMidYMid slice" fill="none" aria-hidden="true">
+        <path opacity=".13" d="M-420 8H-12M430 8H840M-420 72H-12M430 72H840M-21 -240V320M439 -240V320" />
+        <path opacity=".31" d="M-30 8H-12M-21 -1V17M-30 72H-12M-21 63V81M430 8H448M439 -1V17M430 72H448M439 63V81" />
+        <path opacity=".07" d="M72 -240V-6M72 86V320M142 -240V-6M142 86V320M212 -240V-6M212 86V320M282 -240V-6M282 86V320M352 -240V-6M352 86V320" />
+        <path opacity=".24" d="M406 0L586 -240M422 0L602 -240M346 80L166 320M362 80L182 320" />
+      </svg>
+      <span className={styles.logoFace} style={wordmarkMask}>
+        <span className={styles.logoAccent} style={{ maskImage: `url(${JSON.stringify(wordmarkAccent)})` }} />
+      </span>
+    </div>
+    <span className={styles.announcement} role="status">{t(loading ? 'startup.preparing' : 'board.ready')}</span>
+  </div>
+}
+
 export function SuperAgentStartup({ ready, active, onComplete }: { ready: boolean; active: boolean; onComplete: () => void }) {
   const { t } = useTranslation('janus')
   const canvas = useRef<HTMLCanvasElement>(null)

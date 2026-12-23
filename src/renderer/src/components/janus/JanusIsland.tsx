@@ -42,7 +42,7 @@ import { inboxPhase, useSuperAgentUIStore } from '@/stores/superagent-ui'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { useThemeStore } from '@/stores/theme'
 import { focusWorkspaceFront } from '@/lib/global-tool-entry'
-import { revealSuperAgentWorkers } from '@/lib/superagent-navigation'
+import { revealSuperAgentWork } from '@/lib/superagent-navigation'
 import { useAutomationIslandLayout } from '../automations/useAutomationIslandLayout'
 import { useAutomationsStore, subscribeAutomations, openAutomationRun } from '@/stores/automations'
 import { automationNotification } from './islandNotifications'
@@ -320,7 +320,7 @@ export function JanusIsland({
         if (!isSuperAgentEnabled(request.workspaceId)) return false
         conversationController?.selectConversation(request.worker.conversationId)
         useSuperAgentUIStore.setState({ workFocus: { workspaceId: request.workspaceId, workId: request.worker.workId, target: 'decisions' } })
-        revealSuperAgentWorkers()
+        revealSuperAgentWork()
         return focusPetRequest(request.key)
       }
       return revealPetRequest(request)
@@ -424,7 +424,7 @@ export function JanusIsland({
       if (!workspace || !isSuperAgentEnabled(target.workspaceId)) { setPluginActionFailure(t('janus:superagent.workspaceUnavailable')); return }
       conversationController?.selectConversation(target.conversationId)
       useSuperAgentUIStore.setState({ workFocus: { workspaceId: workspace.id, workId: target.workId } })
-      revealSuperAgentWorkers()
+      revealSuperAgentWork()
     } else if (actionId === 'open-automation') {
       const run = notification?.automation ?? useAutomationsStore.getState().notices.find(item => 'automation:' + item.id === notificationId)
       if (run) openAutomationRun(run)

@@ -1,14 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import { execFile } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import { promisify } from 'node:util'
 import { mkdir, readFile, realpath, writeFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { gunzipSync } from 'node:zlib'
 import { pathToFileURL } from 'node:url'
 import { ClaudeWorkerEngine } from '../../src/main/janus/superagent/claude-worker'
+import { WorkerSettingsEngine, WorkerSettingsStore } from '../../src/main/janus/superagent/worker-settings'
 import { workflowCliArgs } from '../../src/main/plugins/session-mcp'
 import { SuperAgentWorkerBroker } from '../../src/main/janus/superagent/worker-broker'
-import type { ManagedWorkerStart } from '../../src/main/janus/superagent/workers'
+import { SuperAgentWorkers, type ManagedWorkerStart } from '../../src/main/janus/superagent/workers'
+import { SuperAgentService } from '../../src/main/janus/superagent/service'
+import { environmentFixture } from '../helpers/superagent-environment-fixture'
 import { verifyWindowsProcessTree, type WindowsProcessTree } from '@janus-agent/janus-agent/superagent/native/windows-process-tree'
 import { confirmDarwinGroupExit } from '../../src/main/janus/superagent/darwin-process'
 import { claudeConversationFixture } from '../helpers/claude-conversation-fixture'
@@ -39,6 +43,60 @@ describe.skipIf(!binary || !['win32', 'darwin'].includes(process.platform))('nat
       await expect(readFile(join(f.cwd, '.weave', 'module.md'))).rejects.toMatchObject({ code: 'ENOENT' })
     } finally { await f.close(); await rm(f.root, { recursive: true, force: true }) }
   })
+  // weave:agent-superagent-handoff — this goes through the real CLI, process shutdown and scheduler.
+  it('resumes a completed Claude question turn once and delivers the original to the selected verifier', async () => {
+    const native = await claudeConversationFixture(), f = await environmentFixture()
+    const { workspaceId } = f.workspace
+    const entry = join(native.root, 'worker.mjs')
+    const workers = new SuperAgentWorkers(f.store, f.service, f.root, async () => ({
+      backend: 'claude', command: binary!, env: native.env, mcpCommand: process.execPath, mcpEntry: entry,
+    }), (id, publish) => new ClaudeWorkerEngine(id, publish))
+    const service = new SuperAgentService(f.store, async id => id === workspaceId ? f.repo : undefined, f.service, workers)
+    try {
+      const source = pathToFileURL(join(process.cwd(), 'node_modules/@janus-agent/janus-agent/dist/superagent/worker-mcp.js')).href
+      await writeFile(entry, `import { runWorkerMcp } from ${JSON.stringify(source)}; await runWorkerMcp();`)
+      await writeFile(join(native.config, '.claude.json'), JSON.stringify({ hasCompletedOnboarding: true,
+        customApiKeyResponses: { approved: ['local-fixture-only'], rejected: [] },
+        projects: { [(await realpath(f.repo)).replaceAll('\\', '/')]: { hasTrustDialogAccepted: true } } }))
+      await service.configureCapacity(1)
+      const { input } = await service.submitInput({ workspaceId, conversationId: 'chat', eventId: randomUUID(), text: 'Check the header.' })
+      const flow = await service.createWorkflow(workspaceId, { key: 'header', inputId: input.id, title: 'Header', goal: 'Check the header.',
+        nodes: [
+          { key: 'dev', role: 'develop', label: 'Development', title: 'Implement', goal: 'Check the viewport. CC_WORKER_CLARIFY', dependencies: [], workerBackend: 'claude' },
+          { key: 'test', role: 'test', label: 'Verification', title: 'Verify', goal: 'Verify the header. CC_WORKER_REPORT', dependencies: ['dev'], workerBackend: 'claude' },
+        ] })
+      const [dev, verifier] = flow.nodes.map(node => node.workId!)
+      const status = async () => (await service.workflowSnapshot(workspaceId)).workflows[0]
+      await expect.poll(async () => {
+        const worker = workers.snapshots(workspaceId).find(row => row.workId === dev)
+        return [worker?.phase, worker?.report?.kind, worker?.diagnostic]
+      }, { timeout: 35000 }).toEqual(['idle', 'question', undefined])
+      const question = (await service.workDetail(workspaceId, dev)).work.latestReportId!
+      const answer = { workspaceId, conversationId: 'chat', eventId: randomUUID(), workId: dev,
+        replyToReportId: question, shareWithWorkIds: [verifier], text: 'Use a 393px viewport. CC_WORKER_REPORT' }
+      const { receipt } = await service.continueWorker(answer)
+      await service.continueWorker(answer)
+      await expect.poll(async () => {
+        const current = await status()
+        return [current.state, current.diagnostic]
+      }, { timeout: 60000 }).toEqual(['completed', undefined])
+      const detail = await service.workDetail(workspaceId, dev)
+      expect(detail.executions).toHaveLength(2)
+      expect(detail.work.questionResponses).toEqual([{ reportId: question, inputId: receipt.input.id }])
+      expect((await service.workDetail(workspaceId, verifier)).work.assignment?.requirementInputIds).toEqual([receipt.input.id])
+      expect(native.requests.some(request => {
+        const messages = JSON.stringify(request.messages)
+        return messages.includes('Verify the header.') && messages.includes(answer.text)
+      })).toBe(true)
+      expect((await service.scheduleSnapshot(workspaceId)).occupied).toBe(0)
+    } finally {
+      await service.close()
+      await f.dispose()
+      await promisify(execFile)(binary!, ['daemon', 'stop', '--any'], { cwd: native.cwd, env: native.env, windowsHide: true, timeout: 10000 }).catch(() => {})
+      await native.close()
+      await rm(native.root, { recursive: true, force: true })
+    }
+  }, 120000)
   it('discovers host tools, reports, resumes its session and confirms the owned process tree stopped', async () => {
     const f = await claudeConversationFixture(), broker = new SuperAgentWorkerBroker()
     const tools: string[] = [], events: any[] = []
@@ -92,12 +150,16 @@ describe.skipIf(!binary || !['win32', 'darwin'].includes(process.platform))('nat
       }
       await worker.dispose(); await verifyExit(tree)
       worker = new ClaudeWorkerEngine('claude-worker-resumed', () => {})
-      await worker.startManaged({ ...options, threadId: thread })
+      const settings = new WorkerSettingsEngine(worker, new WorkerSettingsStore(f.root))
+      await settings.startManaged({ ...options, threadId: thread })
       expect(forked || worker.snapshot().threadId === thread).toBe(true)
-      await worker.managedInput('CC_CANCEL', null)
+      const model = settings.snapshot().models.find(row => row.efforts.some(level => level.effort === 'high'))!.model
+      await settings.configure({ terminal: 'claude', model, effort: 'high' })
+      await settings.managedInput('CC_CANCEL', null)
       await expect.poll(() => f.requests.some(req => req.marker === 'CC_CANCEL' && req.stream
         && JSON.stringify(req.messages).includes('CC_WORKER_REPORT')), { timeout: 15000 }).toBe(true)
       expect(f.requests.filter(req => req.marker === 'CC_CANCEL').flatMap(req => req.tools ?? [])).not.toContain('mcp__weave__weave_read')
+      expect(f.requests.find(req => req.marker === 'CC_CANCEL' && req.stream)).toMatchObject({ model, effort: 'high' })
       await worker.managedInput('CC_FOLLOWUP', worker.snapshot().turnId)
       await worker.dispose(); await verifyExit(tree)
       expect(JSON.parse(await readFile(join(f.config, '.claude.json'), 'utf8')).mcpServers.weave).toEqual(existingWorkflow)

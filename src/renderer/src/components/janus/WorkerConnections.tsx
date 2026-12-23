@@ -6,6 +6,7 @@ import styles from './SuperAgentBoard.module.css'
 type Point = [number, number]
 interface Box { left: number; right: number; top: number; bottom: number; x: number; y: number }
 interface Edge { a: Box; b: Box; from: string; to: string; start: number; end: number }
+export type WireItem = Pick<BoardItem, 'id' | 'title' | 'dependencies' | 'state'> & { gate?: boolean; selectedSource?: string; ports?: string }
 
 // Match Blueprint's facing handles and rounded gutter turns. Use layout offsets,
 // not transformed client bounds, so entrance motion never distorts a connection.
@@ -25,6 +26,9 @@ function path(points: Point[]) {
 }
 
 function points({ a, b, start, end }: Edge, gap: number, rowGap: number, lane: number): Point[] {
+  // A waiting check can span both columns directly under its parents.
+  if (b.left <= a.left && b.right >= a.right && b.top > a.bottom && b.top - a.bottom <= rowGap + 2)
+    return [[a.x, a.bottom + 3], [a.x, b.top - 3]]
   const side = Math.sign(b.x - a.x), down = Math.sign(b.y - a.y)
   const near = Math.abs(b.x - a.x) < a.right - a.left + gap + 2
   const offset = (lane % 3 - 1) * 4
@@ -48,9 +52,12 @@ function points({ a, b, start, end }: Edge, gap: number, rowGap: number, lane: n
 
 function measure(grid: HTMLElement, topology: [string, string[]][]) {
   const boxes = new Map<string, Box>()
-  for (const entry of grid.querySelectorAll<HTMLElement>(':scope > [data-board-key]:not([hidden])')) {
+  const gates = new Map<string, HTMLElement>()
+  for (const entry of grid.querySelectorAll<HTMLElement>(':scope > :is([data-board-key],[data-gate-key]):not([hidden])')) {
     const { offsetLeft: left, offsetTop: top, offsetWidth: w, offsetHeight: h } = entry
-    if (w && h) boxes.set(entry.dataset.boardKey!, { left, right:left + w, top, bottom:top + h, x:left + w / 2, y:top + h / 2 })
+    const key = entry.dataset.gateKey ?? entry.dataset.boardKey!
+    if (entry.dataset.gateKey) gates.set(key, entry)
+    if (w && h) boxes.set(key, { left, right:left + w, top, bottom:top + h, x:left + w / 2, y:top + h / 2 })
   }
   const css = getComputedStyle(grid)
   const edges: Edge[] = []
@@ -73,20 +80,38 @@ function measure(grid: HTMLElement, topology: [string, string[]][]) {
     list.forEach(({edge,key},i) => { edge[key] = (i - (list.length - 1) / 2) * Math.min(12,56 / list.length) })
   }
   return edges.map((edge, index) => {
+    const { a, b, from, to } = edge
+    const gate = gates.get(to)
+    if ((gate || gates.has(from)) && grid.hasAttribute('data-proposals')) {
+      // Incoming curves land at each proposal's actual row, including after a fold, resize or language change.
+      const options = gate ? [...gate.querySelectorAll<HTMLElement>('[data-proposal-from]')].filter(row => row.dataset.proposalFrom === from) : []
+      const option = options.length === 1 ? options[0].getBoundingClientRect() : undefined
+      const bounds = grid.getBoundingClientRect()
+      const vertical = a.bottom <= b.top
+      const x = vertical ? a.x : a.right + 3, y = vertical ? a.bottom + 3 : a.y
+      const u = vertical ? option ? option.left - bounds.left + option.width / 2 : b.x : b.left - 3
+      const v = vertical ? b.top - 3 : option ? option.top - bounds.top + option.height / 2 : b.y
+      const m = (x + u) / 2, n = (y + v) / 2
+      const d = `M${x} ${y} C` + (vertical ? `${x} ${n} ${u} ${n}` : `${m} ${y} ${m} ${v}`) + ` ${u} ${v}`
+      return { from, to, d, start: [x, y] }
+    }
     const route = points(edge, parseFloat(css.columnGap), parseFloat(css.rowGap), index)
-    return { from: edge.from, to: edge.to, d: path(route), start: route[0] }
+    return { from, to, d: path(route), start: route[0] }
   })
 }
 
-export function WorkerConnections({ items, selected, locate }: {
-  items: BoardItem[]
+export function WorkerConnections({ items, selected, locate, essential }: {
+  items: WireItem[]
+  essential?: boolean
   selected?: string
   locate(id: string): void
 }) {
   const { t } = useTranslation('janus')
   const canvas = useRef<SVGSVGElement>(null)
   const prefix = useId().replace(/:/g,'')
-  const topology = JSON.stringify(items.map(item => [item.id, item.dependencies]))
+  // The graph can stay identical while a new set of reports remounts the gate.
+  // Rebind the observers to the current option elements as well as the card.
+  const topology = JSON.stringify(items.map(item => [item.id, item.dependencies, item.ports]))
   const [edges, setEdges] = useState<ReturnType<typeof measure>>([])
   useLayoutEffect(() => {
     const host = canvas.current?.parentElement
@@ -95,7 +120,7 @@ export function WorkerConnections({ items, selected, locate }: {
     const update = () => setEdges(measure(host, links))
     const observer = new ResizeObserver(update)
     observer.observe(host)
-    for (const child of host.querySelectorAll(':scope > [data-board-key]')) observer.observe(child)
+    for (const child of host.querySelectorAll(':scope > [data-board-key],:scope > [data-gate-key],[data-gate-option]')) observer.observe(child)
     update()
     return () => observer.disconnect()
   }, [topology])
@@ -104,11 +129,12 @@ export function WorkerConnections({ items, selected, locate }: {
     {edges.map(({ from, to, start, d }, index) => {
       const id = 'link-' + prefix + '-' + index
       const source = items.find(row => row.id === from), target = items.find(row => row.id === to)
-      if (!source || !target) return null
+      if (!source || !target || essential && !source.gate && !target.gate) return null
       const label = t('board.connection', { from:source.title, to:target.title })
       return <g key={from + to} role="button" tabIndex={0} aria-label={label} data-from={from} data-to={to}
         data-handoff={source.state === 'done' && target.state !== 'done' && target.state !== 'stopped' || undefined}
-        data-trace={highlight ? from === selected ? 'out' : to === selected ? 'in' : 'dim' : undefined}
+        data-trace={highlight ? from === selected ? 'out' : to === selected ? 'in' : 'dim'
+          : target.selectedSource ? target.selectedSource === from ? 'in' : 'dim' : undefined}
         onClick={() => locate(to)} onKeyDown={event => {
           if (['Enter',' ','ArrowRight','ArrowLeft'].includes(event.key)) {
             event.preventDefault()

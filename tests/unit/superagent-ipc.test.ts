@@ -86,9 +86,24 @@ describe('SuperAgent host admission and IPC', () => {
       nodes: [{ key: 'code', role: 'develop', label: 'Implement', title: 'Implement', goal: 'Implement the feature.', dependencies: [] },
         { key: 'qa', role: 'test', label: 'Test', title: 'Test', goal: 'Run independent checks.', dependencies: ['code'] }] }, () => {})
     expect(send).toHaveBeenCalledWith(SUPERAGENT_CHANNELS.projectWorkflowsChanged, { workspaceId: scope })
-    expect(await list(event, scope)).toEqual([{ id: definition.id, name: definition.name, version: 1 }])
+    expect(await list(event, scope)).toEqual([{ id: definition.id, name: definition.name, version: 1, steps: 2, hasDecision: false }])
     expect(await read(event, scope, definition.id, 1)).toEqual(definition)
     await expect(read(event, otherWorkspace.workspaceId, definition.id)).rejects.toThrow('not found')
+    for (const channel of [SUPERAGENT_CHANNELS.saveProjectWorkflow, SUPERAGENT_CHANNELS.deleteProjectWorkflow,
+      SUPERAGENT_CHANNELS.projectWorkflowTopics, SUPERAGENT_CHANNELS.projectWorkflowSources, SUPERAGENT_CHANNELS.decideWorkflow]) {
+      await expect(handlers.get(channel)({ ...event, senderFrame: {} }, { workspaceId: scope })).rejects.toThrow('main frames')
+    }
+    await expect(handlers.get(SUPERAGENT_CHANNELS.projectWorkflowSources)(event, 'missing', ['weave:agent-superagent-handoff'])).rejects.toThrow('unavailable')
+    const edit = { workspaceId: scope, eventId: randomUUID(), id: definition.id, expectedVersion: 1,
+      name: definition.name, nodes: definition.nodes, description: 'Check milestones.' }
+    const save = handlers.get(SUPERAGENT_CHANNELS.saveProjectWorkflow)
+    await expect(save(event, edit)).resolves.toMatchObject({ id: definition.id, version: 2 })
+    await expect(save(event, edit)).resolves.toMatchObject({ id: definition.id, version: 2 })
+    const remove = handlers.get(SUPERAGENT_CHANNELS.deleteProjectWorkflow)
+    await remove(event, { workspaceId: scope, eventId: randomUUID(), id: definition.id, expectedVersion: 2, name: definition.name })
+    expect(await list(event, scope)).toEqual([])
+    expect(await read(event, scope, definition.id, 2)).toMatchObject({ description: 'Check milestones.' })
+    expect((await desktop.snapshot(scope)).works).toHaveLength(0)
   })
 
   it('registers IPC and closes an unused host without constructing an execution service', async () => {
@@ -129,7 +144,11 @@ describe('SuperAgent host admission and IPC', () => {
       SUPERAGENT_CHANNELS.environments, SUPERAGENT_CHANNELS.decideEnvironmentOperation,
       SUPERAGENT_CHANNELS.prepareWorker, SUPERAGENT_CHANNELS.startWorker, SUPERAGENT_CHANNELS.appendWorker, SUPERAGENT_CHANNELS.continueWorker,
       SUPERAGENT_CHANNELS.workers, SUPERAGENT_CHANNELS.controlWorker, SUPERAGENT_CHANNELS.workerLog,
-      SUPERAGENT_CHANNELS.schedule, SUPERAGENT_CHANNELS.projectWorkflows, SUPERAGENT_CHANNELS.projectWorkflow, SUPERAGENT_CHANNELS.workflows, SUPERAGENT_CHANNELS.controlWorkflow, SUPERAGENT_CHANNELS.configureCapacity, SUPERAGENT_CHANNELS.controlWork, SUPERAGENT_CHANNELS.controlQueue,
+      SUPERAGENT_CHANNELS.schedule, SUPERAGENT_CHANNELS.projectWorkflows, SUPERAGENT_CHANNELS.projectWorkflow,
+      SUPERAGENT_CHANNELS.saveProjectWorkflow, SUPERAGENT_CHANNELS.deleteProjectWorkflow,
+      SUPERAGENT_CHANNELS.projectWorkflowTopics, SUPERAGENT_CHANNELS.projectWorkflowSources,
+      SUPERAGENT_CHANNELS.workflows, SUPERAGENT_CHANNELS.controlWorkflow, SUPERAGENT_CHANNELS.decideWorkflow,
+      SUPERAGENT_CHANNELS.configureCapacity, SUPERAGENT_CHANNELS.controlWork, SUPERAGENT_CHANNELS.controlQueue,
     ])
   })
 
@@ -280,7 +299,19 @@ describe('SuperAgent preload contract', () => {
     const control = { workspaceId: 'scope', workflowId: 'flow', expectedRevision: 4, action: 'pause' as const }
     await api.projectWorkflows('scope'); await api.projectWorkflow('scope', 'rules', 2)
     await api.workflows('scope'); await api.controlWorkflow(control)
-    expect(mocks.invoke.mock.calls).toEqual([[SUPERAGENT_CHANNELS.projectWorkflows, 'scope'], [SUPERAGENT_CHANNELS.projectWorkflow, 'scope', 'rules', 2], [SUPERAGENT_CHANNELS.workflows, 'scope'], [SUPERAGENT_CHANNELS.controlWorkflow, control]])
+    const create = { workspaceId: 'scope', name: 'Rules', eventId: 'create', nodes: [], maxRepairRounds: 1 }
+    const remove = { workspaceId: 'scope', name: 'Rules', eventId: 'delete', id: 'rules', expectedVersion: 2 }
+    const choice = { workspaceId: 'scope', workflowId: 'flow', expectedRevision: 4, eventId: 'choice', reportIds: ['proposal'], decisionKey: 'key', optionKey: 'a' }
+    await api.saveProjectWorkflow(create); await api.deleteProjectWorkflow(remove)
+    await api.projectWorkflowTopics('scope', 'query'); await api.projectWorkflowSources('scope', ['weave:agent-superagent-handoff#scope'])
+    await api.decideWorkflow(choice)
+    expect(mocks.invoke.mock.calls).toEqual([
+      [SUPERAGENT_CHANNELS.projectWorkflows, 'scope'], [SUPERAGENT_CHANNELS.projectWorkflow, 'scope', 'rules', 2],
+      [SUPERAGENT_CHANNELS.workflows, 'scope'], [SUPERAGENT_CHANNELS.controlWorkflow, control],
+      [SUPERAGENT_CHANNELS.saveProjectWorkflow, create], [SUPERAGENT_CHANNELS.deleteProjectWorkflow, remove],
+      [SUPERAGENT_CHANNELS.projectWorkflowTopics, 'scope', 'query'], [SUPERAGENT_CHANNELS.projectWorkflowSources, 'scope', ['weave:agent-superagent-handoff#scope']],
+      [SUPERAGENT_CHANNELS.decideWorkflow, choice],
+    ])
     const listener = vi.fn(), off = api.onWorkflowsChanged(listener), [channel, callback] = mocks.on.mock.calls[0]
     callback({}, { workspaceId: 'scope' }); expect(listener).toHaveBeenCalledWith({ workspaceId: 'scope' })
     off(); expect(mocks.removeListener).toHaveBeenCalledWith(channel, callback)

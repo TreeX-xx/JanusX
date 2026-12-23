@@ -41,16 +41,20 @@ export function WorkerModelControls({ worker }: { worker: SuperAgentWorkerSnapsh
       setPosition(current => current && current.left === next.left && current.top === next.top && current.maxHeight === next.maxHeight ? current : next)
     }
     place()
-    panel.querySelector<HTMLButtonElement>('button')?.focus({ preventScroll: true })
     const resize = new ResizeObserver(place); resize.observe(panel); resize.observe(button)
     const onScroll = (event: Event) => { if (!(event.target instanceof Node) || !panel.contains(event.target)) place() }
     window.addEventListener('resize', place); window.addEventListener('scroll', onScroll, true)
     return () => { resize.disconnect(); window.removeEventListener('resize', place); window.removeEventListener('scroll', onScroll, true) }
   }, [open, close])
+  // The first layout pass measures the hidden panel. Focus it only once it can receive keys.
+  const positioned = !!position
+  useLayoutEffect(() => {
+    if (open && positioned) dialog.current?.querySelector<HTMLButtonElement>('button')?.focus({ preventScroll: true })
+  }, [open, positioned])
   useEffect(() => {
     if (!open) return
     // Shared Select consumes Escape while its list is open; the following Escape closes this panel.
-    const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') { event.preventDefault(); close() } }
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape' && !event.defaultPrevented) { event.preventDefault(); close() } }
     const onPointer = (event: PointerEvent) => {
       if (!dialog.current?.contains(event.target as Node) && !trigger.current?.contains(event.target as Node)) close(false)
     }
@@ -100,6 +104,10 @@ export function WorkerModelControls({ worker }: { worker: SuperAgentWorkerSnapsh
       <Settings2 size={12} aria-hidden="true" /><span>{summary}</span>
     </button>
     {open && createPortal(<div ref={dialog} id={panelId} role="dialog" aria-modal="false" className={styles.dialog} aria-labelledby={heading}
+      onKeyDown={event => {
+        if (event.key !== 'Escape' || event.defaultPrevented) return
+        event.preventDefault(); event.stopPropagation(); close()
+      }}
       style={{ left: position?.left, top: position?.top, maxHeight: position?.maxHeight, visibility: position ? 'visible' : 'hidden' }}>
     <header><h2 id={heading}>{t('workerModel.title')}</h2><button type="button" aria-label={t('workerModel.close')} onClick={() => close()}><X size={16} aria-hidden="true" /></button></header>
     <ScrollArea className={styles.body} data-worker-model-body="">
@@ -118,6 +126,6 @@ export function WorkerModelControls({ worker }: { worker: SuperAgentWorkerSnapsh
       </div>
       {(error || settings?.error || conversation.modelsError) && <p role="alert">{t('workerModel.error')}: {errorText(error || settings?.error || conversation.modelsError)}</p>}
     </ScrollArea>
-    </div>, document.body)}
+    </div>, trigger.current?.closest<HTMLElement>('[popover]') ?? document.body)}
   </>
 }

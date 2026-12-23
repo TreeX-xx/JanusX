@@ -379,7 +379,7 @@ describe('question port', () => {
 
 vi.mock('../../../src/main/automations/host', () => ({ automationService: vi.fn() }))
 describe('on-demand tool schemas in the installed chat loop', () => {
-  async function run(batches: string[][], opts: { query?: string; coordinator?: boolean; eager?: boolean; deny?: boolean } = {}) {
+  async function run(batches: string[][], opts: { query?: string; coordinator?: boolean; eager?: boolean; deny?: boolean; workflows?: boolean } = {}) {
     const { attachOnDemandTools } = await import('../../../src/main/llm/on-demand-tools')
     const { attachReminderChatTools } = await import('../../../src/main/automations/reminder-chat-tools')
     const { attachReviewChatTools } = await import('../../../src/main/automations/review-chat-tools')
@@ -410,10 +410,18 @@ describe('on-demand tool schemas in the installed chat loop', () => {
       name, description: 'Use ' + name, parameters: z.object({}), executionMode: 'sequential', execute,
       ...(name === 'work_route' ? { coordinatorAccess: 'coordinate' as const } : {}),
     }))
+    if (opts.workflows) for (const name of ['project_start', 'project_workflow_read', 'project_workflow_save', 'project_workflow_run', 'project_workflow_delete']) {
+      ports.localTools.push({ name, description: 'Use ' + name, parameters: z.object({}), executionMode: 'sequential',
+        coordinatorAccess: name.endsWith('_read') ? 'read' : 'coordinate', execute })
+    }
     attachReminderChatTools(ports, signal, vi.fn())
     attachReviewChatTools(ports, { signal, providerId: 'p', modelId: 'm', projects: async () => [], onDraft: vi.fn() })
     const query = opts.query ?? 'Inspect the current task'
-    if (!opts.eager) attachOnDemandTools(ports, query)
+    if (!opts.eager) {
+      const { projectWorkflowIntent } = await import('../../../src/main/janus/superagent/project-workflow-intent')
+      const rows = ['开发验收', '验收', '交付', 'Build and check', 'QA'].map((name, i) => ({ name, id: 'rule-' + i, version: 1 }))
+      attachOnDemandTools(ports, query, opts.workflows ? projectWorkflowIntent(query, rows).operation : undefined)
+    }
     const result = await runChatTurn({
       requestId: 'lazy-tools', providerId: 'p', messages: [{ role: 'user', content: query }],
       agentMode: opts.coordinator ? 'superagent' : 'ordinary',
@@ -444,6 +452,27 @@ describe('on-demand tool schemas in the installed chat loop', () => {
     expect(views[1]).toContain('browser_fill')
     expect(receipts[2]).toContain('Denied')
     expect(execute).not.toHaveBeenCalled()
+  })
+
+  it('offers scoped workflow tools for named Chinese goals and keeps project startup separate', async () => {
+    const initial = async (query: string) => {
+      const { views } = await run([], { query, coordinator: true, workflows: true })
+      return views[0].filter(name => name.startsWith('project_workflow_')).map(name => name.slice(17)).sort()
+    }
+    expect(await initial('开发验收怎么做？')).toEqual(['read'])
+    expect(await initial('按开发验收做登录页')).toEqual(['read', 'run'])
+    expect(await initial('按开发验收或交付做登录页')).toEqual(['read'])
+    expect(await initial('把 Claude 开发、Codex 验收存为「评估」')).toEqual(['read', 'save'])
+    expect(await initial('开发验收以后都检查键盘操作')).toEqual(['read', 'save'])
+    expect(await initial('修改「开发验收」，增加无障碍检查')).toEqual(['read', 'save'])
+    expect(await initial('用开发验收更新首页')).toEqual(['read', 'run'])
+    expect(await initial('Use Build and check to update the homepage')).toEqual(['read', 'run'])
+    expect(await initial('Use Qatar as an example')).toEqual([])
+    expect(await initial('删除开发验收')).toEqual(['delete', 'read'])
+    expect(await initial('启动项目')).toEqual([])
+    const search = await run([['tool_search:调用流程']], { query: '请继续', coordinator: true, workflows: true })
+    expect(search.views[1]).toContain('project_workflow_run')
+    expect(search.execute).not.toHaveBeenCalled()
   })
 
   it('keeps explicit automation requests one step away and isolates coordinator and subsequent turn scopes', async () => {

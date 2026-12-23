@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { SuperAgentWorkflowNodePlan } from './superagent-workflow'
+import type { SuperAgentWorkflowNodePlan, WorkflowRules } from './superagent-workflow'
 
 const selection = z.object({ workspaceId: z.string().min(1).max(256), id: z.string().uuid(), name: z.string().min(1).max(160) })
 export const projectWorkflowSelection = z.discriminatedUnion('action', [
@@ -8,8 +8,35 @@ export const projectWorkflowSelection = z.discriminatedUnion('action', [
   selection.extend({ action: z.literal('save') }).strict(),
 ])
 export type ProjectWorkflowSelection = z.infer<typeof projectWorkflowSelection>
-export interface ProjectWorkflowSummary { id: string; name: string; version: number }
-export interface ProjectWorkflowDefinition extends ProjectWorkflowSummary { nodes: SuperAgentWorkflowNodePlan[]; maxRepairRounds: number }
+export interface ProjectWorkflowSummary {
+  id: string
+  name: string
+  version: number
+  description?: string
+  steps?: number
+  hasDecision?: boolean
+}
+export interface ProjectWorkflowRules extends WorkflowRules {
+  name: string
+  description?: string
+  nodes: SuperAgentWorkflowNodePlan[]
+  maxRepairRounds: number
+}
+export interface ProjectWorkflowDefinition extends ProjectWorkflowRules { id: string; version: number }
+export interface ProjectWorkflowSave extends ProjectWorkflowRules {
+  workspaceId: string
+  eventId: string
+  id?: string
+  expectedVersion?: number
+  sourceWorkflowId?: string
+}
+export interface ProjectWorkflowDelete {
+  workspaceId: string
+  eventId: string
+  id: string
+  expectedVersion: number
+  name: string
+}
 
 /** The engine persists this key alongside the complete, immutable plan for a run. */
 export function projectWorkflowKey(id: string, version: number) { return `project-${id}-v${version}` }

@@ -1,5 +1,3 @@
-.workersPanel { height: 100%; min-height: 0; display: flex; flex-direction: column; color: var(--text); }
-.workersScroll { flex: 1; min-height: 0; overscroll-behavior: contain; scrollbar-gutter: stable; }
 
 .work { display: grid; gap: 12px; padding: 12px; font-size: 12px; color: var(--text); overflow-wrap: anywhere; }
 .loading { border: 1px solid var(--shell-border); border-radius: 9px; background: var(--bg-deep); }
@@ -20,6 +18,39 @@
 .decision { padding: 12px; border: 1px solid var(--border); border-radius: 8px; }
 .decision form { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
 .decision form button + button { margin-left: 0; }
+.question {
+  min-width: 0; padding-inline-start: 12px; border-inline-start: 2px solid var(--status-warning);
+  color: var(--shell-text); font-size: 13px; line-height: 1.5; overflow-wrap: anywhere;
+}
+.questionHeader { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; }
+.questionHeader strong { color: var(--status-warning); font-weight: 500; }
+.questionHeader button[data-report-action] {
+  display: inline-flex; align-items: center; gap: 4px; padding: 3px 5px; border: 0; background: transparent;
+  color: var(--shell-muted); cursor: pointer; font-size: 12px;
+}
+.questionHeader button[data-report-action]:hover { color: var(--shell-text); background: var(--shell-hover); }
+.question > small { color: var(--shell-muted); font-size: 12px; }
+.question > p, .question > ul { margin: 3px 0 0; white-space: pre-wrap; user-select: text; }
+.question > ul { padding-inline-start: 18px; list-style: disc; }
+.question > [role=alert] { color: var(--status-danger); font-size: 12px; }
+.question form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-top: 8px; }
+.question form textarea[data-jx-control][rows] { min-height: 48px; width: 100%; box-sizing: border-box; font: inherit; }
+.answerActions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; }
+.answerActions button[type=submit] { margin-inline-start: auto; }
+.answerTargets { display: grid; flex: 1 1 160px; min-width: 0; gap: 4px; }
+.answerTargets label { display: flex; align-items: center; gap: 7px; cursor: pointer; line-height: 1.45; overflow-wrap: anywhere; }
+.answerTargets label input[data-jx-control='checkbox'][type='checkbox'] {
+  appearance: auto; flex: 0 0 15px; width: 15px; height: 15px; min-width: 0; min-height: 0;
+  margin: 0; accent-color: var(--shell-text);
+}
+.answerTargets label input[data-jx-control='checkbox'][type='checkbox']::before { content: none; }
+.answerTargets small, .answers small { color: var(--shell-muted); font-size: 11px; }
+.answers { min-width: 0; margin-top: 8px; padding-top: 7px; border-top: 1px solid var(--shell-border-soft); font-size: 12px; line-height: 1.55; }
+.answers strong { display: block; margin-bottom: 3px; font-weight: 500; }
+.originalAnswer summary { cursor: pointer; color: var(--shell-muted); overflow-wrap: anywhere; }
+.originalAnswer summary:hover, .originalAnswer[open] summary { color: var(--shell-text); }
+.originalAnswer summary:focus-visible { outline: 2px solid var(--interaction-accent); outline-offset: 1px; }
+.originalAnswer p { margin: 5px 0; padding-inline-start: 8px; border-inline-start: 2px solid var(--shell-border); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 .decision textarea { width: 100%; min-height: 76px; box-sizing: border-box; resize: vertical; padding: 9px 11px; border: 1px solid var(--shell-border); border-radius: 6px; color: var(--shell-text); background: var(--shell-canvas); font: inherit; line-height: 1.6; }
 .decision textarea:focus-visible { outline: 2px solid var(--interaction-accent); outline-offset: 2px; }
 .work pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; margin: 8px 0; }
@@ -286,3 +317,65 @@
 .inbox footer > button:first-child { margin-right: auto; }
 .inbox footer > button:last-child { background: transparent; border-color: transparent; color: var(--shell-muted); }
 .inbox footer > button:hover { background: var(--shell-hover); color: var(--shell-text); }
+
+/* A compact control surface only. The live turn and questions remain on the board. */
+.card[data-presentation=management] {
+  display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 6px; border: 0;
+  border-radius: 0; background: transparent; color: var(--shell-text); overflow-wrap: anywhere;
+}
+.manageHeading { padding: 5px 9px 7px; color: var(--shell-muted); font-size: 11.5px; line-height: 1.45; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.manageActions, .card[data-presentation=management] .workerTools {
+  display: flex; flex-direction: column; align-items: stretch; gap: 2px; padding: 0; border: 0;
+}
+.manageActions:not(:empty) { margin-top: 3px; border-top: 1px solid var(--shell-border); padding-top: 5px; }
+.card[data-presentation=management] button {
+  display: inline-flex; flex: none; align-items: center; justify-content: flex-start; gap: 9px;
+  width: auto; height: auto; min-height: 31px; min-width: 0; padding: 6px 9px; text-align: start; cursor: pointer;
+  border: 0; border-radius: 5px; color: var(--shell-text); background: transparent; font: inherit; font-size: 12px;
+}
+.card[data-presentation=management] button > svg { flex: none; color: var(--shell-muted); }
+.card[data-presentation=management] button:is(:hover,:focus-visible):not(:disabled) { background: var(--popover-hover, var(--shell-hover)); }
+.card[data-presentation=management] button:focus-visible { outline: 1px solid var(--shell-muted); outline-offset: -1px; }
+.card[data-presentation=management] button:disabled { cursor: default; opacity: .55; }
+.card[data-presentation=management] .workerToggle svg:last-child { margin-left: auto; }
+.card[data-presentation=management] .prompt { box-sizing: border-box; margin: 0 5px; padding: 7px; border: 0; background: var(--shell-hover); border-radius: 5px; }
+.card[data-presentation=management] .prompt p { margin: 0; font: inherit; line-height: 1.6; white-space: pre-wrap; }
+.card[data-presentation=management] :is(.handoff, .queueControls, .workActions, details) { padding: 7px 9px; }
+.card[data-presentation=management] details summary { cursor: pointer; }
+.card[data-presentation=management] .confirmCloseButton, .card[data-presentation=management] .closeWorkButton:hover { color: var(--status-danger); }
+
+.quickAnswers { display: flex; flex-wrap: wrap; gap: 6px; }
+.quickAnswers button { font-size: 12px; padding: 3px 10px; min-height: 26px; color: var(--shell-text); border: 1px solid var(--shell-border); border-radius: 6px; background: transparent; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+.quickAnswers button:hover { background: color-mix(in srgb,var(--shell-text) 13%,transparent); }
+.question:not([data-inline]) :is(.quickAnswers button[aria-pressed=true], button[type=submit]:not(:disabled)) {
+  background: var(--wf-accent, var(--shell-text)); color: var(--shell-canvas); border-color: transparent;
+}
+.question[data-inline] { padding: 0; border: 0; }
+.question[data-inline] > p { margin: 0; font-weight: normal; }
+.question[data-inline] .quickAnswers button { padding: 4px 9px; border-color: transparent; font-weight: 400; }
+.question[data-inline] .quickAnswers button[aria-pressed=true] {
+  border-color: var(--shell-border); color: var(--shell-text); font-weight: 500;
+  background: linear-gradient(135deg,var(--shell-hover),color-mix(in srgb,var(--shell-text) 9%,transparent));
+}
+.question[data-inline] .answerActions { color: var(--shell-muted); font-weight: normal; }
+.question[data-inline] .answerTargets label { font-weight: 400; }
+.question[data-inline] .answerTargets label:has(:checked) { color: var(--shell-text); }
+:global([data-worker-management][data-recovery]) .card[data-presentation=management] button {
+  --highlight: var(--chart-purple);
+  min-height: 36px; border-radius: 9px; font-size: 13px; color: var(--shell-text);
+}
+:global([data-worker-management][data-recovery]) .card[data-presentation=management] button:is(:hover,:focus-visible):enabled {
+  background: radial-gradient(ellipse at top left,color-mix(in srgb,var(--highlight) 14%,transparent),transparent 96%),var(--shell-hover);
+  box-shadow: inset 0 0 0 1px var(--shell-border-soft);
+}
+:global([data-worker-management][data-recovery]) .card button:is(:hover,:focus-visible) > svg { color: var(--highlight); }
+:global([data-worker-management][data-recovery]) .card button:focus-visible { outline: 2px solid var(--highlight); outline-offset: 0; }
+:global([data-worker-management][data-recovery]) .card button > svg + svg { margin-inline-start: auto; opacity: 0; }
+:global([data-worker-management][data-recovery]) .card button:is(:hover,:focus-visible) > svg + svg { opacity: 1; }
+:global([data-worker-management][data-recovery]) .card[data-presentation=management] button:is(.closeWorkButton,.confirmCloseButton):is(:hover,:focus-visible) {
+  --highlight: var(--status-danger); color: var(--highlight);
+}
+@media (prefers-reduced-motion: no-preference) {
+  :global([data-worker-management][data-recovery]) .card button { transition: color .15s, box-shadow .16s, transform .12s; }
+  :global([data-worker-management][data-recovery]) .card button:enabled:active { transform: scale(.98); }
+}

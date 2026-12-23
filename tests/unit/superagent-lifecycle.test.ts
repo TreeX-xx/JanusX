@@ -21,9 +21,11 @@ async function fixture() {
   const mcpEntry = join(f.root, 'worker-mcp.js'); await writeFile(mcpEntry, '')
   const clock = { now: 1000, idleMs: WORKER_IDLE_MS, backend: 'codex' as 'codex' | 'claude' }
   const recovery = { terminate: vi.fn(async (_tree: Array<{ pid: number; started: string }>) => {}), reboot: vi.fn(async (_after: number) => { throw new Error('Previous execution stop is unconfirmed; restart Windows') }) }
+  // Worktree bindings survive a restart, live process leases do not.
+  const bindings = new Map<string, any>()
   const runtime = (store: SuperAgentStore = f.store, lifecycle?: SuperAgentLifecycleStore) => {
     let guard: () => Promise<readonly string[]> = async () => []
-    const leases = new Map<string, SuperAgentEnvironmentLease>(), bindings = new Map<string, any>(), engines: ManagedEngineFixture[] = []
+    const leases = new Map<string, SuperAgentEnvironmentLease>(), engines: ManagedEngineFixture[] = []
     const environment = {
       store: { snapshot: async () => ({ environments: [...bindings.values()], operations: [] }) },
       setExecutionGuard: (read: typeof guard) => { guard = read },
@@ -65,6 +67,46 @@ async function fixture() {
 }
 
 describe('P6 resident lifecycle and explicit recovery', () => {
+  it.each(['failure', 'question'] as const)('preserves a completed %s report across quit without replay', async kind => {
+    const f = await fixture(), r = f.runtime(), work = await r.create(), engine = await r.start(work)
+    const reportId = randomUUID()
+    await engine.tool('report_work', { reportId, kind, summary: 'Check pending', text: 'Verification requires a browser.' })
+    engine.end()
+    await expect.poll(async () => (await r.service.scheduleSnapshot(workspace.workspaceId)).entries[0].status).toBe('idle')
+    await r.service.close()
+    const reopened = f.runtime(f.createStore().store)
+    const schedule = await reopened.service.scheduleSnapshot(workspace.workspaceId)
+    expect(schedule.occupied).toBe(0)
+    expect(schedule.entries[0]).toMatchObject({ status: 'idle' })
+    expect(reopened.current(work.id)).toMatchObject({ restored: true, stopConfirmed: true, phase: 'idle', report: { id: reportId, kind } })
+    expect(reopened.engines).toHaveLength(0)
+    if (kind === 'failure') {
+      const retry = { ...submission('Retry only the missing check'), workId: work.id }
+      await reopened.service.continueWorker(retry)
+      await reopened.service.continueWorker(retry)
+      await expect.poll(() => reopened.current(work.id).phase).toBe('running')
+      expect(reopened.engines).toHaveLength(1)
+      expect(reopened.engines[0].options?.threadId).toBe(engine.state.threadId)
+    }
+  })
+
+  it.each([true, false])('repairs a legacy interruption only with a matching completed turn (%s)', async completed => {
+    const f = await fixture(), r = f.runtime(), work = await r.create(), engine = await r.start(work)
+    await engine.tool('report_work', { reportId: randomUUID(), kind: 'failure', summary: 'Blocked', text: 'Check unavailable' })
+    if (completed) engine.end()
+    await expect.poll(async () => (await r.service.scheduleSnapshot(workspace.workspaceId)).entries[0].status).toBe(completed ? 'idle' : 'running')
+    await r.service.close()
+    const path = join(f.root, 'lifecycle.json')
+    const saved = JSON.parse(await readFile(path, 'utf8'))
+    saved.entries[0].phase = 'interrupted'
+    await writeFile(path, JSON.stringify(saved))
+    const reopened = f.runtime(f.createStore().store)
+    const schedule = await reopened.service.scheduleSnapshot(workspace.workspaceId)
+    expect(reopened.current(work.id).phase).toBe(completed ? 'idle' : 'interrupted')
+    expect(schedule.entries[0].status).toBe(completed ? 'idle' : 'interrupted')
+    expect(reopened.engines).toHaveLength(0)
+  })
+
   it('preserves native exit diagnostics across failed close and releases capacity after an explicit stop retry', async () => {
     const f = await fixture(), r = f.runtime(), work = await r.create(), engine = await r.start(work)
     engine.exit = vi.fn().mockRejectedValue(new Error('Owned descendant still running'))
@@ -411,6 +453,51 @@ describe('P6 resident lifecycle and explicit recovery', () => {
     expect(r.current(work.id)).toMatchObject({ phase: 'ready', idleSince })
     f.clock.now += WORKER_IDLE_MS; await r.workers.sweep()
     expect(r.current(work.id)).toBeUndefined()
+  })
+
+  it('recovers an archived Worker after restart once, without delivering cancelled or already completed input', async () => {
+    const f = await fixture(), r = f.runtime(), work = await r.create(), first = await r.start(work)
+    await r.ready(work.id, first)
+    const thread = first.state.threadId!
+    const nativeStart = ManagedEngineFixture.prototype.startManaged
+    const start = vi.spyOn(ManagedEngineFixture.prototype, 'startManaged')
+    const refusal = new Error(`session ${thread} is archived. Run \`codex unarchive ${thread}\` to unarchive it first.`)
+    start.mockRejectedValueOnce(refusal).mockRejectedValueOnce(refusal)
+    await r.service.continueWorker({ ...submission('Withdraw this request'), workId: work.id })
+    await expect.poll(() => r.current(work.id)?.phase).toBe('failed')
+    const revision = async () => (await r.store.workDetail(work.workspaceId, work.id)).work.revision
+    await r.service.controlWork({ workspaceId: work.workspaceId, conversationId: submission().conversationId,
+      workId: work.id, action: 'close', expectedRevision: await revision() })
+    const { input } = await r.service.submitInput(submission('Pending correction'))
+    await r.service.routeDecision(work.workspaceId, { inputId: input.id, action: 'reopen', workId: work.id, expectedRevision: await revision() })
+    await expect.poll(() => start.mock.calls.length).toBe(2)
+    await expect.poll(() => r.current(work.id)?.stopConfirmed).toBe(true)
+    await r.service.close()
+    const reopened = f.runtime(f.createStore().store)
+    await reopened.service.scheduleSnapshot(work.workspaceId)
+    expect(reopened.engines).toHaveLength(0)
+    expect(reopened.current(work.id)).toMatchObject({ phase: 'failed', restored: true, stopConfirmed: true })
+    start.mockImplementationOnce(async function (options) {
+      expect(options.threadId).toBe(thread)
+      await options.onMissingThread!()
+      return nativeStart.call(this, { ...options, threadId: undefined })
+    })
+    const retry = { ...submission('Continue in a new session'), workId: work.id }
+    await reopened.service.continueWorker(retry)
+    await reopened.service.continueWorker(retry)
+    await expect.poll(() => reopened.current(work.id)?.phase).toBe('running')
+    expect(reopened.current(work.id)?.recovery).toBe('rebuilt')
+    expect(reopened.engines).toHaveLength(1)
+    const engine = reopened.engines[0]
+    expect(engine.state.threadId).not.toBe(thread)
+    expect(engine.inputs).toHaveLength(1)
+    expect(engine.inputs[0].text).toContain('Pending correction')
+    expect(engine.inputs[0].text).not.toContain('Withdraw this request')
+    await expect.poll(async () => (await reopened.store.workDetail(work.workspaceId, work.id)).deliveries.map(d => d.status))
+      .toEqual(['delivered', 'cancelled', 'delivered', 'delivered'])
+    const detail = await reopened.store.workDetail(work.workspaceId, work.id)
+    expect(detail.deliveries[0].executionId).toBe(detail.executions[0].id)
+    expect(detail.executions.at(-1)?.providerSessionId).toBe(engine.state.threadId)
   })
 
   it.each(['input', 'report'] as const)('checks the saved %s original before authorizing missing-history reconstruction', async kind => {

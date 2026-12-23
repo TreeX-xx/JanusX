@@ -1,0 +1,846 @@
+diff --git a/janus-agent/dist/superagent/context.d.ts b/janus-agent/dist/superagent/context.d.ts
+index 4901f4f..4d6520c 100644
+--- a/janus-agent/dist/superagent/context.d.ts
++++ b/janus-agent/dist/superagent/context.d.ts
+@@ -342,6 +342,8 @@ export declare class SuperAgentContext {
+             interpreted: boolean;
+             availableAtLatestReport: boolean;
+             delivery: import("./contracts/superagent.js").SuperAgentDelivery | undefined;
++            supersededByInputId?: string;
++            sharedRequirement?: { workId: string; reportId: string };
+             original: {
+                 status: "available" | "context-pressure";
+                 resource: SuperAgentResource;
+diff --git a/janus-agent/dist/superagent/context.js b/janus-agent/dist/superagent/context.js
+index b290dc2..e7764f9 100644
+--- a/janus-agent/dist/superagent/context.js
++++ b/janus-agent/dist/superagent/context.js
+@@ -135,10 +135,18 @@ export class SuperAgentContext {
+             coverageTruncated: (latest.availableInputIds?.length ?? 0) > 20 };
+         const pending = detail.inputs.filter(row => !covered.has(row.id) && detail.deliveries.find(delivery => delivery.inputId === row.id)?.status !== 'cancelled');
+         const selectedInputs = dispatch ? pending : [...detail.inputs].reverse();
++        const superseded = new Map((detail.work.questionResponses ?? []).flatMap(response => {
++            const replaced = detail.inputs.find(row => row.id === response.inputId)?.answerTo?.replacesInputId;
++            return replaced ? [[replaced, response.inputId]] : [];
++        }));
+         const inputs = await Promise.all(selectedInputs.slice(offset, dispatch ? undefined : offset + 20).map(async (input) => ({
+             id: input.id, sequence: input.sequence, conversationId: input.conversationId, receivedAt: input.receivedAt, ...ref(input.resourceId),
+             interpreted: covered.has(input.id), availableAtLatestReport: latest?.availableInputIds?.includes(input.id) ?? false,
+             delivery: detail.deliveries.find(row => row.inputId === input.id),
++            ...(superseded.has(input.id) ? { supersededByInputId: superseded.get(input.id) } : {}),
++            ...(assignment?.requirementInputIds?.includes(input.id) ? {
++                sharedRequirement: { workId: input.answerTo.workId, reportId: input.answerTo.reportId },
++            } : {}),
+             original: await this.read(workspaceId, { resourceId: input.resourceId }, 0, workId),
+         })));
+         const environments = await this.environments?.store.snapshot(workspaceId);
+diff --git a/janus-agent/dist/superagent/contracts/superagent-worker.d.ts b/janus-agent/dist/superagent/contracts/superagent-worker.d.ts
+index 599708e..16a7999 100644
+--- a/janus-agent/dist/superagent/contracts/superagent-worker.d.ts
++++ b/janus-agent/dist/superagent/contracts/superagent-worker.d.ts
+@@ -82,6 +82,10 @@ export interface SuperAgentAppendInput extends SuperAgentSubmitInput {
+ export interface SuperAgentContinueInput extends SuperAgentSubmitInput {
+     workId: string;
+     replyToReportId?: string;
++    /** Explicit recipients of this answer in the same workflow run. */
++    shareWithWorkIds?: string[];
++    /** Explicit replacement of a prior answer shared with exactly these recipients. */
++    replacesInputId?: string;
+ }
+ export interface SuperAgentNativeLog {
+     text: string;
+diff --git a/janus-agent/dist/superagent/contracts/superagent-workflow.d.ts b/janus-agent/dist/superagent/contracts/superagent-workflow.d.ts
+index 70aa682..041291a 100644
+--- a/janus-agent/dist/superagent/contracts/superagent-workflow.d.ts
++++ b/janus-agent/dist/superagent/contracts/superagent-workflow.d.ts
+@@ -1,5 +1,6 @@
+ import type { WorkerBackend } from './superagent.js';
+ import type { SuperAgentEnvironmentSelection } from './superagent-environment.js';
++export declare function verificationTargets(nodes: SuperAgentWorkflowNode[], workId: string): Array<SuperAgentWorkflowNode & { workId: string }>;
+ export interface SuperAgentWorkflowNodePlan {
+     key: string;
+     role: 'develop' | 'test' | 'other';
+diff --git a/janus-agent/dist/superagent/contracts/superagent-workflow.js b/janus-agent/dist/superagent/contracts/superagent-workflow.js
+index cb0ff5c..8d105ed 100644
+--- a/janus-agent/dist/superagent/contracts/superagent-workflow.js
++++ b/janus-agent/dist/superagent/contracts/superagent-workflow.js
+@@ -1 +1,13 @@
+-export {};
++/** Only downstream verification steps in this run may receive an explicit answer. */
++export function verificationTargets(nodes, workId) {
++    const source = nodes.find(node => node.workId === workId);
++    if (!source) return [];
++    const reached = new Set([source.key]);
++    for (let size = 0; size !== reached.size;) {
++        size = reached.size;
++        for (const node of nodes)
++            if (node.dependencies.some(key => reached.has(key)))
++                reached.add(node.key);
++    }
++    return nodes.filter(node => node !== source && node.workId && node.role === 'test' && reached.has(node.key));
++}
+diff --git a/janus-agent/dist/superagent/contracts/superagent.d.ts b/janus-agent/dist/superagent/contracts/superagent.d.ts
+index f72e50f..59ed783 100644
+--- a/janus-agent/dist/superagent/contracts/superagent.d.ts
++++ b/janus-agent/dist/superagent/contracts/superagent.d.ts
+@@ -12,6 +12,8 @@ export interface SuperAgentResource {
+     createdAt: number;
+ }
+ export interface SuperAgentInput extends SuperAgentWorkspace {
++    /** Host-bound response. Its original is private unless this verification step was selected. */
++    answerTo?: { workId: string; reportId: string; shareWithWorkIds?: string[]; replacesInputId?: string };
+     id: string;
+     eventId: string;
+     conversationId: string;
+@@ -46,6 +48,8 @@ export interface SuperAgentWork extends SuperAgentWorkspace {
+     workerBackend?: WorkerBackend;
+     /** Background grants reading, never execution of historical inputs. */
+     assignment?: Omit<SuperAgentDispatchContext, 'withdrawConstraints'> & {
++        /** Original inputs required on this dispatch, including verification and repair. */
++        requirementInputIds?: string[];
+         revision: number;
+         inputId: string;
+         outcomeInputId?: string;
+@@ -162,4 +166,5 @@ export interface SuperAgentResourceContent {
+ }
+ /** A report body stays immutable; answer receipts live on the work. */
+ export declare function pendingReportQuestion(work: SuperAgentWork, reports?: SuperAgentReport[]): SuperAgentReport | undefined;
++export declare function activeSharedAnswers(work: SuperAgentWork, inputs: SuperAgentInput[]): SuperAgentInput[];
+ //# sourceMappingURL=superagent.d.ts.map
+\ No newline at end of file
+diff --git a/janus-agent/dist/superagent/contracts/superagent.js b/janus-agent/dist/superagent/contracts/superagent.js
+index d4b517a..91a6ca5 100644
+--- a/janus-agent/dist/superagent/contracts/superagent.js
++++ b/janus-agent/dist/superagent/contracts/superagent.js
+@@ -5,3 +5,10 @@ export function pendingReportQuestion(work, reports = []) {
+     const report = reports.find(row => row.id === work.latestReportId && row.executionId === work.latestExecutionId && row.kind === 'question');
+     return report && !work.questionResponses?.some(row => row.reportId === report.id) ? report : undefined;
+ }
++/** Only committed responses can supersede a requirement. Keep older originals for audit. */
++export function activeSharedAnswers(work, inputs) {
++    const receipts = new Set(work.questionResponses?.map(row => row.inputId));
++    const answers = inputs.filter(row => receipts.has(row.id) && row.answerTo?.workId === work.id && row.answerTo.shareWithWorkIds?.length);
++    const replaced = new Set(answers.map(row => row.answerTo.replacesInputId));
++    return answers.filter(row => !replaced.has(row.id));
++}
+diff --git a/janus-agent/dist/superagent/scheduler.d.ts b/janus-agent/dist/superagent/scheduler.d.ts
+index 16f2a18..f16b02e 100644
+--- a/janus-agent/dist/superagent/scheduler.d.ts
++++ b/janus-agent/dist/superagent/scheduler.d.ts
+@@ -24,6 +24,7 @@ export declare class SuperAgentScheduler {
+     private checks;
+     readonly readCheckpoint: typeof workflowCheckpoint;
+     constructor(store: SuperAgentStore, workers: SuperAgentWorkers, ledger?: SuperAgentSchedulingStore, readCheckpoint?: typeof workflowCheckpoint);
++    private queueContinuation;
+     subscribe(listener: (workspaceId: string) => void): () => void;
+     setAdmissionGuard(guard: (workspaceId: string, workId: string, launching: boolean) => Promise<boolean | { path: string; sha256: string }>): void;
+     isSettling(workId: string): boolean;
+diff --git a/janus-agent/dist/superagent/scheduler.js b/janus-agent/dist/superagent/scheduler.js
+index 7c3ecc7..ef518bc 100644
+--- a/janus-agent/dist/superagent/scheduler.js
++++ b/janus-agent/dist/superagent/scheduler.js
+@@ -29,12 +29,43 @@ export class SuperAgentScheduler {
+         this.unsubscribe = workers.subscribe(snapshot => {
+             void this.queue.run(() => this.observe(snapshot)).catch(error => this.failedPersistence(error));
+         });
+-        workers.setContinuation(async (workspaceId, workId) => {
+-            const detail = await store.workDetail(workspaceId, workId);
+-            const pending = detail.deliveries.filter(row => row.status === 'pending').at(-1);
+-            if (pending && detail.work.closedAt === null)
+-                await this.request(workspaceId, workId, pending.inputId);
+-        });
++        workers.setContinuation((...args) => this.queue.run(() => this.queueContinuation(...args)));
++    }
++    // weave:agent-superagent-handoff. Save the next admission BEFORE stopping the
++    // old execution. A queued row retains its FIFO position and previous execution
++    // identity until confirmed exit. Restored rows still require explicit resume.
++    async queueContinuation(workspaceId, workId, executionId, inputId) {
++        this.available();
++        const detail = await this.store.workDetail(workspaceId, workId);
++        const entry = (await this.ledger.snapshot()).entries.find(row => row.workspaceId === workspaceId && row.workId === workId);
++        const native = this.workers.snapshots(workspaceId).find(row => row.workId === workId);
++        if (!entry || this.cancelled.has(workId) || !this.occupied.has(workId) || this.settling.has(workId)
++            || entry.executionId !== executionId || entry.inputId !== inputId || !['running', 'idle', 'waiting'].includes(entry.status)
++            || native?.executionId !== executionId || native.phase !== 'idle' || native.stopConfirmed || native.restored
++            || detail.work.closedAt !== null || detail.work.latestExecutionId !== executionId
++            || !detail.deliveries.some(row => row.inputId === inputId && row.status === 'pending'))
++            return false;
++        const answer = detail.work.questionResponses?.find(row => row.inputId === inputId);
++        if (detail.deliveries.some(row => row.status === 'unknown') || (answer && !detail.reports.some(row =>
++            row.id === answer.reportId && row.kind === 'question' && row.executionId === executionId))) {
++            await this.diagnostic(workspaceId, workId, 'Cannot continue an uncertain delivery or a question from a different execution.');
++            return false;
++        }
++        try {
++            await this.ledger.change(data => {
++                const row = data.entries.find(item => item.workId === workId);
++                row.status = 'queued';
++                row.expectedRevision = detail.work.revision;
++                row.queueVersion = (row.queueVersion ?? 0) + 1;
++                row.queuedAt = row.updatedAt = Date.now();
++            });
++        }
++        catch (error) {
++            this.failedPersistence(error);
++            throw error;
++        }
++        this.publish(workspaceId);
++        return true;
+     }
+     subscribe(listener) { this.listeners.add(listener); return () => this.listeners.delete(listener); }
+     setAdmissionGuard(guard) { this.admissionGuard = guard; }
+@@ -205,12 +236,16 @@ export class SuperAgentScheduler {
+                 && (!this.admissionGuard || await this.admissionGuard(workspaceId, workId, false));
+             const retain = previous && (['queued', 'paused', 'awaiting-approval'].includes(previous.status) || this.occupied.has(workId));
+             const paused = Boolean(retain && previous.paused);
++            // A later supplement can replace the queued input while the old process
++            // exits. Keep its identity so a failed shutdown still blocks admission.
++            const draining = native && !native.stopConfirmed && this.occupied.has(workId)
++                && previous?.status === 'queued' && previous.executionId === native.executionId;
+             const entry = { workspaceId, workId, inputId, conversationId: input.conversationId,
+                 expectedRevision: detail.work.revision, order: retain ? previous.order : data.nextOrder,
+                 priority: previous?.priority ?? 'normal', queueVersion: (previous?.queueVersion ?? 0) + 1, paused,
+                 queuedAt: retain && previous.status === 'queued' ? previous.queuedAt ?? Date.now() : Date.now(),
+                 status: operationId ? 'awaiting-approval' : live ? native.phase : paused ? 'paused' : 'queued', operationId,
+-                executionId: live ? native.executionId : undefined, updatedAt: Date.now() };
++                executionId: live || draining ? native.executionId : undefined, updatedAt: Date.now() };
+             await this.ledger.change(draft => {
+                 if (!retain)
+                     entry.order = draft.nextOrder++;
+@@ -482,15 +517,13 @@ export class SuperAgentScheduler {
+             });
+             this.publish(native.workspaceId);
+         }
+-        if (native.stopConfirmed && !this.settling.has(native.workId)) {
+-            const pending = native.phase === 'stopped' && !this.cancelled.has(native.workId)
+-                ? (await this.store.workDetail(native.workspaceId, native.workId)).deliveries.some(row => row.status === 'pending') : false;
+-            // dispatchPending is handing an existing supplement to a new native execution; retain its slot until admission.
+-            if (!pending && this.occupied.delete(native.workId))
+-                this.publish(native.workspaceId);
+-        }
++        if (native.stopConfirmed && !this.settling.has(native.workId) && this.occupied.delete(native.workId))
++            this.publish(native.workspaceId);
++        // An unconfirmed or failed shutdown must invalidate even a saved handoff.
++        const failedHandoff = entry.status === 'queued' && entry.executionId === native.executionId
++            && ['failed', 'interrupted'].includes(native.phase);
+         // A new queued input and explicit user controls outrank late native events.
+-        if (!this.cancelled.has(native.workId) && !['queued', 'paused', 'cancelled', 'awaiting-approval', 'blocked', 'closed', 'interrupted'].includes(entry.status)) {
++        if (!this.cancelled.has(native.workId) && (failedHandoff || !['queued', 'paused', 'cancelled', 'awaiting-approval', 'blocked', 'closed', 'interrupted'].includes(entry.status))) {
+             if (entry.status !== native.phase || entry.executionId !== native.executionId || entry.diagnostic !== native.diagnostic) {
+                 await this.ledger.change(draft => {
+                     const row = draft.entries.find(item => item.workId === native.workId);
+diff --git a/janus-agent/dist/superagent/schema.js b/janus-agent/dist/superagent/schema.js
+index f508d72..fde710b 100644
+--- a/janus-agent/dist/superagent/schema.js
++++ b/janus-agent/dist/superagent/schema.js
+@@ -10,6 +10,7 @@ const resourceSchema = z.object({
+     bytes: z.number().int().nonnegative().safe(), createdAt: timestamp,
+ }).strict();
+ const inputSchema = workspaceSchema.extend({
++    answerTo: z.object({ workId: uuid, reportId: identity, shareWithWorkIds: z.array(uuid).min(1).max(8).optional(), replacesInputId: uuid.optional() }).strict().optional(),
+     id: uuid, eventId: identity, conversationId: identity, sequence: z.number().int().positive().safe(),
+     resourceId: uuid, receivedAt: timestamp, status: z.enum(['received', 'routed', 'handled']),
+ }).strict();
+@@ -37,6 +38,7 @@ export const dispatchContextSchema = z.object({ goal: text, constraints: z.array
+ const workSchema = workspaceSchema.extend({
+     workerBackend: z.enum(['codex', 'claude']).optional(),
+     assignment: dispatchContextSchema.extend({ revision: z.number().int().positive().safe(), inputId: uuid, outcomeInputId: uuid.optional(),
++        requirementInputIds: z.array(uuid).optional(),
+         withdrawConstraints: z.array(z.object({ text, sourceQuote: text, inputId: uuid.optional() }).strict()).optional() }).optional(),
+     questionResponses: z.array(z.object({ reportId: identity, inputId: uuid }).strict()).optional(),
+     review: reviewSchema.optional(), repairRound: z.number().int().min(0).max(1).optional(),
+@@ -93,8 +95,28 @@ export function parseDocument(value) {
+         if (resource?.kind !== kind)
+             throw new Error('Invalid resource kind');
+     };
+-    for (const row of data.inputs)
++    for (const row of data.inputs) {
+         body(row, 'input');
++        if (!row.answerTo) continue;
++        const owner = works.get(row.answerTo.workId), report = reports.get(row.answerTo.reportId);
++        sameScope(row, owner);
++        sameScope(row, report);
++        if (report.workId !== owner.id || report.kind !== 'question' || inputs.get(owner.sourceInputId)?.conversationId !== row.conversationId)
++            throw new Error('Invalid question origin');
++        if (row.answerTo.replacesInputId) {
++            const previous = inputs.get(row.answerTo.replacesInputId);
++            if (!previous || previous.sequence >= row.sequence || previous.answerTo?.workId !== owner.id
++                || !previous.answerTo.shareWithWorkIds?.length || !owner.questionResponses?.some(item => item.inputId === previous.id)
++                || JSON.stringify(previous.answerTo.shareWithWorkIds) !== JSON.stringify(row.answerTo.shareWithWorkIds))
++                throw new Error('Invalid shared answer replacement');
++        }
++        for (const id of row.answerTo.shareWithWorkIds ?? []) {
++            const target = works.get(id);
++            sameScope(row, target);
++            if (id === owner.id || owner.sourceInputId !== target.sourceInputId || owner.creationId.split(':')[0] !== target.creationId.split(':')[0])
++                throw new Error('Invalid verification target');
++        }
++    }
+     for (const row of data.works) {
+         sameScope(row, inputs.get(row.sourceInputId));
+         if (row.review) {
+@@ -104,8 +126,20 @@ export function parseDocument(value) {
+                 throw new Error('Invalid review reference');
+         }
+         if (row.assignment)
+-            for (const id of [row.assignment.inputId, ...row.assignment.backgroundInputIds])
++            for (const id of [row.assignment.inputId, ...row.assignment.backgroundInputIds]) {
+                 sameScope(row, inputs.get(id));
++                const answer = inputs.get(id).answerTo;
++                if (answer && answer.workId !== row.id && !row.assignment.requirementInputIds?.includes(id))
++                    throw new Error('Answer is outside the assigned work');
++            }
++        for (const id of row.assignment?.requirementInputIds ?? []) {
++            const original = inputs.get(id), answer = original?.answerTo;
++            sameScope(row, original);
++            if (!answer?.shareWithWorkIds?.length || !row.assignment.backgroundInputIds.includes(id)
++                || !(answer.workId === row.id || answer.shareWithWorkIds.includes(row.id))
++                || !works.get(answer.workId)?.questionResponses?.some(response => response.inputId === id && response.reportId === answer.reportId))
++                throw new Error('Invalid shared requirement');
++        }
+         if (row.assignment?.outcomeInputId)
+             sameScope(row, inputs.get(row.assignment.outcomeInputId));
+         for (const removal of row.assignment?.withdrawConstraints ?? [])
+@@ -128,7 +162,8 @@ export function parseDocument(value) {
+             const report = reports.get(response.reportId);
+             sameScope(row, report);
+             sameScope(row, inputs.get(response.inputId));
+-            if (report?.workId !== row.id || report.kind !== 'question')
++            const bound = inputs.get(response.inputId).answerTo;
++            if (report?.workId !== row.id || report.kind !== 'question' || (bound && (bound.workId !== row.id || bound.reportId !== report.id)))
+                 throw new Error('Invalid question response');
+         }
+         for (const target of [row.latestExecutionId ? executions.get(row.latestExecutionId) : null, row.latestReportId ? reports.get(row.latestReportId) : null]) {
+@@ -144,6 +179,9 @@ export function parseDocument(value) {
+     for (const row of data.deliveries) {
+         sameScope(row, works.get(row.workId));
+         sameScope(row, inputs.get(row.inputId));
++        const answer = inputs.get(row.inputId).answerTo;
++        if (answer && answer.workId !== row.workId)
++            throw new Error('Answer must be delivered to its original work');
+         if (row.executionId) {
+             const execution = executions.get(row.executionId);
+             sameScope(row, execution);
+diff --git a/janus-agent/dist/superagent/service.d.ts b/janus-agent/dist/superagent/service.d.ts
+index 08c76f7..02dc55e 100644
+--- a/janus-agent/dist/superagent/service.d.ts
++++ b/janus-agent/dist/superagent/service.d.ts
+@@ -339,6 +339,8 @@ export declare class SuperAgentService {
+             interpreted: boolean;
+             availableAtLatestReport: boolean;
+             delivery: import("./contracts/superagent.js").SuperAgentDelivery | undefined;
++            supersededByInputId?: string;
++            sharedRequirement?: { workId: string; reportId: string };
+             original: {
+                 status: "available" | "context-pressure";
+                 resource: import("./contracts/superagent.js").SuperAgentResource;
+@@ -658,6 +660,8 @@ export declare class SuperAgentService {
+             interpreted: boolean;
+             availableAtLatestReport: boolean;
+             delivery: import("./contracts/superagent.js").SuperAgentDelivery | undefined;
++            supersededByInputId?: string;
++            sharedRequirement?: { workId: string; reportId: string };
+             original: {
+                 status: "available" | "context-pressure";
+                 resource: import("./contracts/superagent.js").SuperAgentResource;
+@@ -970,6 +974,8 @@ export declare class SuperAgentService {
+             interpreted: boolean;
+             availableAtLatestReport: boolean;
+             delivery: import("./contracts/superagent.js").SuperAgentDelivery | undefined;
++            supersededByInputId?: string;
++            sharedRequirement?: { workId: string; reportId: string };
+             original: {
+                 status: "available" | "context-pressure";
+                 resource: import("./contracts/superagent.js").SuperAgentResource;
+diff --git a/janus-agent/dist/superagent/service.js b/janus-agent/dist/superagent/service.js
+index 351434e..1572940 100644
+--- a/janus-agent/dist/superagent/service.js
++++ b/janus-agent/dist/superagent/service.js
+@@ -12,6 +12,12 @@ import { queueControlSchema } from './scheduling-store.js';
+ import { SuperAgentContext } from './context.js';
+ import { SuperAgentWorkflows } from './workflows.js';
+ import { workflowControlSchema } from './workflow-store.js';
++import { verificationTargets } from './contracts/superagent-workflow.js';
++const continueSchema = submitInputSchema.extend({
++    workId: z.string().uuid(), replyToReportId: identity.optional(),
++    shareWithWorkIds: z.array(z.string().uuid()).min(1).max(8).optional(),
++    replacesInputId: z.string().uuid().optional(),
++});
+ const routeSchema = z.discriminatedUnion('action', [
+     z.object({ inputId: z.string().uuid(), action: z.literal('new'), key: z.string().regex(/^[a-zA-Z0-9_-]{1,80}$/),
+         workerBackend: z.enum(['codex', 'claude']).optional(), title: z.string().trim().min(1).max(160), goal: z.string().trim().min(1).max(20_000), context: dispatchContextSchema.optional(), replyToReportId: identity.optional(), environmentSelection: environmentSelectionSchema.optional() }).strict(),
+@@ -293,10 +299,29 @@ export class SuperAgentService {
+         return this.workers.snapshots(input.workspaceId).find(row => row.workId === input.workId);
+     }
+     async continueWorker(value) {
+-        const { workId, replyToReportId, ...inputValue } = value;
+-        const input = submitInputSchema.parse(inputValue);
++        const { workId, replyToReportId, shareWithWorkIds, replacesInputId, ...input } = continueSchema.parse(value);
+         const detail = await this.workDetail(input.workspaceId, workId);
+-        const receipt = await this.submitInput(input);
++        if (replacesInputId && !shareWithWorkIds)
++            throw new Error('Specify the verification steps for this replacement');
++        if (shareWithWorkIds) {
++            if (!replyToReportId || new Set(shareWithWorkIds).size !== shareWithWorkIds.length)
++                throw new Error('Sharing requires a question and distinct verification steps');
++            const flow = (await this.workflowSnapshot(input.workspaceId)).workflows.find(row => row.nodes.some(node => node.workId === workId));
++            const eligible = flow && verificationTargets(flow.nodes, workId);
++            if (!eligible || !shareWithWorkIds.every(id => eligible.some(node => node.workId === id)))
++                throw new Error('Recipient is not a downstream verification step in this workflow');
++            shareWithWorkIds.sort();
++        }
++        // Only a direct answer may choose recipients. The coordinator route schema
++        // never exposes this option. Bind even an unprocessed input to its question.
++        if (replyToReportId)
++            await this.scheduler?.initialize();
++        const receipt = replyToReportId
++            ? await this.store.receiveInput(await this.workspace(input.workspaceId), input, {
++                workId, reportId: replyToReportId, ...(shareWithWorkIds ? { shareWithWorkIds } : {}),
++                ...(replacesInputId ? { replacesInputId } : {}),
++            })
++            : await this.submitInput(input);
+         await this.routeDecision(input.workspaceId, { inputId: receipt.input.id, action: 'continue', workId, expectedRevision: detail.work.revision, replyToReportId });
+         const updated = await this.workDetail(input.workspaceId, workId);
+         const environments = await this.environmentSnapshot(input.workspaceId);
+@@ -370,6 +395,8 @@ export class SuperAgentService {
+             const records = await this.store.snapshot(workspaceId), source = records.inputs.find(row => row.id === decision.inputId);
+             if (!source)
+                 throw new Error('Input does not belong to this workspace');
++            if (source.answerTo && (decision.action !== 'continue' || source.answerTo.workId !== decision.workId || source.answerTo.reportId !== decision.replyToReportId))
++                throw new Error('Answer belongs to a different work or question');
+             if (decision.action === 'stop-all')
+                 return this.stopAll(workspaceId, source.id, source.sequence, decision.scope);
+             const target = decision.action === 'new' ? decision.key : decision.workId;
+@@ -432,11 +459,15 @@ export class SuperAgentService {
+                     await this.scheduler.cancel(workspaceId, work.id, decision.action === 'close');
+                 else {
+                     // Include recent same-conversation originals as reading context, not historical execution requests.
+-                    const recent = records.inputs.filter(row => row.conversationId === source.conversationId && row.sequence < source.sequence).slice(-4);
++                    const privateInputs = new Set(records.works.filter(row => row.id !== work.id)
++                        .flatMap(row => (row.questionResponses ?? []).map(answer => answer.inputId)));
++                    const related = records.inputs.filter(row => row.conversationId === source.conversationId && row.sequence < source.sequence
++                        && !privateInputs.has(row.id) && (!row.answerTo || row.answerTo.workId === work.id));
++                    const recent = related.slice(-4);
+                     const question = decision.replyToReportId && records.reports.find(row => row.id === decision.replyToReportId && row.workId === work.id);
+                     const anchor = question && records.inputs.filter(row => question.availableInputIds?.includes(row.id) && row.conversationId === source.conversationId).at(-1);
+                     if (anchor)
+-                        recent.push(...records.inputs.filter(row => row.conversationId === source.conversationId && row.sequence <= anchor.sequence).slice(-5));
++                        recent.push(...related.filter(row => row.sequence <= anchor.sequence).slice(-5));
+                     const prior = work.assignment;
+                     const interpretation = await this.context.interpretation(workspaceId, work.id);
+                     const context = decision.context ?? { goal: prior?.goal ?? interpretation?.goal.text ?? work.goal,
+diff --git a/janus-agent/dist/superagent/store.d.ts b/janus-agent/dist/superagent/store.d.ts
+index 8ad1861..13aebab 100644
+--- a/janus-agent/dist/superagent/store.d.ts
++++ b/janus-agent/dist/superagent/store.d.ts
+@@ -19,14 +19,14 @@ export declare class SuperAgentStore {
+     private load;
+     private mutate;
+     private body;
+-    receiveInput(workspace: SuperAgentWorkspace, value: SuperAgentSubmitInput): Promise<SuperAgentInputReceipt>;
++    receiveInput(workspace: SuperAgentWorkspace, value: SuperAgentSubmitInput, answerTo?: import('./contracts/superagent.js').SuperAgentInput['answerTo']): Promise<SuperAgentInputReceipt>;
+     /** Called by host routing later, not by renderer submissions. */
+     createWork(workspaceId: string, value: z.input<typeof createWorkSchema>): Promise<SuperAgentWork>;
+     selectEnvironment(workspaceId: string, workId: string, revision: number, selection: NonNullable<SuperAgentWork['environmentSelection']>): Promise<SuperAgentWork>;
+     private attach;
+     routeInput(workspaceId: string, inputId: string, workId: string): Promise<SuperAgentDelivery>;
+     /** Commit context, source binding and a question answer together before scheduler admission. */
+-    prepareDispatch(workspaceId: string, workId: string, inputId: string, context: z.input<typeof dispatchContextSchema>, replyToReportId?: string): Promise<SuperAgentWork>;
++    prepareDispatch(workspaceId: string, workId: string, inputId: string, context: z.input<typeof dispatchContextSchema>, replyToReportId?: string, requirementInputIds?: string[]): Promise<SuperAgentWork>;
+     /** Compare-and-set: a late review cannot overwrite a new instruction, stop or report. */
+     updateReview(workspaceId: string, workId: string, expectedRevision: number, review: SuperAgentReview): Promise<SuperAgentWork>;
+     /** Preserve a failed/unknown admission without replaying its effects. */
+diff --git a/janus-agent/dist/superagent/store.js b/janus-agent/dist/superagent/store.js
+index fb51307..036d00c 100644
+--- a/janus-agent/dist/superagent/store.js
++++ b/janus-agent/dist/superagent/store.js
+@@ -1,6 +1,7 @@
+ import { randomUUID } from 'node:crypto';
+ import { SerialQueue } from './storage.js';
+ import { hashText } from './persistence.js';
++import { activeSharedAnswers } from './contracts/superagent.js';
+ import { createWorkSchema, dispatchContextSchema, deliveryUpdateSchema, identity, parseDocument, recordExecutionSchema, recordReportSchema, reviewSchema, submitInputSchema, workspaceSchema, } from './schema.js';
+ function owned(rows, id, workspaceId) {
+     const record = rows.find(row => row.id === id && row.workspaceId === workspaceId);
+@@ -8,6 +9,19 @@ function owned(rows, id, workspaceId) {
+         throw new Error('SuperAgent record not found in workspace');
+     return record;
+ }
++function validateAnswer(draft, work, reportId, conversationId, answer) {
++    const report = owned(draft.reports, reportId, work.workspaceId);
++    if (report.workId !== work.id || report.kind !== 'question' || work.latestReportId !== reportId
++        || report.executionId !== work.latestExecutionId || work.closedAt !== null)
++        throw new Error('Question changed; refresh before answering');
++    if (owned(draft.inputs, work.sourceInputId, work.workspaceId).conversationId !== conversationId)
++        throw new Error('Question belongs to another conversation');
++    if (answer?.replacesInputId) {
++        const prior = activeSharedAnswers(work, draft.inputs).find(row => row.id === answer.replacesInputId);
++        if (!prior || JSON.stringify(prior.answerTo.shareWithWorkIds) !== JSON.stringify(answer.shareWithWorkIds))
++            throw new Error('Only an active shared answer with the same recipients can be replaced');
++    }
++}
+ /** Single host writer. Every receipt/change is published only after its atomic index commit. */
+ export class SuperAgentStore {
+     persistence;
+@@ -76,13 +90,15 @@ export class SuperAgentStore {
+         draft.resources.push(resource);
+         return { resource, text };
+     }
+-    async receiveInput(workspace, value) {
++    async receiveInput(workspace, value, answerTo) {
+         const scope = workspaceSchema.parse(workspace), input = submitInputSchema.parse(value);
+         if (input.workspaceId !== scope.workspaceId)
+             throw new Error('Input workspace mismatch');
+         const result = await this.mutate(scope.workspaceId, 'input', draft => {
+             const existing = draft.inputs.find(row => row.eventId === input.eventId);
+             if (existing) {
++                if (answerTo && JSON.stringify(existing.answerTo) !== JSON.stringify(answerTo))
++                    throw new Error('Answer identity conflict; original recipients are preserved');
+                 const resource = owned(draft.resources, existing.resourceId, existing.workspaceId);
+                 if (existing.workspaceId !== scope.workspaceId || existing.conversationId !== input.conversationId
+                     || resource.sha256 !== hashText(input.text) || resource.bytes !== Buffer.byteLength(input.text, 'utf8')) {
+@@ -90,8 +106,15 @@ export class SuperAgentStore {
+                 }
+                 return { value: existing, unchanged: true };
+             }
++            if (answerTo) {
++                const work = owned(draft.works, answerTo.workId, scope.workspaceId);
++                validateAnswer(draft, work, answerTo.reportId, input.conversationId, answerTo);
++                if (work.questionResponses?.some(row => row.reportId === answerTo.reportId))
++                    throw new Error('Question already answered');
++            }
+             const body = this.body(draft, scope.workspaceId, 'input', input.text);
+             const record = {
++                ...(answerTo ? { answerTo } : {}),
+                 ...scope, id: randomUUID(), eventId: input.eventId, conversationId: input.conversationId,
+                 sequence: draft.inputs.reduce((last, row) => Math.max(last, row.sequence), 0) + 1,
+                 resourceId: body.resource.id, receivedAt: this.now(), status: 'received',
+@@ -136,6 +159,8 @@ export class SuperAgentStore {
+     }
+     attach(draft, workspaceId, inputId, work) {
+         const input = owned(draft.inputs, inputId, workspaceId);
++        if (input.answerTo && input.answerTo.workId !== work.id)
++            throw new Error('An answer can only be delivered to its original work');
+         const existing = draft.deliveries.find(row => row.workId === work.id && row.inputId === input.id);
+         if (existing)
+             return existing;
+@@ -159,7 +184,7 @@ export class SuperAgentStore {
+         })).value;
+     }
+     /** Commit context, source binding and a question answer together before scheduler admission. */
+-    async prepareDispatch(workspaceId, workId, inputId, context, replyToReportId) {
++    async prepareDispatch(workspaceId, workId, inputId, context, replyToReportId, requirementInputIds) {
+         const assignment = dispatchContextSchema.parse(context);
+         const source = (await this.snapshot(workspaceId)).inputs.find(row => row.id === inputId);
+         if (!source)
+@@ -169,8 +194,15 @@ export class SuperAgentStore {
+             const work = owned(draft.works, workId, workspaceId), input = owned(draft.inputs, inputId, workspaceId);
+             if (work.closedAt !== null)
+                 throw new Error('Work is closed');
++            if (input.answerTo && (input.answerTo.reportId !== replyToReportId || input.answerTo.workId !== workId))
++                throw new Error('Answer does not match the question');
++            const required = (requirementInputIds ?? work.assignment?.requirementInputIds)?.filter(id => id !== input.answerTo?.replacesInputId);
++            if (required?.length)
++                assignment.backgroundInputIds = [...new Set([...assignment.backgroundInputIds, ...required])];
+             for (const id of assignment.backgroundInputIds) {
+                 const background = owned(draft.inputs, id, workspaceId);
++                if (background.answerTo && background.answerTo.workId !== workId && !required?.includes(id))
++                    throw new Error('Question response is outside the assigned work');
+                 if (background.conversationId !== input.conversationId || background.sequence > input.sequence)
+                     throw new Error('Background is outside the source conversation or newer than the instruction');
+             }
+@@ -184,12 +216,10 @@ export class SuperAgentStore {
+                 distinct.add(original.id);
+             }
+             if (replyToReportId) {
+-                const report = owned(draft.reports, replyToReportId, workspaceId);
++                validateAnswer(draft, work, replyToReportId, input.conversationId, input.answerTo);
+                 const response = work.questionResponses?.find(row => row.reportId === replyToReportId);
+                 if (response && response.inputId !== inputId)
+                     throw new Error('Question already answered');
+-                if (report.workId !== workId || report.kind !== 'question' || work.latestReportId !== replyToReportId)
+-                    throw new Error('Question changed; refresh before answering');
+                 if (!response)
+                     (work.questionResponses ??= []).push({ reportId: replyToReportId, inputId });
+             }
+@@ -207,7 +237,7 @@ export class SuperAgentStore {
+             // Keep explicit revocations across queued supplements/restarts until that exact constraint is reintroduced.
+             const removals = [...(work.assignment?.withdrawConstraints ?? []).map(row => ({ ...row, inputId: row.inputId ?? work.assignment.inputId })),
+                 ...(assignment.withdrawConstraints ?? []).map(row => ({ ...row, inputId }))].filter(row => !constraints.includes(row.text));
+-            work.assignment = { ...assignment, outcome: assignment.outcome ?? work.assignment?.outcome,
++            work.assignment = { ...assignment, ...(required?.length ? { requirementInputIds: required } : {}), outcome: assignment.outcome ?? work.assignment?.outcome,
+                 outcomeInputId: assignment.outcome ? inputId : work.assignment?.outcomeInputId,
+                 constraints, withdrawConstraints: [...new Map(removals.map(row => [row.text, row])).values()],
+                 inputId, revision: (work.assignment?.revision ?? 0) + 1 };
+diff --git a/janus-agent/dist/superagent/workers.d.ts b/janus-agent/dist/superagent/workers.d.ts
+index cde8c7c..213fd37 100644
+--- a/janus-agent/dist/superagent/workers.d.ts
++++ b/janus-agent/dist/superagent/workers.d.ts
+@@ -68,7 +68,7 @@ export declare class SuperAgentWorkers {
+         reboot: typeof verifyWindowsReboot;
+     }, idleTimeoutMs?: () => number | Promise<number>);
+     subscribe(listener: (snapshot: SuperAgentWorkerSnapshot) => void): () => void;
+-    setContinuation(handler: (workspaceId: string, workId: string) => Promise<void>): void;
++    setContinuation(handler: (workspaceId: string, workId: string, executionId: string, inputId: string) => Promise<boolean>): void;
+     initialize(): Promise<void>;
+     snapshots(workspaceId: string): SuperAgentWorkerSnapshot[];
+     private emit;
+diff --git a/janus-agent/dist/superagent/workers.js b/janus-agent/dist/superagent/workers.js
+index dae693d..39d5b93 100644
+--- a/janus-agent/dist/superagent/workers.js
++++ b/janus-agent/dist/superagent/workers.js
+@@ -133,6 +133,7 @@ export class SuperAgentWorkers {
+     observe(entry, state) {
+         if (this.entries.get(entry.snapshot.workId) !== entry)
+             return;
++        const clearedAfterCompletion = entry.nativeEnded && entry.snapshot.conversation.turnId && !state.turnId;
+         entry.snapshot.conversation = state;
+         if ((state.connection === 'disconnected' || (state.connection === 'closed' && entry.snapshot.phase !== 'starting')) && !entry.stopping) {
+             void this.fail(entry, state.error ?? 'Worker control connection closed');
+@@ -140,6 +141,8 @@ export class SuperAgentWorkers {
+         }
+         this.phase(entry);
+         this.publish(entry);
++        if (clearedAfterCompletion && this.isCurrent(entry))
++            void this.dispatchPending(entry).catch(error => { entry.snapshot.diagnostic = String(error); this.publish(entry); });
+     }
+     start(workspaceId, workId) {
+         identity.parse(workspaceId);
+@@ -316,21 +319,28 @@ export class SuperAgentWorkers {
+         return entry.dispatchQueue.run(async () => {
+             if (!this.isCurrent(entry) || entry.snapshot.phase === 'starting' || entry.snapshot.conversation.startup)
+                 return;
++            const detail = await this.store.workDetail(entry.snapshot.workspaceId, entry.snapshot.workId);
++            const pending = detail.deliveries.filter(row => row.status === 'pending').at(-1);
++            if (!pending || !this.isCurrent(entry))
++                return;
+             const state = entry.engine.snapshot();
+             if (entry.commit || state.approvals.length || state.questions?.some(row => row.blocking !== false) || state.needsTerminal)
+                 return;
+-            const detail = await this.store.workDetail(entry.snapshot.workspaceId, entry.snapshot.workId);
+-            if (!detail.deliveries.some(row => row.status === 'pending') || !this.isCurrent(entry))
+-                return;
++            if (state.turnId && entry.nativeEnded)
++                return; // observe() will retry after the final snapshot clears the turn.
+             if (!state.turnId && detail.executions.find(row => row.id === entry.snapshot.executionId)?.nativeTurnId) {
+-                // Only a saved explicit supplement may continue a completed turn. A user stop cancels this handoff.
++                // A cleared turn ID can precede the native outcome. Only a confirmed
++                // completion can transfer this reservation to a replacement execution.
++                if (!entry.nativeEnded || entry.cancelContinuation || entry.engine.snapshot().turnId)
++                    return;
++                const { workspaceId, workId, executionId } = entry.snapshot;
++                if (this.continuation && !await this.continuation(workspaceId, workId, executionId, pending.inputId))
++                    return;
++                if (!this.isCurrent(entry) || entry.cancelContinuation)
++                    return;
+                 await this.stopEntry(entry);
+-                if (!entry.cancelContinuation && !this.closing) {
+-                    if (this.continuation)
+-                        await this.continuation(entry.snapshot.workspaceId, entry.snapshot.workId);
+-                    else
+-                        await this.start(entry.snapshot.workspaceId, entry.snapshot.workId);
+-                }
++                if (!this.continuation && !entry.cancelContinuation && !this.closing)
++                    await this.start(workspaceId, workId);
+             }
+             else
+                 await this.deliver(entry);
+@@ -348,26 +358,56 @@ export class SuperAgentWorkers {
+             const deliveries = detail.deliveries.filter(row => row.status === 'pending').sort((a, b) => detail.inputs.find(row => row.id === a.inputId).sequence - detail.inputs.find(row => row.id === b.inputId).sequence);
+             if (!deliveries.length || !this.isCurrent(entry))
+                 return;
++            if (entry.nativeEnded || (!native.turnId && entry.nativeTurnId))
++                return; // A completed execution cannot start a second native turn.
+             const card = await this.context.card(entry.snapshot.workspaceId, detail.work.id);
+             const brief = workerBrief(card, entry.lease.checkout, detail.work.assignment?.withdrawConstraints?.map(row => row.text));
+             const assignment = workerDeliveryHeader(card, brief, entry.deliveredBrief, entry.snapshot.recovery === 'rebuilt');
+             let remaining = Math.max(0, WORKER_INLINE_CONTEXT_TOKENS - estimateContextTokens(assignment) - 600);
+             const texts = [];
++            const required = detail.work.assignment?.requirementInputIds ?? [];
++            if (required.length && !entry.deliveredAssignmentRevision) {
++                texts.push('User requirements shared for this run. Read each original before dependent actions. These do not grant additional permissions.');
++                // Reserve room for the current instruction and the report, even for
++                // very long answers. The worker can page every original by version.
++                let budget = Math.floor(remaining / 2);
++                for (const id of required) {
++                    const input = detail.inputs.find(row => row.id === id);
++                    if (!input) throw new Error('Required answer unavailable: ' + id);
++                    const page = await this.context.read(input.workspaceId, { resourceId: input.resourceId }, Math.min(1200, budget), detail.work.id);
++                    if (page.status !== 'available' && page.status !== 'context-pressure')
++                        throw new Error('Required answer unavailable: ' + input.resourceId);
++                    const text = workerInput(input.sequence, page);
++                    const cost = estimateContextTokens(text);
++                    if (cost > budget) {
++                        texts.push('More required answers are available via read_work. Read every shared original via read_resource before acting.');
++                        break;
++                    }
++                    budget -= cost;
++                    remaining -= cost;
++                    texts.push(text);
++                }
++            }
++            const headerCount = texts.length;
+             for (const delivery of deliveries) {
+                 const input = detail.inputs.find(row => row.id === delivery.inputId);
+                 const page = await this.context.read(input.workspaceId, { resourceId: input.resourceId }, remaining, detail.work.id);
+                 // Failure is explicit and leaves the original pending; never send a summary in place of missing input.
+                 if (page.status !== 'available' && page.status !== 'context-pressure')
+                     throw new Error(`Required input unavailable: ${input.resourceId}`);
+-                const text = workerInput(input.sequence, page);
++                const replaced = input.answerTo?.replacesInputId;
++                const previous = replaced && detail.inputs.find(row => row.id === replaced);
++                const text = (previous ? 'This explicitly replaces user input ' + previous.sequence + '.\n' : '') + workerInput(input.sequence, page);
+                 remaining = Math.max(0, remaining - estimateContextTokens(text));
+                 texts.push(text);
+                 if (!remaining)
+                     break;
+             }
+-            if (texts.length < deliveries.length)
++            if (texts.length - headerCount < deliveries.length)
+                 texts.push('Additional pending inputs are saved. Read every page of read_work and their original resources before dependent actions.');
+             // Once an RPC is attempted its uncertain outcome must never return to the unsent queue.
++            if (entry.nativeEnded || !this.isCurrent(entry))
++                return;
+             for (const delivery of deliveries)
+                 await this.store.updateDelivery(entry.snapshot.workspaceId, { deliveryId: delivery.id, executionId: entry.snapshot.executionId, status: 'unknown' });
+             if (!this.isCurrent(entry))
+@@ -375,6 +415,7 @@ export class SuperAgentWorkers {
+             const expectedTurnId = native.turnId;
+             try {
+                 const receipt = await entry.engine.managedInput(assignment + texts.join('\n\n'), expectedTurnId);
++                entry.nativeTurnId = receipt.turnId;
+                 entry.deliveredBrief = brief;
+                 entry.deliveredAssignmentRevision = card.assignmentRevision;
+                 await this.store.bindExecution(entry.snapshot.workspaceId, entry.snapshot.executionId, { nativeTurnId: receipt.turnId });
+@@ -433,9 +474,12 @@ export class SuperAgentWorkers {
+         if (p.threadId !== entry.engine.snapshot().threadId)
+             return;
+         if (event.method === 'turn/completed') {
++            const activeTurn = entry.nativeTurnId ?? entry.snapshot.conversation.turnId;
++            if (activeTurn && p.turn?.id && activeTurn !== p.turn.id)
++                return;
+             entry.nativeEnded = p.turn?.status === 'completed';
+-            if (p.turn?.status === 'failed') {
+-                void this.fail(entry, String(p.turn.error?.message ?? 'Native turn failed'));
++            if (!entry.nativeEnded) {
++                void this.fail(entry, String(p.turn?.error?.message ?? (p.turn?.status === 'failed' ? 'Native turn failed' : 'Native turn interrupted')));
+                 return;
+             }
+             this.phase(entry);
+@@ -443,6 +487,7 @@ export class SuperAgentWorkers {
+             void this.dispatchPending(entry).catch(error => { entry.snapshot.diagnostic = String(error); this.publish(entry); });
+         }
+         if (event.method === 'turn/started' && p.turn?.id) {
++            entry.nativeTurnId ??= p.turn.id;
+             void entry.events.run(() => this.store.bindExecution(entry.snapshot.workspaceId, entry.snapshot.executionId, { nativeTurnId: p.turn.id })).catch(error => { void this.fail(entry, String(error)); });
+         }
+     }
+diff --git a/janus-agent/dist/superagent/workflows.d.ts b/janus-agent/dist/superagent/workflows.d.ts
+index 264b33c..a6b1244 100644
+--- a/janus-agent/dist/superagent/workflows.d.ts
++++ b/janus-agent/dist/superagent/workflows.d.ts
+@@ -38,6 +38,7 @@ export declare class SuperAgentWorkflows {
+     private stop;
+     private nodeCheckpoint;
+     private handoff;
++    private requirements;
+     private admit;
+     private accept;
+     private advance;
+diff --git a/janus-agent/dist/superagent/workflows.js b/janus-agent/dist/superagent/workflows.js
+index 52b1e35..95d2440 100644
+--- a/janus-agent/dist/superagent/workflows.js
++++ b/janus-agent/dist/superagent/workflows.js
+@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
+ import { SuperAgentWorkflowStore, workflowPlanSchema, validateWorkflowGraph, workflowControlSchema } from './workflow-store.js';
+ import { SerialQueue } from './storage.js';
+ import { sameLocation } from './git/controlled-worktree.js';
++import { verificationTargets } from './contracts/superagent-workflow.js';
++import { activeSharedAnswers } from './contracts/superagent.js';
+ /** A persisted DAG above the shared scheduler. Waiting dependencies never reserve capacity. */
+ export class SuperAgentWorkflows {
+     store;
+@@ -156,6 +158,8 @@ export class SuperAgentWorkflows {
+         if (flow && (['completed', 'stopped', 'stopping'].includes(flow.state) || flow.nodes.find(node => node.workId === workId)?.state === 'done')) {
+             throw new Error('This workflow step has ended. Create a new plan for additional work; completed dependencies cannot be changed in place.');
+         }
++        if (flow && ['stopped', 'blocked'].includes(flow.nodes.find(node => node.workId === workId)?.state))
++            throw new Error('Resume the workflow before continuing a stopped or blocked step');
+     }
+     /** An explicit child stop revokes future workflow admission before native cancellation. */
+     stopChild(workspaceId, workId) {
+@@ -311,11 +315,37 @@ export class SuperAgentWorkflows {
+         node.checkpoint = checkpoint;
+         return true;
+     }
++    // Resolve explicit user answers from the original work, independently of
++    // the wording of the dependency report. Never copy them into a plan/template.
++    async requirements(flow, node) {
++        if (node.role !== 'test' && !flow.repairRound)
++            return [];
++        const records = await this.store.snapshot(flow.workspaceId);
++        const result = new Set();
++        for (const source of flow.nodes) {
++            const owner = records.works.find(row => row.id === source.workId);
++            if (!owner) throw new Error('Workflow step unavailable while resolving user requirements');
++            for (const input of activeSharedAnswers(owner, records.inputs)) {
++                const targets = input.answerTo.shareWithWorkIds;
++                const repair = flow.repairRound && node.workId === source.workId;
++                if (!repair && !targets.includes(node.workId)) continue;
++                const eligible = verificationTargets(flow.nodes, source.workId);
++                const delivered = records.deliveries.find(row => row.workId === source.workId && row.inputId === input.id);
++                if (input.conversationId !== flow.conversationId || !targets.every(id => eligible.some(row => row.workId === id))
++                    || !['delivered', 'incorporated'].includes(delivered?.status))
++                    throw new Error('Shared requirement is missing or unconfirmed. Inspect the original answer before continuing.');
++                await this.store.readResource(flow.workspaceId, input.resourceId);
++                result.add(input.id);
++            }
++        }
++        return [...result];
++    }
+     async admit(flow, node) {
+         if (!await this.handoff(flow, node)) return;
+         const detail = await this.store.workDetail(flow.workspaceId, node.workId);
+         if (detail.work.closedAt !== null)
+             throw new Error('Workflow child has been closed');
++        const required = await this.requirements(flow, node);
+         const reports = [];
+         for (const dependency of node.dependencies) {
+             const predecessor = flow.nodes.find(row => row.key === dependency);
+@@ -339,7 +369,7 @@ export class SuperAgentWorkflows {
+         await this.store.prepareDispatch(flow.workspaceId, node.workId, receipt.input.id, { goal: detail.work.assignment?.goal ?? node.goal,
+             constraints: [...new Set([...(detail.work.assignment?.constraints ?? []), 'Work within your assigned role and preserve other Workers’ changes.',
+                     ...(node.role === 'test' ? ['Verify the handed-off code. Do not modify source files; report failure with reproducible evidence when verification fails.'] : [])])],
+-            backgroundInputIds: [flow.sourceInputId, ...(flow.authorizationInputId !== flow.sourceInputId ? [flow.authorizationInputId] : [])] });
++            backgroundInputIds: [flow.sourceInputId, ...(flow.authorizationInputId !== flow.sourceInputId ? [flow.authorizationInputId] : [])] }, undefined, required);
+         await this.dispatch((await this.store.workDetail(flow.workspaceId, node.workId)).work, receipt.input.id);
+         node.state = 'queued';
+         await this.save(flow);
+@@ -406,7 +436,7 @@ export class SuperAgentWorkflows {
+                 const detail = await this.store.workDetail(flow.workspaceId, node.workId);
+                 const schedule = (await this.scheduler.snapshot(flow.workspaceId)).entries.find(row => row.workId === node.workId);
+                 const native = this.workers.snapshots(flow.workspaceId).find(row => row.workId === node.workId);
+-                const report = detail.reports.at(-1);
++                const report = detail.reports.find(row => row.id === detail.work.latestReportId);
+                 const current = report && report.executionId === native?.executionId && report.assignmentRevision === detail.work.assignment?.revision
+                     && detail.work.assignment?.revision !== undefined && report.availableInputIds?.includes(detail.work.assignment.inputId)
+                     && !detail.deliveries.some(row => ['pending', 'unknown'].includes(row.status));
+diff --git a/janus-agent/package.json b/janus-agent/package.json
+index 5884889..153dad5 100644
+--- a/janus-agent/package.json
++++ b/janus-agent/package.json
+@@ -1,6 +1,6 @@
+ {
+   "name": "@janus-agent/janus-agent",
+-  "version": "0.1.0-engine.338484b14af76c9e",
++  "version": "0.1.0-engine.ca78f935a32e0f72",
+   "type": "module",
+   "description": "Janus agent facade - framework-agnostic chat-turn orchestration over agent-core and chat-core. No Electron dependency.",
+   "main": "./dist/index.js",
+@@ -52,5 +52,5 @@
+   "files": [
+     "dist"
+   ],
+-  "janusEngineBuild": "338484b14af76c9ed023dc8c5d700cf184366e34f04ec5091a1c6859302ba568"
++  "janusEngineBuild": "ca78f935a32e0f72d7595a75f4f5b389cb1a257989202fbf407fc82a95187db6"
+ }

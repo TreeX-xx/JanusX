@@ -20,6 +20,9 @@ export interface DesignScope { workspaceId: string; worktree: string }
 export interface DesignRequest extends DesignScope { terminalId: string; source: string | null }
 export interface WorkerPreviewEvent extends DesignScope {
   workId: string
+  executionId: string
+  conversationId: string
+  passive?: boolean
   requestId: string
   title: string
   branch: string

@@ -5,7 +5,7 @@ import type { ChatTimelineSnapshot, ChatToolBlock, ChatTimelineBlock } from '../
 import { groupWorkOutput, summarizeWork } from '../../../../shared/work-output'
 import { MarkdownContent, StreamingText } from '../chat/ChatContent'
 import { ThinkingRegion } from './ThinkingRegion'
-import { ToolCallCard } from './ToolCallCard'
+import { ToolCallCard, toolCallTarget } from './ToolCallCard'
 import { useI18n } from '@/i18n/useI18n'
 
 export interface ChatTimelineProps {
@@ -46,7 +46,7 @@ export function ChatTimeline({ snapshot, streaming = false, workspaceNames, work
     {groups.map(group => {
       const tools = group.items.filter((block): block is ChatToolBlock => block.kind === 'tool')
       const latest = [...tools].reverse().find(block => ['running', 'requested', 'approval'].includes(block.entry.status)) ?? tools.at(-1)
-      const activity = latest ? { text: (latest.entry.argsDigest || latest.entry.summary || latest.entry.toolName).replace(/\s+/g, ' ').slice(0, 240), kind: latest.entry.toolName,
+      const activity = latest ? { text: toolCallTarget(latest.entry, t).replace(/\s+/g, ' ').slice(0, 240), kind: latest.entry.toolName,
         startedAt: ['running', 'requested'].includes(latest.entry.status) ? latest.entry.startedAt : undefined } : undefined
       return <Fragment key={group.items[0].id}>
       {group.process ? <WorkDisclosure stateKey={group.items[0].id} activity={activity} summary={summarizeWork(group.items.map(block =>

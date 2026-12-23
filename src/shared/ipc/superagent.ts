@@ -7,9 +7,9 @@ import type { SuperAgentAppendInput, SuperAgentContinueInput, SuperAgentNativeLo
 import type { SuperAgentQueueControl, SuperAgentScheduleEntry, SuperAgentScheduleSnapshot, SuperAgentWorkControl } from '../superagent-scheduling'
 import type { WorkerModelSettings, WorkerSettingsIdentity, WorkerSettingsState } from '../superagent-worker-settings'
 import type { WorkerPolicy } from '../superagent-worker-settings'
-import type { SuperAgentWorkflow, SuperAgentWorkflowControl, SuperAgentWorkflowSnapshot } from '../superagent-workflow'
+import type { SuperAgentWorkflow, SuperAgentWorkflowControl, SuperAgentWorkflowSnapshot, WorkflowSelection } from '../superagent-workflow'
 
-import type { ProjectWorkflowDefinition, ProjectWorkflowSummary } from '../project-workflow'
+import type { ProjectWorkflowDefinition, ProjectWorkflowDelete, ProjectWorkflowSave, ProjectWorkflowSummary } from '../project-workflow'
 
 export interface SuperAgentWorkspaceRequest {
   text: string
@@ -51,8 +51,13 @@ export const SUPERAGENT_CHANNELS = {
   workflows: 'superagent:workflows',
   projectWorkflows: 'superagent:project-workflows',
   projectWorkflow: 'superagent:project-workflow',
+  saveProjectWorkflow: 'superagent:save-project-workflow',
+  deleteProjectWorkflow: 'superagent:delete-project-workflow',
+  projectWorkflowTopics: 'superagent:project-workflow-topics',
+  projectWorkflowSources: 'superagent:project-workflow-sources',
   projectWorkflowsChanged: 'superagent:project-workflows-changed',
   controlWorkflow: 'superagent:control-workflow',
+  decideWorkflow: 'superagent:decide-workflow',
   workflowsChanged: 'superagent:workflows-changed',
   workerPolicy: 'superagent:worker-policy',
   updateWorkerPolicy: 'superagent:update-worker-policy',
@@ -97,8 +102,13 @@ export interface SuperAgentAPI {
   workflows(workspaceId: string): Promise<SuperAgentWorkflowSnapshot>
   projectWorkflows(workspaceId: string): Promise<ProjectWorkflowSummary[]>
   projectWorkflow(workspaceId: string, id: string, version?: number): Promise<ProjectWorkflowDefinition>
+  saveProjectWorkflow(input: ProjectWorkflowSave): Promise<ProjectWorkflowDefinition>
+  deleteProjectWorkflow(input: ProjectWorkflowDelete): Promise<void>
+  projectWorkflowTopics(workspaceId: string, query: string): Promise<Array<{ ref: string; title: string }>>
+  projectWorkflowSources(workspaceId: string, refs: string[]): Promise<import('../superagent-workflow').WorkflowKnowledge[]>
   onProjectWorkflowsChanged(callback: (change: { workspaceId: string }) => void): () => void
   controlWorkflow(control: SuperAgentWorkflowControl): Promise<SuperAgentWorkflow>
+  decideWorkflow(selection: WorkflowSelection): Promise<SuperAgentWorkflow>
   onWorkflowsChanged(callback: (change: { workspaceId: string }) => void): () => void
   workerPolicy(): Promise<WorkerPolicy>
   updateWorkerPolicy(policy: WorkerPolicy): Promise<WorkerPolicy>

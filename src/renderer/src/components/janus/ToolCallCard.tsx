@@ -7,6 +7,20 @@ import { Check, ChevronDown, ChevronRight, Copy } from 'lucide-react'
 import type { ChatToolTraceEntry } from '../../../../shared/ipc/llm'
 import { useI18n } from '@/i18n/useI18n'
 
+// Keep coordinator arguments available in the disclosure, out of the transcript summary.
+export function toolCallTarget(entry: ChatToolTraceEntry, t: ReturnType<typeof useI18n>['t']) {
+  switch (entry.toolName) {
+    case 'work_plan': return t('janus:chat.tool.workPlan')
+    case 'work_route': return t('janus:chat.tool.workRoute')
+    case 'worker_settings_read': return t('janus:chat.tool.workerSettingsRead')
+    case 'worker_settings_update': return t('janus:chat.tool.workerSettingsUpdate')
+    case 'work_list': return t('janus:chat.tool.workList')
+    case 'work_read': return t('janus:chat.tool.workRead')
+    case 'work_read_resource': return t('janus:chat.tool.workReadResource')
+    default: return entry.argsDigest || entry.summary || entry.toolName
+  }
+}
+
 export interface ToolCallCardProps {
   entry: ChatToolTraceEntry
   workspaceNames: Map<string, string>
@@ -27,7 +41,7 @@ export function ToolCallCard({ entry, workspaceNames, defaultExpanded = false }:
   const duration = typeof entry.startedAt === 'number' && typeof entry.completedAt === 'number'
     ? Math.max(0, entry.completedAt - entry.startedAt) : undefined
   return <ToolDisclosure stateKey={`tool:${entry.callId}`} kind={entry.toolName}
-    target={entry.argsDigest || entry.summary || entry.toolName} status={entry.status}
+    target={toolCallTarget(entry, t)} status={entry.status}
     statusLabel={t(entry.status === 'denied' ? 'janus:chat.timeline.denied' : `janus:chat.tool.status.${entry.status}`)}
     startedAt={entry.startedAt} durationMs={duration} defaultExpanded={defaultExpanded}
     className={`janus-tool-card janus-tool-card--${entry.status}`} summaryClassName="janus-tool-card-toggle"

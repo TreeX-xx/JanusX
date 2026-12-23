@@ -1,5 +1,6 @@
 .selection { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 6px 0; color: var(--shell-text); font-size: 12px; }
-.hint { display: block; color: var(--shell-muted); font-size: 11px; padding-bottom: 5px; }
+/* Keep the shortcut hint available to assistive technology without moving the editor on first input. */
+.hint { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .tag { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; padding: 4px 7px; border: 1px solid var(--shell-border); border-radius: 6px; background: var(--shell-chrome); }
 .tag > svg, .tag > img { flex-shrink: 0; }
 .tag > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

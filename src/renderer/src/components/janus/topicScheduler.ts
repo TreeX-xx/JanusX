@@ -99,7 +99,7 @@ export class TopicScheduler {
     const delivery = run(); this.deliveries.set(id, delivery)
     try { await delivery } finally { this.deliveries.delete(id) }
   }
-  async submit(rootId: string, workspaceId: string | null, text: string, separate = false, context?: JanusChatMessage['context'], options?: { targetId?: string; resolveWorkspace?: boolean }): Promise<void> {
+  async submit(rootId: string, workspaceId: string | null, text: string, separate = false, context?: JanusChatMessage['context'], options?: { targetId?: string; resolveWorkspace?: boolean; eventId?: string }): Promise<void> {
     if (options?.resolveWorkspace && this.ports.resolveWorkspace) {
       const resolve = this.ports.resolveWorkspace
       const prior = this.workspaceRoutes.get(rootId)
@@ -114,7 +114,7 @@ export class TopicScheduler {
         if (branch && boundId && branch.workspaceId !== boundId) throw new Error('Conflicting workspace targets')
         const scoped = branch && !branch.workspaceId ? null : await resolve(root, workspaceId, text, branch?.workspaceId ?? boundId)
         if (this.closed) throw new Error('Conversation is no longer available')
-        await this.submit(rootId, scoped, text, separate, context, { targetId: options.targetId })
+        await this.submit(rootId, scoped, text, separate, context, { targetId: options.targetId, eventId: options.eventId })
       }
       const next = (prior ?? Promise.resolve()).catch(() => {}).then(route)
       this.workspaceRoutes.set(rootId, next)
@@ -128,7 +128,7 @@ export class TopicScheduler {
     if (context?.projectWorkflow && (!workspaceId || context.projectWorkflow.workspaceId !== workspaceId || context.worker?.kind === 'worker')) throw new Error('Project workflow target conflicts with this input')
     const id = crypto.randomUUID(), now = Date.now()
     const settings = this.ports.settings?.(root) ?? root
-    const message: JanusChatMessage = { id: crypto.randomUUID(), role: 'user', content, timestamp: now, workspaceId, ...(context ? { context } : {}) }
+    const message: JanusChatMessage = { id: options?.eventId ?? crypto.randomUUID(), role: 'user', content, timestamp: now, workspaceId, ...(context ? { context } : {}) }
     if (options?.targetId) {
       const target = this.find(options.targetId)
       if (!target?.topic || target.topic.rootId !== rootId || target.topic.workspaceId !== workspaceId || target.topic.state !== 'ready' || target.topic.direct || target.topic.afterGroup) throw new Error('Topic is no longer available')

@@ -2,10 +2,12 @@
 import { z } from 'zod'
 import { workflowPlanSchema } from '@janus-agent/janus-agent/superagent/workflow-store'
 import type { WorkerBackend } from '../../../shared/superagent'
+import { taskModel } from './worker-task-settings'
 
 export const engineLabel = z.number().int().positive().describe('1-based position of the engine label for this step in the current user input').optional()
 export const inlineWorkflowPlan = workflowPlanSchema.extend({
-  nodes: z.array(workflowPlanSchema.shape.nodes.element.extend({ engineLabel })).min(2).max(8),
+  workerSettings: taskModel.optional(),
+  nodes: z.array(workflowPlanSchema.shape.nodes.element.extend({ engineLabel, workerSettings: taskModel.optional() })).min(2).max(8),
 })
 
 export function inputEngineLabels(text: string): WorkerBackend[] {

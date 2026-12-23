@@ -54,6 +54,9 @@ vi.mock('../../../src/main/agent/runtime/shell-runtime', () => ({
 
 import { answerChatQuestion, gateFromToolAllowlist, handleChatStream, prepareJanusChatRecall, steerChatStream } from '../../../src/main/llm/chat-orchestrator'
 import { bindSuperAgentService } from '../../../src/main/janus/superagent/host'
+import { DesktopSuperAgentService } from '../../../src/main/janus/superagent/desktop-service'
+import { WorkerSettingsStore } from '../../../src/main/janus/superagent/worker-settings'
+import { superAgentFixture } from '../../helpers/superagent-fixture'
 import { llmService } from '../../../src/main/llm/LlmService'
 import { configService } from '../../../src/main/config/service'
 import { DEFAULT_EXPERIMENTAL_FEATURES } from '../../../src/shared/ipc/experimental'
@@ -265,6 +268,34 @@ describe('chat turn guard (S6-a)', () => {
     const tools = Object.keys(streamText.mock.calls[0][0].tools ?? {})
     expect(tools.includes('memo_create')).toBe(agentMode === 'ordinary')
     expect(reply.mock.calls.some(([channel]) => channel === 'llm:chat:error')).toBe(false)
+  })
+  it.each(['ordinary', 'superagent'] as const)('limits unbound Worker settings to the active SuperAgent host (%s)', async agentMode => {
+    const f = await superAgentFixture()
+    const service = new DesktopSuperAgentService(f.store, async () => undefined)
+    service.workerPolicy = new WorkerSettingsStore(f.root)
+    const change = vi.spyOn(service, 'configureCapacity').mockResolvedValue(4)
+    const unbind = bindSuperAgentService(() => service, id => id === 1)
+    const frame = {}, reply = vi.fn(), inputEventId = 'settings-' + agentMode, text = '把 Worker 并发上限设为 4'
+    try {
+      immediateStream('Done')
+      if (agentMode === 'superagent') streamText.mockImplementationOnce(async () => ({
+        textStream: (async function* () {})(), fullStream: (async function* () {
+          yield { type: 'tool-call', toolCallId: 'change', toolName: 'worker_settings_update',
+            args: { inputId: inputEventId, sourceQuote: text, scope: 'capacity', capacity: 4 } }
+          yield { type: 'finish', finishReason: 'tool-calls' }
+        })(),
+      }))
+      await handleChatStream({ reply, senderFrame: frame, sender: { id: 1, mainFrame: frame } } as never, {
+        requestId: inputEventId, conversationId: inputEventId, inputEventId, providerId: 'p', agentMode,
+        sourceTag: 'janus-chat', domain: 'project', messages: [{ role: 'user', content: text }],
+      })
+      const tools = Object.keys(streamText.mock.calls[0][0].tools ?? {})
+      expect(tools.includes('worker_settings_read')).toBe(agentMode === 'superagent')
+      expect(tools.includes('worker_settings_update')).toBe(agentMode === 'superagent')
+      expect(tools).not.toContain('work_route')
+      expect(change.mock.calls).toEqual(agentMode === 'superagent' ? [[4]] : [])
+      expect(reply.mock.calls.some(([channel]) => channel === 'llm:chat:error')).toBe(false)
+    } finally { unbind(); await service.close(); await f.dispose() }
   })
   it.each([undefined, 'project-one'])('rejects an explicit turn when the host is unavailable (workspace %s)', async workspaceId => {
     const reply = vi.fn(), frame = {}

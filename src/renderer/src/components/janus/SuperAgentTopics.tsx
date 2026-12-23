@@ -9,6 +9,7 @@ import styles from './SuperAgentTopics.module.css'
 import { MessageContextChips } from './MessageContextChips'
 import { ConversationPrompt } from '../ConversationPrompt'
 import { SuperAgentParallel, type ParallelView } from './SuperAgentParallel'
+import { latestSuperAgentReply } from './SuperAgentReply'
 import type { PersistedJanusConversation } from '../../../../shared/ipc/janus-chat'
 
 const HISTORY_PAGE = 40
@@ -29,7 +30,7 @@ export function TopicTranscript({ chat, retry, latestReplyId }: { chat: UseJanus
     onRetry={retry ?? chat.retry} onClear={chat.clear} /></div>
 }
 
-export function SuperAgentTopics({ rootId, topics, onSupplement }: { rootId: string; topics: PersistedJanusConversation[]; onSupplement?(id:string):void }) {
+export function SuperAgentTopics({ id, rootId, topics, onSupplement }: { id: string; rootId: string; topics: PersistedJanusConversation[]; onSupplement?(id:string):void }) {
   const registry = useJanusChatRegistry(), { t } = useTranslation('janus')
   const registryRef=useRef(registry);registryRef.current=registry
   const mergedReplies=useRef(new Map<string,Set<string>>())
@@ -85,8 +86,7 @@ export function SuperAgentTopics({ rootId, topics, onSupplement }: { rootId: str
     const hidden = topics.slice(0, start).filter(c => !visibleIds.has(c.id))
     setOldestId(hidden[Math.max(0, hidden.length - HISTORY_PAGE)]?.id)
   }
-  const latestReplyId = streaming ? '' : [root, ...visible].flatMap(chat => chat.messages).filter(message => message.role === 'assistant' && !message.id.startsWith('worker-report:'))
-    .sort((a, b) => b.timestamp - a.timestamp)[0]?.id
+  const latestReplyId = streaming ? '' : latestSuperAgentReply([root, ...visible])?.id
   const renderTopic = (c: typeof topics[number]) => {
     const topic = c.topic!, controller = registry.getController(c.id)
     const chat = topic.fork ? { ...controller, messages: controller.messages.slice(topic.fork.start) } : controller
@@ -128,7 +128,7 @@ export function SuperAgentTopics({ rootId, topics, onSupplement }: { rootId: str
   }
   const renderedGroups = new Set<string>()
   const hiddenEntry=(index:number)=>layout?.id===latestGroup && view!=='conversation' && (index>=groupStart||view!=='history')
-  return <section ref={element} className={styles.topics} data-superagent-topics="" data-topics-view={view} data-single="true" aria-label={t('topics.heading')}>
+  return <section ref={element} id={id} className={styles.topics} data-superagent-topics="" data-topics-view={view} data-single="true" aria-label={t('topics.heading')}>
     <div ref={setToolbarHost} className={styles.parallelToolbar}/>
     {(root.messages.length > 0 || root.isStreaming) && <div hidden={!!latestGroup&&layout?.id===latestGroup&&view==='panes'}><TopicTranscript chat={root} latestReplyId={latestReplyId} /></div>}
     {visible.length < topics.length && view !== 'panes' && <Button variant="plain" className={styles.earlier}

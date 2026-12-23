@@ -57,6 +57,8 @@ export async function claudeConversationFixture(firstStageGate?: Promise<void>) 
       CC_WEAVE_READ: { name: 'mcp__weave__weave_read', input: { resource: 'engineeringX' } },
       CC_WEAVE_NOTES: { name: 'mcp__weave__weave_list', input: {} },
       CC_WEB_SEARCH: { name: 'WebSearch', input: { query: 'JanusX isolated approval fixture' } },
+      CC_WORKER_CLARIFY: { name: 'mcp__janus_worker__report_work', input: { reportId: randomUUID(), kind: 'question', summary: 'Confirm the width',
+        report: { ...fixtureWorkerReport('Waiting for a width.'), completed: [], questions: ['Which viewport width?'] } } },
       CC_WORKER_REPORT: { name: 'mcp__janus_worker__report_work', input: { reportId: randomUUID(), kind: 'ready', summary: 'Worker fixture finished', report: fixtureWorkerReport('Native Claude MCP report') } },
       CC_QUESTION: { name: 'AskUserQuestion', input: { questions: [
         { header: 'Deploy', question: 'Deploy now?', options: [{ label: 'Yes', description: 'Deploy once' }, { label: 'No', description: 'Keep current version' }], multiSelect: false },

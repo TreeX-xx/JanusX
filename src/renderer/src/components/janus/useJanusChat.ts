@@ -1,3 +1,4 @@
+import { reviewUnavailable } from './deliveryStatus'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import i18n from '@/i18n'
 import {
@@ -379,7 +380,7 @@ export function useJanusChat(): UseJanusChatRegistryReturn {
         if (!canRead()) return
         for (const work of records.works) {
           const review = work.review
-          if (!review || ['pending', 'reviewing'].includes(review.state)) continue
+          if (!review || reviewUnavailable(review) || ['pending', 'reviewing', 'report_passed'].includes(review.state)) continue
           const conversationId = scheduling.entries.find(row => row.workId === work.id)?.conversationId
             ?? records.inputs.find(row => row.id === work.sourceInputId)?.conversationId
           const conversation = conversationsRef.current.find(row => row.id === conversationId)

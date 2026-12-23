@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { SuperAgentWorkflows } from '@janus-agent/janus-agent/superagent/workflows'
 import { SuperAgentWorkflowStore, validateWorkflowGraph } from '@janus-agent/janus-agent/superagent/workflow-store'
 import { workflowCheckpoint } from '@janus-agent/janus-agent/superagent/workflow-checkpoint'
-import type { SuperAgentWorkflowPlan } from '../../src/shared/superagent-workflow'
+import { workflowDecisionState, type SuperAgentWorkflow, type SuperAgentWorkflowPlan, type WorkflowDecision } from '../../src/shared/superagent-workflow'
 import type { SuperAgentWorkerSnapshot } from '../../src/shared/superagent-worker'
 import type { SuperAgentWorkers } from '../../src/main/janus/superagent/workers'
 import type { SuperAgentStore } from '../../src/main/janus/superagent/store'
@@ -57,16 +57,17 @@ async function setup(readCheckpoint?: typeof workflowCheckpoint) {
   await scheduler.initialize()
   const bindings: Array<{ workId: string; checkout: { path: string }; removedAt: null }> = []
   const environments = { store: { snapshot: async () => ({ environments: bindings }) } } as unknown as SuperAgentEnvironments
-  const workflows = new SuperAgentWorkflows(f.store, scheduler, native as unknown as SuperAgentWorkers, environments, async (work, inputId) => {
+  const connect = () => new SuperAgentWorkflows(f.store, scheduler, native as unknown as SuperAgentWorkers, environments, async (work, inputId) => {
     if (!bindings.some(row => row.workId === work.id)) bindings.push({ workId: work.id, checkout: { path: checkout }, removedAt: null })
     await scheduler.request(scope.workspaceId, work.id, inputId)
   })
+  const workflows = connect()
   cleanups.push(async () => { await workflows.close(); await scheduler.close() })
   const snapshot = async () => (await workflows.snapshot(scope.workspaceId)).workflows[0]
-  return { ...f, checkout, scope, native, scheduler, workflows, snapshot,
-    async plan(nodes?: SuperAgentWorkflowPlan['nodes']) {
+  return { ...f, checkout, scope, native, scheduler, workflows, snapshot, connect,
+    async plan(nodes?: SuperAgentWorkflowPlan['nodes'], rules: Pick<SuperAgentWorkflowPlan, 'decisions' | 'weaveRefs' | 'description'> = {}) {
       const receipt = await f.store.receiveInput(scope, submission('Arrange one developer and one tester'))
-      return workflows.create(scope.workspaceId, { inputId: receipt.input.id, key: 'feature', title: 'Feature delivery', goal: 'Implement and verify', nodes: nodes ?? [
+      return workflows.create(scope.workspaceId, { ...rules, inputId: receipt.input.id, key: 'feature', title: 'Feature delivery', goal: 'Implement and verify', nodes: nodes ?? [
         { key: 'dev', role: 'develop', label: 'Developer', title: 'Implement', goal: 'Change app.txt', dependencies: [] },
         { key: 'test', role: 'test', label: 'Tester', title: 'Verify', goal: 'Verify app.txt without editing source', dependencies: ['dev'] },
       ] })
@@ -78,7 +79,142 @@ async function setup(readCheckpoint?: typeof workflowCheckpoint) {
   }
 }
 
+const decision: WorkflowDecision = { key: 'pick', question: 'Which design?', targets: ['dev'],
+  options: [{ key: 'a', label: 'Compact', sourceKey: 'left' }, { key: 'b', label: 'Spacious', sourceKey: 'right' }] }
+const step = (key: string, dependencies: string[] = [], role: 'other' | 'develop' | 'test' = 'other') =>
+  ({ key, role, label: key, goal: key, title: key, dependencies })
+const choose = (flow: SuperAgentWorkflow, gate = decision) => ({
+  workspaceId: flow.workspaceId, workflowId: flow.id, eventId: randomUUID(), expectedRevision: flow.revision,
+  decisionKey: gate.key, optionKey: 'b', reportIds: workflowDecisionState(flow, gate).reportIds,
+})
+
 describe('durable Worker workflows', () => {
+  it('holds only the decision consumers, restores a pending choice and serializes conflicting confirmations', async () => {
+    const f = await setup(), workspaceId = f.scope.workspaceId
+    const nodes = [step('left'), step('right'), step('dev', ['left', 'right'], 'develop'), step('independent', ['left']), step('test', ['dev'], 'test')]
+    await expect(f.plan(nodes, { decisions: [{ ...decision, targets: ['independent'] }] })).rejects.toThrow('depend directly')
+    const flow = await f.plan(nodes, { decisions: [decision] })
+    const [left, right, dev, independent, test] = flow.nodes.map(row => row.workId!)
+    const initial = await f.store.workDetail(workspaceId, dev)
+    await poll(() => f.native.starts).toEqual([left, right])
+    await f.native.report(left, 'ready')
+    await poll(() => f.native.starts).toEqual([left, right, independent])
+    await expect(f.workflows.decide(choose(await f.snapshot()))).rejects.toThrow(/changed/)
+    await f.native.report(independent, 'ready')
+    await f.native.report(right, 'ready')
+    await poll(async () => (await f.snapshot()).history.length).toBe(3)
+    await poll(async () => (await f.scheduler.snapshot(workspaceId)).occupied).toBe(0)
+    const pending = await f.snapshot()
+    expect(pending.nodes).toHaveLength(5)
+    expect(await f.workflows.admission(workspaceId, dev, true)).toBe(false)
+    expect((await f.store.workDetail(workspaceId, dev)).deliveries).toEqual(initial.deliveries)
+    expect((await f.scheduler.snapshot(workspaceId)).entries.some(row => row.workId === dev)).toBe(false)
+    await f.workflows.control({ workspaceId, workflowId: flow.id, action: 'pause', expectedRevision: pending.revision })
+    await expect(f.workflows.decide(choose(await f.snapshot()))).rejects.toThrow('paused')
+    await f.workflows.close()
+    const restored = f.connect()
+    cleanups.push(() => restored.close())
+    const current = async () => (await restored.snapshot(workspaceId)).workflows[0]
+    expect((await current()).state).toBe('interrupted')
+    await expect(restored.decide(choose(await current()))).rejects.toThrow('paused')
+    await restored.control({ workspaceId, workflowId: flow.id, expectedRevision: (await current()).revision, action: 'resume' })
+    expect(f.native.starts).toEqual([left, right, independent])
+    const selection = choose(await current())
+    await expect(restored.decide({ ...selection, reportIds: [randomUUID()] })).rejects.toThrow('changed')
+    await expect(restored.decide({ ...selection, workspaceId: 'other' })).rejects.toThrow('Unknown workflow')
+    await expect(restored.decide({ ...selection, optionKey: 'unknown' })).rejects.toThrow('Unknown decision')
+    const [first, retry, conflict] = await Promise.allSettled([restored.decide(selection), restored.decide(selection),
+      restored.decide({ ...selection, eventId: randomUUID(), optionKey: 'a' })])
+    expect([first.status, retry.status, conflict.status]).toEqual(['fulfilled', 'fulfilled', 'rejected'])
+    await expect(restored.decide({ ...selection, optionKey: 'a' })).rejects.toThrow('different options')
+    await poll(() => f.native.starts).toEqual([left, right, independent, dev])
+    const delivered = async (workId: string) => {
+      const row = (await current()).nodes.find(row => row.workId === workId)!
+      const resource = (await f.store.snapshot(workspaceId)).inputs.find(input => input.id === row.inputId)!.resourceId
+      return (await f.store.readResource(workspaceId, resource)).text
+    }
+    expect(await delivered(independent)).not.toContain('Spacious')
+    expect(await delivered(dev)).toContain('Spacious')
+    await f.native.report(dev, 'ready')
+    await poll(() => f.native.starts.at(-1)).toBe(test)
+    expect(await delivered(test)).toContain('Spacious')
+    await f.native.report(test, 'failure')
+    await poll(() => f.native.starts.filter(id => id === dev).length).toBe(2)
+    expect((await current()).choices).toHaveLength(1)
+    expect(await delivered(dev)).toContain('Spacious')
+    await f.native.report(dev, 'ready')
+    await poll(() => f.native.starts.filter(id => id === test).length).toBe(2)
+    await f.native.report(test, 'ready')
+    await poll(async () => (await current()).state).toBe('completed')
+    expect((await new SuperAgentWorkflowStore(f.root).snapshot()).workflows[0].choices).toMatchObject([{ round: 1, optionKey: 'b' }])
+  }, 30000)
+  it('requires a fresh explicit decision when repair replaces the proposal, even with the same labels', async () => {
+    const f = await setup()
+    const gate = { ...decision, targets: ['test'], options: decision.options.map(row => ({ ...row, sourceKey: 'dev' })) }
+    const [dev, test] = (await f.plan(undefined, { decisions: [gate] })).nodes.map(node => node.workId!)
+    await poll(() => f.native.starts).toEqual([dev])
+    await f.native.report(dev, 'ready')
+    await poll(async () => (await f.snapshot()).nodes[0].state).toBe('done')
+    const first = choose(await f.snapshot(), gate)
+    await f.workflows.decide(first)
+    await poll(() => f.native.starts).toEqual([dev, test])
+    await f.native.report(test, 'failure')
+    await poll(() => f.native.starts).toEqual([dev, test, dev])
+    await f.native.report(dev, 'ready')
+    await poll(async () => (await f.snapshot()).nodes[0].state).toBe('done')
+    const next = choose(await f.snapshot(), gate)
+    expect(next.reportIds).not.toEqual(first.reportIds)
+    await f.workflows.decide(first)
+    expect(f.native.starts).toEqual([dev, test, dev])
+    await expect(f.workflows.decide({ ...next, reportIds: first.reportIds })).rejects.toThrow('changed')
+    await f.workflows.decide({ ...next, optionKey: 'a' })
+    await poll(() => f.native.starts).toEqual([dev, test, dev, test])
+    expect((await f.snapshot()).choices?.map(row => [row.optionKey, row.round])).toEqual([['b', 1], ['a', 2]])
+  }, 20000)
+  it('pins required Weave evidence through handoff and repair and rechecks authorization before release', async () => {
+    const f = await setup(), workspaceId = f.scope.workspaceId
+    let enabled = true, version = 'v1', reads = 0
+    const rules = { weaveRefs: ['weave:agent-superagent-handoff#transfer'], description: 'Retain keyboard access across all steps.' }
+    await expect(f.plan(undefined, rules)).rejects.toThrow('Weave required by Developer, Tester')
+    expect((await f.store.snapshot(workspaceId)).works).toHaveLength(0)
+    f.workflows.knowledgeSource = {
+      async resolve(scope, refs) {
+        expect(scope).toBe(workspaceId)
+        reads++
+        return refs.map(ref => ({ ref, version, workspacePath: f.checkout, text: 'Use keyboard ' + version }))
+      },
+      async authorize(scope, path) {
+        if (scope !== workspaceId || path !== f.checkout || !enabled) throw new Error('revoked')
+      },
+    }
+    const flow = await f.plan(undefined, rules)
+    const [dev, test] = flow.nodes.map(node => node.workId!)
+    const assignment = async (workId: string) => {
+      const node = (await f.snapshot()).nodes.find(row => row.workId === workId)!
+      const resource = (await f.store.snapshot(workspaceId)).inputs.find(row => row.id === node.inputId)!.resourceId
+      return (await f.store.readResource(workspaceId, resource)).text
+    }
+    await poll(() => f.native.starts).toEqual([dev])
+    expect(await assignment(dev)).toContain('Use keyboard v1')
+    expect(await assignment(dev)).toContain(rules.description)
+    version = 'v2'
+    enabled = false
+    await f.native.report(dev, 'ready')
+    await poll(async () => (await f.snapshot()).diagnostic).toContain('Weave required by Tester')
+    expect(f.native.starts).toEqual([dev])
+    await expect(f.control('resume')).rejects.toThrow('revoked')
+    enabled = true
+    await f.control('resume')
+    await poll(() => f.native.starts).toEqual([dev, test])
+    expect(await assignment(test)).toContain('Use keyboard v1')
+    await f.native.report(test, 'failure')
+    await poll(() => f.native.starts).toEqual([dev, test, dev])
+    expect(await assignment(dev)).toContain('Use keyboard v1')
+    expect(reads).toBe(1)
+    const next = await f.plan(undefined, rules)
+    expect(next.knowledge?.[0].version).toBe('v2')
+    expect(reads).toBe(2)
+  })
   it('rejects duplicate, missing and cyclic dependency keys before creating work', () => {
     expect(() => validateWorkflowGraph([{ key: 'a', dependencies: [] }, { key: 'a', dependencies: [] }])).toThrow('Duplicate')
     expect(() => validateWorkflowGraph([{ key: 'a', dependencies: ['missing'] }])).toThrow('Unknown')
@@ -215,6 +351,30 @@ describe('durable Worker workflows', () => {
     await f.native.report(flow.nodes[1].workId!, 'ready')
     await poll(async () => (await f.snapshot()).state).toBe('blocked')
     expect((await f.snapshot()).diagnostic).toContain('Code changed')
+  })
+  it('isolates a future decision without erasing its record or preventing old workflows from being saved', async () => {
+    const f = await setup(), { workspaceId } = f.scope
+    const flow = await f.plan()
+    await f.control('pause')
+    await f.workflows.close()
+    const ledger = new SuperAgentWorkflowStore(f.root)
+    const original = JSON.parse(await readFile(ledger.path, 'utf8'))
+    const future = { ...original.workflows[0], decisions: [{ ...decision, newCondition: 'review-by-owner' }] }
+    const older = { ...original.workflows[0], id: randomUUID(), nodes: flow.nodes.map(node => ({ ...node, workId: randomUUID() })) }
+    await writeFile(ledger.path, JSON.stringify({ ...original, workflows: [future, older] }))
+    const [locked, old] = (await ledger.snapshot()).workflows
+    expect(locked).toMatchObject({ state: 'interrupted', unsupportedDecision: true, diagnostic: expect.stringMatching(/upgrade/i) })
+    expect(old.state).toBe('interrupted')
+    expect(old.unsupportedDecision).toBeUndefined()
+    const restored = f.connect()
+    cleanups.push(() => restored.close())
+    expect(await restored.admission(workspaceId, flow.nodes[0].workId!, true)).toBe(false)
+    await expect(restored.control({ workspaceId, workflowId: flow.id, expectedRevision: locked.revision, action: 'resume' })).rejects.toThrow('Upgrade')
+    await expect(restored.validateSupplement(workspaceId, flow.nodes[1].workId!)).rejects.toThrow('Upgrade')
+    await ledger.save({ ...old, title: 'Restored' })
+    const disk = JSON.parse(await readFile(ledger.path, 'utf8'))
+    expect(disk.workflows[0]).toEqual(future)
+    expect(disk.workflows[1].title).toBe('Restored')
   })
   it('restores active plans as interrupted without replay and preserves corrupted records', async () => {
     const f = await setup(); await f.plan()

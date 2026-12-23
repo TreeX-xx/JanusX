@@ -7,11 +7,11 @@ import { ToolDisclosure } from './ToolDisclosure'
 import styles from '../AgentSessionPane.module.css'
 
 /** Native adapters retain file navigation/diffs; the tool row is shared with JanusX. */
-export function ConversationToolCall({ item, openFile, expandedText }: {
-  item: ConversationItem; openFile: (path: string) => void; expandedText?: ReactElement
+export function ConversationToolCall({ item, openFile, expandedText, defaultExpanded }: {
+  item: ConversationItem; openFile: (path: string) => void; expandedText?: ReactElement; defaultExpanded?: boolean
 }) {
   const { t } = useTranslation('terminal')
-  return <ToolDisclosure stateKey={item.id} kind={item.type} status={item.status}
+  return <ToolDisclosure stateKey={item.id} kind={item.type} status={item.status} defaultExpanded={defaultExpanded}
     statusLabel={t(`conversation.state.${item.status}`, { defaultValue: item.status })}
     target={item.activity || (item.type === 'reasoning' ? '' : item.files?.length ? item.files.map(file => file.path).join(', ') : item.text.split('\n')[0])}
     startedAt={item.receivedAt} durationMs={item.durationMs}>

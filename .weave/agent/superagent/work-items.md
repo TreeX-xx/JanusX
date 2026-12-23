@@ -4,7 +4,7 @@ role: requirement
 state: draft
 progress:
   stage: active
-  summary: 已支持工作卡、补充输入和执行器协作，跨工作区调度与旧任务接续仍在完善。
+  summary: "已支持工作卡、补充输入和执行器协作，可在主对话调整并发上限、Worker 模型和推理强度，跨工作区调度与旧任务接续仍在完善。"
 sources:
   - path: .weave/blueprint/documents/assets/requirements-373a503e.md
     at: 多事项输入与 Worker 协作 · 旧版勾选 32/46
@@ -13,6 +13,12 @@ inputs:
   - src/shared/superagent.ts
   - src/shared/ipc/superagent.ts
   - tests/unit/superagent-workspace-directory.test.ts
+  - src/main/janus/superagent/worker-settings-tools.ts
+  - src/main/janus/superagent/worker-task-settings.ts
+  - src/main/janus/superagent/worker-settings.ts
+  - src/main/janus/superagent/worker-model-catalog.ts
+  - tests/unit/superagent-settings-tools.test.ts
+  - tests/e2e/desktop-superagent.spec.ts
 checks:
   ac-1:
     expect: 开发者通过 Janus 直接提出项目问题，可以形成有项目、目标和范围的修复事项并分派执行。无需配置 PR 或 IM 来源。
@@ -73,7 +79,7 @@ checks:
   ac-29:
     expect: 后续多引擎阶段可同时配置 Claude Code、Codex 等 Worker 候选，复用已有安装／登录／模型入口。各 Worker 绑定实际引擎与原生会话，改默认值不迁移既有会话，多引擎可用性与并发分别验证。此条不作为 MVP 完整配置页的验收前提。
   ac-30:
-    expect: Worker 来源及工作／执行轮次由宿主关联。普通输出存档并更新右侧，ready／问题／失败按需交给 Janus。旧实例迟到结果不覆盖新执行，不重新开启用户关闭的工作，自身通知不循环触发新工作。
+    expect: Worker 来源及工作／执行轮次由宿主关联。普通输出存档并更新工作卡，ready／失败按需交给 Janus，问题转交用户回答。旧实例迟到结果不覆盖新执行，不重新开启用户关闭的工作，自身通知不循环触发新工作。
   ac-31:
     expect: 历史／状态询问不因提及功能而启动 Worker。明确执行反馈可关联 ready 或已回收实例的工作并续用／拉起。已关闭工作须有明确重开意图。判断使用有限候选和必要引用，不以关键词或选中卡片直接定目标，单条多意图可分别处理。
   ac-32:
@@ -81,11 +87,25 @@ checks:
   ac-33:
     expect: 首版受管外部 Worker 通过 MCP 发现并实际调用 `report_work`。启动配置与协作说明不覆盖既有工作流和工具配置。宿主关联有效工作／执行轮次，保存报告后回执并更新 UI。重复汇报不重复产生副作用，连接或保存失败明确反馈，不能仅凭终端已打开认定接入成功。ready 与原生轮次结束分开处理，执行收尾后才释放槽位。
   ac-34:
-    expect: 原生审批与选项请求传回用户决策，回答回到原请求，Janus 不代选。等待不暂停其他 Worker，该 Worker 可继续的活动遵循原生行为，不绕过被阻塞的操作。
+    inputs:
+      - src/renderer/src/components/janus/WorkerQuestionCard.tsx
+      - src/renderer/src/components/janus/SuperAgentWork.tsx
+      - src/main/ipc/superagent-handlers.ts
+      - tests/unit/superagent-work-ui.test.ts
+    expect: Worker 提问时，SuperAgent 将问题转交回答界面，由用户回答。答案回到提出问题的工作和对应请求。原生审批仍由用户决定。SuperAgent 不代答、不代批，本阶段不引入事件触发的主动思考。等待不暂停其他 Worker，该 Worker 可继续的活动遵循原生行为，不绕过被阻塞的操作。
   ac-35:
     expect: CLI 崩溃或 MCP 断开明确显示异常，保留可用记录和未处理输入，首版不自动重试、重启或重放执行。
   ac-36:
-    expect: 首版直接下达任务并保留已有原生配置，不强制用户选择或适配框架工作流。用户自行适配工作流，最多预留 Weave 适配方向，不新增专门验收机制。用户查看 Worker 汇报后通过继续对话提出反馈。
+    rules:
+      - plugins-weave
+    inputs:
+      - plugins/superagent/src/WeaveSettings.tsx
+      - src/main/llm/chat-orchestrator.ts
+      - src/main/plugins/session-mcp.ts
+      - src/main/janus/superagent/workflow-mcp.ts
+      - src/main/janus/superagent/claude-worker.ts
+      - tests/unit/weave-plugin.test.ts
+    expect: 首版直接下达任务并保留已有原生配置，不强制用户选择或适配框架工作流。SuperAgent 和受管 Worker 的项目知识接入统一使用 Weave，不再接入 WorkflowX。保留项目授权和工作树边界，不新增专门验收机制。用户查看 Worker 汇报后通过继续对话提出反馈。
   ac-37:
     expect: 收起侧栏／离开面板不停止 Worker。“关闭此工作”只停止目标工作并取消其待派发动作，普通事件不复活，明确继续可重开。支持明确的“停止全部”对话操作。停止回执未确认不隐藏仍运行的实例，关闭不回滚代码或清理 worktree／分支。
   ac-38:

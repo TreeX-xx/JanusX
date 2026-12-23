@@ -1,5 +1,8 @@
+import { reviewUnavailable } from './deliveryStatus'
+import type { WorkerReportDocument } from '@janus-agent/janus-agent/superagent/contracts/worker-report'
 import { pendingReportQuestion } from '@janus-agent/janus-agent/superagent/contracts/superagent'
-import type { SuperAgentWorkflow, SuperAgentWorkflowNode } from '../../../../shared/superagent-workflow'
+import { workflowDecisionState, type SuperAgentWorkflow, type SuperAgentWorkflowNode } from '../../../../shared/superagent-workflow'
+import { projectWorkflowOrigin } from '../../../../shared/project-workflow'
 import type { WorkView } from './useSuperAgentWorkFeed'
 import { scopedWorkKey } from './SuperAgentPresentation'
 
@@ -21,12 +24,104 @@ export interface BoardGroup {
   createdAt: number
 }
 
+export function groupTitle(group: BoardGroup, fallback: string) {
+  if (group.flow) return projectWorkflowOrigin(group.flow.key) ? group.flow.goal : group.flow.title || fallback
+  return group.items.length === 1 ? group.items[0].title : group.items.slice(0, 2).map(item => item.title).join(' · ') || fallback
+}
+
+export function runNumber(group: BoardGroup, groups: BoardGroup[]) {
+  const same = groups.filter(row => group.flow ? row.flow?.goal === group.flow.goal
+    : !row.flow && groupTitle(row, '') === groupTitle(group, ''))
+    .sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id))
+  return same.length > 1 ? same.findIndex(row => row.id === group.id) + 1 : undefined
+}
+
+export const gateId = (key: string) => 'decision:' + key
+
+export function activeWorker(view: WorkView, worker = view.worker) {
+  const execution = view.node?.executionId ?? view.detail.work.latestExecutionId
+  return worker && !worker.restored && !worker.stopConfirmed && worker.retiredAt === undefined &&
+    (!execution || execution === worker.executionId) && view.detail.work.closedAt === null &&
+    !['stopping', 'failed', 'stopped', 'interrupted'].includes(worker.phase) ? worker : undefined
+}
+
+// Requests may follow each other without a change of turn or Worker status.
+export function workerRequestKey({ detail: { work }, worker, operation }: WorkView) {
+  const conversation = worker?.conversation
+  return JSON.stringify(['requests', work.workspaceId, work.id, worker?.executionId, conversation?.threadId,
+    conversation?.approvals.map(row => row.id), conversation?.questions?.map(row => [row.id, row.version]),
+    worker?.commitRequest?.id, operation?.id, work.latestReportId])
+}
+
+// A waiting process alone is not evidence of an approval request. A report
+// question, conversely, can still be answered after its native turn has ended.
+export function workerRequest({ state, view }: BoardItem) {
+  if (state !== 'decision' || !view) return
+  const active = activeWorker(view)
+  const approval = !!(active?.conversation.approvals.length || active?.commitRequest?.status === 'pending' || view.operation)
+  const answer = !!(active?.conversation.questions?.length || pendingReportQuestion(view.detail.work, view.detail.reports))
+  if (approval && answer) return 'needsYou'
+  if (approval) return 'waitingApproval'
+  if (answer) return 'waitingAnswer'
+}
+
+export function boardStateKey(item: BoardItem) {
+  if (!item.node && item.view) {
+    const review = item.view.detail.work.review
+    if (review && review.reportId === currentReport(item.view)?.id) {
+      if (item.state === 'done' && reviewUnavailable(review)) return 'board.delivered'
+      if (item.state === 'blocked' && review.state === 'needs_supplement') return 'superagent.review.needs_supplement'
+    }
+  }
+  const request = workerRequest(item)
+  return request ? `orchestration.${request}` as const : `board.state.${item.state}` as const
+}
+
+export function runStatus({ flow, items }: BoardGroup) {
+  const finished = flow ? ['completed', 'stopped'].includes(flow.state) : items.every(item => ['done','stopped'].includes(item.state))
+  const gate = flow?.decisions?.find(gate => {
+    const current = workflowDecisionState(flow, gate)
+    return current.ready && !current.choice
+  })
+  const attention = items.find(item => item.state === 'decision' || item.state === 'blocked')
+  const active = items.find(item => ['running','starting','checking'].includes(item.state))
+  const waiting = items.filter(item => item.state === 'queued').sort((a, b) =>
+    (a.view?.schedule?.queuePosition ?? Infinity) - (b.view?.schedule?.queuePosition ?? Infinity))[0]
+  const held = items.find(item => item.state === 'paused')
+  const current = attention ?? active ?? waiting ?? held ?? items.find(item => !['done', 'stopped'].includes(item.state))
+  const question = current?.view && current.state === 'decision' && pendingReportQuestion(current.view.detail.work, current.view.detail.reports)
+  const paused = flow?.state === 'paused' || flow?.state === 'interrupted' || flow?.state === 'blocked'
+  const kind = finished ? 'done' : paused ? flow.state : gate ? 'pending'
+    : attention?.state === 'blocked' ? 'blocked' : attention ? workerRequest(attention) ?? 'needsYou'
+    : active ? 'running' : waiting ? 'queued' : held ? 'paused' : 'running'
+  const bucket = finished ? 'done' : kind === 'queued' ? 'queued' : kind === 'running' ? 'running' : 'needsYou'
+  return { finished, kind, bucket, current, gate, question, focus: gate && !paused ? gateId(gate.key) : current?.id,
+    done: items.filter(item => item.state === 'done').length, position: waiting?.view?.schedule?.queuePosition } as const
+}
+
+export type OverviewRow = ReturnType<typeof runStatus> & { group: BoardGroup }
+
+// Keep the switcher in its original order. Queue ranks belong to the scheduler,
+// so filtering or grouping the overview must never renumber them.
+export function boardOverview(groups: BoardGroup[]) {
+  const runs: BoardGroup[] = []
+  const sections: Record<'needsYou' | 'running' | 'queued', OverviewRow[]> = { needsYou: [], running: [], queued: [] }
+  for (const group of groups) {
+    const status = runStatus(group)
+    if (status.bucket === 'done') continue
+    runs.push(group)
+    sections[status.bucket].push({ group, ...status })
+  }
+  sections.queued.sort((a, b) => (a.position ?? Infinity) - (b.position ?? Infinity))
+  return { runs, sections }
+}
+
 export function needsDecision(view: WorkView, worker = view.worker) {
+  const active = activeWorker(view, worker)
   return !!(pendingReportQuestion(view.detail.work, view.detail.reports) || view.operation ||
     ['failed', 'blocked'].includes(view.schedule?.status ?? '') || worker?.phase === 'failed' ||
-    (worker && !worker.restored && !worker.stopConfirmed &&
-      (worker.conversation.approvals.length || worker.conversation.questions?.length ||
-        worker.commitRequest?.status === 'pending' || worker.conversation.startup || worker.conversation.needsTerminal)))
+    (active && (active.conversation.approvals.length || active.conversation.questions?.length ||
+      active.commitRequest?.status === 'pending' || active.conversation.startup || active.conversation.needsTerminal)))
 }
 
 // A prior report may still be readable during a repair or the next turn. Only
@@ -43,6 +138,14 @@ export function currentReport(view: WorkView) {
   return report
 }
 
+// A failed assertion is not a missing check. Older Workers also used "failed"
+// when the browser could not start, including the native macOS launch error.
+export function incompleteVerification(doc?: WorkerReportDocument) {
+  if (doc?.kind !== 'failure' || !doc.report.completed.length) return false
+  return doc.report.checks.some(check => check.status === 'not_run' ||
+    (check.status === 'failed' && /MachPortRendezvousServer.*Permission denied|browserType\.launch.*(?:EACCES|EPERM|permission denied)|未执行浏览器断言/i.test(check.result)))
+}
+
 export function boardState(view?: WorkView, node = view?.node, flow = view?.workflow): BoardState {
   if (node?.state === 'done') return 'done'
   if (node?.state === 'stopped' || flow?.state === 'stopped') return 'stopped'
@@ -50,12 +153,18 @@ export function boardState(view?: WorkView, node = view?.node, flow = view?.work
   if (node?.state === 'waiting') return flow?.state === 'paused' ? 'paused' : 'waiting'
   const worker = view?.worker, schedule = view?.schedule
   const status = schedule?.status
+  if (view && !node && (!worker || worker.stopConfirmed)) {
+    if (view.detail.work.closedAt !== null || status === 'closed' || status === 'cancelled' || status === 'stopped') return 'stopped'
+    if (pendingReportQuestion(view.detail.work, view.detail.reports)) return 'decision'
+    if (status === 'queued' || status === 'paused' || status === 'starting') return status
+  }
   if (node?.state === 'blocked' || (status && ['failed','blocked','interrupted'].includes(status))
     || worker?.phase === 'failed' || worker?.phase === 'interrupted') return 'blocked'
   if (view && needsDecision(view)) return 'decision'
   if (status === 'paused' || status === 'queued') return status
   if (node?.state === 'queued' && !schedule?.occupiesSlot) return 'queued'
   if (worker && !worker.stopConfirmed && !worker.restored) {
+    if (worker.phase === 'idle' && view && currentReport(view)?.kind === 'failure') return 'blocked'
     if (worker.phase === 'waiting') return 'decision'
     if (worker.phase === 'stopping' || worker.phase === 'ready' || (view && currentReport(view)?.kind === 'ready')) return 'checking'
     if (worker.phase === 'running') return 'running'
@@ -67,15 +176,20 @@ export function boardState(view?: WorkView, node = view?.node, flow = view?.work
   const report = currentReport(view)
   const review = report && view.detail.work.review?.reportId === report.id ? view.detail.work.review : undefined
   if (review && ['pending','reviewing','repairing'].includes(review.state)) return 'checking'
-  if (review && ['changes_requested','unverified'].includes(review.state)) return 'blocked'
+  if (review && !reviewUnavailable(review) && ['changes_requested','needs_supplement','unverified'].includes(review.state)) return 'blocked'
   if (report?.kind === 'failure') return 'blocked'
   if (report?.kind === 'ready' && (worker?.stopConfirmed || (!worker && status === 'ready'))) return 'done'
   if (status === 'running') return 'running'
   return worker?.stopConfirmed ? 'stopped' : 'starting'
 }
 
-export function canSupplement({ view, node }: BoardItem) {
-  return view?.detail.work.closedAt === null && (!node || !['done','blocked','stopped'].includes(node.state))
+export function canSupplement(item: BoardItem) {
+  const { view, node, state } = item
+  const review = view?.detail.work.review
+  const supplement = view && !node && review?.state === 'needs_supplement' && review.reportId === currentReport(view)?.id &&
+    !needsDecision(view) && (!view.worker || view.worker.stopConfirmed) && !['interrupted','failed','blocked'].includes(view.schedule?.status ?? '')
+  return view?.detail.work.closedAt === null && !workerRequest(item) && !['done','stopped'].includes(state) && (state !== 'blocked' || supplement)
+    && (!node || !['done','blocked','stopped'].includes(node.state))
     && !['stopping','stopped','completed','blocked','interrupted'].includes(view.workflow?.state ?? '') && view.worker?.phase !== 'stopping'
 }
 
@@ -95,21 +209,52 @@ export function groupsForConversation(ids: Set<string>, views: WorkView[], flows
     })
     groups.push({ id: scopedWorkKey(flow.workspaceId, flow.id), flow, items, createdAt: flow.createdAt })
   }
-  const single: BoardItem[] = []
+  // A follow-up can make a task visible here, but must never reparent it.
+  // Separate project + original request pairs have independent lifetimes.
+  const standalone = new Map<string, BoardGroup>()
   for (const [id, view] of byKey) {
     const { detail, worker, workflow, schedule } = view
     if (workflow || detail.work.closedAt !== null && (!worker || worker.stopConfirmed)) continue
     const related = new Set([detail.work.sourceInputId, ...detail.deliveries.map(row => row.inputId)])
     if (![worker?.conversationId, schedule?.conversationId].some(value => value && ids.has(value))
       && !detail.inputs.some(row => related.has(row.id) && ids.has(row.conversationId))) continue
-    single.push({ id, title: detail.work.title, view, dependencies: [], state: boardState(view) })
+    const { workspaceId, sourceInputId, title, createdAt } = detail.work
+    const key = 'input:' + scopedWorkKey(workspaceId, sourceInputId || detail.work.id)
+    const group: BoardGroup = standalone.get(key) ?? { id: key, items: [], createdAt }
+    group.items.push({ id, title, view, dependencies: [], state: boardState(view) })
+    group.createdAt = Math.min(group.createdAt, createdAt)
+    standalone.set(key, group)
   }
-  if (single.length) {
-    single.sort((a, b) => a.view!.detail.work.createdAt - b.view!.detail.work.createdAt)
-    groups.push({ id: 'independent', items: single, createdAt: single.at(-1)!.view!.detail.work.createdAt })
+  for (const group of standalone.values()) {
+    group.items.sort((a, b) => a.view!.detail.work.createdAt - b.view!.detail.work.createdAt || a.id.localeCompare(b.id))
+    groups.push(group)
   }
   const live = (group: BoardGroup) => group.items.some(item => !['done','stopped'].includes(item.state))
-  return groups.sort((a, b) => Number(live(b)) - Number(live(a)) || b.createdAt - a.createdAt)
+  return groups.sort((a, b) => Number(live(b)) - Number(live(a)) || b.createdAt - a.createdAt || a.id.localeCompare(b.id))
+}
+
+// weave:agent-superagent-parallel-view
+// The canvas is a projection only. The overview and dispatch continue to use
+// the real groups. Keep a finished sibling until the next batch starts.
+export function parallelCanvas(groups: BoardGroup[], previous: string[], rootId: string) {
+  const singles = groups.filter(group => !group.flow)
+  const active = singles.filter(group => group.items.some(item =>
+    !['done', 'stopped', 'blocked'].includes(item.state)))
+  const old = new Set(previous)
+  const joined = active.some(group => !old.has(group.id))
+  // After reopening, restore only work whose execution actually overlapped
+  // the latest one. A creation/update timestamp may be a queued or late review.
+  const latestStart = previous.length || !singles.length ? 0 : Math.max(0, ...(active.length ? active : singles)
+    .flatMap(group => group.items.map(({ view }) => view?.detail.executions.find(row =>
+      row.id === view.detail.work.latestExecutionId)?.recordedAt ?? 0)))
+  const members = singles.filter(group => (joined ? active.includes(group) : old.has(group.id)) ||
+    latestStart && group.items.some(item => item.view && (currentReport(item.view)?.receivedAt ?? 0) >= latestStart))
+    .sort((a,b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id))
+  const ids = members.map(row => row.id)
+  const canvas: BoardGroup | undefined = members.length > 1
+    ? { id: 'parallel:' + rootId, items: members.flatMap(row => row.items), createdAt: members.at(-1)!.createdAt }
+    : members[0]
+  return { ids, canvas, active: active.length > 0 }
 }
 
 /** Preserve dependency order even when the host lists a dependent first. */

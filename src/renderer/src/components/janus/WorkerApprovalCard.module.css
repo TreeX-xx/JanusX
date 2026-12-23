@@ -1,0 +1,44 @@
+.request {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 9px; min-width: 0;
+  padding: 12px; border: 1px solid var(--shell-border); border-radius: 9px;
+  color: var(--shell-text); background: var(--shell-canvas);
+  font-size: 13px; line-height: 1.55; overflow-wrap: anywhere;
+}
+.heading, .location, .actions { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; }
+.heading svg { color: var(--status-warning); flex: none; }
+.heading strong { font-weight: 600; }
+.heading span, .location span, .note span { font-size: 12px; color: var(--shell-muted); }
+.note span { margin-inline-end: 8px; }
+.location code, .summary code, .request .original { font: 12px/1.6 var(--font-mono, monospace); }
+.location code, .summary, .note, .request .original { user-select: text; white-space: pre-wrap; overflow-wrap: anywhere; }
+.request .original {
+  margin: 0; max-height: 200px; padding: 8px 10px; border-radius: 6px;
+  background: var(--shell-chrome); overscroll-behavior: contain;
+}
+.request .details summary { cursor: pointer; color: var(--shell-muted); font-size: 12px; }
+.request .details summary:hover { color: var(--shell-text); }
+.details summary span { display: inline-block; margin-inline-start: 8px; }
+.details[open] summary { margin-bottom: 6px; }
+.actions { border-top: 1px solid var(--shell-border-soft); padding-top: 10px; }
+.actions button { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.request[data-inline] {
+  gap: 7px; padding: 0; background: transparent; border: 0; border-radius: 0;
+}
+.request[data-inline] + .request { padding-top: 10px; border-top: 1px solid var(--shell-border-soft); }
+.request[data-inline] .heading { gap: 5px; font-size: 12px; color: var(--shell-muted); }
+.request[data-inline] .heading svg { color: currentColor; }
+.request[data-inline] .heading span { font-weight: 500; color: var(--shell-text); }
+.request[data-inline] .location { color: var(--shell-muted); }
+.patches { min-width: 0; }
+.patches details { margin-bottom: 4px; padding: 7px 10px; }
+.patches pre {
+  max-height: 170px; margin: 6px 0 0; white-space: pre-wrap; overflow-wrap: anywhere;
+  font: 12px/1.55 var(--font-mono, monospace); user-select: text;
+}
+.patches small { color: var(--shell-muted); }
+.request[data-inline] .original {
+  background: color-mix(in srgb, var(--shell-text) 5%, transparent);
+  padding: 8px 11px; max-height: 136px; border-radius: 7px;
+}
+.request[data-inline] .actions { justify-content: flex-end; gap: 4px; padding: 1px 0 0; border: 0; }
+.request[data-inline] .actions button[data-choice=cancel] { color: var(--status-danger); }

@@ -19,7 +19,7 @@ import { CliDetector } from '../external-cli/cli-detector'
 import { managedCliEnv } from '../external-cli/managed-paths'
 import { bindSuperAgentService, superAgentAvailable } from '../janus/superagent/host'
 import { WorkerSettingsEngines, WorkerSettingsStore } from '../janus/superagent/worker-settings'
-import { DesktopSuperAgentService } from '../janus/superagent/desktop-service'
+import { DesktopSuperAgentService, executionSettings as liveSettings } from '../janus/superagent/desktop-service'
 import type { NativePluginService } from '../plugins/native-service'
 import { SuperAgentRemoval, type ChooseRemoval } from '../janus/superagent/removal'
 import { WorkerModelCatalog } from '../janus/superagent/worker-model-catalog'
@@ -62,6 +62,8 @@ function createService(options: SuperAgentHandlerOptions, settings: WorkerSettin
     undefined, undefined, undefined, undefined, async () => (await settings.defaults.getIdleMinutes()) * 60_000)
   const service = new DesktopSuperAgentService(store, options.resolveWorkspaceRoot, environments, workers)
   service.workerPolicy = settings.defaults
+  service.bindProjectKnowledge(options.resolveWorkspaceRoot)
+  service.workerSettings = settings
   service.workerPreviews = workerPreviews
   service.requireBackend = async backend => { await launchForBackend(backend) }
   return service
@@ -115,7 +117,10 @@ export function registerSuperAgentHandlers(options: SuperAgentHandlerOptions, in
       current.removal = removal
       activation.ownCleanup(retire)
     }
-    if (current instanceof DesktopSuperAgentService) current.projectWorkflows.subscribe(workspaceId => publish(SUPERAGENT_CHANNELS.projectWorkflowsChanged, { workspaceId }))
+    if (current instanceof DesktopSuperAgentService) {
+      current.workerCatalog = modelCatalog
+      current.projectWorkflows.subscribe(workspaceId => publish(SUPERAGENT_CHANNELS.projectWorkflowsChanged, { workspaceId }))
+    }
     current.store.subscribe(change => publish(SUPERAGENT_CHANNELS.changed, change))
     current.environments?.store.subscribe(change => publish(SUPERAGENT_CHANNELS.environmentsChanged, change))
     current.workers?.subscribe(snapshot => {
@@ -165,10 +170,9 @@ export function registerSuperAgentHandlers(options: SuperAgentHandlerOptions, in
     const row = value as Record<string, unknown>
     if (Object.keys(row).some(key => !['workspaceId', 'workId', 'executionId'].includes(key))
       || !['workspaceId', 'workId', 'executionId'].every(key => typeof row[key] === 'string' && (row[key] as string).length > 0 && (row[key] as string).length <= 128)) throw new Error('Invalid Worker identity')
-    const current = getService(row.workspaceId).workers?.snapshots(row.workspaceId as string).find(worker => worker.workId === row.workId && worker.executionId === row.executionId)
-    if (!current || current.restored || current.stopConfirmed || current.retiredAt !== undefined || ['stopping', 'stopped', 'failed', 'interrupted'].includes(current.phase)) throw new Error('Worker execution changed or is unavailable')
-    if (!settings) throw new Error('Worker settings adapter is unavailable')
-    return settings.get(current.instanceId)
+    return liveSettings(getService(row.workspaceId), settings, {
+      workspaceId: row.workspaceId as string, workId: row.workId as string, executionId: row.executionId as string,
+    })
   }
   ipcMain.handle(SUPERAGENT_CHANNELS.workerDefaults, async (event, backend) => { authorize(event); return defaults().get(backend) })
   ipcMain.handle(SUPERAGENT_CHANNELS.workerPolicy, async event => { authorize(event); return defaults().policy() })
@@ -223,16 +227,32 @@ export function registerSuperAgentHandlers(options: SuperAgentHandlerOptions, in
   ipcMain.handle(SUPERAGENT_CHANNELS.controlWorker, async (event, control) => { authorize(event); return getService(control).controlWorker(control) })
   ipcMain.handle(SUPERAGENT_CHANNELS.workerLog, async (event, workspaceId, executionId) => { authorize(event); return getService(workspaceId).workerLog(workspaceId, executionId) })
   ipcMain.handle(SUPERAGENT_CHANNELS.schedule, async (event, workspaceId) => { authorize(event); return getService(workspaceId).scheduleSnapshot(workspaceId) })
-  const projectLibrary = async (event: IpcMainInvokeEvent, workspaceId: string) => {
+  const projectService = async (event: IpcMainInvokeEvent, workspaceId: string) => {
     authorize(event)
     const current = getService(identity.parse(workspaceId))
     if (!(current instanceof DesktopSuperAgentService) || !await options.resolveWorkspaceRoot(workspaceId)) throw new Error('Project workflows are unavailable for this workspace')
-    return current.projectWorkflows
+    return current
   }
-  ipcMain.handle(SUPERAGENT_CHANNELS.projectWorkflows, async (event, workspaceId) => (await projectLibrary(event, workspaceId)).list(workspaceId))
-  ipcMain.handle(SUPERAGENT_CHANNELS.projectWorkflow, async (event, workspaceId, id, version) => (await projectLibrary(event, workspaceId)).read(workspaceId, id, version))
+  ipcMain.handle(SUPERAGENT_CHANNELS.projectWorkflows, async (event, workspaceId) => (await projectService(event, workspaceId)).projectWorkflows.list(workspaceId))
+  ipcMain.handle(SUPERAGENT_CHANNELS.projectWorkflow, async (event, workspaceId, id, version) => (await projectService(event, workspaceId)).projectWorkflows.read(workspaceId, id, version))
+  ipcMain.handle(SUPERAGENT_CHANNELS.saveProjectWorkflow, async (event, value) => (await projectService(event, value?.workspaceId)).editProjectWorkflow('save', value))
+  ipcMain.handle(SUPERAGENT_CHANNELS.deleteProjectWorkflow, async (event, value) => (await projectService(event, value?.workspaceId)).editProjectWorkflow('delete', value))
+  const knowledge = async (event: IpcMainInvokeEvent, workspaceId: string) => {
+    const service = await projectService(event, workspaceId)
+    if (!service.projectKnowledge) throw new Error('Weave is unavailable for this workspace')
+    return { source: service.projectKnowledge, signal: service.activation?.signal ?? new AbortController().signal }
+  }
+  ipcMain.handle(SUPERAGENT_CHANNELS.projectWorkflowTopics, async (event, workspaceId, query) => {
+    const { source, signal } = await knowledge(event, workspaceId)
+    return source.search(workspaceId, query, signal)
+  })
+  ipcMain.handle(SUPERAGENT_CHANNELS.projectWorkflowSources, async (event, workspaceId, refs) => {
+    const { source, signal } = await knowledge(event, workspaceId)
+    return source.resolve(workspaceId, refs, signal)
+  })
   ipcMain.handle(SUPERAGENT_CHANNELS.workflows, async (event, workspaceId) => { authorize(event); return getService(workspaceId).workflowSnapshot(workspaceId) })
   ipcMain.handle(SUPERAGENT_CHANNELS.controlWorkflow, async (event, control) => { authorize(event); return admit(control).controlWorkflow(control) })
+  ipcMain.handle(SUPERAGENT_CHANNELS.decideWorkflow, async (event, selection) => { authorize(event); return admit(selection).decideWorkflow(selection) })
   ipcMain.handle(SUPERAGENT_CHANNELS.configureCapacity, async (event, value) => { authorize(event); return admit().configureCapacity(value) })
   ipcMain.handle(SUPERAGENT_CHANNELS.controlWork, async (event, value) => { authorize(event); return getService(value).controlWork(value) })
   ipcMain.handle(SUPERAGENT_CHANNELS.controlQueue, async (event, value) => { authorize(event); return admit(value).controlQueue(value) })

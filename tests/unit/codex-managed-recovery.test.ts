@@ -19,20 +19,27 @@ function fixture(error: Error, recover = vi.fn(async () => {})) {
     configure: async () => ({ permissions: 'unchanged-profile' }), onMissingThread: recover })
   return { call, engine, start, recover }
 }
-describe('native missing-history boundary', () => {
-  it('rebuilds once only after native absence and host reconstruction checks, preserving the exact permission params', async () => {
-    const f = fixture(new CodexManagedRpcError(-32600, 'no rollout found for thread id old-thread'))
+const archived = (id: string) => `session ${id} is archived. Run \`codex unarchive ${id}\` to unarchive it first.`
+const unavailable = ['no rollout found for thread id old-thread', archived('old-thread')]
+describe('native history recovery boundary', () => {
+  it.each(unavailable)('rebuilds once after host checks with unchanged permissions for %s', async message => {
+    const f = fixture(new CodexManagedRpcError(-32600, message))
     await f.start()
     expect(f.recover).toHaveBeenCalledTimes(1)
     expect(f.engine.snapshot().threadId).toBe('rebuilt-thread')
     expect(f.call.mock.calls.filter(([method]) => method === 'thread/start')).toEqual([['thread/start', { permissions: 'unchanged-profile', cwd: process.cwd() }]])
-    expect(f.call.mock.calls.some(([method]) => method === 'turn/start')).toBe(false)
+    expect(f.call.mock.calls.filter(([method]) => method.startsWith('thread/') || method === 'turn/start').map(([method]) => method))
+      .toEqual(['thread/resume', 'thread/start'])
     await f.engine.dispose()
   })
   it.each([
     new Error('thread/resume timed out; delivery is unknown'),
     new CodexManagedRpcError(-32600, 'model provider mismatch', { type: 'modelProviderMismatch' }),
     new CodexManagedRpcError(-32600, 'no rollout found for thread id another-thread'),
+    new CodexManagedRpcError(-32600, archived('another-thread')),
+    new CodexManagedRpcError(-32600, archived('old-thread').replace('unarchive old-thread', 'unarchive another-thread')),
+    new CodexManagedRpcError(-32603, archived('old-thread')),
+    new Error(archived('old-thread')),
     new CodexManagedRpcError(-32603, 'failed to read saved thread'),
   ])('does not reinterpret an unconfirmed or unrelated native error as absence: %s', async error => {
     const f = fixture(error)
@@ -41,8 +48,8 @@ describe('native missing-history boundary', () => {
     expect(f.call.mock.calls.some(([method]) => method === 'thread/start')).toBe(false)
     await f.engine.dispose()
   })
-  it('does not create a new thread when critical original reconstruction fails', async () => {
-    const f = fixture(new CodexManagedRpcError(-32600, 'no rollout found for thread id old-thread'), vi.fn(async () => { throw new Error('Critical original missing') }))
+  it.each(unavailable)('requires the original resources before rebuilding for %s', async message => {
+    const f = fixture(new CodexManagedRpcError(-32600, message), vi.fn(async () => { throw new Error('Critical original missing') }))
     await expect(f.start()).rejects.toThrow('Critical original missing')
     expect(f.call.mock.calls.some(([method]) => method === 'thread/start')).toBe(false)
     await f.engine.dispose()

@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react'
 import { Globe, MonitorPlay, Puzzle } from 'lucide-react'
 import { useSuperAgentEnabled } from '@/lib/superagent-plugin'
-import { openSuperAgent } from '@/lib/superagent-navigation'
+import { openBesideSuperAgent, openSuperAgent } from '@/lib/superagent-navigation'
+import { DESIGN_VIEW } from '../../../shared/design/plugin'
 import { MarkdownIcon } from './ui/MarkdownIcon'
 import { pluginViewIcons } from '@/extensions/plugin-icons'
 
@@ -116,7 +117,13 @@ export function useToolboxEntries(): ToolboxEntry[] {
         opened: workbench ? workbenchOpen : view.location === 'right'
           ? openRightTools.some((id) => id === canonicalRightToolId(view.id))
           : getLeafPanes(usesToolPane(view.id, view.scope) ? paneTree : projectTree).some((leaf) => leaf.tabs.some((tab) => tab.type === 'extension' && tab.viewId === view.id)),
-        open: () => { extensionCommands.execute(entry.commandId, Boolean(workspaceId), openExtensionView) },
+        open: () => { extensionCommands.execute(entry.commandId, Boolean(workspaceId), id => {
+          const tools = useGlobalToolsStore.getState()
+          if (id === DESIGN_VIEW && workspaceId && tools.focused && !tools.collapsed && tools.focusedTabId === 'superagent') {
+            return openBesideSuperAgent(id, workspaceId)
+          }
+          return openExtensionView(id)
+        }) },
       }
     }),
   ]

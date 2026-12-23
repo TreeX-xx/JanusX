@@ -82,6 +82,14 @@ export function superAgentDesignViewRequest(text: string): { source?: string; na
   return { name }
 }
 
+// weave:agent-superagent-tool-preview
+// A request to discuss Design, or an edit alone, never asks to move focus.
+export function designPreviewIntent(text: string) {
+  if (/(?:不要|不用|不必|无需|别|不需要|禁止).{0,12}(?:预览|打开|展示|弹出|给我看)|\b(?:don't|do not|without|no)\b.{0,20}\b(?:open|show|preview|display)\b/iu.test(text)) return 'manual'
+  if (!/设计稿?|页面|界面|原图|首页|登录页|网页|\.(?:html?|[jt]sx|vue)\b|\b(?:design|page|screen|ui|layout)\b/iu.test(text)) return
+  if (/(?:改完|做好|做完|完成|调整好|设计好|修改好)(?:之后|以后|后)?[，,\s]*(?:再|请|直接|自动|帮我|把效果)*(?:打开预览|展示(?:给我|效果)|给我看|让我看|给我预览)|\b(?:then|when (?:done|finished))[, ]+(?:show me|open (?:the )?preview)\b/iu.test(text)) return 'show'
+}
+
 export const workerPreviewReference = (requestId: string) => `janusx-preview:${requestId}:`
 
 export const terminalDesignInstruction = [

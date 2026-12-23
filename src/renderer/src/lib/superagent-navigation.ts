@@ -46,11 +46,11 @@ export function openBesideSuperAgent(viewId: Parameters<typeof openExtensionView
   return tools.openSuperAgentPreview(content, compact)
 }
 
-export function revealSuperAgentWorkers() {
+export function revealSuperAgentWork() {
   if (!isSuperAgentEnabled()) return
   focusWorkspaceFront()
   if (!revealSuperAgent()) openSuperAgent()
-  useSuperAgentUIStore.setState({ historyOpen: false, workersOpen: true, compactWorkersOpen: true })
+  useSuperAgentUIStore.setState({ historyOpen: false })
 }
 
 /** Browse the actual checkout through the existing Git/Diff tool; no Worker input is changed. */

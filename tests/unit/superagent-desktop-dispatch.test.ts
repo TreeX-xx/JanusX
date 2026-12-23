@@ -140,9 +140,14 @@ it('offers work_plan immediately for parallel work and explicit engine handoffs,
     const offered = { work_route: {}, workflow_save: {}, tool_search: {}, ...(allowed ? { work_plan: {} } : {}) }
     return Object.keys(ports.selectModelTools!(offered as never)).sort()
   }
-  for (const text of ['两项并行修改，最后一起验收', '[[engine:codex]] 负责首页，[[engine:claude]] 负责窄屏', 'Run those in parallel']) {
+  for (const text of ['两项并行修改，最后一起验收', '分给两个 Worker 做', '请拆分任务，最后验收', '请拆分为两个子任务',
+    '前端让 Claude 负责，后端交给 Codex', '[[engine:codex]] 负责首页，[[engine:claude]] 负责窄屏', 'Run those in parallel']) {
     expect(schemas(text)).toEqual(['tool_search','work_plan','work_route'])
   }
-  expect(schemas('什么是首图预加载')).toEqual(['tool_search','work_route'])
+  for (const text of ['什么是首图预加载', '帮我适配首页的手机和平板布局，优化首图加载，同时进行回归测试。',
+    '先开发首页再测试', '请只用一个 Worker 并行检查各尺寸', '不要拆分任务，修好再验收', '修复并发请求的错误',
+    '优化多 Worker 卡片的布局', '统一 Claude 和 Codex 图标颜色']) {
+    expect(schemas(text)).toEqual(['tool_search','work_route'])
+  }
   expect(schemas('并行处理', false)).toEqual(['tool_search','work_route'])
 })

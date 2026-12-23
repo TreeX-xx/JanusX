@@ -1,7 +1,7 @@
 // weave:agent-lazy-tools
 import type { ChatTurnPorts } from '@janus-agent/janus-agent'
 import { z } from 'zod'
-import { inputEngineLabels } from '../janus/superagent/workflow-engine-labels'
+import { requestsWorkerPlan } from '../janus/superagent/worker-dispatch-intent'
 
 type ToolView = Parameters<NonNullable<ChatTurnPorts['selectModelTools']>>[0]
 const search = 'tool_search'
@@ -14,28 +14,36 @@ const core = new Set([
 ])
 
 export const automationIntent = /自动化|提醒|通知|定时|日程|每天|每周|每个工作日|\b(?:automations?|remind(?:er|ers)?|schedule[ds]?|daily|weekly|every (?:day|week|hour|minute)|notify)\b/i
+const workerSettingsIntent = /并发|并行上限|名额|模型|推理|强度|思考力度|同时.{0,8}(?:几个|多少|上限|个任务|个\s*worker)|\b(?:capacity|concurren\w*|parallelism|models?|effort|reasoning|xhigh|ultra|worker settings)\b/i
 
-function immediate(name: string, text: string) {
+const projectWorkflowIntent = /常驻流程|流程库|保存.{0,50}(?:流程|分工)|存为|以后都|按.{1,40}(?:做|实现|完成)|(?:项目|复用|命名)流程|\b(?:saved|named|project|reusable) workflows?\b/i
+
+function immediate(name: string, text: string, operation?: string) {
   // MCP extensions arrive via mcp_search, already selected by the user/model.
+  if (name === 'work_plan') return requestsWorkerPlan(text)
   if (core.has(name) || /^(?:mcp|memo|weave)_/.test(name) || text.includes(name)) return true
   if (name.startsWith('automation_')) return automationIntent.test(text) && ['automation_review', 'automation_reminder'].includes(name)
+  if (name.startsWith('worker_settings_')) return workerSettingsIntent.test(text)
   if (name === 'blueprint_brief') return /蓝图|项目背景|理解项目|了解项目|推演|blueprint|project (?:context|brief)|#scenario/i.test(text)
   if (name.startsWith('blueprint_view_')) return /#推演|#scenario|蓝图|专属视图|想法地图|依赖图|可视化|(?:创建|调整|保存|修改).{0,8}视图|blueprint|personal view/i.test(text)
   if (name.startsWith('browser_')) return /浏览器|网页|网址|网站|https?:\/\/|\b(?:browser|webpage|website)\b/i.test(text)
   if (name.startsWith('computer_')) return /桌面操作|电脑控制|操作电脑|\b(?:computer|desktop)\b/i.test(text)
   if (name.startsWith('note_')) return /笔记|文档|\bnotes?\b/i.test(text)
   if (name.startsWith('git_') || name === 'work_git') return /提交|推送|暂存|合并|分支|\b(?:git|commit|push|merge|pull|worktree)\b/i.test(text)
+  if (name.startsWith('project_workflow_')) {
+    if (!operation) return projectWorkflowIntent.test(text)
+    return name === 'project_workflow_read' || name === 'project_workflow_' + (operation === 'edit' ? 'save' : operation)
+  }
   if (name.startsWith('project_')) return /项目配置|启动|停止|进程|\b(?:process|start|stop|configure)\b/i.test(text)
-  // Offer the plan schema on the first request for explicit parallel work or
-  // ordered handoffs. This never starts work or enables extra workflow tools.
-  if (name === 'work_plan' && (/并行|并发|分工|分头|同时(?:做|处理|进行|修改|检查)|先[^。\n]{1,80}再(?:由|让|检查|验证|验收|测试)|\b(?:parallel|concurrently|handoff|orchestrat(?:e|ion))\b/i.test(text)
-    || inputEngineLabels(text).length > 1)) return true
-  if (name.startsWith('workflow_') || name === 'work_plan') return /工作流|编排|计划|\bworkflow\b/i.test(text)
+  if (name.startsWith('workflow_')) return /工作流|编排|计划|\bworkflow\b/i.test(text)
   return false
 }
 
 const normalize = (text: string) => text.toLowerCase().replace(/[.-]/g, '_')
 const aliases = [
+  [projectWorkflowIntent, 'project_workflow'], [/删除流程|移除流程/, 'project_workflow_delete'],
+  [/调用流程|使用流程/, 'project_workflow_run'], [/新建流程|修改流程/, 'project_workflow_save'],
+  [workerSettingsIntent, 'worker_settings'],
   [/项目背景|蓝图|推演/, 'blueprint'], [/提醒|通知/, 'automation_reminder'], [/自动化|定时|日程/, 'automation'], [/浏览器|网页/, 'browser'],
   [/电脑|桌面/, 'computer'], [/笔记/, 'note'], [/工作流/, 'workflow'], [/进程/, 'process'], [/记忆/, 'memory'],
 ] as const
@@ -53,7 +61,7 @@ function matches(tools: ToolView, query: string) {
 }
 
 /** A fresh instance per turn. Only the engine's post-policy set may contribute names or schemas. */
-export function attachOnDemandTools(ports: ChatTurnPorts, text: string) {
+export function attachOnDemandTools(ports: ChatTurnPorts, text: string, operation?: string) {
   const queued = new Set<string>()
   let deferred: ToolView = {}
   let visible: ToolView | undefined
@@ -76,7 +84,7 @@ export function attachOnDemandTools(ports: ChatTurnPorts, text: string) {
     if (!Object.hasOwn(offered, search)) return offered
     const names = Object.keys(offered)
     if (!visible) {
-      const hidden = names.filter(name => name !== search && !immediate(name, text))
+      const hidden = names.filter(name => name !== search && !immediate(name, text, operation))
       deferred = Object.fromEntries(hidden.map(name => [name, offered[name]]))
       const entries = names.filter(name => name !== search && !Object.hasOwn(deferred, name)).map(name => [name, offered[name]] as const)
       if (hidden.length) entries.push([search, { ...offered[search], description: tool.description + ' Index: ' + hidden.join(', ') }])

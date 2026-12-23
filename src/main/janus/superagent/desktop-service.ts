@@ -1,11 +1,15 @@
 import type { NativePluginService } from '../../plugins/native-service'
 import { SuperAgentService } from './service'
-import type { WorkerSettingsStore } from './worker-settings'
+import type { WorkerSettingsEngines, WorkerSettingsStore } from './worker-settings'
+import type { WorkerModelCatalog } from './worker-model-catalog'
+import type { WorkerSettingsIdentity } from '../../../shared/superagent-worker-settings'
 import type { WorkerBackend } from '../../../shared/superagent'
 import { resolveWorkerBackend } from '../../../shared/superagent-worker-settings'
-import { ProjectWorkflowLibrary } from './project-workflow-library'
+import { editorDelete, editorSave, preserveSource, ProjectWorkflowLibrary, saveProjectWorkflow } from './project-workflow-library'
 import { SerialQueue } from '../../lib/atomic-file'
 import type { WorkerPreviewBridge } from './worker-preview'
+import { currentTaskDispatch, taskReceipts } from './worker-task-settings'
+import { ProjectWorkflowKnowledge } from './project-workflow-knowledge'
 
 // The Janus tool loop limits each model-facing result to 10,000 tokens, even
 // on a large model. Leave headroom for receipts and transport metadata.
@@ -19,8 +23,34 @@ export class DesktopSuperAgentService extends SuperAgentService {
   activation?: Pick<NativePluginService, 'signal' | 'call' | 'active'>
   removal?: import('./removal').SuperAgentRemoval
   workerPolicy?: WorkerSettingsStore
+  workerSettings?: WorkerSettingsEngines
+  workerCatalog?: WorkerModelCatalog
   workerPreviews?: WorkerPreviewBridge
   requireBackend?: (backend: WorkerBackend) => Promise<void>
+  projectKnowledge?: ProjectWorkflowKnowledge
+  bindProjectKnowledge(root: ConstructorParameters<typeof ProjectWorkflowKnowledge>[0]) {
+    this.projectKnowledge = new ProjectWorkflowKnowledge(root, async () => Boolean((await this.workerPolicy?.policy())?.weave))
+    if (this.workflows) this.workflows.knowledgeSource = this.projectKnowledge
+  }
+  // The editor submits the exact user-confirmed form. It never enters a chat or a Worker queue.
+  editProjectWorkflow(action: 'save' | 'delete', value: unknown) {
+    const edit = action === 'save' ? editorSave.parse(value) : editorDelete.parse(value)
+    const { workspaceId, eventId, ...body } = edit
+    const active = () => { this.removal?.assertAccepting(); this.activation?.signal.throwIfAborted() }
+    return this.projectWorkflowStarts.run(async () => {
+      active()
+      const receipt = await this.submitInput({ workspaceId, eventId: 'workflow-editor:' + eventId, conversationId: 'project-workflow-library',
+        text: JSON.stringify({ action, ...body }) })
+      const inputId = receipt.input.id
+      if (!('nodes' in body)) return this.projectWorkflows.delete(workspaceId, { ...body, inputId }, active)
+      const args = saveProjectWorkflow.parse({ ...body, inputId })
+      if (args.sourceWorkflowId) {
+        const flow = (await this.workflowSnapshot(workspaceId)).workflows.find(row => row.id === args.sourceWorkflowId)
+        preserveSource(args, flow)
+      }
+      return this.projectWorkflows.save(workspaceId, args, active)
+    })
+  }
   override async close() {
     try { await super.close() }
     finally { await this.workerPreviews?.close() }
@@ -54,7 +84,8 @@ export class DesktopSuperAgentService extends SuperAgentService {
     // Validate each distinct backend once per plan. Native launch still checks
     // the current policy, credentials and executable for every execution.
     signal?.throwIfAborted()
-    const policy = await this.workerPolicy?.policy()
+    const dispatch = currentTaskDispatch(workspaceId, plan.inputId)
+    const policy = dispatch?.policy ?? await this.workerPolicy?.policy()
     const nodes = plan.nodes.map(node => ({
       ...node, workerBackend: policy ? resolveWorkerBackend(policy, node.workerBackend) : node.workerBackend,
     }))
@@ -62,7 +93,8 @@ export class DesktopSuperAgentService extends SuperAgentService {
     signal?.throwIfAborted()
     await Promise.all([...backends].map(backend => backend && this.requireBackend?.(backend)))
     signal?.throwIfAborted()
-    return super.createWorkflow(workspaceId, { ...plan, nodes }, signal)
+    const flow = await super.createWorkflow(workspaceId, { ...plan, nodes }, signal)
+    return dispatch ? { ...flow, workerSettings: await taskReceipts(dispatch, flow.nodes) } : flow
   }
   async checkWorker(workspaceId: unknown, workId: unknown, requested?: WorkerBackend) {
     const detail = await this.workDetail(workspaceId, workId)
@@ -75,12 +107,15 @@ export class DesktopSuperAgentService extends SuperAgentService {
     const [workspaceId, value, signal] = args
     // The engine still validates the complete route and current revision.
     if (value && typeof value === 'object' && 'action' in value) {
-      const route = value as { action: string; workId?: string; workerBackend?: WorkerBackend }
+      const route = value as { action: string; workId?: string; workerBackend?: WorkerBackend; inputId?: string; key?: string }
       if (['continue', 'new', 'reopen'].includes(route.action)) this.removal?.assertAccepting()
       if (value.action === 'new' && this.workerPolicy) {
         const workerBackend = await this.select(route.workerBackend)
         const selected = { ...value, workerBackend }
-        return super.routeDecision(workspaceId, selected, signal)
+        const result = await super.routeDecision(workspaceId, selected, signal)
+        const dispatch = route.inputId && currentTaskDispatch(workspaceId, route.inputId)
+        if (!dispatch || !route.key || !('workId' in result)) return result
+        return { ...result, workerSettings: await taskReceipts(dispatch, [{ key: route.key, workId: result.workId }]) }
       }
       if (['continue', 'reopen'].includes(route.action) && route.workId) await this.checkWorker(workspaceId, route.workId, route.workerBackend)
     }
@@ -96,4 +131,14 @@ export class DesktopSuperAgentService extends SuperAgentService {
     }
     return super.controlQueue(value)
   }
+}
+
+// The settings menu and coordinator must bind the same live execution, even after a restart.
+export function executionSettings(service: SuperAgentService, settings: WorkerSettingsEngines | undefined,
+  { workspaceId, workId, executionId }: WorkerSettingsIdentity) {
+  const current = service.workers?.snapshots(workspaceId).find(row => row.workId === workId && row.executionId === executionId)
+  if (!current || current.restored || current.stopConfirmed || current.retiredAt !== undefined ||
+      ['stopping', 'stopped', 'failed', 'interrupted'].includes(current.phase)) throw new Error('Worker execution changed or is unavailable')
+  if (!settings) throw new Error('Worker settings adapter is unavailable')
+  return settings.get(current.instanceId)
 }

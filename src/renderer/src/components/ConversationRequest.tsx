@@ -1,4 +1,4 @@
-import { ScrollArea } from '@janusx/ui'
+import { Button, ScrollArea } from '@janusx/ui'
 import { ArrowRight, Check, ChevronDown, FileCode2, MessageCircleQuestion, ShieldCheck, Terminal } from 'lucide-react'
 import { useId, useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -30,19 +30,19 @@ export function RequestPanel({ kind, meta, children }: {
   const [open, setOpen] = useState(true)
   const id = useId()
   return <>
-    <button type="button" className={styles.heading} aria-controls={id} aria-expanded={open} onClick={() => setOpen(!open)}>
+    <Button variant="plain" type="button" className={styles.heading} aria-controls={id} aria-expanded={open} onClick={() => setOpen(!open)}>
       {kind === 'approval' ? <ShieldCheck className={styles.shield} size={16} aria-hidden /> : <MessageCircleQuestion size={16} aria-hidden />}
       <span>{t(kind === 'approval' ? 'conversation.approval' : 'conversation.question.heading')}</span>
       <span className={styles.meta}>{meta}</span>
       <ChevronDown className={styles.chevron} size={15} aria-hidden />
-    </button>
+    </Button>
     <div id={id} hidden={!open}>{children}</div>
   </>
 }
 
 type Approval = ConversationSnapshot['approvals'][number]
 
-function ApprovalPatch({ path, diff, expanded, truncated }: {
+export function ApprovalPatch({ path, diff, expanded, truncated }: {
   path: string; diff: string; expanded: boolean; truncated?: boolean
 }) {
   const { t } = useTranslation('terminal')
@@ -96,11 +96,11 @@ export function ConversationApprovalCard({ approval, engine, item, disabled, pet
           })}
         </div>
         <div className={styles.actions}>
-          <button className={styles.submit} type="button" disabled={disabled || !choice}
+          <Button variant="plain" className={styles.submit} type="button" disabled={disabled || !choice}
             onClick={() => { if (choice && !disabled) onDecide(choice.id, choice.label) }}>
             {choice ? t('conversation.request.confirm', { choice: choice.label }) : t('conversation.request.select')}
             <ArrowRight size={14} aria-hidden />
-          </button>
+          </Button>
         </div>
       </> : <p>{t('conversation.request.terminal')}</p>}
     </RequestPanel>
