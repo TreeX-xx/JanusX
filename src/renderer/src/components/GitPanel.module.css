@@ -37,12 +37,14 @@
 .segmented button[aria-pressed=true] { color: var(--shell-text); background: color-mix(in srgb, var(--shell-text) 9%, transparent); }
 .scroll { min-height: 0; flex: 1; overscroll-behavior: contain; scrollbar-gutter: stable; }
 .sectionHeader { display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; z-index: 2; min-height: 32px; padding: 0 10px; background: var(--shell-canvas); }
-.sectionHeader > button:first-child { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 11px; color: var(--shell-muted); }
+.sectionHeader > button:first-child { display: flex; align-items: baseline; gap: 6px; min-width: 0; font-size: 12px; color: var(--shell-muted); }
+.sectionHeader > button:first-child > svg { align-self: center; }
+.sectionHeader .count, .folderRow .count, .fileRow .fileStatus, .fileRow .fileStats { font-size: 11px; }
 .iconButton { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; flex-shrink: 0; border-radius: 4px; color: var(--shell-dim); }
 .fileGroup { content-visibility: auto; margin-inline: 6px; }
 .folderRow, .fileRow { display: flex; align-items: center; gap: 6px; height: 35px; min-width: 0; width: 100%; border-radius: 6px; padding-right: 4px; padding-left: calc(6px + var(--depth, 0) * 12px); }
-.folderRow { text-align: left; color: var(--shell-muted); font-size: 11px; }
-.folderRow > span:first-of-type { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.folderRow { text-align: left; color: var(--shell-muted); }
+.folderRow .count { flex: none; }
 .folderRow > svg { flex-shrink: 0; color: var(--shell-dim); }
 .folderRow:hover, .fileRow:hover { background: color-mix(in srgb, var(--shell-text) 5%, transparent); }
 .fileRow[data-selected=true] { background: color-mix(in srgb, var(--shell-text) 9%, transparent); }
@@ -52,8 +54,11 @@
 .fileStatus[data-status=M], .fileStatus[data-status=R] { color: var(--shell-muted); }
 .fileName { flex: 1; min-width: 0; display: flex; gap: 6px; align-items: center; text-align: left; min-height: 30px; }
 .fileName > svg { flex: none; }
-.fileName > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
-.fileName small { color: var(--shell-dim); font-size: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fileLabel { display: flex; align-items: baseline; gap: 6px; min-width: 0; font-size: 12px; }
+.fileLabel > span, .fileLabel small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fileLabel small { color: var(--shell-dim); font-size: 11px; }
+.fileRow .fileStats > span { font-size: inherit; text-align: right; }
+.fileRow .fileStats > span:last-child { width: var(--deletion-width); }
 .fileStats { display: inline-flex; align-items: baseline; justify-content: flex-end; gap: 6px; flex-shrink: 0; white-space: nowrap; font: 10px ui-monospace, monospace; font-variant-numeric: tabular-nums; }
 .filePreview { width: min(308px, calc(100vw - 40px)); max-height: min(300px, calc(100vh - 40px)); display: flex; flex-direction: column; gap: 8px; padding: 3px 0; }
 .filePreviewPath { font-size: 11px; font-weight: 500; overflow-wrap: anywhere; max-height: 64px; overflow: hidden; flex-shrink: 0; }

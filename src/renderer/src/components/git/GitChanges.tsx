@@ -67,6 +67,9 @@ export function GitChanges({ cwd, files, allFiles, loading, visible, active, sta
     else update({ collapsed: next })
   }
   const filtered = useMemo(() => files.filter(file => file.path.toLocaleLowerCase().includes(query)), [files, query])
+  // The rightmost column sets the right edge of both counts across all file groups.
+  const deletionDigits = useMemo(() => files.reduce((digits, file) =>
+    Math.max(digits, String(file.deletions ?? 0).length), 1), [files])
   const groups = useMemo(() => [true, false].map(staged => {
     const group = staged ? 'staged' : 'changes'
     const items = filtered.filter(file => file.staged === staged)
@@ -91,7 +94,8 @@ export function GitChanges({ cwd, files, allFiles, loading, visible, active, sta
     const description = state.description
     if (await onCommit([subject.trim(), description.trim()].filter(Boolean).join('\n\n'))) update({ subject: '', description: '' })
   }
-  return <section className={styles.view} hidden={!visible} role="tabpanel" id="git-view-changes" aria-labelledby={state.tab === 'turn' ? 'git-tab-turn' : 'git-tab-changes'}>
+  return <section className={styles.view} style={{ '--deletion-width': `${deletionDigits + 1}ch` } as CSSProperties}
+    hidden={!visible} role="tabpanel" id="git-view-changes" aria-labelledby={state.tab === 'turn' ? 'git-tab-turn' : 'git-tab-changes'}>
     <div className={styles.searchToolbar}>
       <label className={styles.search}><Search size={13} aria-hidden="true" /><input aria-label={t('changes.search')} placeholder={t('changes.search')} value={state.fileSearch} onChange={e => { setSearchFolds({}); update({ fileSearch: e.target.value }) }} />
         {state.fileSearch && <button type="button" aria-label={t('clearSearch')} onClick={() => update({ fileSearch: '' })}><X size={12} /></button>}</label>
@@ -115,7 +119,8 @@ export function GitChanges({ cwd, files, allFiles, loading, visible, active, sta
               ? <button key={`folder:${row.path}`} type="button" className={styles.folderRow} style={{ '--depth': row.depth } as CSSProperties}
                 aria-expanded={!folds[`${group}:${row.path}`]} title={row.path}
                 onClick={() => toggleFold(`${group}:${row.path}`)}>
-                {folds[`${group}:${row.path}`] ? <ChevronRight size={12} /> : <ChevronDown size={12} />}<Folder size={13} /><span>{row.name}</span><span className={styles.count}>{row.count}</span>
+                {folds[`${group}:${row.path}`] ? <ChevronRight size={12} /> : <ChevronDown size={12} />}<Folder size={13} />
+                <span className={styles.fileLabel}><span>{row.name}</span><span className={styles.count}>{row.count}</span></span>
               </button>
               : <Fragment key={row.file.path}>
                   <GitFileItem file={row.file} depth={row.depth} list={state.fileMode === 'list'} loading={loading}
@@ -152,7 +157,10 @@ const GitFileItem = memo(function GitFileItem({ file, depth, list, loading, sele
     <button type="button" className={styles.fileName} aria-label={file.path} aria-expanded={selected} title={file.path} onClick={() => onSelect(selected ? null : file)}>
       {selected ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
       <FileTypeIcon presentation={resolveFilePresentation(classifyFile(file.path))} active={selected} />
-      <span>{file.path.slice(slash + 1)}</span>{list && slash > -1 && <small>{file.path.slice(0, slash)}</small>}
+      <span className={styles.fileLabel}>
+        <span>{file.path.slice(slash + 1)}</span>
+        {list && slash > -1 && <small>{file.path.slice(0, slash)}</small>}
+      </span>
     </button>
     {file.status !== 'M' && <span className={styles.fileStatus} data-status={file.status}>{file.status === '??' ? 'A' : file.status}</span>}
     <GitFileStats file={file} />
