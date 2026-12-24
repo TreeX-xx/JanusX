@@ -5,6 +5,7 @@ import pty from 'node-pty'
 import { ClaudeConversation } from '../../src/main/terminal/claude-conversation'
 import { conversationOutbox, enqueueConversationMessage, observeConversationOutbox } from '../../src/renderer/src/stores/conversation-outbox'
 import { claudeConversationFixture } from '../helpers/claude-conversation-fixture'
+import { approvalProbe } from '../helpers/approval-probe'
 import { pickedButtonPrompt } from '../helpers/element-picker-reference'
 
 const binary = process.env.JANUSX_TEST_CLAUDE_BIN
@@ -207,3 +208,26 @@ it.skipIf(process.platform !== 'darwin' || !binary)('projects two live inputs be
     try { await session.dispose() } finally { vi.unstubAllGlobals(); await fixture.close() }
   }
 }, 50000)
+
+it.skipIf(process.platform !== 'darwin' || !binary)('handles a Claude MCP tool approval in conversation', async () => {
+  const fixture = await claudeConversationFixture()
+  const session = new ClaudeConversation('mac-dialog-mcp', () => {})
+  try {
+    const { server, calls } = await approvalProbe(fixture.root, 'weave_read')
+    const mcp = { mcpServers: { weave: { command: process.execPath, args: [server, calls] } } }
+    await startTrustedDialog(session, fixture, ['--strict-mcp-config', '--mcp-config', JSON.stringify(mcp), '--permission-mode', 'manual'])
+    const controlEpoch = session.state.controlEpoch
+    await session.command({ type: 'send', text: 'CC_WEAVE_READ', commandId: 'mcp', controlEpoch })
+    await expect.poll(() => Boolean(session.state.needsTerminal || session.state.approvals.length), { timeout: 10000 }).toBe(true)
+    const approval = session.snapshot().approvals[0]
+    expect(approval.toolName).toBe('mcp__weave__weave_read')
+    expect(approval.choices?.map(choice => choice.id)).toEqual(['accept', 'allowLocalRule', 'decline'])
+    await session.command({ type: 'approve', requestId: approval.id, decision: 'allowLocalRule', controlEpoch })
+    await expect.poll(() => !session.state.turnId, { timeout: 10000 }).toBe(true)
+    expect(await readFile(calls, 'utf8')).toBe('weave_read')
+    const settings = JSON.parse(await readFile(join(fixture.cwd, '.claude/settings.local.json'), 'utf8'))
+    expect(settings.permissions.allow).toContain('mcp__weave__weave_read')
+  } finally {
+    try { await session.dispose() } finally { await fixture.close() }
+  }
+}, 60000)

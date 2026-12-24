@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { PNG_PIXEL } from './image-fixture'
 
 /** Local-only models: no credentials or provider network access in CLI acceptance. */
-export async function hookCliFixture(options: { codexElementEditProbe?: boolean; codexStatusProbe?: boolean; codexRetryProbe?: boolean; codexAsyncQuestionProbe?: boolean; codexQuestionProbe?: boolean; codexImageProbe?: boolean; codexCommandProbe?: boolean; codexPlanProbe?: boolean; codexLiveProbe?: boolean } = {}) {
+export async function hookCliFixture(options: { codexElementEditProbe?: boolean; codexStatusProbe?: boolean; codexRetryProbe?: boolean; codexAsyncQuestionProbe?: boolean; codexQuestionProbe?: boolean; codexImageProbe?: boolean; codexCommandProbe?: boolean; codexToolApprovalProbe?: boolean; codexPlanProbe?: boolean; codexLiveProbe?: boolean } = {}) {
   const root = await mkdtemp(join(tmpdir(), 'janusx-hook-cli-'))
   const home = join(root, "home space's 中文")
   const cwd = join(root, "workspace space's 中文")
@@ -99,9 +99,12 @@ export async function hookCliFixture(options: { codexElementEditProbe?: boolean;
         event('response.output_item.done', { output_index: 0, item: tool })
         event('response.completed', { response }); res.end(); return
       }
-      if (options.codexCommandProbe && body.tools?.some((tool: any) => tool.name === 'exec_command')
+      const mcp = options.codexToolApprovalProbe && body.tools?.some((tool: any) => tool.name === 'mcp__probe')
+      if ((mcp || options.codexCommandProbe && body.tools?.some((tool: any) => tool.name === 'exec_command'))
         && JSON.stringify(lastUser).includes('FIXTURE_COMMAND') && body.input?.at(-1)?.type !== 'function_call_output') {
-        const tool = { id: 'tool_fixture', type: 'function_call', name: 'exec_command', call_id: 'fixture_command', status: 'completed',
+        const tool = mcp ? { id: 'tool_fixture', type: 'function_call', namespace: 'mcp__probe', name: 'hello',
+          call_id: 'fixture_command', status: 'completed', arguments: '{}' }
+          : { id: 'tool_fixture', type: 'function_call', name: 'exec_command', call_id: 'fixture_command', status: 'completed',
           arguments: JSON.stringify({ cmd: 'Write-Output MANAGED_COMMAND_OK', shell: 'powershell.exe', login: false, sandbox_permissions: 'require_escalated', justification: 'Local fixture command approval verification' }) }
         const response = { id: 'tool_response', object: 'response', status: 'completed', model: 'probe', output: [tool] }
         event('response.created', { response: { ...response, status: 'in_progress', output: [] } })

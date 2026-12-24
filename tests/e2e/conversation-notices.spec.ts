@@ -182,3 +182,97 @@ for (const theme of ['dark', 'planche', 'white']) test(`retry and failure notice
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   await page.screenshot({ path: `artifacts/conversation-notices/failure-${theme}.png` })
 })
+
+test('keeps Codex MCP choices and long command rules inline with short localized confirmations', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 820 })
+  await page.goto('/codex-conversation.html?initialView=conversation&lang=zh-CN')
+  const native = new DesktopCodexConversation('codex', () => {})
+  const wire = native as any
+  const show = () => page.evaluate(snapshot => (window as any).codexFixture.progressSnapshot(snapshot), native.snapshot())
+  const card = page.getByRole('group', { name: '待处理的审批' })
+  const draft = page.locator('[data-conversation-input]')
+  try {
+    wire.attach({ id: 'thread', turns: [] })
+    const owner = { threadId: 'thread', turnId: 'first' }
+    await draft.fill('保留草稿')
+    wire.receive({ id: 0, method: 'mcpServer/elicitation/request', params: {
+      ...owner, serverName: 'probe', mode: 'form', message: 'Run hello?',
+      _meta: { codex_approval_kind: 'mcp_tool_call', tool_name: 'hello', tool_params: { count: 3 }, persist: ['session', 'always'] },
+      requestedSchema: { type: 'object', properties: {} },
+    } })
+    await show()
+    await expect(card.getByText('允许使用 probe.hello？')).toBeVisible()
+    await expect(card.locator('pre')).toContainText('"count": 3')
+    await expect(page.getByRole('button', { name: '切换到终端', exact: true })).toHaveCount(0)
+    await expect(card.getByRole('radio')).toHaveCount(4)
+    await expect(card.getByRole('radio', { checked: true })).toHaveCount(0)
+    await card.getByRole('radio', { name: '始终允许', exact: true }).check()
+    const confirm = card.getByRole('button', { name: '确认 · 始终允许', exact: true })
+    await confirm.click()
+    await expect(card).toHaveCount(0)
+    wire.receive({ method: 'serverRequest/resolved', params: { requestId: 0 } })
+    const prefix = ['node', '-e', 'console.log("a b");'.repeat(50)]
+    wire.receive({ id: 1, method: 'item/commandExecution/requestApproval', params: {
+      ...owner, itemId: 'cmd', command: 'pwsh -Command ' + prefix.join(' '), proposedExecpolicyAmendment: prefix,
+      availableDecisions: ['accept', { acceptWithExecpolicyAmendment: { execpolicy_amendment: prefix } }, 'cancel'],
+    } })
+    await show()
+    await expect(card.locator('label strong')).toHaveText(['允许一次', '始终允许匹配此规则的命令', '拒绝并停止本轮'])
+    await expect(card.locator('details pre')).toBeHidden()
+    await card.getByText('查看命令前缀规则').click()
+    await expect(card.locator('details pre')).toHaveText(JSON.stringify(prefix))
+    await expect(card.getByRole('radio', { checked: true })).toHaveCount(0)
+    await card.getByRole('radio', { name: '始终允许匹配此规则的命令' }).check()
+    await expect(confirm).toBeVisible()
+    expect((await confirm.boundingBox())!.height).toBeLessThan(50)
+    expect(await card.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+    await confirm.click()
+    const receipts = page.locator('[data-request-receipt]')
+    await expect(receipts).toHaveCount(1)
+    await expect(receipts.locator('summary')).toContainText('已提交 2 项审批')
+    await expect(receipts.locator('ol')).toBeHidden()
+    await receipts.locator('summary').click()
+    await expect(receipts.locator('li')).toHaveText(['probe.hello · 始终允许', '始终允许'])
+    await expect(receipts).not.toContainText('console.log')
+    expect(await page.evaluate(() => (window as any).codexFixture.calls.approvals)).toEqual(['acceptAlways', 'execpolicy'])
+    await expect(draft).toHaveText('保留草稿')
+  } finally { await native.dispose() }
+})
+
+test('Claude groups receipts per turn and keeps pending approvals separate', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 820 })
+  await page.goto('/codex-conversation.html?initialView=conversation&engine=claude&lang=zh-CN')
+  const show = (id: number, turn: string) => page.evaluate(({ id, turn }) => {
+    const command = 'npm test -- ' + 'long argument '.repeat(50)
+    const tool = { id: 'tool', turnId: 'first', type: 'commandExecution', text: 'npm test', status: 'completed' }
+    const next = { ...tool, id: 'next', turnId: 'second' }
+    ;(window as any).codexFixture.progressSnapshot({ items: turn === 'first' ? [tool] : [tool, next], turnId: turn,
+      approvals: [{ id, itemId: turn === 'first' ? 'tool' : 'next', kind: 'command', description: command, choices: [
+        { id: 'accept', label: 'Allow once' },
+        { id: 'allowLocalRule', label: 'Always allow in this project', description: 'Bash(' + command + ')' },
+        { id: 'decline', label: 'Decline' },
+      ] }] })
+  }, { id, turn })
+  const history = page.getByRole('region', { name: '对话记录', exact: true })
+  const receipts = history.locator('[data-request-receipt]')
+  const card = history.getByRole('group', { name: '待处理的审批' })
+  for (const id of [1, 2, 3]) {
+    await show(id, 'first')
+    if (id === 3) {
+      await expect(receipts).toHaveCount(1)
+      await expect(receipts.locator('summary')).toContainText('已提交 2 项审批')
+      await expect(card).toBeVisible()
+    }
+    await card.getByRole('radio', { name: '本项目始终允许' }).check()
+    await card.getByRole('button', { name: '确认 · 本项目始终允许' }).click()
+    await expect(card).toHaveCount(0)
+  }
+  await expect(receipts).toHaveCount(1)
+  await expect(receipts.locator('summary')).toContainText('已提交 3 项审批')
+  await expect(receipts).not.toContainText('npm test')
+  await show(4, 'second')
+  await card.getByRole('radio', { name: '拒绝' }).check()
+  await card.getByRole('button', { name: '确认 · 拒绝' }).click()
+  await expect(receipts).toHaveCount(2)
+  await expect(receipts.last()).toHaveText('已提交审批 · 拒绝')
+})

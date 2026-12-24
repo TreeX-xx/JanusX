@@ -54,6 +54,10 @@
 .option input { flex: none; width: 15px; height: 15px; margin: 0; accent-color: var(--shell-text); }
 .option strong { font-size: 13.5px; font-weight: 500; }
 .option:has(:checked) strong { font-weight: 600; }
+.rule { margin: 0 11px 7px 37px; font-size: 12px; color: var(--shell-muted); }
+.rule summary { cursor: pointer; }
+.rule summary:hover { color: var(--shell-text); }
+.request .rule pre { margin: 6px 0; padding: 9px; background: var(--shell-hover); border-radius: 8px; color: var(--shell-text); }
 .recommended { margin-left: 8px; font-size: 12px; }
 .option small { display: block; margin-top: 2px; color: var(--shell-muted); font-size: 12px; line-height: 1.5; white-space: pre-wrap; }
 .custom { margin-top: 8px; }
@@ -70,6 +74,11 @@
 .actions .submit:disabled { background: var(--shell-hover); color: var(--shell-muted); opacity: 1; }
 .request p, .receipt { color: var(--shell-muted); font-size: 12px; line-height: 1.5; }
 .receipt { display: flex; gap: 7px; align-items: center; margin: 10px 0; min-width: 0; }
+.receipts summary { cursor: pointer; list-style: none; }
+.receipts summary::-webkit-details-marker { display: none; }
+.receipts summary:hover { color: var(--shell-text); }
+.receipts[open] summary svg:last-child { transform: rotate(180deg); }
+.receipts ol { margin: 0 0 12px; padding-inline-start: 38px; color: var(--shell-muted); font-size: 12px; line-height: 1.8; overflow-wrap: anywhere; }
 .receipt svg { flex: none; }
 .receipt span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (pointer: coarse) { .request button, .option { min-height: 44px; } }

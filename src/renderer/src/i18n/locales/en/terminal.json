@@ -736,6 +736,10 @@
       "confirm": "Confirm · {{choice}}",
       "select": "Confirm selection",
       "sessionHint": "Similar requests may run without another prompt during this session.",
+      "alwaysHint": "This tool may run without asking again, including in future sessions.",
+      "permissionRule": "Review permission rule",
+      "decisions": "{{total}} decisions sent · Latest · {{choice}}",
+      "commandPrefix": "Review command prefix",
       "permissions": "Allow these permissions for this turn?",
       "terminal": "Review this request in the terminal.",
       "single": "Select one",
@@ -746,6 +750,11 @@
       "answered": "Answered"
     },
     "approvalChoices": {
+      "allowLocalRule": "Always allow in this project",
+      "allowSessionRule": "Allow rule for this session",
+      "acceptAlways": "Always allow",
+      "cancelTool": "Cancel tool call",
+      "execpolicy": "Always allow matching commands",
       "accept": "Allow once",
       "acceptForTurn": "Allow permissions for this turn",
       "acceptForSession": "Allow for this session",

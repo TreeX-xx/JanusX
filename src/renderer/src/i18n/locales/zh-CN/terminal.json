@@ -757,6 +757,10 @@
       "confirm": "确认 · {{choice}}",
       "select": "确认选择",
       "sessionHint": "当前会话中的同类请求可能不再询问。",
+      "alwaysHint": "以后调用此工具时可能不再询问，包括在新会话中。",
+      "permissionRule": "查看授权规则",
+      "decisions": "已提交 {{total}} 项审批 · 最近一次为“{{choice}}”",
+      "commandPrefix": "查看命令前缀规则",
       "permissions": "允许本轮使用这些权限吗？",
       "terminal": "请在终端中查看并处理此请求。",
       "single": "单选",
@@ -767,6 +771,11 @@
       "answered": "已回答"
     },
     "approvalChoices": {
+      "allowLocalRule": "本项目始终允许",
+      "allowSessionRule": "本会话允许此规则",
+      "acceptAlways": "始终允许",
+      "cancelTool": "取消本次工具调用",
+      "execpolicy": "始终允许匹配此规则的命令",
       "accept": "允许一次",
       "acceptForTurn": "允许本轮权限",
       "acceptForSession": "本会话允许",

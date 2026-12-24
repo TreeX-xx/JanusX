@@ -7,6 +7,39 @@ import { join } from 'node:path'
 // the desktop bundle. Verify both sides of each edit and keep upstream archives intact.
 // weave:terminal-cli-antigravity
 const edits = [
+  // Desktop Codex uses the engine's request ownership, validation and resolution
+  // for tool approvals too. Keep managed Worker policy separate. weave:workbench-conversation-native-chat
+  {
+    file: '@janus-agent/janus-agent/dist/superagent/native/codex-conversation.js',
+    upstream: 'ea60a1f3641f9078a4db5852bf267715afb36b62cfa9178e16df4524aab3b27a',
+    patched: 'dbda02a78ea294d7d237979f5b5fab77caa83e7bf639f6491ba7490569b9b55a',
+    transform: source => source
+      .replace('this.approvalDecisions.clear();', 'this.approvalDecisions.clear();\n            this.permissionRequests.clear();')
+      .replace('= codexApprovalChoices(p, file);', '= (!this.managed && !legacy && this.desktopCommandChoices ? this.desktopCommandChoices : codexApprovalChoices)(p, file);')
+      .replace('        if (message.id !== undefined && method && !this.nativeRequests.has(message.id))', `        const desktopTool = !this.managed && method === 'mcpServer/elicitation/request' && message.id !== undefined;
+        if (desktopTool && this.nativeRequests.has(message.id)) return;
+        if (message.id !== undefined && method && !this.nativeRequests.has(message.id))`)
+      .replace('        const activeTurn = p.threadId', `        if (desktopTool) {
+            const tool = this.desktopToolApproval?.(message.id, p);
+            if (tool) {
+                // Like item/permissions, MCP returns a complete result without a decision wrapper.
+                this.permissionRequests.add(message.id);
+                this.approvalDecisions.set(message.id, tool.decisions);
+                this.state.approvals.push(tool.approval);
+                this.changed();
+                return;
+            }
+        }
+        const activeTurn = p.threadId`),
+  },
+  {
+    file: '@janus-agent/janus-agent/dist/superagent/native/codex-conversation.d.ts',
+    upstream: '3fbe0ff9c1352f6e81613a35680fa3ddc801eac14f56b620208c4affb19c853c',
+    patched: '90d345a75fa36b8cf083384ec760a65bf5cbd9773df6d647a6141a9296ae6d30',
+    transform: source => source.replace('    protected receive(', `    protected desktopToolApproval?: (id: string | number, params: CodexRpc) => { approval: ConversationSnapshot['approvals'][number]; decisions: Map<string, unknown> } | undefined;
+    protected desktopCommandChoices?: typeof import('./codex-questions.js').codexApprovalChoices;
+    protected receive(`),
+  },
   {
     // git check-ignore may exit before reading stdin for a non-Git workspace.
     file: '@janus-agent/agent-core/dist/main/agent/environment/janus-workspace-fs.js',

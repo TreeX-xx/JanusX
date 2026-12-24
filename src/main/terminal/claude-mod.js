@@ -479,11 +479,20 @@ export function register(on) {
     const permissionTarget = e.tool === 'WebSearch' ? e.query : e.tool === 'WebFetch' ? e.url
       : e.tool === 'mcp__weave__weave_write' ? e.reason
       : e.tool === 'mcp__weave__weave_init' ? e.previewId ?? 'preview' : undefined
+    // Compare the full MCP input with the permission hook in the main process.
+    // The private matching data must never become tool history.
+    let mcpInput
+    if (displayMode === 'conversation' && e.tool.startsWith('mcp__')) {
+      const args = Object.fromEntries(Object.entries(e).filter(([key]) => key !== 'tool' && key !== 'tool_use_id'))
+      if (JSON.stringify(args).length <= 16000) mcpInput = args
+    }
     const activity = [e.tool, target].filter(Boolean).join(' · ').replace(/\s+/g, ' ').slice(0, 240)
     record('tool.start', { turnId, toolUseId: e.tool_use_id, tool: e.tool,
-      activity,
+      activity, mcpInput,
       permissionTarget: typeof permissionTarget === 'string' ? permissionTarget.slice(0, 16000) : undefined,
-      command: e.command?.slice(0, 16000), path: e.file_path, old: e.old_string?.slice(0, 16000), text: (e.new_string ?? e.content)?.slice(0, 16000) })
+      ...(!e.tool.startsWith('mcp__') && {
+        command: e.command?.slice(0, 16000), path: e.file_path, old: e.old_string?.slice(0, 16000), text: (e.new_string ?? e.content)?.slice(0, 16000),
+      }) })
     try {
       let input = e
       let cancelled = false

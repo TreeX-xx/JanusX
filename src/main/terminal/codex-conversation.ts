@@ -8,6 +8,7 @@ import { recordUnsuccessfulTurn, type CodexUpdatePrompt, type CodexUpdateCommand
 import type { ConversationHistoryRequest, ConversationHistoryResult } from '../../shared/conversation-history'
 import { readCodexTurnPlans } from './codex-turn-plans'
 import { codexAsyncReplies } from './codex-questions'
+import { codexCommandChoices, codexToolApproval } from './codex-approvals'
 import { compactCodexWindow, prependCodexHistory } from './conversation-display-window'
 import { CodexQuotaSession, quotaLaunchRoute } from './codex-quota'
 import { readReportedQuota } from './codex-reported-quota'
@@ -25,6 +26,8 @@ const RESUME_PAGES = 16
 
 /** Give the native adapter's live projection and its paged history the same final plans. */
 export class DesktopCodexConversation extends NativeCodexConversation {
+  protected override readonly desktopToolApproval = codexToolApproval
+  protected override readonly desktopCommandChoices = codexCommandChoices
   readonly predictions = new CodexPredictions(this.state, (method, params) => this.call(method, params))
   readonly figma = new CodexFigmaConnection((method, params) => this.call(method, params), async url => {
     const { shell } = await import('electron')

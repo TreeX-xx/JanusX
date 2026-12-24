@@ -8,6 +8,16 @@ inputs:
   - src/renderer/src/components/ConversationAnswers.tsx
   - src/renderer/src/components/AgentComposer.tsx
   - src/main/terminal/codex-conversation.ts
+  - src/main/terminal/codex-approvals.ts
+  - scripts/engine-directory-reads.mjs
+  - src/main/terminal/claude-conversation.ts
+  - src/main/terminal/claude-mod.js
+  - src/main/terminal/claude-approvals.ts
+  - src/renderer/src/components/ConversationApprovalChoices.tsx
+  - tests/unit/codex-approvals.test.ts
+  - tests/unit/claude-conversation.test.ts
+  - tests/unit/claude-macos-dialog-cli.test.ts
+  - tests/e2e/conversation-notices.spec.ts
   - src/main/terminal/codex-prediction.ts
   - src/renderer/src/components/useCodexPrediction.ts
   - src/renderer/src/components/ConversationInput.tsx
@@ -31,6 +41,12 @@ inputs:
 ## 对话内嵌审批与回答
 
 审批和提问用可折叠卡片随对话正文滚动，保留底部输入框和未发送的草稿。审批按引擎支持的范围列出选项，不预选授权。用户选择后再确认，权限范围变化时重新选择。文件差异只展示与此次请求匹配的原生工具记录。
+
+在普通桌面会话中，Codex 的 MCP 工具授权按原请求列出仅本次、本会话、始终允许和取消，只有明确提供的范围才可提交。其他 MCP 表单和登录仍交给原生终端。命令审批保留原生选项顺序和完整的命令前缀参数。
+
+Claude Code 按会话、轮次、工具和输入核对 MCP 调用，无法唯一匹配时交回终端。除允许一次和拒绝外，只有原生钩子明确建议给当前工具添加单条允许规则时，才按建议提供本会话或项目本地授权。受管 Worker 不增加持久授权。
+
+完整规则可在审批卡内展开。确认按钮与回执使用简短的决定名称。同一轮的多条审批回执合并显示数量和最近一次决定，可展开逐条查看。待处理请求保持独立。
 
 多题逐题回答，返回时保留选择和文本，最后一次性提交给原请求。提交时立即将问题卡收为对话中的回答，焦点回到当前窗格的主输入框。保留主输入草稿，长按回车不会连带发送草稿。选项显示名称，自填回答显示原文，多题合并并可展开查看。敏感题只显示隐藏提示，回答记录中不保留敏感值。审批仍显示决定回执，回答不在轮次末尾追加数量提示。
 

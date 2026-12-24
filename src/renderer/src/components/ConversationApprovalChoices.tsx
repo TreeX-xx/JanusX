@@ -3,8 +3,7 @@ import { ArrowRight } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { ConversationApproval, ConversationEngine } from '../../../shared/conversation-display'
 
-// See weave:agent-superagent-work-items — Claude's permission hook
-// sends a binary decision without a choice list. Explicit native choices always win.
+// Claude defaults to one-time consent unless the hook offers a scoped rule.
 const claudeChoices: NonNullable<ConversationApproval['choices']> = [
   { id: 'decline', label: 'Decline' },
   { id: 'accept', label: 'Allow once' },
@@ -15,10 +14,15 @@ export function useApprovalChoices(approval: ConversationApproval, engine: Conve
   const choices = approval.choices ?? (engine === 'claude' ? claudeChoices : [])
   return choices.map(choice => {
     const key = approval.permissionScope === 'turn' && choice.id === 'accept' ? 'acceptForTurn' : choice.id
-    // ACP IDs and policy choices are opaque. Only translate known native decisions.
-    const known = ['accept', 'acceptForSession', 'decline', 'cancel'].includes(choice.id)
+    // Never infer authority from a label or an opaque ACP choice ID.
+    const prefix = engine === 'codex' && choice.id === 'execpolicy' && !!choice.description
+    const claudeRule = engine === 'claude' && ['allowSessionRule', 'allowLocalRule'].includes(choice.id)
+    const known = ['accept', 'acceptForSession', 'decline', 'cancel'].includes(choice.id) ||
+      prefix || claudeRule || engine === 'codex' && ['acceptAlways', 'cancelTool'].includes(choice.id)
     const label = engine === 'agy' || !known ? choice.label : t(`conversation.approvalChoices.${key}`, { defaultValue: choice.label })
-    return { ...choice, label }
+    const actionLabel = prefix ? t('conversation.approvalChoices.acceptAlways') : label
+    const rule = prefix || claudeRule ? choice.description : undefined
+    return { ...choice, label, actionLabel, rule, prefix }
   })
 }
 

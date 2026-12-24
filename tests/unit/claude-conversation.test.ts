@@ -486,3 +486,64 @@ describe('Claude conversation control and projection', () => {
     } finally { await controller.dispose() }
   })
 })
+
+describe('Claude inline permission rules', () => {
+  const response = () => ({ writeHead: vi.fn().mockReturnThis(), end: vi.fn(), on: vi.fn() })
+  const name = 'mcp__probe__hello'
+  const suggestion = { type: 'addRules', behavior: 'allow', destination: 'localSettings', rules: [{ toolName: name }] }
+
+  it('matches reordered MCP inputs independently and only sends the chosen native update', async () => {
+    const { controller, wire, emit } = setup()
+    try {
+      const { controlEpoch } = await controller.command({ type: 'mode', mode: 'conversation' })
+      emit('turn.start', { turnId: 't' })
+      const first = response(), second = response()
+      for (const id of ['a', 'b']) emit('tool.start', { turnId: 't', toolUseId: id, tool: name, mcpInput: { args: { id, limit: 3 } } })
+      for (const [id, reply] of [['b', second], ['a', first]] as const) {
+        await wire.permission({ session_id: 'session', tool_name: name, tool_input: { args: { limit: 3, id } }, permission_suggestions: [suggestion] }, reply)
+      }
+      const [b, a] = controller.snapshot().approvals
+      expect([b.itemId, a.itemId]).toEqual(['tool:b', 'tool:a'])
+      expect(b.choices?.map(choice => choice.id)).toEqual(['accept', 'allowLocalRule', 'decline'])
+      await expect(controller.command({ type: 'approve', requestId: b.id, decision: 'allowSessionRule', controlEpoch })).rejects.toThrow('Invalid')
+      await controller.command({ type: 'approve', requestId: b.id, decision: 'allowLocalRule', controlEpoch })
+      expect(JSON.parse(second.end.mock.calls[0][0]).hookSpecificOutput.decision).toEqual({ behavior: 'allow', updatedPermissions: [suggestion] })
+      expect(first.end).not.toHaveBeenCalled()
+      await controller.command({ type: 'approve', requestId: a.id, decision: 'accept', controlEpoch })
+      expect(JSON.parse(first.end.mock.calls[0][0]).hookSpecificOutput.decision).toEqual({ behavior: 'allow' })
+    } finally { await controller.dispose() }
+  })
+
+  it('keeps ambiguous MCP requests in the terminal', async () => {
+    const { controller, wire, emit } = setup()
+    try {
+      await controller.command({ type: 'mode', mode: 'conversation' })
+      emit('turn.start', { turnId: 't' })
+      for (const id of ['a', 'b']) emit('tool.start', { turnId: 't', toolUseId: id, tool: name, mcpInput: {} })
+      const reply = response()
+      await wire.permission({ session_id: 'session', tool_name: name, tool_input: {}, permission_suggestions: [suggestion] }, reply)
+      expect(controller.snapshot()).toMatchObject({ needsTerminal: true, approvals: [] })
+      expect(reply.end).toHaveBeenCalledWith('{}')
+    } finally { await controller.dispose() }
+  })
+
+  it('shows the exact shell rule separately and excludes unrelated rules, global updates and mode switches', async () => {
+    const { controller, wire, emit } = setup()
+    try {
+      const { controlEpoch } = await controller.command({ type: 'mode', mode: 'conversation' })
+      emit('turn.start', { turnId: 't' })
+      const update = { ...suggestion, destination: 'session', rules: [{ toolName: 'Bash', ruleContent: 'npm test:*' }] }
+      for (const [i, rule] of [suggestion, { ...update, destination: 'userSettings' }, { type: 'setMode', mode: 'acceptEdits' }, update].entries()) {
+        const command = 'npm test ' + i
+        const reply = response()
+        emit('tool.start', { turnId: 't', toolUseId: String(i), tool: 'Bash', command })
+        await wire.permission({ session_id: 'session', tool_name: 'Bash', tool_input: { command }, permission_suggestions: [rule] }, reply)
+        const approval = controller.snapshot().approvals[0]
+        if (rule === update) expect(approval.choices?.[1]).toMatchObject({ id: 'allowSessionRule', description: 'Bash(npm test:*)' })
+        else expect(approval.choices).toBeUndefined()
+        await controller.command({ type: 'approve', requestId: approval.id, decision: rule === update ? 'allowSessionRule' : 'decline', controlEpoch })
+        if (rule === update) expect(JSON.parse(reply.end.mock.calls[0][0]).hookSpecificOutput.decision.updatedPermissions).toEqual([update])
+      }
+    } finally { await controller.dispose() }
+  })
+})

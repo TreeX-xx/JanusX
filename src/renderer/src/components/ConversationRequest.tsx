@@ -13,12 +13,24 @@ export interface RequestReceipt {
   key: string
   turnId?: string
   label: string
+  tool?: string
 }
 
-export function ConversationReceipt({ receipt }: { receipt: RequestReceipt }) {
-  return <div role="status" className={styles.receipt} data-request-receipt="">
-    <Check size={15} aria-hidden /><span title={receipt.label}>{receipt.label}</span>
+export function ConversationReceipts({ rows }: { rows: RequestReceipt[] }) {
+  const { t } = useTranslation('terminal')
+  const latest = rows.at(-1)
+  if (!latest) return null
+  if (rows.length === 1) return <div role="status" className={styles.receipt} data-request-receipt="">
+    <Check size={15} aria-hidden /><span>{t('conversation.request.decided', { choice: latest.label })}</span>
   </div>
+  return <details className={styles.receipts} data-request-receipt="">
+    <summary className={styles.receipt}>
+      <Check size={15} aria-hidden />
+      <span>{t('conversation.request.decisions', { total: rows.length, choice: latest.label })}</span>
+      <ChevronDown size={14} aria-hidden />
+    </summary>
+    <ol>{rows.map(row => <li key={row.key}>{row.tool && <span>{row.tool} · </span>}{row.label}</li>)}</ol>
+  </details>
 }
 
 export function RequestPanel({ kind, meta, children }: {
@@ -86,19 +98,28 @@ export function ConversationApprovalCard({ approval, engine, item, disabled, pet
       {choices.length ? <>
         <div className={styles.options} role="radiogroup" aria-label={title}>
           {choices.map((option, index) => {
-            const hint = option.description || (engine === 'codex' && option.id === 'acceptForSession' ? t('conversation.request.sessionHint') : undefined)
-            const hintId = hint ? name + '-' + index : undefined
-            return <label key={option.id} className={styles.option}>
-              <input type="radio" name={name} disabled={disabled} checked={choice?.id === option.id}
-                aria-label={option.label} aria-describedby={hintId} onChange={() => setSelected(option.id)} />
-              <span><strong>{option.label}</strong>{hint && <small id={hintId}>{hint}</small>}</span>
-            </label>
+            const { rule } = option
+            let hint = rule ? undefined : option.description
+            if (!hint && engine === 'codex' && option.id === 'acceptForSession') hint = t('conversation.request.sessionHint')
+            if (!hint && engine === 'codex' && option.id === 'acceptAlways') hint = t('conversation.request.alwaysHint')
+            const hintId = hint || rule ? name + '-' + index : undefined
+            return <div key={option.id}>
+              <label className={styles.option}>
+                <input type="radio" name={name} disabled={disabled} checked={choice?.id === option.id}
+                  aria-label={option.label} aria-describedby={hintId} onChange={() => setSelected(option.id)} />
+                <span><strong>{option.label}</strong>{hint && <small id={hintId}>{hint}</small>}</span>
+              </label>
+              {rule && <details className={styles.rule}>
+                <summary id={hintId}>{t(option.prefix ? 'conversation.request.commandPrefix' : 'conversation.request.permissionRule')}</summary>
+                <ScrollArea as="pre">{rule}</ScrollArea>
+              </details>}
+            </div>
           })}
         </div>
         <div className={styles.actions}>
           <Button variant="plain" className={styles.submit} type="button" disabled={disabled || !choice}
-            onClick={() => { if (choice && !disabled) onDecide(choice.id, choice.label) }}>
-            {choice ? t('conversation.request.confirm', { choice: choice.label }) : t('conversation.request.select')}
+            onClick={() => { if (choice && !disabled) onDecide(choice.id, choice.actionLabel) }}>
+            {choice ? t('conversation.request.confirm', { choice: choice.actionLabel }) : t('conversation.request.select')}
             <ArrowRight size={14} aria-hidden />
           </Button>
         </div>

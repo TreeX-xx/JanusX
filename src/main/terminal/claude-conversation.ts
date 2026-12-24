@@ -19,6 +19,7 @@ import { delimiter, dirname, extname, join } from 'node:path'
 import { CLAUDE_CLEAR_COMMANDS, recordUnsuccessfulTurn, type ConversationCommand, type ConversationSnapshot, type ConversationItem } from '../../shared/conversation-display'
 import { hasBlockingQuestions, questionAnswerValues, type ConversationQuestion } from '../../shared/conversation-questions'
 import modSource from './claude-mod.js?raw'
+import { claudeMcpTarget, claudeRuleChoice } from './claude-approvals'
 import { readClaudeCatalog } from './claude-models'
 import { acceptClaudeWorkspaceTrust, claudeTrustDirectory } from './claude-trust'
 import { readTranscriptSnapshot } from '../sessions/transcript-snapshot'
@@ -30,7 +31,7 @@ const caps = { submit: true, cancel: true, settings: true, approvals: true, live
 const workflowNoteWrite = 'mcp__weave__weave_write'
 const workflowNoteInit = 'mcp__weave__weave_init'
 const permissionFields = new Map([
-  ['Bash', 'command'], ['Read', 'file_path'], ['Write', 'file_path'], ['Edit', 'file_path'],
+  ['Bash', 'command'], ['PowerShell', 'command'], ['Read', 'file_path'], ['Write', 'file_path'], ['Edit', 'file_path'],
   ['WebSearch', 'query'], ['WebFetch', 'url'],
   [workflowNoteWrite, 'reason'], [workflowNoteInit, 'previewId'],
 ])
@@ -85,7 +86,7 @@ export class ClaudeConversation {
   private catalogSettings = ''
   private catalogAbort = new AbortController()
   private loadingModels?: Promise<void>
-  private approvals = new Map<string, { response: ServerResponse; toolId: string; timer: ReturnType<typeof setTimeout>; exactId: boolean }>()
+  private approvals = new Map<string, { response: ServerResponse; toolId: string; timer: ReturnType<typeof setTimeout>; exactId: boolean; rule?: ReturnType<typeof claudeRuleChoice> }>()
   private resumedFrom?: string
   resumedHistorySource(): string | undefined { return this.resumedFrom }
   private managed?: ManagedHooks
@@ -550,9 +551,12 @@ export class ClaudeConversation {
       const prefix = `text:${e.turnId}:${e.step}:`
       for (const item of this.state.items) if (item.turnId === e.turnId && item.type === 'agentMessage' && item.id.startsWith(prefix) && item.status === 'inProgress') item.status = 'completed'
     } else if (event.type === 'tool.start') {
-      if (typeof e.toolUseId !== 'string' || typeof e.turnId !== 'string') return
+      if (typeof e.toolUseId !== 'string' || typeof e.turnId !== 'string' || typeof e.tool !== 'string') return
+      const field = permissionFields.get(e.tool)
+      const target = !this.managed && e.tool.startsWith('mcp__') ? claudeMcpTarget(e.mcpInput) : e.permissionTarget
+      delete e.mcpInput
       this.tools.set(e.toolUseId, { turnId: e.turnId, name: e.tool, active: true,
-        permissionTarget: e.tool === 'Bash' ? e.command : permissionFields.get(e.tool) === 'file_path' ? e.path : e.permissionTarget })
+        permissionTarget: field === 'command' ? e.command : field === 'file_path' ? e.path : target })
       if (this.tools.size > 1000) for (const [id, tool] of this.tools) {
         if (!tool.active) this.tools.delete(id)
         if (this.tools.size <= 1000) break
@@ -641,11 +645,12 @@ export class ClaudeConversation {
     if (typeof name !== 'string' || !name) { this.json(response, {}); return }
     const field = permissionFields.get(name)
     const exactId = typeof nativeId === 'string'
-    const target = (field && body.tool_input?.[field]) ?? (name === workflowNoteInit ? 'preview' : undefined)
+    const mcp = !this.managed && /^mcp__.+__.+$/.test(name)
+    const target = mcp ? claudeMcpTarget(body.tool_input) : (field && body.tool_input?.[field]) ?? (name === workflowNoteInit ? 'preview' : undefined)
     const epoch = this.state.controlEpoch
     const early = !turnId
     const matchesInput = ([id, tool]: [string, ClaudeTool]) => exactId ? id === nativeId
-      : !field || (typeof target === 'string' && target === tool.permissionTarget)
+      : (!field && !mcp) || (typeof target === 'string' && target === tool.permissionTarget)
     // A callback received between turns can precede the new Mods batch. Only a newly
     // observed call can claim it, and a matching call from the last turn makes it ambiguous.
     if (early && [...this.tools].some(entry => entry[1].turnId === this.lastTurn && entry[1].name === name && matchesInput(entry))) {
@@ -667,7 +672,7 @@ export class ClaudeConversation {
     if (!turnId || (early && !matches.length)) { this.json(response, {}); return }
     const waiting = matches.length ? matches : seen.filter(([id, tool]) => !tool.settled && (!exactId || id === nativeId))
     if (!waiting.length && seen.some(([id]) => !exactId || id === nativeId)) { this.json(response, {}); return }
-    if (!field || typeof target !== 'string' || matches.length !== 1 || matches[0][1].permissionTarget !== target || this.state.mode !== 'conversation' ||
+    if ((!field && !mcp) || typeof target !== 'string' || matches.length !== 1 || matches[0][1].permissionTarget !== target || this.state.mode !== 'conversation' ||
       this.state.connection !== 'ready' || this.state.controlEpoch !== epoch) {
       if (waiting.length) for (const [id] of waiting) this.nativeToolRequests.add(id)
       else this.nativeRequestTurn = turnId
@@ -685,12 +690,14 @@ export class ClaudeConversation {
       [...this.approvals.values()].some(pending => pending.toolId === toolId)) { this.json(response, {}); return }
     const id = randomUUID()
     const timer = setTimeout(() => this.handOffApproval(id), 290000)
-    this.approvals.set(id, { response, toolId, timer, exactId })
+    const rule = this.managed ? undefined : claudeRuleChoice(name, body.permission_suggestions)
+    this.approvals.set(id, { response, toolId, timer, exactId, rule })
     response.on('close', () => this.handOffApproval(id))
     const noteOperation = name === workflowNoteWrite || name === workflowNoteInit
-    const description = noteOperation ? name + '\n' + JSON.stringify(body.tool_input) : target
+    const description = mcp ? JSON.stringify(body.tool_input) : noteOperation ? (name + '\n' + JSON.stringify(body.tool_input)).slice(0, 8000) : target
     this.state.approvals.push({ id, itemId: `tool:${toolId}`, kind: name === 'Write' || name === 'Edit' || noteOperation ? 'file' : 'command',
-      toolName: name === 'WebSearch' || name === 'WebFetch' || name === 'Read' || noteOperation ? name : undefined, description: description.slice(0, 8000) })
+      toolName: name === 'WebSearch' || name === 'WebFetch' || name === 'Read' || noteOperation || mcp ? name : undefined,
+      description, ...(rule && { choices: rule.choices }) })
     this.changed()
   }
   private handOffApproval(id: string): void {
@@ -829,19 +836,22 @@ export class ClaudeConversation {
       } finally { this.state.submitting = false; this.changed() }
     } else if (command.type === 'approve') {
       const id = String(command.requestId)
-      if (!['accept', 'decline'].includes(command.decision)) throw new Error('Invalid approval decision')
       const pending = this.approvals.get(id)
+      const rule = pending?.rule && pending.rule.id === command.decision ? pending.rule : undefined
       const tool = pending && this.tools.get(pending.toolId)
       if (!pending || !tool || tool.settled || this.state.turnId !== tool.turnId || pending.response.destroyed) {
         this.handOffApproval(id)
         throw new Error('Approval expired; check current execution state')
       }
+      if (!rule && !['accept', 'decline'].includes(command.decision)) throw new Error('Invalid approval decision')
       if (!pending.exactId && [...this.tools.values()].some(other => other !== tool && !other.settled &&
         other.turnId === tool.turnId && other.name === tool.name && other.permissionTarget === tool.permissionTarget)) {
         this.handOffApproval(id)
         throw new Error('Claude has multiple matching requests. Respond in the terminal.')
       }
-      this.finishApproval(id, { hookSpecificOutput: { hookEventName: 'PermissionRequest', decision: command.decision === 'accept' ? { behavior: 'allow' } : { behavior: 'deny', message: 'User declined in JanusX' } } })
+      const decision = command.decision === 'decline' ? { behavior: 'deny', message: 'User declined in JanusX' }
+        : { behavior: 'allow', ...(rule && { updatedPermissions: [rule.update] }) }
+      this.finishApproval(id, { hookSpecificOutput: { hookEventName: 'PermissionRequest', decision } })
     } else throw new Error('Change Claude model and effort in the native terminal')
     return this.snapshot()
   }

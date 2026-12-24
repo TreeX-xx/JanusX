@@ -26,7 +26,7 @@ import { ConversationNavigation } from './ConversationNavigation'
 import { MarkdownContent, pauseFollowOnOutputScroll } from './chat/ChatContent'
 import { CodexUpdatePanel } from './CodexUpdatePanel'
 import { ConversationStartupPanel } from './ConversationStartupPanel'
-import { ConversationApprovalCard, ConversationReceipt, type RequestReceipt } from './ConversationRequest'
+import { ConversationApprovalCard, ConversationReceipts, type RequestReceipt } from './ConversationRequest'
 import { CLITerminal } from './CLITerminal'
 import { ConversationWelcome } from './ConversationWelcome'
 import { ThemedTooltip } from './ui/ThemedTooltip'
@@ -554,7 +554,7 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
             {snapshot?.truncated && (canReadHistory ? <div className={styles.historyBoundary}>
               <button type="button" onClick={() => openHistory()}><ChevronUp size={14} aria-hidden="true" />{t('conversation.loadEarlier')}</button>
             </div> : <p className={styles.notice}>{t('conversation.truncated')}</p>)}
-            {receipts.filter(row => !row.turnId).map(row => <ConversationReceipt key={row.key} receipt={row} />)}
+            <ConversationReceipts rows={receipts.filter(row => !row.turnId)} />
             {answers.renderAfter()}
             {snapshot && !parked && <VirtualHistory compact={compactHistory} disclosureStates={disclosures} key={terminalId + ':' + snapshot.threadId} navigationRef={navigationRef} items={turns} itemKey={turnKey} scrollRef={scrollRef} following={follow} active={visible && conversation && !historyView} pinnedKey={editing?.item.turnId} renderItem={turn => {
               const plan = plans.get(turn.key)
@@ -615,7 +615,7 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
                   {answers.count > 0 && group.items.map(item => answers.renderAfter(item.id))}
                 </div>
               })}
-              {receipts.filter(row => row.turnId === turn.key).map(row => <ConversationReceipt key={row.key} receipt={row} />)}
+              <ConversationReceipts rows={receipts.filter(row => row.turnId === turn.key)} />
               {(plan || planDocument || changes) && <div className={styles.turnAttachments}>
                 {(plan || planDocument) && <ConversationPlanPanel turnId={turn.key} plan={plan} document={planDocument?.text}
                   connection={snapshot.connection} historical={!turn.active} workspacePath={terminal?.cwd} readMore={planDocument && fullContent(planDocument)} />}
@@ -653,7 +653,7 @@ export const AgentSessionPane = memo(function AgentSessionPane({ terminalId, vis
               return <ConversationApprovalCard key={JSON.stringify([key, approval])} petKey={key} approval={approval}
                 engine={snapshot.engine} item={item} disabled={busy || switching || snapshot.connection !== 'ready' || !visible || !conversation}
                 onDecide={(decision, label) => void approve({ type: 'approve', requestId: approval.id, decision, controlEpoch: snapshot.controlEpoch },
-                  { key, turnId: item?.turnId ?? turns.at(-1)?.key, label: t('conversation.request.decided', { choice: label }) })} />
+                  { key, turnId: item?.turnId ?? turns.at(-1)?.key, label, tool: approval.toolName })} />
             })}
             {snapshot?.questions?.map(request => {
               const petKey = petRequestKey(terminalId, snapshot.threadId, 'question', request.id)

@@ -8,6 +8,7 @@ import { once } from 'node:events'
 import WebSocket, { WebSocketServer } from 'ws'
 import pty from 'node-pty'
 import { CodexConversation, DesktopCodexConversation } from '../../src/main/terminal/codex-conversation'
+import { approvalProbe } from '../helpers/approval-probe'
 import { hookCliFixture } from '../helpers/hook-cli-fixture'
 import { AgentHookBridge } from '../../src/main/notifications/agent-hook-bridge'
 import type { AgentHookPayload } from '../../src/main/notifications/agent-hook-types'
@@ -16,6 +17,45 @@ vi.mock('electron', () => ({ app: { isPackaged: true, getPath: () => '/unused' }
 const { AgentHookConfigManager } = await import('../../src/main/notifications/agent-hook-config')
 
 const bin = process.env.JANUSX_TEST_CODEX_BIN
+
+it.skipIf(!bin)('handles a real MCP tool approval in the first conversation turn without terminal input', async () => {
+  const f = await hookCliFixture({ codexToolApprovalProbe: true })
+  const controller = new DesktopCodexConversation('tool-approval', () => {})
+  let terminal: pty.IPty | undefined
+  try {
+    const { server, calls } = await approvalProbe(f.root)
+    await writeFile(join(f.env.CODEX_HOME!, 'config.toml'), [
+      'model="probe"', 'model_provider="local"', 'check_for_update_on_startup=false',
+      'sandbox_mode="workspace-write"', 'approval_policy="on-request"',
+      '[mcp_servers.probe]', 'command=' + JSON.stringify(process.execPath), 'args=' + JSON.stringify([server, calls]), 'required=true',
+      '[model_providers.local]', 'name="Local fixture"', 'base_url=' + JSON.stringify(f.url + '/v1'),
+      'wire_api="responses"', 'requires_openai_auth=false',
+    ].join('\n'))
+    const { controlEpoch } = await controller.command({ type: 'mode', mode: 'conversation' })
+    const launch = await controller.start({ command: bin!, args: [], cwd: f.cwd, env: f.env })
+    terminal = pty.spawn(launch.command, launch.args, { cwd: f.cwd, env: { ...f.env, ...launch.env }, cols: 120, rows: 35 })
+    let output = ''
+    terminal.onData(data => { output = (output + data).slice(-3000); if (data.includes('\x1b[6n')) terminal?.write('\x1b[1;1R') })
+    await expect.poll(() => controller.state.startup?.kind, { timeout: 15000 }).toBe('trust')
+    await controller.command({ type: 'startup', startupId: controller.state.startup!.id, action: 'trust', controlEpoch })
+    await expect.poll(() => controller.state.connection !== 'starting', { timeout: 15000 }).toBe(true)
+    expect(controller.state.connection, controller.state.error + ' ' + output).toBe('ready')
+    await controller.command({ type: 'send', commandId: 'probe', text: 'FIXTURE_COMMAND', controlEpoch })
+    await expect.poll(() => controller.state.needsTerminal || controller.state.approvals.length, { timeout: 10000 }).toBe(1)
+    const approval = controller.snapshot().approvals[0]
+    expect(approval.toolName).toBe('probe.hello')
+    expect(approval.choices?.map(option => option.id)).toEqual(['accept', 'acceptForSession', 'acceptAlways', 'cancelTool'])
+    await controller.command({ type: 'approve', requestId: approval.id, decision: 'acceptForSession', controlEpoch })
+    await expect.poll(() => controller.state.items.some(item => item.type === 'agentMessage' && item.status === 'completed'), { timeout: 10000 }).toBe(true)
+    expect(await readFile(calls, 'utf8')).toBe('hello')
+    expect(controller.snapshot()).toMatchObject({ mode: 'conversation', approvals: [], needsTerminal: false })
+  } finally {
+    terminal?.kill()
+    await controller.dispose()
+    await f.close()
+    await rm(f.root, { recursive: true, force: true, maxRetries: 3 })
+  }
+}, 60000)
 
 it.skipIf(!bin)('samples a Codex prediction on the native TUI connection without adding a turn', async () => {
   const f = await hookCliFixture()
