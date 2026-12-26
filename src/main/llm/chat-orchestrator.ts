@@ -30,6 +30,7 @@ import type { ChatAgentEvent, ChatAnswerQuestionPayload, ChatQuestionAnswer, Cha
 import { attachMemoChatTools, memoSteeringContext } from '../memo/chat-tools'
 import { MEMO_TARGET_PROMPT, mentionsMemoWorkspace } from '../../shared/memo-chat-target'
 import { workspaceAgentRuntime } from '../agent/runtime/shell-runtime'
+import { projectAllowsServer } from '../local-integrations/project-policy'
 import { streamChatModel as streamText } from './chat-model-stream'
 import { attachChatToolEvents, currentChatCallId } from './chat-tool-events'
 import { attachOnDemandTools, automationIntent } from './on-demand-tools'
@@ -389,8 +390,15 @@ function createShellQuestionPort(requestId: string): NonNullable<ChatTurnPorts['
 }
 
 /** 壳默认 ports：生产单例装配（可注入版本见 janus-agent-ports）。 */
-function defaultChatTurnPorts(callerId: string, requestId: string, domain?: 'personal' | 'project', conversationId?: string): ChatTurnPorts {
-  const allowTool = (name: string) => domain !== 'project' || !normalizeToolName(name).startsWith('usermemory')
+function defaultChatTurnPorts(callerId: string, requestId: string, projects: string[], domain?: 'personal' | 'project', conversationId?: string): ChatTurnPorts {
+  const allowTool = (name: string) => {
+    if (domain === 'project' && normalizeToolName(name).startsWith('usermemory')) return false
+    if (!name.startsWith('mcp.') || name === 'mcp.status' || name === 'mcp.search') return true
+    // weave:workbench-skills-mcp — never infer ownership from a sanitized, truncated tool name.
+    const tool = workspaceAgentRuntime.registry.get(name)
+    const server = tool && 'mcpServer' in tool ? tool.mcpServer : undefined
+    return typeof server === 'string' && projects.every(id => projectAllowsServer(id, server))
+  }
   const deliveries = new Map<string, UserMemoryDelivery>()
   return buildJanusChatTurnPorts({
     callerId,
@@ -406,7 +414,7 @@ function defaultChatTurnPorts(callerId: string, requestId: string, domain?: 'per
     getMaxTurns: async () => INTERACTIVE_RUN_LIMIT,
     getAgentSession: (agentSessionId) => workspaceAgentRuntime.getSession(agentSessionId),
     executeFunctionCall: (input, caller, signal) => {
-      if (!allowTool(input.call.toolName)) throw new Error('Personal memory tools are unavailable in project conversations')
+      if (!allowTool(input.call.toolName)) throw new Error('Tool unavailable in this project')
       return workspaceAgentRuntime.executeFunctionCall(input, caller, signal)
     },
     awaitBackground: (refs, options, caller) => workspaceAgentRuntime.awaitBackground(refs, options, caller),
@@ -469,7 +477,7 @@ function defaultChatTurnPorts(callerId: string, requestId: string, domain?: 'per
 
 // single-turn lock and project domain isolation — see weave:agent-turn-lock
 /** 流式对话编排：由 llm-handlers 的 ipcMain.on(chatStream) 委托调用 */
-export async function handleChatStream(event: ChatStreamReplyTarget, request: ChatStreamRequest, prepareTools?: (signal: AbortSignal, allowlist?: string[]) => Promise<void>): Promise<void> {
+export async function handleChatStream(event: ChatStreamReplyTarget, request: ChatStreamRequest, prepareTools?: (signal: AbortSignal, allowlist?: string[], projects?: string[]) => Promise<void>): Promise<void> {
   const { requestId, messages, providerId, modelId, sourceTag, conversationId, workspaceId, workspacePath, workspaceResources, toolTraces, toolAllowlist, toolGate, launchDraft, domain } = request
   // 供给入口搭车（照 note.focus 搭 janus-chat 的车）：'launch-assistant' 尚未进包侧
   // resolvesTrustedResources 闭名单，轮次以 'maintenance' 身份进 runChatTurn 解析
@@ -556,7 +564,8 @@ export async function handleChatStream(event: ChatStreamReplyTarget, request: Ch
       memoId: sourceTag === 'janus-chat' && !request.compact && !request.maintenanceTaskId && !request.noteRepairId ? request.memoBinding?.memoId : undefined })
     if (request.noteRepairId || request.maintenanceTaskId) requireBlueprintPlugin()
     const callerId = `renderer:${event.sender?.id ?? 'unknown'}`
-    const ports = defaultChatTurnPorts(callerId, requestId, domain, conversationId)
+    const projects = [...new Set([...(workspaceId ? [workspaceId] : []), ...(workspaceResources ?? []).map(resource => resource.workspaceId)])]
+    const ports = defaultChatTurnPorts(callerId, requestId, projects, domain, conversationId)
     const islandChat = request.islandChat === true
     let turnAllowlist = islandChat
       ? ISLAND_CHAT_TOOLS.filter(name => !toolAllowlist || toolAllowlist.some(tool => normalizeToolName(tool) === normalizeToolName(name)))
@@ -576,7 +585,10 @@ export async function handleChatStream(event: ChatStreamReplyTarget, request: Ch
     const useHostTools = profile !== 'chat' && profile !== 'read'
     const onDemand = useHostTools && sourceTag === 'janus-chat' && !toolAllowlist && !request.compact
       && !request.noteRepairId && !request.maintenanceTaskId
-    if (profile !== 'chat') await prepareTools?.(controller.signal, turnAllowlist)
+    if (profile !== 'chat') {
+      if (turnAllowlist && projects.length) await prepareTools?.(controller.signal, turnAllowlist, projects)
+      else await prepareTools?.(controller.signal, turnAllowlist)
+    }
     controller.signal.throwIfAborted()
     let admittedService: ReturnType<typeof superAgentService> | undefined
     let superAgentTurn: Awaited<ReturnType<typeof createSuperAgentChatTurn>> | undefined

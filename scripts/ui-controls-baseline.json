@@ -61,7 +61,6 @@
   "src/renderer/src/components/JanusAppearanceSettings.tsx": {"select":1},
   "src/renderer/src/components/LegacyHooksCleanup.tsx": {"button":3},
   "src/renderer/src/components/LocalCliSetup.tsx": {"button":5},
-  "src/renderer/src/components/LocalIntegrationsPanel.tsx": {"button":3,"textarea":1},
   "src/renderer/src/components/MarkdownPane.tsx": {"select":1},
   "src/renderer/src/components/MobileRemoteControl.tsx": {"button":1},
   "src/renderer/src/components/ModalCloseButton.tsx": {"button":1},

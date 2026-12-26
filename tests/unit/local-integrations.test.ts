@@ -217,3 +217,40 @@ it('cancels MCP removal when a backup cannot be written', async () => {
   await expect(service.remove(preview.token)).rejects.toThrow('backup-failed')
   expect(await readFile(path, 'utf8')).toBe(raw)
 })
+
+describe('Janus project rules', () => {
+  it('keeps concurrent projects separate, checks revisions and never rewrites global servers', async () => {
+    const { installIntegrationPolicies, projectAllowsServer } = await import('../../src/main/local-integrations/project-policy')
+    const directory = join(temporary, 'policies')
+    const policies = installIntegrationPolicies(directory)
+    const path = join(home, '.janus/mcp.json')
+    const raw = JSON.stringify({ mcpServers: { 'tools.a': { command: 'node' }, 'tools-a': { command: 'node' }, off: { command: 'node', disabled: true } } })
+    await put(path, raw)
+    const other = join(temporary, 'other')
+    await mkdir(other)
+    const host = new LocalIntegrationService({ home, policies, env: {}, resolveWorkspace: async id => id === 'project' ? workspace : other })
+    const a = { ...query, client: 'janus' as const }, b = { ...a, workspaceId: 'other' }
+    const { policy, entries } = await host.scan(a)
+    const key = entries.find(entry => entry.name === 'tools.a')!.id
+    const change = { query: a, kind: 'mcp' as const, rule: { mode: 'exclude' as const, ids: [key] }, expectedRevision: policy!.revision }
+    await expect(host.setRule({ ...change, query })).rejects.toThrow('invalid-request')
+    await expect(host.setRule({ ...change, query: { client: 'janus', scope: 'user' } })).rejects.toThrow('invalid-request')
+    await expect(host.setRule({ ...change, rule: { mode: 'only', ids: [entries.find(entry => entry.name === 'off')!.id] } })).rejects.toThrow('entry-missing')
+    await expect(host.setRule({ ...change, kind: 'skill' })).rejects.toThrow('entry-missing')
+    const [saved] = await Promise.all([host.setRule(change), host.setRule({ ...change, query: b, rule: { mode: 'only', ids: [key] } })])
+    await expect(host.setRule(change)).rejects.toThrow('changed')
+    expect(saved.skill).toEqual({ mode: 'inherit', ids: [] })
+    installIntegrationPolicies(directory)
+    expect(projectAllowsServer('project', 'tools.a')).toBe(false)
+    expect(projectAllowsServer('run-worktree:project:/tmp/branch', 'tools.a')).toBe(false)
+    expect(projectAllowsServer('project', 'tools-a')).toBe(true)
+    expect(projectAllowsServer('other', 'tools.a')).toBe(true)
+    expect(projectAllowsServer('other', 'tools-a')).toBe(false)
+    expect(await readFile(path, 'utf8')).toBe(raw)
+    const source = (await host.scan({ scope: 'user', client: 'janus' })).sources[0]
+    const added = await host.save({ query: { scope: 'user', client: 'janus' }, sourceId: source.id, name: 'later', content: '{"command":"node"}', expectedRevision: source.revision })
+    expect(added.entry.name).toBe('later')
+    expect(projectAllowsServer('project', 'later')).toBe(true)
+    expect(projectAllowsServer('other', 'later')).toBe(false)
+  })
+})

@@ -167,3 +167,21 @@ it('loads no tools from corrupt or expired catalogs', async () => {
   }
   expect(await events()).toEqual(['docs start'])
 })
+
+it('filters status, cold starts and live calls by session even with a shared registry', async () => {
+  manager.allowServer = (workspaceId, server) => workspaceId === 'other' || server !== 'docs'
+  const search = registry.get('mcp.search')!
+  const status = registry.get('mcp.status')!
+  expect(await status.execute({}, context)).toMatchObject({ servers: [{ server: 'tasks' }] })
+  await manager.prepareAllowlist(['mcp_docs_lookup'], context.signal, ['test'])
+  expect(await search.execute({ server: 'docs', workspaceId: 'other' }, context)).toMatchObject({ tools: [], servers: [] })
+  expect(await events()).toEqual([])
+  const other = { ...context, workspaceId: 'other' }
+  const found = await search.execute({ server: 'docs' }, other) as { tools: { name: string }[] }
+  const tool = registry.get(found.tools[0].name)!
+  expect(tool).toMatchObject({ mcpServer: 'docs' })
+  await expect(tool.execute(input, context)).rejects.toThrow(/excluded/)
+  await tool.execute({ ...input, workspaceId: 'other' }, other)
+  expect(await search.execute({ server: 'docs' }, context)).toMatchObject({ tools: [], servers: [] })
+  expect(await events()).toEqual(['docs start', 'docs call'])
+})

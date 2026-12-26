@@ -152,3 +152,18 @@ describe('P6 inert plugin skills', () => {
     expect(JSON.stringify(found)).not.toContain('instructions')
   })
 })
+
+it('checks project selection both before advertising skills and when replaying a previously valid read', async () => {
+  const { installIntegrationPolicies, pluginSkillId } = await import('../../src/main/local-integrations/project-policy')
+  const f = await fixture()
+  const store = installIntegrationPolicies(join(f.directory, 'policies'))
+  const id = pluginSkillId(f.request.plugin, f.request.skill)
+  const query = { client: 'janus' as const, scope: 'workspace' as const, workspaceId: 'project' }
+  const policy = await store.save('project', { query, kind: 'skill', rule: { mode: 'exclude', ids: [id] }, expectedRevision: store.read('project').revision }, new Set([id]))
+  expect((await f.service.discoverAgentSkills(f.context, signal())).skills).toEqual([])
+  await expect(f.read()).rejects.toThrow(/excluded/)
+  await store.save('project', { query, kind: 'skill', rule: { mode: 'only', ids: [id] }, expectedRevision: policy.revision }, new Set([id]))
+  expect(await f.read()).toMatchObject(f.discovered)
+  await f.service.disable(f.data.id)
+  await expect(f.read()).rejects.toThrow()
+})

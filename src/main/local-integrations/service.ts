@@ -6,7 +6,8 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 import { SerialQueue } from '../lib/atomic-file'
 import type { InstalledPlugin } from '../../shared/ipc/plugins'
 import type { LocalIntegrationCatalog, LocalIntegrationDocument, LocalIntegrationEntry, LocalIntegrationQuery, LocalIntegrationSave, LocalIntegrationSource, LocalIntegrationRemoval, LocalIntegrationRemovalResult } from '../../shared/local-integrations'
-import { LOCAL_INTEGRATION_CLIENTS } from '../../shared/local-integrations'
+import { integrationRestricted, LOCAL_INTEGRATION_CLIENTS, type IntegrationRuleChange } from '../../shared/local-integrations'
+import { janusServerId, pluginSkillId, type IntegrationPolicyStore } from './project-policy'
 import { collection, IntegrationError, mcpTransport, object, parseConfig, updateServer, validateServer } from './config'
 import { parseSkill } from './skills'
 import { snapshotSkillRemoval } from './removal-snapshot'
@@ -18,6 +19,7 @@ const maxBytes = 1024 * 1024
 interface Source extends LocalIntegrationSource { boundary: string; keys: string[]; raw: string }
 interface Entry { view: LocalIntegrationEntry; source: Source; content: string; revision: string; config?: Record<string, unknown> }
 interface Dependencies {
+  policies?: IntegrationPolicyStore
   home: string; env: NodeJS.ProcessEnv; resolveWorkspace: (id: string) => Promise<string | undefined>
   plugins?: () => InstalledPlugin[]
   trashItem?: (path: string) => Promise<void>
@@ -104,7 +106,8 @@ export class LocalIntegrationService {
           item.raw = await readIntegrationFile(path); item.revision = hash(item.raw)
           const data = collection(parseConfig(item.raw, query.client), keys)
           for (const [name, value] of Object.entries(data).slice(0, 500)) {
-            const view: LocalIntegrationEntry = { id: hash(id + '\0' + name), sourceId: id, kind, name, description: '', path, scope, inherited: Boolean(root && scope === 'user'), writable: item.writable && /^[\w.-]{1,128}$/.test(name), state: 'configured' }
+            const entryId = query.client === 'janus' ? janusServerId(name) : hash(id + '\0' + name)
+            const view: LocalIntegrationEntry = { id: entryId, sourceId: id, kind, name, description: '', path, scope, inherited: Boolean(root && scope === 'user'), writable: item.writable && /^[\w.-]{1,128}$/.test(name), state: 'configured' }
             let config: Record<string, unknown> | undefined
             try {
               config = object(value)
@@ -195,7 +198,7 @@ export class LocalIntegrationService {
       for (const plugin of this.deps.plugins?.() ?? []) {
         for (const skill of plugin.manifest.contributes.skills ?? []) {
           if (skill.scope === 'project' && !root) continue
-          const id = `plugin:${plugin.manifest.id}:${skill.id}`
+          const id = pluginSkillId(plugin.manifest.id, skill.id)
           const enabled = plugin.enabled && !['error', 'blocked', 'disabled'].includes(plugin.state)
             && (skill.scope === 'application' || plugin.projectScope === 'all' || plugin.projects.includes(query.workspaceId!))
           const item: Source = { id, path: plugin.source.directory, kind: 'skill', scope: 'plugin', boundary: '', keys: [], raw: '', revision: plugin.digest, exists: true, writable: false }
@@ -214,7 +217,16 @@ export class LocalIntegrationService {
 
   async scan(query: LocalIntegrationQuery): Promise<LocalIntegrationCatalog> {
     const result = await this.discover(query)
-    return { entries: result.entries.map(item => item.view), sources: result.sources.map(({ boundary: _boundary, keys: _keys, raw: _raw, ...view }) => view), scannedAt: new Date().toISOString(), workspacePath: result.root, limited: result.limited }
+    const policy = result.root && query.client === 'janus' ? this.deps.policies?.read(query.workspaceId!) : undefined
+    return { policy, entries: result.entries.map(item => item.view), sources: result.sources.map(({ boundary: _boundary, keys: _keys, raw: _raw, ...view }) => view), scannedAt: new Date().toISOString(), workspacePath: result.root, limited: result.limited }
+  }
+  async setRule(change: IntegrationRuleChange) {
+    const { query, kind } = change
+    if (!this.deps.policies || query.scope !== 'workspace' || query.client !== 'janus') throw new IntegrationError('invalid-request')
+    const { entries, limited, sources } = await this.scan(query)
+    if (limited || sources.some(source => source.kind === kind && source.issue)) throw new IntegrationError('read-failed')
+    const candidates = entries.filter(entry => entry.kind === kind && !integrationRestricted(entry))
+    return this.deps.policies.save(query.workspaceId!, change, new Set(candidates.map(entry => entry.id)))
   }
   private async entry(query: LocalIntegrationQuery, id: string): Promise<Entry> {
     const entry = (await this.discover(query)).entries.find(item => item.view.id === id)
@@ -326,7 +338,7 @@ export class LocalIntegrationService {
         const config = validateServer(value, input.query.client)
         path = source.path
         text = updateServer(source.raw, input.query.client, source.keys, input.name, config)
-        id = existing?.view.id ?? hash(source.id + '\0' + input.name)
+        id = existing?.view.id ?? (input.query.client === 'janus' ? janusServerId(input.name) : hash(source.id + '\0' + input.name))
       }
       if (!await writablePath(path, source.boundary)) throw new IntegrationError('read-only')
       const expected = existing ? (source.kind === 'skill' ? existing.revision : source.revision) : source.kind === 'skill' ? hash('') : source.revision

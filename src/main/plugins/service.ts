@@ -32,6 +32,7 @@ import { assertPluginCompatibility, decodePluginArchive, decodeSignedPluginPacka
 import { NativePluginService } from './native-service'
 import { WeaveWorkbench } from './weave-workbench'
 import { workflowMcp } from './session-mcp'
+import { projectAllowsSkill } from '../local-integrations/project-policy'
 import { NativeServiceError, nativeValueSchema, PLUGIN_ERROR_CODES, type PluginErrorCode } from '@janusx/plugin-sdk'
 import type { NativeModelCredentials } from './native-models'
 import { permissionFingerprint } from './permission-fingerprint'
@@ -1518,6 +1519,7 @@ export class PluginService {
   // weave:plugins-sdk — skills are inert, versioned plugin data.
   private agentSkill(record: RecordData, id: string, projectId: string): PluginAgentSkillResource {
     this.allowed(record)
+    if (!projectAllowsSkill(projectId, record.manifest.id, id)) error('PERMISSION_DENIED', 'Skill excluded by project policy.')
     if (!record.manifest.permissions.some(item => item.name === 'agent.skills') || !record.manifest.capabilities.required.includes('agent.skills')) error('PERMISSION_DENIED', 'Plugin skill permission is missing.')
     const skill = record.manifest.contributes.skills?.find(item => item.id === id)
     if (!skill) error('DEPENDENCY_UNAVAILABLE', 'Plugin skill is unavailable.')

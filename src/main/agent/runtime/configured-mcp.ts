@@ -2,13 +2,18 @@ import { connectConfiguredMcp, type McpToolManager } from '@janus-agent/node-hos
 import { assertApplicationRunning } from '../../shutdown/quit-state'
 import { workspaceAgentRuntime } from './shell-runtime'
 import { mcpCatalog } from './mcp-catalog'
+import { projectAllowsServer } from '../../local-integrations/project-policy'
 
 // Note: configured servers belong to the shared tool registry, not a particular window.
 // weave:workbench-long-session
 let connection: Promise<McpToolManager> | undefined
 
 function connect(previous?: McpToolManager) {
-  const start = () => connectConfiguredMcp(workspaceAgentRuntime.registry, undefined, { defer: true, catalogCache: mcpCatalog })
+  const start = async () => {
+    const manager = await connectConfiguredMcp(workspaceAgentRuntime.registry, undefined, { defer: true, catalogCache: mcpCatalog })
+    manager.allowServer = projectAllowsServer
+    return manager
+  }
   const ready = (previous ? previous.close().then(start) : start()).catch(error => {
     if (connection === ready) connection = undefined
     throw error
@@ -17,7 +22,7 @@ function connect(previous?: McpToolManager) {
   return ready
 }
 
-export async function ensureAgentMcp(signal?: AbortSignal, allowlist?: string[]): Promise<void> {
+export async function ensureAgentMcp(signal?: AbortSignal, allowlist?: string[], projects?: string[]): Promise<void> {
   assertApplicationRunning()
   signal?.throwIfAborted()
   const current = connection
@@ -40,7 +45,7 @@ export async function ensureAgentMcp(signal?: AbortSignal, allowlist?: string[])
     await ready
   }
   signal?.throwIfAborted()
-  if (allowlist?.some(name => /^mcp[._-]/i.test(name))) await (await ready).prepareAllowlist(allowlist, signal)
+  if (allowlist?.some(name => /^mcp[._-]/i.test(name))) await (await ready).prepareAllowlist(allowlist, signal, projects)
   assertApplicationRunning()
 }
 

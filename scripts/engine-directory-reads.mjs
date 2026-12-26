@@ -7,6 +7,34 @@ import { join } from 'node:path'
 // the desktop bundle. Verify both sides of each edit and keep upstream archives intact.
 // weave:terminal-cli-antigravity
 const edits = [
+  // weave:workbench-skills-mcp — keep the connection shared, apply project restrictions
+  // before lazy connection, discovery and invocation. Preserve the exact owner on tools.
+  {
+    file: '@janus-agent/node-hosts/dist/mcp.js',
+    upstream: 'ad45d47628cf6167a408b5a40716301456f3752735eb2fa757027ef3c28183dd',
+    patched: '45e4a049c67ad838a0e675116800f8956c5603f580bbad534e6575e3ca5330d0',
+    transform: source => source
+      .replace('async prepareAllowlist(names, signal)', 'async prepareAllowlist(names, signal, projects = [])')
+      .replace('&& tools.some(name =>', '&& projects.every(id => this.allowServer?.(id, row.server) !== false) && tools.some(name =>')
+      .replace('async discover(query, server, signal)', 'async discover(query, server, signal, project)')
+      .replace('&& (!server ||', '&& this.allowServer?.(project, row.server) !== false && (!server ||')
+      .replace('const definition = { name, description:', 'const definition = { name, mcpServer: server, description:')
+      .replace('if (input.workspaceId !== context.workspaceId)', `if (this.allowServer?.(context.workspaceId, server) === false)
+                        throw new Error('MCP server excluded by project policy');
+                    if (input.workspaceId !== context.workspaceId)`)
+      .replace('const result = await client.callTool', `if (this.allowServer?.(context.workspaceId, server) === false)
+                        throw new Error('MCP server excluded by project policy');
+                    const result = await client.callTool`)
+      .replace('execute: () => ({ servers: this.status.map', 'execute: (_input, context) => ({ servers: this.status.filter(row => this.allowServer?.(context.workspaceId, row.server) !== false).map')
+      .replace('input.server : undefined, context.signal)', 'input.server : undefined, context.signal, context.workspaceId)'),
+  },
+  {
+    file: '@janus-agent/node-hosts/dist/mcp.d.ts',
+    upstream: '8491563af4ab16c7f5c730f01b1a5c61348311713833353d15b6c52ba72b8302',
+    patched: '607925f001019d8f7b868a1f4bd5beeff86008bc286fb728846232776f1a1b06',
+    transform: source => source.replace('    prepareAllowlist(names: string[], signal?: AbortSignal)', `    allowServer?: (workspaceId: string, server: string) => boolean;
+    prepareAllowlist(names: string[], signal?: AbortSignal, projects?: string[])`),
+  },
   // Desktop Codex uses the engine's request ownership, validation and resolution
   // for tool approvals too. Keep managed Worker policy separate. weave:workbench-conversation-native-chat
   {

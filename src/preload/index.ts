@@ -622,6 +622,7 @@ const agentSettingsAPI: AgentSettingsAPI = {
 }
 
 const localIntegrationsAPI: LocalIntegrationsAPI = {
+  setRule: input => ipcRenderer.invoke(LOCAL_INTEGRATION_CHANNELS.setRule, input),
   scan: query => ipcRenderer.invoke(LOCAL_INTEGRATION_CHANNELS.scan, query),
   read: (query, id) => ipcRenderer.invoke(LOCAL_INTEGRATION_CHANNELS.read, query, id),
   save: input => ipcRenderer.invoke(LOCAL_INTEGRATION_CHANNELS.save, input),
