@@ -33,6 +33,7 @@ test('design files and project routes stay live and attach the selected element 
     await page.reload()
     await page.locator('.ws').filter({ hasText: 'Design formats' }).first().click()
     const scope = { workspaceId: workspace.id, worktree: root }
+    await page.evaluate(scope => window.electron.design!.save(scope, 'demo.htm', 'Older design'), scope)
     await page.evaluate(scope => window.electron.terminal.create({ id: 'format-demo', preset: 'shell', shell: '/bin/sh', cwd: scope.worktree, workspaceId: scope.workspaceId }), scope)
     await page.locator('[data-sidebar-terminal="format-demo"]').click()
     const showTool = async () => {
@@ -61,6 +62,10 @@ test('design files and project routes stay live and attach the selected element 
       await expect(panel.getByRole('status')).toHaveAttribute('title', '#stroke')
       await panel.getByRole('button', { name: 'Attach to session' }).click()
     }
+    const library = panel.getByRole('list', { name: 'Design library' })
+    const legacy = library.getByRole('button', { name: /^Older design/ })
+    await expect(legacy).toBeVisible()
+    await expect(legacy.locator('img')).toHaveCount(0)
     await importFile('demo.htm')
     await expect(frame.getByRole('heading')).toHaveText('Static page')
     await expect(frame.locator('html')).toHaveAttribute('data-script', 'loaded')
@@ -86,6 +91,12 @@ test('design files and project routes stay live and attach the selected element 
     await expect(panel.getByRole('alert')).toHaveText('The element has changed or been removed.')
     await panel.getByRole('button', { name: 'Delete comment' }).click()
     await expect(panel.getByRole('button', { name: 'Canvas comments' })).toHaveCount(0)
+    await goHome()
+    await expect(legacy.locator('img')).toHaveJSProperty('naturalWidth', 320)
+    const bounds = (await legacy.locator('img').boundingBox())!
+    expect(bounds.width / bounds.height).toBeCloseTo(1.6, 1)
+    await legacy.click()
+    await expect(frame.getByRole('heading')).toHaveText('Updated HTML')
     await goHome()
 
     await symlink(resolve('node_modules'), join(root, 'node_modules'), 'junction')
@@ -157,11 +168,19 @@ test('design files and project routes stay live and attach the selected element 
     await showTool()
     await expect(frame.getByRole('heading')).toHaveText('Updated route')
     await goHome()
-    await panel.getByRole('list', { name: 'Design library' }).getByRole('button', { name: /^Saved route/ }).click()
+    const route = library.getByRole('button', { name: /^Saved route/ })
+    await expect(route.locator('img')).toHaveJSProperty('naturalWidth', 320)
+    const routeCover = await route.locator('img').getAttribute('src')
+    await route.click()
     await expect(frame.locator('body')).toBeVisible()
     await expect.poll(() => frame.locator('body').evaluate(() => location.origin)).toBe(newOrigin)
     expect(await frame.locator('body').evaluate(() => location.search + location.hash)).toBe('?tab=colors#icon')
+    await frame.locator('body').evaluate(() => {
+      history.pushState(null, '', '/other')
+      document.body.style.background = 'red'
+    })
     await goHome()
+    await expect(route.locator('img')).toHaveAttribute('src', routeCover!)
     await panel.getByRole('button', { name: /Open project page/ }).click()
     await panel.getByLabel('Local page address').fill(newOrigin + '/vue/settings')
     await panel.getByRole('button', { name: 'Open project page', exact: true }).click()

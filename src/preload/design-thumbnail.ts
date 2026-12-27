@@ -14,7 +14,12 @@ function visibleRegion(frame: HTMLIFrameElement, local?: Rectangle, full = false
   const cropHeight = full ? rect.height : Math.min(rect.height - inset * 2, width * 5 / 8)
   if (width < 4 || cropHeight < 4 || x < 0 || y < 0 || x + width > innerWidth + 1 || y + cropHeight > innerHeight + 1) return null
   const unobstructed = (left: number, top: number) =>
-    document.elementsFromPoint(left, top).find(el => !el.hasAttribute('data-main-window-resize')) === frame
+    document.elementsFromPoint(left, top).find(el => {
+      if (el.hasAttribute('data-main-window-resize')) return false
+      // The tools divider extends its transparent drag target past the painted edge.
+      if (el.matches('[data-global-tools-layout] > [role="separator"]') && el.getBoundingClientRect().right <= x) return false
+      return true
+    }) === frame
   for (const dx of [1, width / 2, width - 1]) {
     for (const dy of [1, cropHeight / 2, cropHeight - 1]) {
       if (!unobstructed(x + dx, y + dy)) return null

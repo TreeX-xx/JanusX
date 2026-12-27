@@ -1,5 +1,6 @@
 import { Button } from '@janusx/ui'
-import { attachPreview, designApi } from './client'
+import { attachPreview, captureCover, designApi, previewSource } from './client'
+import { writeCover } from './design-covers'
 import { useEffect, useState } from 'react'
 import { ChevronDown, ArrowLeft, ArrowUpRight, BookmarkPlus, Check, FileCode2, FolderOpen, History, MousePointer2, Scan } from 'lucide-react'
 import { useI18n } from './client'
@@ -9,7 +10,7 @@ import { isStandalone } from '../../../src/shared/design/standalone'
 import { DesignPages } from './DesignPages'
 import { DesignHistory } from './DesignHistory'
 import { DesignHome } from './DesignHome'
-import { designLabel, designRoute, htmlDocumentSource, isHtmlDesign, isProjectPage, managedPage, readManagedPage } from '../../../src/shared/design/targets'
+import { designLabel, isProjectPage } from '../../../src/shared/design/targets'
 import { DesignProjectPage } from './DesignProjectPage'
 import { DesignStart } from './DesignStart'
 import { invalidateDesignLibrary, readDesignLibraries, useLibraryRevision } from './library-cache'
@@ -53,6 +54,12 @@ export default function DesignPanel({ owner, scope, session, terminal, active, m
   const title = pageLink ? parent!.name + ' / ' + pageLink.name : saved?.name ?? baseName
 
   useEffect(() => {
+    const home = () => void showDesignHome(owner, saved)
+    window.addEventListener('janusx:design-home', home)
+    return () => window.removeEventListener('janusx:design-home', home)
+  }, [owner, saved])
+
+  useEffect(() => {
     if (!active) return
     let live = true
     readDesignLibraries({ workspaceId, worktree }).then(([entries, global]) => {
@@ -85,6 +92,7 @@ export default function DesignPanel({ owner, scope, session, terminal, active, m
         replacement = await api.relink(scope, original)
         if (!replacement) return
       }
+      if (replacement?.source !== original) await writeCover(scope, original, null)
       invalidateDesignLibrary(scope)
       setItems(old => [...(replacement ? [replacement] : []), ...old.filter(item => item.source !== original && item.source !== replacement?.source)])
       if (!missing || preview.source !== original) return
@@ -102,15 +110,16 @@ export default function DesignPanel({ owner, scope, session, terminal, active, m
   }
   function navigate(next: DesignPage) {
     setError(''); setSaveSource(null)
-    if (next === 'home') void showDesignHome(owner)
+    if (next === 'home') void showDesignHome(owner, saved)
     else setDesignSession(owner, { page: next })
   }
   function select(path: string) {
     setError(''); setSaveSource(null); setPagesOpen(false)
     setDesignSession(owner, { source: path, page: 'preview' })
   }
-  async function remember(path: string, label: string) {
+  async function remember(path: string, label: string, frame?: HTMLIFrameElement | null) {
     const entry = await api.save(scope, path, label)
+    if (frame?.isConnected) await captureCover(frame, entry)
     invalidateDesignLibrary(scope)
     setItems(old => [entry, ...old.filter(item => item.source !== entry.source)])
   }
@@ -131,6 +140,7 @@ export default function DesignPanel({ owner, scope, session, terminal, active, m
     setBusy(true); setError('')
     try {
       await api.remove(scope, path)
+      await writeCover(scope, path, null)
       invalidateDesignLibrary()
       setIndependentItems(old => old.filter(item => item.source !== path))
       if (source === path) setDesignSession(owner, { source: '', page: 'home' })
@@ -156,23 +166,14 @@ export default function DesignPanel({ owner, scope, session, terminal, active, m
       setError(errorMessage(e))
     } finally { setBusy(false) }
   }
-  async function currentRoute() {
-    const href = await api.location(preview.lease)
-    if (!href) throw new Error(t('common:design.pageUnavailable'))
-    return new URL(href)
-  }
   async function save() {
     if (!saveSource || source !== saveSource) return
     setBusy(true)
     try {
-      let target = saveSource
-      if (routePreview) {
-        const location = await currentRoute()
-        const run = readManagedPage(source)
-        target = run ? managedPage(run, designRoute(location)) : location.href
-      }
-      if (isHtmlDesign(source)) target = htmlDocumentSource(await currentRoute())
-      await remember(target, name)
+      const frame = document.querySelector<HTMLIFrameElement>('iframe[data-design-lease]')
+      const target = await previewSource(saveSource, preview.lease)
+      if (!target) throw new Error(t('common:design.pageUnavailable'))
+      await remember(target, name, frame)
       if (source !== target && useDesignSessions.getState().sessions[owner]?.source === source) select(target)
       setSaveSource(current => current === saveSource ? null : current)
       setError('')
@@ -247,7 +248,7 @@ export default function DesignPanel({ owner, scope, session, terminal, active, m
       </form>}
       {url && preview.disconnected && <div data-preview-error="" className={styles.status} role="alert">{t('common:design.disconnected')}
         <button className={styles.secondary} onClick={restart}>{t('common:design.retry')}</button></div>}
-      {url ? <DesignPreview key={preview.lease} url={url} owner={owner} source={source} lease={preview.lease}
+      {url ? <DesignPreview key={preview.lease} url={url} owner={owner} source={source} lease={preview.lease} saved={saved}
         disconnected={preview.disconnected} retry={restart} visible={active && showPreview} designing={mode === 'design'} attachLabel={independent && !terminal ? undefined : attachLabel}
         attach={element => void continueDesign(element).catch(e => setError(String(e)))} />
         : preview.error && preview.source === source ? <div className={styles.status} role="alert"><p data-preview-error="">{missing ? t('common:design.missing') : errorMessage(preview.error)}</p>

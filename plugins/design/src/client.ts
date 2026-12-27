@@ -1,7 +1,9 @@
 import { create } from 'zustand'
-import type { DesignAPI } from '../../../src/shared/ipc/design'
+import type { DesignAPI, DesignEntry } from '../../../src/shared/ipc/design'
 import type { DesignPanelContext, DesignViewport } from '../../../src/shared/design/panel'
 import type { DesignElement, DesignSession } from '../../../src/shared/design/panel'
+import { designRoute, htmlDocumentSource, isHtmlDesign, isProjectPage, managedPage, readManagedPage } from '../../../src/shared/design/targets'
+import { writeCover } from './design-covers'
 export type { DesignElement, DesignSession, DesignPage } from '../../../src/shared/design/panel'
 
 declare const __DESIGN_MESSAGES__: Record<string, Record<string, string>>
@@ -61,8 +63,7 @@ export function connectPanel(channel: MessagePort) {
     } else if (data.event === 'canvas' && ports[0]) {
       reportCanvas(ports[0], data.source, data.viewport, data.reload)
     } else if (data.event === 'home') {
-      const owner = usePanel.getState().context?.owner
-      if (owner) void showDesignHome(owner)
+      window.dispatchEvent(new Event('janusx:design-home'))
     } else if (data.event === 'changed' || data.event === 'stopped') {
       for (const listener of listeners[data.event as keyof typeof listeners]) listener(data.lease)
     } else {
@@ -118,11 +119,42 @@ function previewThumbnail(frame: HTMLIFrameElement) {
   const { x, y, width, height } = frame.getBoundingClientRect()
   return call<string | null>('thumbnail', frame.dataset.designLease, { x, y, width, height }).catch(() => null)
 }
-export async function showDesignHome(key: string) {
+export async function previewSource(source: string, lease: string) {
+  if (!isProjectPage(source) && !isHtmlDesign(source)) return source
+  const href = await designApi.location(lease)
+  if (!href) return null
+  const location = new URL(href)
+  if (isHtmlDesign(source)) return htmlDocumentSource(location)
+  const run = readManagedPage(source)
+  return run ? managedPage(run, designRoute(location)) : location.href
+}
+
+// The iframe may navigate to another HTML file or route without changing its lease.
+// A session can resume that page, but it must not replace the original entry's cover.
+export async function captureCover(frame: HTMLIFrameElement, entry?: DesignEntry) {
+  const initial = usePanel.getState().context
+  if (!initial?.active || initial.session.page !== 'preview' || document.querySelector('[data-revision-view]')) return
+  const valid = () => {
+    const current = usePanel.getState().context
+    return current?.active && current.owner === initial.owner && current.session.page === 'preview'
+      && current.session.source === initial.session.source && frame.isConnected
+  }
+  const ready = () => frame.dataset.ready === 'true' && !frame.parentElement?.querySelector('form')
+  const persist = entry && ready()
+  const image = await previewThumbnail(frame)
+  if (!image || !valid()) return
+  if (persist && ready()) {
+    const target = await previewSource(initial.session.source, frame.dataset.designLease!).catch(() => null)
+    if (target === entry.source && valid()) await writeCover(initial.scope, entry.source, { updated: entry.updated, image })
+  }
+  return image
+}
+
+export async function showDesignHome(key: string, saved?: DesignEntry) {
   const session = useDesignSessions.getState().sessions[key]
   const frame = document.querySelector<HTMLIFrameElement>('iframe[data-design-lease]')
   if (frame && session?.page === 'preview') {
-    const thumbnail = await previewThumbnail(frame)
+    const thumbnail = await captureCover(frame, saved)
     const current = useDesignSessions.getState().sessions[key]
     if (current?.source !== session.source || current.page !== 'preview') return
     if (thumbnail) { setDesignSession(key, { page: 'home', thumbnail }); return }

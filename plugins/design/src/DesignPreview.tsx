@@ -1,5 +1,6 @@
 import { Button } from '@janusx/ui'
-import { designApi } from './client'
+import { captureCover, designApi } from './client'
+import type { DesignEntry } from '../../../src/shared/ipc/design'
 import { CommentList, DesignComments } from './DesignComments'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ArrowUpRight, Scan, ScanSearch } from 'lucide-react'
@@ -18,8 +19,9 @@ function isDesignElement(value: unknown): value is DesignElement {
     && typeof item.selector === 'string' && item.selector.length > 0 && item.selector.length <= 4096
 }
 
-export function DesignPreview({ url, owner, source, lease, designing, visible, disconnected, retry, attach, attachLabel }: {
+export function DesignPreview({ url, owner, source, lease, saved, designing, visible, disconnected, retry, attach, attachLabel }: {
   url: string; owner: string; source: string; lease: string; designing: boolean; visible: boolean; disconnected: boolean
+  saved?: DesignEntry
   retry: () => void; attach: (target: DesignElement) => void; attachLabel?: string
 }) {
   const { t, currentLanguage } = useI18n()
@@ -51,6 +53,15 @@ export function DesignPreview({ url, owner, source, lease, designing, visible, d
   const [precise, setPrecise] = useState(false)
   const [size, setSize] = useState({ width: 0, height: 0 })
   const active = visible && designing && !disconnected
+  const ready = !!documentId && readyDocument === documentId && !disconnected && !documentFailed
+  // New canvases and older records have no pixels until their first visible render.
+  useEffect(() => {
+    if (!visible || !ready || !saved) return
+    const timer = window.setTimeout(() => {
+      if (frame.current) void captureCover(frame.current, saved)
+    }, 400)
+    return () => window.clearTimeout(timer)
+  }, [visible, ready, saved, documentId])
   useLayoutEffect(() => {
     const container = surface.current
     if (!container || !viewport) return
@@ -179,7 +190,7 @@ export function DesignPreview({ url, owner, source, lease, designing, visible, d
         <button onClick={retry}>{t('common:design.retry')}</button></div>}
       <div className={styles.surface} ref={surface}>
         <iframe key={reload} name={'janusx-design-' + lease} ref={frame} data-design-owner={owner} data-design-lease={lease} title={t('common:design.preview')}
-          data-ready={!!documentId && readyDocument === documentId && !disconnected && !documentFailed}
+          data-ready={ready}
           data-inspecting={active && status === 'ready'}
           style={viewport ? { width: viewport.width, height: viewport.height, transform: 'translate(-50%, -50%) scale(' + scale + ')' } : undefined}
           src={initialUrl} sandbox="allow-scripts allow-same-origin allow-forms"

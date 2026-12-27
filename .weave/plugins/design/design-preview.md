@@ -4,7 +4,7 @@ role: requirement
 state: confirmed
 progress:
   stage: active
-  summary: 已能打开页面、选取元素并附到会话，跨会话复用和原文件回写流程仍待收尾。
+  summary: "已实现设计库与独立设计的缩略图网格、封面本地缓存和旧作品补图，已验证跨会话继续编辑，其他会话联动场景仍待逐项验收。"
 rules:
   - workbench-splits
 sources:
@@ -32,37 +32,68 @@ checks:
   ac-6:
     expect: 在另一会话先讨论并修改页面，工作台保持原布局。明确要求「给我看看这一版」后，预览在该会话展开。准备期间关闭面板，随后页面就绪或再次保存源码，面板保持关闭。用户主动打开后看到最新结果。
   ac-7:
+    proof:
+      basis: 3a0ea444c3bdee1d6ce7dc482da59b5751a21d16009214bc5426c3279bf42f32
+      method: "运行 desktop-design.spec.ts 的重启用例。在工作树内热更新到第三版并保存，结束终端、重启应用后通过带封面的卡片进入，确认原内容仍在，再用新终端改成第四版并核对更新后的封面。"
+      result: pass
     expect: 将一份设计保留为设计资源并完成首次修改。结束原会话、重启应用后，从资源列表选回这份设计，继续修改并看到首次修改后的内容和本轮结果。
   ac-8:
+    proof:
+      basis: 06573f92aea1b9bcc8dd6e6a645b73b9bd639ea71fb75f5b3a5a124755e71503
+      method: "运行 desktop-design.spec.ts 的工作树用例，在 Electron 中截获显示源文件操作传给 shell.showItemInFolder 的路径，断言为原工作树文件。继续编辑并移除卡片，读取原文件核对第四版，确认已打开的组件仍可交互。"
+      result: pass
     expect: 将已有工作树的页面保存到设计库，通过系统文件管理器找到原源码入口。继续设计后，改动写回该文件。归档条目后，项目中的源码和素材仍可正常使用。
   ac-9:
+    proof:
+      basis: 550555a70a2f8a9b40de0fc8a4fc47cf36f86fbc99d5a100e1b18a7e20f52be5
+      method: "在 macOS 离线运行 desktop-independent-design.spec.ts，使用默认与自选目录创建同名作品，核对调用 Finder 接口的目标路径、App.tsx 与引入的 Label.tsx。移动目录、重启并重新定位，在两个终端预览修改结果，移除登记后重新打开。"
+      result: pass
     expect: 在 macOS 从空白新建独立设计，分别使用默认位置和自选目录。通过 Finder 定位其普通文件夹，核对源码与引用素材。重启后从设计库打开，仍可修改该文件夹中的内容。离线创建、移动与多终端验收
   ac-10:
     proof:
-      basis: 571b4dd9c0a8cafb6c4dc57d1b6572e3f8bc550fc7c7bfe03c11f810820e712e
-      method: "在工程根目录运行 desktop-design.spec.ts 的受管终端用例，检查交互换装、选取形象、从设计主页返回预览、批注内容及主动引用。核对切换页面前后组件状态保留，按 Enter 前终端未提交草稿。"
+      basis: 63f2f279f6149b5dbc1e819f8dd27581afc247b650689d07a95e410c0c6d8531
+      method: "运行 desktop-design.spec.ts 受管终端用例，验证 Janus 换装与选取分离，返回设计主页检查缩略图，重入画布核对勾选、批注与草稿，按 Enter 前没有提交。"
       result: pass
     expect: 通过受管会话内部接口打开 Janus 形象。默认「交互」可换装。切到「设计」点选另一形象，只更新选区。往返主页后仍保留组件和选择。点「引用到会话」才将元素定位加入草稿。桌面验收
   ac-11:
     proof:
-      basis: 89aca72e8304d54e0b35ec4beab17a0f1c5d031a4c51edfbf5e57a689330050e
-      method: "运行 desktop-design.spec.ts 的普通 React 项目与受管终端用例。切换具名导出、主题和终端，检查组件状态与表单关闭，再断开预览并重试，移动入口后重新定位和移除库条目。"
+      basis: 71924c500f82b37fab619b5eb06059affefd5384fa14e10da310b09d1697b24c
+      method: "运行 desktop-design.spec.ts 的 React 和受管终端用例，验证切换导出、断线重试、切换主题与会话、按 Enter 打开卡片定位已移动文件，以及内部切换时关闭保存表单。"
       result: pass
     expect: 普通 Vite React 项目可预览具名组件、切换导出、重启断开的服务，并重新定位或移除失效条目。主题变更与保留期内的会话往返保持当前组件状态。内部接口切换目标后关闭旧保存表单。桌面验收
   ac-12:
     proof:
-      basis: 9796c07c639ddc82a17913b3296bb1f396ed9dec02481562b45bf290a0bf8fd2
-      method: "在 desktop-design.spec.ts 里将设计标签拖至原生浏览器右侧，向网页输入草稿并切换两个终端。核对两侧同时可见、原网页标识与内容保留、设计预览跟随终端。收起后恢复，检查工具区宽度和各窗格活动标签，再合并为一个含两个标签的窗格。"
+      basis: ce007f45c550a685a952ee72e4375325d11787555edcd159dfc0ec66f9cdebc0
+      method: "在 desktop-design.spec.ts 的受管终端用例中把设计拖到浏览器旁，切换终端、收起和恢复工具区后核对网页草稿与设计内容，合并窗格并检查标签。"
       result: pass
     expect: 在工具区将浏览器与「设计」分屏，两边同时可见、均可操作。切换到打开另一份设计的终端，设计栏显示对应文件，浏览器保留原网页和分屏位置。合并回同一栏后，可通过标签切换两者。
   ac-13:
     proof:
-      basis: 60ffee5b0060a19829012bfe67dfcdbc8d2891a40f612dcddbf99ae45a11a583
-      method: "在 Electron 中运行 desktop-design-formats.spec.ts，修改独立 HTML 与相对样式，保存 Vue 组件和 React 路由页面，检查画布更新。依次选取 SVG 笔画并检查文件名和页面路径已引用至当前终端。"
+      basis: d7242da97479e2066db0e6f7ecba788209645294170c403fb9ba9be0d5673e61
+      method: "在 desktop-design-formats.spec.ts 打开纯 HTML，分别修改样式和页面，更新 Vue 与 React 路由页面，核对三种预览选中 SVG 笔画后写入的终端引用。"
       result: pass
     expect: 无 npm 依赖的工作树可打开静态 HTML，修改入口或相对样式后画布更新。Vue 单文件组件保存后热更新。组件、HTML 和项目页面均能精确点选 SVG 笔画并引用到当前终端。桌面验收
   ac-14:
+    proof:
+      basis: a54b0cea1b23f2652c84cf3f23dd216ad4fa7990877a929dcba58caa13cdd243
+      method: "运行 desktop-design-formats.spec.ts，保存含参数和锚点的路由后关闭面板，确认原服务可访问。更换端口重启，在设计库点卡片核对新来源、查询和锚点。跳到其他路由不覆写原封面。"
+      result: pass
     expect: 保存包含查询参数和锚点的项目路由，关闭设计后原服务仍响应。以同一配置重启服务并更换端口后，设计库重新打开该路由。桌面验收
+  ac-15:
+    proof:
+      basis: f3da6f92c72b4d3e8bc72f1b160f671673ec132f5ad806202fed8300c8fef890
+      method: "在 Electron 运行 desktop-design、desktop-design-formats 和 desktop-independent-design 用例，核对保存后重启无画布也能读到 320px 封面、编辑后刷新、旧条目补图、同名作品区分、悬停及键盘移除后源码保留。另用九份示例实测 788、448 和 320px 面板分别为三、二和单列，检查明暗主题、16:10 图片和日期。"
+      result: pass
+    inputs:
+      - plugins/design/src/DesignHome.tsx
+      - plugins/design/src/DesignGallery.tsx
+      - plugins/design/src/IndependentLibrary.tsx
+      - plugins/design/src/DesignPanel.module.css
+      - plugins/design/src/DesignPanel.tsx
+      - plugins/design/src/client.ts
+      - plugins/design/src/design-covers.ts
+      - tests/e2e/desktop-independent-design.spec.ts
+    expect: 设计库和独立设计按面板宽度排列卡片，显示 16:10 预览、名称和日期。保存或从画布回到主页时更新对应作品的本地封面。重启后无需启动预览服务即可看到小图。旧条目首次打开后补图，移除登记时保留源文件。悬停或键盘聚焦卡片可操作移除。
 ---
 # 会话中的设计预览与元素选择
 
