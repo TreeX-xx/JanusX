@@ -10,10 +10,10 @@
     },
     {
       "name": "@janus-agent/chat-core",
-      "version": "0.1.0-engine.a63496c7d7acc14b",
-      "file": "janus-agent-chat-core-0.1.0-engine.a63496c7d7acc14b.tgz",
-      "sha256": "fdc199f5ad389e62c4b1c4bc1de342205f0278b5ed3fbd2e6f32f050ea22e62d",
-      "integrity": "sha512-AmD2DzE0X6oi85CZsUfnFCInbKqEyxw51ASj61yGCYqegbbFCXPF9MAke9Brh/0HDOGcM1MMZ97q70ICNmGB8w=="
+      "version": "0.1.0-engine.aa1a098c40f047dc",
+      "file": "janus-agent-chat-core-0.1.0-engine.aa1a098c40f047dc.tgz",
+      "sha256": "2a3fdb338b34b9d41f193404563244de5e956d20b86fe7fbbe529042e4ba3095",
+      "integrity": "sha512-SrjpzzHF2+HTVzE2dGHghCXvgkT2rCv4/2oF92yKJdIyvbOfGNKhmO4ULu9aOB0zwvgvQ4wxZ4AVdW5A1XHaTg=="
     },
     {
       "name": "@janus-agent/harness-core",
@@ -31,17 +31,17 @@
     },
     {
       "name": "@janus-agent/janus-agent",
-      "version": "0.1.0-engine.1506ed2ab3da931b",
-      "file": "janus-agent-janus-agent-0.1.0-engine.1506ed2ab3da931b.tgz",
-      "sha256": "b0d6a20077eb48e7f919ad34d765328501743187301bcb920d8cdfcd69ef8f74",
-      "integrity": "sha512-rdILKYeYhHc/Ej4ROQI88vdcKAdu/m+XZbMAsKl7gl8eqUqSnePg06xmGYQEv1K5bxqMvKwO+qCPSIAM+4MkYQ=="
+      "version": "0.1.0-engine.aa1a098c40f047dc",
+      "file": "janus-agent-janus-agent-0.1.0-engine.aa1a098c40f047dc.tgz",
+      "sha256": "af17056e5ff71570facc745439031d7451edf1c1e5733e9c397ff3431cff03fa",
+      "integrity": "sha512-XxtlteLKGUuWvLa3qjhb3AfnD4ICS3AB44OXABm+VIlNh7dwVEh1OYPnBj+SQIk8jZCd9bA9f/bioD27J0iX2g=="
     },
     {
       "name": "@janus-agent/node-hosts",
-      "version": "0.1.0-engine.338484b14af76c9e",
-      "file": "janus-agent-node-hosts-0.1.0-engine.338484b14af76c9e.tgz",
-      "sha256": "ac16d9f2e9d8f40a641f113a5299815b464b2b973e55b5ba13eae201d5e2f290",
-      "integrity": "sha512-/0802ARQgPQtFBpeA7vXvjnLFvrqA9jIAo2DMzVml33uMh6LV0wK5f1uZin3/SIVos10l+ZmBzzczDuXmC/9mg=="
+      "version": "0.1.0-engine.aa1a098c40f047dc",
+      "file": "janus-agent-node-hosts-0.1.0-engine.aa1a098c40f047dc.tgz",
+      "sha256": "6b1270c469db6e65152d583e477ef3735dae43c9e092acf871b95f816c8f77d7",
+      "integrity": "sha512-MKKCBfQI9/6Bpw8lkpH2G87cq+iYPk/u3Kw2NQ3pNnztggx64RCKZr6aOIfJ+i1PEMy4N6P/AazlkDMu0vrGWA=="
     },
     {
       "name": "@janusx/llm-core",

@@ -5,6 +5,7 @@
  * `chat-orchestrator.ts` supplies the production singletons; twin tests cover
  * parity with the pre-separation inline logic (same errors, same payloads).
  */
+import { WEAVE_READ_TOOLS, WEAVE_WRITE_TOOLS } from '@janus-agent/node-hosts'
 import type {
   ExecuteToolInput,
   ToolDefinition,
@@ -130,6 +131,8 @@ export function buildJanusChatTurnPorts(deps: JanusChatTurnPortsDeps): ChatTurnP
       },
     },
     tools: {
+      readProfileTools: WEAVE_READ_TOOLS,
+      mutationTools: WEAVE_WRITE_TOOLS,
       executeFunctionCall: (input, callerId, signal) => deps.executeFunctionCall(input, callerId, signal),
       ...(deps.awaitBackground ? { awaitBackground: deps.awaitBackground } : {}),
       registry: {

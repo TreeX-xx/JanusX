@@ -10,7 +10,11 @@ let connection: Promise<McpToolManager> | undefined
 
 function connect(previous?: McpToolManager) {
   const start = async () => {
-    const manager = await connectConfiguredMcp(workspaceAgentRuntime.registry, undefined, { defer: true, catalogCache: mcpCatalog })
+    // The desktop's official.weave plugin owns workspace binding and project access.
+    // A shared CLI stdio entry must not expose a second copy through the registry.
+    const manager = await connectConfiguredMcp(workspaceAgentRuntime.registry, undefined, {
+      defer: true, catalogCache: mcpCatalog, reserveWeave: true,
+    })
     manager.allowServer = projectAllowsServer
     return manager
   }

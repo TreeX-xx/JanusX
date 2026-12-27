@@ -19,7 +19,9 @@ it('leaves unused servers stopped and retries a rejected initialization on next 
   await ensureAgentMcp()
   await ensureAgentMcp()
   expect(connect).toHaveBeenCalledTimes(2)
-  expect(connect).toHaveBeenCalledWith(registry, undefined, { defer: true, catalogCache: expect.any(Object) })
+  expect(connect).toHaveBeenCalledWith(registry, undefined, {
+    defer: true, catalogCache: expect.any(Object), reserveWeave: true,
+  })
   await closeAgentMcp()
   expect(close).toHaveBeenCalledOnce()
 })

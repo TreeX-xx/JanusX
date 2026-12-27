@@ -1,10 +1,21 @@
-import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises'
+import { mkdtemp, mkdir, readFile, writeFile, rm } from 'node:fs/promises'
 import { join, dirname, resolve, basename } from 'node:path'
 import { tmpdir } from 'node:os'
 import { createHash } from 'node:crypto'
 import { expect, it } from 'vitest'
 import { runJanusAgentLoop, toolResultToModelValue, type ToolResult } from '@janus-agent/agent-core'
+import { WEAVE_READ_TOOLS, WEAVE_WRITE_TOOLS } from '@janus-agent/node-hosts'
 import { verifyEnginePackages } from '../../scripts/verify-engine-packages.mjs'
+
+it('ships the shared Weave tools without stale WorkflowX entry points or its parser dependency', async () => {
+  const installed = (name: string) => readFile(join('node_modules/@janus-agent', name, 'package.json'), 'utf8').then(JSON.parse)
+  const [agent, hosts] = await Promise.all([installed('janus-agent'), installed('node-hosts')])
+  expect(Object.keys(agent.exports)).not.toContain('./workflowx')
+  expect(agent.typesVersions['*']).not.toHaveProperty('workflowx')
+  expect(hosts.dependencies).not.toHaveProperty('smol-toml')
+  expect(WEAVE_READ_TOOLS).toEqual(['weave_read', 'weave_list', 'weave_get', 'weave_context'])
+  expect(WEAVE_WRITE_TOOLS).toEqual(['weave_init', 'weave_write'])
+})
 
 it('rejects modified artifacts and installed bytes while requiring no sibling source checkout', async () => {
   const root = await mkdtemp(join(tmpdir(), 'janus-engine-test-'))

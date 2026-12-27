@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "build": "1506ed2ab3da931b87468aa1639b26b929b6372640cf478b7c816d514cb36e9b",
+  "build": "aa1a098c40f047dc4b13b03ff43884e44b763c4b82da810df433a1551fb4acdc",
   "source": {
     "revision": "c2f24ee4f52316520594175c8823c9ebe7bf1f93",
     "dirty": true,
@@ -14,13 +14,13 @@
       "codex-image-result",
       "harness-reliability",
       "superagent-dispatch",
-      "desktop-workflowx-removal",
       "on-demand-tools",
       "superagent-handoff",
       "superagent-orchestration",
       "superagent-recovery",
       "superagent-archived-session",
-      "superagent-delivery-review"
+      "superagent-delivery-review",
+      "shared-weave"
     ],
     "sources": {
       "packages/chat-core/src/main/llm/managed-chat-session.ts": "900654a566f6bb2dba76fad23dc52b61095b705a4dc4cd277f38b9d56b3b95d2",
@@ -44,20 +44,6 @@
       "baseSha256": "1146bffe3f18eaeb80c465e433585c3c5bf58e87a92635796e3399943ff99765",
       "patch": "superagent-dispatch.patch",
       "sha256": "bf260c9d56cc16d1a961a953a678e4c6c496b313478276cf8dffabfb9c698544"
-    },
-    "desktopWorkflowXRemoval": {
-      "patch": "desktop-workflowx-removal.patch",
-      "sha256": "51da7710a087ea1af3dd931e72fa8c93ab53bca5f32f589dca3b576055dde7aa",
-      "bases": {
-        "@janus-agent/node-hosts": {
-          "archive": "janus-agent-node-hosts-0.1.0-engine.a63496c7d7acc14b.tgz",
-          "sha256": "20109319b3a9e5aacbdd825e7c404f1ba5bece9d4fcb3c6796482a5010b5b1df"
-        },
-        "@janus-agent/janus-agent": {
-          "archive": "janus-agent-janus-agent-0.1.0-engine.a416b2d5b1625ee0.tgz",
-          "sha256": "dd6fbc08cb50881e5941f23f92714ab27767e8e2cff09a7e3db45b2c03549244"
-        }
-      }
     },
     "toolLoading": {
       "baselineBuild": "5871f419bf5fdb98c3c6218c041ce89d29b08f780030790ead52b85df75b430f",
@@ -108,6 +94,37 @@
       "baseSha256": "8edb1e8e27e8e842cc22dc84c06e0efab10e869c0c43d2bc636cdb741ca43c3f",
       "patch": "superagent-delivery-review.patch",
       "sha256": "413128748268f0912af250142a746c62f6fdbf32ccd6916a8e51c02c54692681"
+    },
+    "sharedWeave": {
+      "baselineBuild": "1506ed2ab3da931b87468aa1639b26b929b6372640cf478b7c816d514cb36e9b",
+      "bases": {
+        "@janus-agent/chat-core": {
+          "archive": "janus-agent-chat-core-0.1.0-engine.a63496c7d7acc14b.tgz",
+          "sha256": "fdc199f5ad389e62c4b1c4bc1de342205f0278b5ed3fbd2e6f32f050ea22e62d"
+        },
+        "@janus-agent/node-hosts": {
+          "archive": "janus-agent-node-hosts-0.1.0-engine.338484b14af76c9e.tgz",
+          "sha256": "ac16d9f2e9d8f40a641f113a5299815b464b2b973e55b5ba13eae201d5e2f290"
+        },
+        "@janus-agent/janus-agent": {
+          "archive": "janus-agent-janus-agent-0.1.0-engine.1506ed2ab3da931b.tgz",
+          "sha256": "b0d6a20077eb48e7f919ad34d765328501743187301bcb920d8cdfcd69ef8f74"
+        }
+      },
+      "agentXRevision": "ef3816d54a025e25b6ecabf70aeaed8ddc444875",
+      "dirty": false,
+      "sources": {
+        "packages/node-hosts/src/mcp.ts": "3ed04d0fb11f47b816d0eeee98993ef4737cce7ca060fd3fc2be61e5c0fe4477",
+        "packages/node-hosts/src/weave.ts": "2cec826030ddf3787f0219e381f47d052065dcfbfb00f08d8435567585bcbd70",
+        "packages/node-hosts/src/index.ts": "f67454dc0760afb791d503eb55c7bcf79ea8c9859c5fb3d60b8bed8c6d7e14da",
+        "packages/node-hosts/src/note-tools.ts": "774a7caab8931416d680da1144333a8dc6875fec621fbf659ca3cd61ba5c8ef6",
+        "packages/node-hosts/package.json": "9b5c98634dbe584f5130675f22684bd6247084101bb7f25ca1b42aa1f7a1fb08",
+        "packages/janus-agent/src/ports.ts": "ed548aeaccb56d896cfdd767c95dadbda942f778841730389d5a068650d6dae5",
+        "packages/janus-agent/src/orchestrator/chat-turn.ts": "41866383ca3314c0eae1ada2ed5f7962c845c5fed9b529d20afc3250e8369a28",
+        "packages/chat-core/src/main/llm/managed-chat-session.ts": "196173ff485ea54df861f9e842083bd66456ac663298b3edf899e352b4742bf3"
+      },
+      "patch": "weave-engine.patch",
+      "sha256": "6c2cf05be440e4125a97e115d34a466e3931b01c36a0eecc15015556cfb8ff00"
     }
   },
   "packages": [
@@ -249,9 +266,9 @@
     },
     {
       "name": "@janus-agent/chat-core",
-      "version": "0.1.0-engine.a63496c7d7acc14b",
-      "archive": "janus-agent-chat-core-0.1.0-engine.a63496c7d7acc14b.tgz",
-      "sha256": "fdc199f5ad389e62c4b1c4bc1de342205f0278b5ed3fbd2e6f32f050ea22e62d",
+      "version": "0.1.0-engine.aa1a098c40f047dc",
+      "archive": "janus-agent-chat-core-0.1.0-engine.aa1a098c40f047dc.tgz",
+      "sha256": "2a3fdb338b34b9d41f193404563244de5e956d20b86fe7fbbe529042e4ba3095",
       "files": {
         "dist/index.d.ts": "e1d9e412250d70ac63f829e47e30ff0d1113739d143bc511c08e5577a069b701",
         "dist/index.d.ts.map": "69bb6eea83a60e776d5e526f35e6d57d6ff2794c92b71edcd4d32352eccec51d",
@@ -278,7 +295,7 @@
         "dist/main/llm/context-budget.js": "6e6d00074028e412cceceab027521976ed2a0ee243417bdebf46221ef673996f",
         "dist/main/llm/managed-chat-session.d.ts": "582586d271bb00780a62061731724f453eff379429ab00a721bbbea52fe454f3",
         "dist/main/llm/managed-chat-session.d.ts.map": "0f0328c2ef840af5d8ad43fdbacf13a045cfb3846fc6b9939fffacfce7d7f6ee",
-        "dist/main/llm/managed-chat-session.js": "fb18928d1afaff4fce94154aad7455b94a98336256a22c2f9f9f92de50308c80",
+        "dist/main/llm/managed-chat-session.js": "2569f84027c25ddd9d06b2165abb08e3e65a254dfbe84b903046c4af6985a738",
         "dist/main/llm/system-prompt-builder.d.ts": "b243057aed785d21c4f15a922e144e548e7af8a35e408b1ed6138abbf84abf37",
         "dist/main/llm/system-prompt-builder.d.ts.map": "3b143899f1bb8eee9d33dc00a92d93a68e472243a428f357c11726c0b4116cd9",
         "dist/main/llm/system-prompt-builder.js": "93f3a34af6bfdb51530aab9ca6292b174e8a720631299b4e814722fb5fd0c312",
@@ -299,7 +316,7 @@
         "dist/shared/knowledge.d.ts": "7b65f9bd978692bc81062c7ebcfd7e62cab7e1cc466c8f2f5c0e6985ddc1918c",
         "dist/shared/knowledge.d.ts.map": "06573c32668e51669fd3be6919bf8d3cc7755d0c1d11a652b93def911ce4e9ef",
         "dist/shared/knowledge.js": "8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881",
-        "package.json": "fc23386c0d7d29a3c4df3c6e67f0d60f766937f65d21f7504416d5a3fe3080fa"
+        "package.json": "986cbbed9d93b770a4ff06b944dec220ee5f3ae953de598a4762c78821a3df09"
       }
     },
     {
@@ -448,9 +465,9 @@
     },
     {
       "name": "@janus-agent/node-hosts",
-      "version": "0.1.0-engine.338484b14af76c9e",
-      "archive": "janus-agent-node-hosts-0.1.0-engine.338484b14af76c9e.tgz",
-      "sha256": "ac16d9f2e9d8f40a641f113a5299815b464b2b973e55b5ba13eae201d5e2f290",
+      "version": "0.1.0-engine.aa1a098c40f047dc",
+      "archive": "janus-agent-node-hosts-0.1.0-engine.aa1a098c40f047dc.tgz",
+      "sha256": "6b1270c469db6e65152d583e477ef3735dae43c9e092acf871b95f816c8f77d7",
       "files": {
         "dist/command.d.ts": "273617e1598e4e36db21a3a0648cb8fe6ff6ceb7d7a886fda48dcbdc137ee8c5",
         "dist/command.d.ts.map": "b0b3116e52e1ce7422556faf4d5370404814031fde5377009f59e27bf8fec0c6",
@@ -461,35 +478,38 @@
         "dist/git.d.ts": "166a9f150a558127d85b41ee2547cebc3f0a65e96b7e42c4f1cf9f7300f13d2e",
         "dist/git.d.ts.map": "c8a40b9ec0538dd602f46644b793cc84ea7d007660ae5918fc51b94695a29365",
         "dist/git.js": "42635bfbbbc9ed6fb77e8ea41d5f26362be4acc99bae83bfdbde1c41d5f1a0f0",
-        "dist/index.d.ts": "453743a170a27dbd1aeb1433bf36fe25c21e9bb929e647d52b9ae7559e63402f",
-        "dist/index.d.ts.map": "3df076649a8492c374512fd7245a8656ccd102e8f280991e9913c69533403005",
-        "dist/index.js": "83ec8fc288dcb0122e43453ea3b66b71eb862a5839dc8fbeaaddf25e440b3cb4",
+        "dist/index.d.ts": "e97475b53c144385584a3f124406772864f065d0c3acd2735f50510068f772e7",
+        "dist/index.d.ts.map": "5ca7ac3b06713271ca57647ff7a39fc12fa0457e529dc875a2aa38f2ab6bf566",
+        "dist/index.js": "859ecea0354b1bebf29ee4a93e36f7af3a3ebe90076a60686b89fa4b9f9271e1",
         "dist/jobs.d.ts": "e6318e2860ae6164e70e6293c5946360772bcc44224b04165492453dccda3a06",
         "dist/jobs.d.ts.map": "5ab1c8e6547d8a2a2199d49af02ea749cd886b0c7b1a09e131e410394801e2fd",
         "dist/jobs.js": "09963d9697b9ebcdb2d23fead70b4969f527ccbb9c40d97558472d7f1aba73e4",
-        "dist/mcp.d.ts": "8491563af4ab16c7f5c730f01b1a5c61348311713833353d15b6c52ba72b8302",
-        "dist/mcp.d.ts.map": "7bf6a7ab2d7d0d3397ab43ea99e0d6490f5b9a5fadaccf62d2c9cb7b3f04ba9f",
-        "dist/mcp.js": "ad45d47628cf6167a408b5a40716301456f3752735eb2fa757027ef3c28183dd",
+        "dist/mcp.d.ts": "59f9ff1827838e5dbc0bc6d3851d826aa5aea328deb12b756d43429c6dedb326",
+        "dist/mcp.d.ts.map": "4095c3ddb06a1ab79cbee4ec56043a76bb448c16350f7025a53dd763b3ffebe7",
+        "dist/mcp.js": "c36251258618475600733442cf3ee7b16cd55ba83b67300324df0037211b0659",
         "dist/note-tools.d.ts": "5c2bd70d6bb325215302389398dd13df4cf3de012a01ade132fa1b51af2dc169",
         "dist/note-tools.d.ts.map": "c9672f0ee609a535cba0f5581cd75f39b3944687224b34f15544cec1115ffeb7",
-        "dist/note-tools.js": "ef303e8a4e1038cab69f8844f0cf28fda6e0100e63711ce39e2d6ff5046767ce",
+        "dist/note-tools.js": "8e32c613b9f9a758694536fb679d17f67988d7067f254d3d9be0404299701936",
         "dist/project-detect.d.ts": "0d4a95978f7ae40f35140653bd1d0242cef5a5adb6276e26e31e86aa2351c71e",
         "dist/project-detect.d.ts.map": "466ca3b6f0d10d4c3c8763025c050e6107572aafa50953a2e014cfcc698bc714",
         "dist/project-detect.js": "ae3349b8ab6787603dc4302c0039d0be0a91766a1db4b722cae9f11c51ace12b",
         "dist/project-jobs.d.ts": "b3941af3c57d5a1ed67461452a71bf4825109ab75873fcccff42633106f3c0ab",
         "dist/project-jobs.d.ts.map": "ce9baf2be003c55a8cf8faec5247c2d030272dbd9e197e4c6e0b8265866cc140",
         "dist/project-jobs.js": "e654b3a817862999271bae908a47ac4774010e053deb69d8e169babfda4f43ea",
+        "dist/weave.d.ts": "b8033ceb5611b7292a8a37a00a9045855f45bf9f4e50b3c70bd581aec46cefc7",
+        "dist/weave.d.ts.map": "1b35ea245042a138f5f1eb25bdba1d21eae7f716985063e621ffacce5d3f8cef",
+        "dist/weave.js": "2ddf30cb4afc21a965315b6f52bec8fd91e0e348ee1e14886c9ec639cab9674c",
         "dist/windows-shell.d.ts": "44af5c5b3630cc21a764a4eab05dc79ad5f781813eb4b51cfd45f0eebcc4ede7",
         "dist/windows-shell.d.ts.map": "64f44ac01e4b92e08e03fd04de0d1acec1c6506f161cb7742c00d07b15ed4534",
         "dist/windows-shell.js": "4dcfe6d89357514a36557999ef68177ace3332ee3291d7db46998fb10c3885a7",
-        "package.json": "09e6860d188bc3f17718cb1bfb9d529c09e2ae562dad7aeac92a5c1e406a1e61"
+        "package.json": "4d849668b54f7af392c35bc7088295ed897c89b16c2f4201270a7b5c8a31f53d"
       }
     },
     {
       "name": "@janus-agent/janus-agent",
-      "version": "0.1.0-engine.1506ed2ab3da931b",
-      "archive": "janus-agent-janus-agent-0.1.0-engine.1506ed2ab3da931b.tgz",
-      "sha256": "b0d6a20077eb48e7f919ad34d765328501743187301bcb920d8cdfcd69ef8f74",
+      "version": "0.1.0-engine.aa1a098c40f047dc",
+      "archive": "janus-agent-janus-agent-0.1.0-engine.aa1a098c40f047dc.tgz",
+      "sha256": "af17056e5ff71570facc745439031d7451edf1c1e5733e9c397ff3431cff03fa",
       "files": {
         "dist/harness/dispatcher.d.ts": "111a329d27c954b98f35c5e562d98db7057385d64a199481af312db44b998370",
         "dist/harness/dispatcher.d.ts.map": "cef201528c73bb83445a732fe548d4435f12a2d4f72b207f67cf20cbf64ffb59",
@@ -506,14 +526,14 @@
         "dist/orchestrator/ask-tool.d.ts.map": "63344211e41caa2f8e7635f78ab74c1a95009c4fabfba570bc2a9353fbba0f36",
         "dist/orchestrator/ask-tool.js": "b82a611f759fc94566f96b6b8751a903c3aa41ec77c7af04da91843f29fa77b4",
         "dist/orchestrator/chat-turn.d.ts": "7764ee8e2d2e2c97811f0bc101fbb7fa78103c387c26366fd0c041e4316d178f",
-        "dist/orchestrator/chat-turn.js": "4c9cf5b4adc0673f16ddf410019d3536545b9394bdf20d9765dbb064ef824ddd",
+        "dist/orchestrator/chat-turn.js": "515cc0bfd9dc99cf5d73c0f0a9fdd2b42c390b1c862d6eefa1972b2b5a7061e9",
         "dist/orchestrator/todo-tool.d.ts": "751f533206ddd02074920a0d08e2a2eb654873b155dd6ec4d46d0f2ccc992e6e",
         "dist/orchestrator/todo-tool.d.ts.map": "fdbc1979805becaf0bf15b604992fba9ea5de3935aea11204bb3aa096362a750",
         "dist/orchestrator/todo-tool.js": "bb823cc479349a0da3a0cd50d50ca6a9ef9998cf853370684434c32384076f7f",
         "dist/orchestrator/tool-profile.d.ts": "4d740dddff063d00b478d5bf497796a6c3940caa7da1d7c43873725beea40a0a",
         "dist/orchestrator/tool-profile.d.ts.map": "8b796748ce5f13a36b53cad1907eeeef21ac2cf7ff6918b306c99b9310d92604",
         "dist/orchestrator/tool-profile.js": "49d3fe5b24b182af0c9b7b0e8dd437bca286f0e4a3784bea50c628bc513456f6",
-        "dist/ports.d.ts": "e5ed6983e4f9bc14f442455356d0d220d8c4a936584b703b562150042d8e62e2",
+        "dist/ports.d.ts": "539ba46eb7c338b4bb3dc0a29b6cbdfd5c2693db03ffc111e452ef840318e0fe",
         "dist/ports.js": "8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881",
         "dist/run-policy.d.ts": "5229693885623c0a44cf619a5c0bd7d7f84c91abef696cbdd9e88e22d199ea04",
         "dist/run-policy.d.ts.map": "8cdb0b2188eb95fd9deec7e21b02adae0a55252d031c2b93bdb42cd08a03addf",
@@ -702,7 +722,7 @@
         "dist/tools/project/tools.d.ts": "af31c956ca5ad431988345bedc90e525272e6a5fff913feb4a9b42a366a0fd5d",
         "dist/tools/project/tools.d.ts.map": "7fd91231524858ea551ec35a7575ec9d735c80471925495f081cf2d9e5b32cf2",
         "dist/tools/project/tools.js": "7b04959596ee2fed2586dec1035f175aa7799918b8a36cd56197fbc9382afe21",
-        "package.json": "8eb65e8005f43f4282257c08aa65054e2fbf075a43dce9f18e005d448b312e63"
+        "package.json": "fe7e87e76d5fefddf999718d314a2e4efa567529c07ce043b11cc868c339421d"
       }
     }
   ]

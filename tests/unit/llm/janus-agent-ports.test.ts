@@ -212,7 +212,35 @@ describe('sessions port', () => {
   })
 })
 
-describe('tools port', () => {  it('threads callerId through and passes registry listings along', async () => {
+describe('tools port', () => {
+  it('accepts a Weave preview without prompting the model to fall back to a direct file edit', async () => {
+    const { z } = await import('zod')
+    const batches: string[][] = []
+    const ports = buildJanusChatTurnPorts(baseDeps({
+      getAgentSession: id => ({ id, status: 'running', workspace: { workspaceId: 'ws1', workspaceRoot: '/project' } }),
+      listRegistryTools: () => [{ name: 'workspace.edit', description: 'Edit', actionRisk: 'write', inputSchema: { type: 'object' } }],
+      streamTextFn: async options => {
+        batches.push(Object.keys(options.tools ?? {}))
+        if (batches.length > 1) return { textStream: (async function* () { yield 'Preview ready for review.' })() }
+        return { textStream: (async function* () {})(), fullStream: (async function* () {
+          yield { type: 'tool-call', toolName: 'weave_write', toolCallId: 'preview', args: {} }
+          yield { type: 'finish', finishReason: 'tool-calls' }
+        })() }
+      },
+    }))
+    ports.localTools = [{ name: 'weave_write', description: 'Preview', parameters: z.object({}),
+      executionMode: 'sequential', execute: async () => ({ content: '{"status":"preview"}' }) }]
+    const result = await runChatTurn({
+      requestId: 'preview', providerId: 'p', sourceTag: 'maintenance',
+      workspaceResources: [{ workspaceId: 'ws1', agentSessionId: 's1', workspaceName: 'project' }],
+      messages: [{ role: 'user', content: 'Update the project decision in Weave.' }],
+    }, ports)
+    expect(batches[0]).toEqual(expect.arrayContaining(['workspace_edit', 'weave_write']))
+    expect(result.toolTraces).toContainEqual(expect.objectContaining({ toolName: 'weave_write', status: 'completed' }))
+    expect(batches).toHaveLength(2)
+  })
+
+  it('threads callerId through and passes registry listings along', async () => {
     const execute = vi.fn(async () => ({ ok: true }))
     const tools = [{ name: 'workspace.read' }]
     const ports = buildJanusChatTurnPorts(baseDeps({

@@ -1,7 +1,9 @@
 // weave:plugins-weave
+import { WEAVE_READ_TOOLS, WEAVE_WRITE_TOOLS } from '@janus-agent/node-hosts'
+
 export type McpLaunch = { command: string; args: string[]; env: Record<string, string> }
-export const workflowReadTools = ['weave_read', 'weave_list', 'weave_get', 'weave_context']
-export const workflowTools = [...workflowReadTools, 'weave_init', 'weave_write']
+export const workflowReadTools: string[] = [...WEAVE_READ_TOOLS]
+export const workflowTools = [...workflowReadTools, ...WEAVE_WRITE_TOOLS]
 export function projectWorkflowLaunch(launch: McpLaunch, root: string, options: { worker?: boolean; readOnly?: boolean } = {}): McpLaunch {
   return { ...launch, env: { ...launch.env, WEAVE_WORKSPACE_ROOT: root,
     ...(options.worker ? { WEAVE_NOTE_ROLE: 'worker' } : {}),

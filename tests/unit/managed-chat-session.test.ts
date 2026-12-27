@@ -126,6 +126,16 @@ describe('managed conversation context', () => {
     expect(messages).toHaveLength(35)
   })
 
+  it('does not cache Weave documents as Note evidence', () => {
+    const session = new ManagedChatSession()
+    session.beginTurn([{ role: 'user', content: 'Read the project decision' }], 'scope', undefined, () => {}, 'catalog')
+    session.recordToolResult({ status: 'completed', toolName: 'weave_get', output: {
+      uri: 'weave://repo/decision', path: '.weave/decision.md', workspacePath: '/project',
+      expectedHash: 'a'.repeat(64), markdown: 'Project decision',
+    } } as never)
+    expect(session.noteEvidence.size).toBe(0)
+  })
+
   it('keeps Note identity and source in the next model context, and excludes stale bodies', () => {
     const session = new ManagedChatSession()
     const first = [{ role: 'user' as const, content: 'Read a Note' }]
