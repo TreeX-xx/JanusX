@@ -11,6 +11,10 @@ const out = resolve(process.env.JANUSX_PLUGIN_BUILD_ROOT ?? directory, 'dist')
 const runtime = join(out, 'runtime')
 const project = createRequire(join(root, 'package.json'))
 await mkdir(runtime, { recursive: true })
+await writeFile(join(runtime,'studio.json'),JSON.stringify(await readFile(join(directory,'template','studio.txt'),'utf8')))
+for (const file of ['web-page.css','alpine.png','lake.webp']) {
+  await copyFile(join(directory,'template',file),join(runtime,file))
+}
 const locales = {}
 for (const language of ['en', 'zh-CN']) {
   locales[language] = JSON.parse(await readFile(join(root, 'src/renderer/src/i18n/locales', language, 'common.json'), 'utf8')).design

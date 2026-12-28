@@ -1,6 +1,6 @@
 // Notes: weave:workbench-appearance-settings and weave:agent-superagent-work-items
 import { useEffect, useState } from 'react'
-import { Button, Input, SettingsFooter, SettingsLoading, SettingsRow, SettingsSection, SettingsSurface, settingsStyles as styles } from '@janusx/ui'
+import { Button, Input, SettingsCheckbox, SettingsFooter, SettingsLoading, SettingsRow, SettingsSection, SettingsSurface, settingsStyles as styles } from '@janusx/ui'
 import type { JsonValue } from '@janusx/plugin-sdk'
 import { WeaveSettings } from './WeaveSettings'
 import { WorkerProfile, type Profile } from './WorkerProfile'
@@ -8,7 +8,7 @@ import { WorkerProfile, type Profile } from './WorkerProfile'
 export type Backend = 'codex' | 'claude'
 export type SettingsCall = (method: string, input?: JsonValue) => Promise<JsonValue>
 const backends: Backend[] = ['codex', 'claude']
-type Policy = { defaultBackend: Backend; enabled: Backend[]; weave?: boolean }
+type Policy = { defaultBackend: Backend; enabled: Backend[]; weave?: boolean; proactive?: boolean }
 type Settings = Policy & { profiles: Record<Backend, Profile>; idle: number; capacity: number | null }
 type Props = { call: SettingsCall; zh: boolean }
 
@@ -37,7 +37,7 @@ export function WorkerSettings({ call, zh }: Props) {
 function Editor({ initial, call, zh }: Props & { initial: Settings }) {
   const [saved, setSaved] = useState(initial)
   const [profiles, setProfiles] = useState(initial.profiles)
-  const [policy, setPolicy] = useState<Policy>({ defaultBackend: initial.defaultBackend, enabled: initial.enabled, weave: initial.weave })
+  const [policy, setPolicy] = useState<Policy>({ defaultBackend: initial.defaultBackend, enabled: initial.enabled, weave: initial.weave, proactive: initial.proactive })
   const [idle, setIdle] = useState(String(initial.idle))
   const [capacity, setCapacity] = useState(String(initial.capacity ?? ''))
   const [status, setStatus] = useState<'idle' | 'saving' | 'saved'>('idle')
@@ -54,7 +54,8 @@ function Editor({ initial, call, zh }: Props & { initial: Settings }) {
   useEffect(() => {
     if (busy || error) return
     const workflowChanged = policy.weave !== saved.weave
-    const policyChanged = workflowChanged || policy.defaultBackend !== saved.defaultBackend
+    const adviceChanged = policy.proactive !== saved.proactive
+    const policyChanged = workflowChanged || adviceChanged || policy.defaultBackend !== saved.defaultBackend
       || backends.some(id => policy.enabled.includes(id) !== saved.enabled.includes(id))
     const changedProfiles = backends.filter(id => profiles[id].model !== saved.profiles[id].model || profiles[id].effort !== saved.profiles[id].effort)
     const idleChanged = idleValid && +idle !== saved.idle
@@ -73,6 +74,7 @@ function Editor({ initial, call, zh }: Props & { initial: Settings }) {
         }
         if (policyChanged) {
           const update = { defaultBackend: policy.defaultBackend, enabled: policy.enabled,
+            ...(adviceChanged && policy.proactive !== undefined ? { proactive: policy.proactive } : {}),
             ...(workflowChanged && policy.weave !== undefined ? { weave: policy.weave } : {}) }
           await call('settings.save', update)
           confirmed = { ...confirmed, ...update }
@@ -117,6 +119,16 @@ function Editor({ initial, call, zh }: Props & { initial: Settings }) {
           edited()
         }} />)}
     </SettingsSection>
+    {initial.proactive !== undefined && <SettingsSection heading={text('SuperAgent advice', 'SuperAgent 建议')}>
+      <SettingsRow><div className={styles.label}>
+        <label className={styles.labelText} htmlFor="worker-proactive">{text('Proactive analysis', '主动思考')}</label>
+        <p className={styles.hint} id="worker-proactive-hint">{text(
+          'Use the conversation model for extra calls when a Worker asks a question, encounters a failure or misses a requirement. Suggestions stay on the work card. Only you can reply or approve.',
+          'Worker 提问、遇到明确异常或交付有遗漏时，额外调用对话模型，在工作卡上提供建议。由你决定如何回答或操作。'
+        )}</p>
+      </div><SettingsCheckbox id="worker-proactive" aria-describedby="worker-proactive-hint" checked={policy.proactive === true}
+        onChange={event => { setPolicy({ ...policy, proactive: event.target.checked }); edited() }} /></SettingsRow>
+    </SettingsSection>}
     {initial.weave !== undefined && <WeaveSettings call={call} zh={zh} checked={policy.weave === true}
       onChange={weave => { setPolicy({ ...policy, weave }); edited() }} />}
     <SettingsSection className="worker-scheduling" heading={text('Worker scheduling', 'Worker 调度')}>

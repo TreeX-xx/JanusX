@@ -4,6 +4,7 @@ export type IslandInteractionAction = 'replay-knowledge' | 'collapse' | 'expand'
 const INTERACTIVE_DESCENDANT_SELECTOR = [
   'button',
   'summary',
+  'label', // Let a question's label forward its click to the associated input.
   'input',
   'textarea',
   'select',

@@ -9,14 +9,19 @@ export interface UsageTokens {
   cacheWrite1hTokens?: number
   totalTokens: number
 }
-export interface UsageEvent extends UsageTokens {
+/** Price metadata only. Never weight counters, deduplication or cache rates. */
+export interface UsagePricing {
+  serviceTier?: 'default' | 'fast'
+  fastAtStandardRate?: true
+}
+export interface UsageEvent extends UsageTokens, UsagePricing {
   id: string
   at?: number
   model?: string
   /** Earlier Claude blocks with identical input/cache counts, for repairing old bookings. */
   partialOutputs?: Array<{ at: number; outputTokens: number }>
 }
-export interface UsageRequest extends UsageTokens { model: string }
+export interface UsageRequest extends UsageTokens, UsagePricing { model: string }
 /** Missing request details invalidate the sample containing this emission. */
 export interface PricingEvidence { at: number; request?: UsageRequest }
 export interface UsageObservation {
@@ -34,10 +39,12 @@ export interface UsageObservation {
   sourcePrefixHash?: string
   modelChangedAt?: number
   pricingEvidence?: PricingEvidence[]
+  /** A live read covers only the newest interval and cannot advance the historical replay cursor. */
+  pricingSince?: number
   /** A source failure is visible but never advances accounting state. */
   issue?: string
 }
-export interface UsageRecord extends UsageTokens {
+export interface UsageRecord extends UsageTokens, UsagePricing {
   id: string
   /** Native event identity for precise metadata enrichment on future replays. */
   eventId?: string
@@ -65,6 +72,8 @@ export interface UsageLedgerQuery {
   offset?: number
   limit?: number
   throughId?: number
+  /** Paged clients need session summaries only alongside the final page. */
+  deferSummary?: boolean
 }
 export interface UsageLedgerPage {
   dailyTotals?: Array<{ at: number; totalTokens: number }>

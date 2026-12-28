@@ -2,6 +2,7 @@
 export * from '@janus-agent/janus-agent/superagent/contracts/conversation-display'
 import { supportsConversation as engineSupportsConversation } from '@janus-agent/janus-agent/superagent/contracts/conversation-display'
 import { runtimeCapability } from './runtime/capabilities'
+import type { ConversationSubagent } from './conversation-subagents'
 import type { ConversationSnapshot as EngineSnapshot, ConversationItem as EngineItem, ConversationCommand, ConversationEngine } from '@janus-agent/janus-agent/superagent/contracts/conversation-display'
 
 export type ConversationItem = EngineItem & {
@@ -41,6 +42,7 @@ export interface AgyNativeUsage {
   cost?: { totalUsd: number; subagentUsd?: number; estimated: boolean }
 }
 export type ConversationSnapshot = Omit<EngineSnapshot, 'approvals' | 'items'> & {
+  subagents?: ConversationSubagent[]
   items: ConversationItem[]
   approvals: Array<EngineSnapshot['approvals'][number] & { toolName?: string }>
   /** Recent native failures and stops survive coalesced snapshots and pane remounts. */

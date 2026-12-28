@@ -132,6 +132,7 @@ export async function readTranscriptSnapshot(
   keepTurns = SNAPSHOT_TURN_CAP,
   onIssue?: (reason: SessionReadIssue['reason']) => void,
   prefix: readonly CodexHistoryPrefix[] = [],
+  observeRecord?: (record: Record<string, unknown>, turnIndex: number) => void,
 ): Promise<TranscriptSnapshot | null> {
   try {
     const info = await stat(path)
@@ -179,6 +180,7 @@ export async function readTranscriptSnapshot(
       } else {
         if (messages.length) hasSource = true
         for (const message of messages) source.push(message)
+        observeRecord?.(record, source.totalTurns)
       }
     }
     let incomplete = false

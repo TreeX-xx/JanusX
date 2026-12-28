@@ -7,6 +7,7 @@ import { parseArgs } from 'node:util'
 import semver from 'semver'
 import { distributionLibrary } from './distribution-library.mjs'
 import { packagePlugin } from './package-plugin.mjs'
+import { buildStandaloneSuperAgent } from './verify-superagent-build.mjs'
 
 const repository = fileURLToPath(new URL('../../', import.meta.url))
 const macArchitectures = ['arm64', 'x64']
@@ -115,7 +116,8 @@ async function main() {
   try {
     for (const { directory, manifest, metadata } of plugins) {
       const buildRoot = join(staging, manifest.id)
-      run(['run', 'build', '--prefix', directory], { ...buildEnv, JANUSX_PLUGIN_BUILD_ROOT: buildRoot })
+      if (manifest.id === 'official.superagent') await buildStandaloneSuperAgent(buildRoot)
+      else run(['run', 'build', '--prefix', directory], { ...buildEnv, JANUSX_PLUGIN_BUILD_ROOT: buildRoot })
       await writeFile(join(buildRoot, 'manifest.json'), JSON.stringify(manifest))
       const { basename: artifact } = await packagePlugin({
         ...metadata, directory: buildRoot, output, keyId, privateKey, keys: trust.keys,

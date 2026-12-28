@@ -6,7 +6,7 @@ export async function loadUsageLedger(query: UsageLedgerQuery): Promise<UsageLed
   let offset = 0
   let throughId: number | undefined
   for (let page = 0; page < 100; page++) {
-    const result = await window.electron.system.listUsageLedger({ ...query, offset, throughId, limit: 2000 })
+    const result = await window.electron.system.listUsageLedger({ ...query, offset, throughId, limit: 2000, deferSummary: true })
     if (result.error) throw new Error(result.error)
     records.push(...result.records)
     throughId = result.throughId

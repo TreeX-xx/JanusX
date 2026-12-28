@@ -13,6 +13,24 @@ function place(frame: HTMLIFrameElement, slot: HTMLElement) {
   else slot.appendChild(frame)
 }
 
+// Only the host can select an anchor. Keep the URL under the original lease,
+// and let the browser perform same-document navigation to preserve JS state.
+const navigationBridge = `<script>
+  const child = document.querySelector('iframe')
+  const entry = new URL(child.src)
+  addEventListener('message', event => {
+    if (event.source === parent && typeof event.data?.previewHash === 'string') {
+      entry.hash = event.data.previewHash || '#'
+      child.src = entry.href
+    } else if (event.source === child.contentWindow && Number.isInteger(event.data?.previewError)) {
+      parent.postMessage({ previewError: event.data.previewError }, '*')
+    }
+  })
+  addEventListener('securitypolicyviolation', event => {
+    if (event.effectiveDirective === 'frame-src') parent.postMessage({ previewError: 403 }, '*')
+  })
+</script>`
+
 // The outer document owns navigation policy even if the inner page replaces itself.
 // The scriptable child has an opaque origin, no preload, popups, downloads or top navigation.
 function isolatedFrame(title: string, input: { source: string } | { url: string }) {
@@ -35,7 +53,8 @@ function isolatedFrame(title: string, input: { source: string } | { url: string 
   }
   const policy = "default-src 'none'; frame-src " + frames + "; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; base-uri 'none'; form-action 'none'"
   frame.srcdoc = '<!doctype html><meta http-equiv="Content-Security-Policy" content="' + policy +
-    '"><style>html,body,iframe{display:block;width:100%;height:100%;border:0;margin:0;overflow:hidden}</style>' + child.outerHTML
+    '"><style>html,body,iframe{display:block;width:100%;height:100%;border:0;margin:0;overflow:hidden}</style>' + child.outerHTML +
+    ('url' in input ? navigationBridge : '')
   return frame
 }
 
@@ -43,6 +62,7 @@ interface PageState {
   home: HTMLElement | null
   docked: boolean
   status: 'idle' | 'loading' | 'ready' | 'failed'
+  errorCode?: number
 }
 
 // Only live references are shared. The original path, never this key, goes to the host
@@ -65,6 +85,7 @@ export class HtmlPage {
   private detail: HTMLElement | null = null
   private frame?: HTMLIFrameElement
   private lease?: string
+  private hash = ''
   private disposed = false
   private selected = false
 
@@ -113,10 +134,28 @@ export class HtmlPage {
     place(this.frame, target ?? document.body)
   }
 
-  async load() {
+  // Explicit links target the entry document even when the user previously
+  // navigated to another page. Docking alone must leave that page untouched.
+  navigate(hash: string) {
+    this.hash = hash
+    if (this.state.getState().status === 'ready') {
+      this.frame?.contentWindow?.postMessage({ previewHash: hash }, '*')
+    } else void this.load()
+  }
+
+  private onMessage = (event: MessageEvent) => {
+    if (!this.frame?.contentWindow || event.source !== this.frame.contentWindow) return
+    const code = event.data?.previewError
+    if (!Number.isInteger(code) || code < 400 || code > 599) return
+    this.closeLease()
+    this.state.setState({ status: 'failed', errorCode: code })
+  }
+
+  async load(hash = this.hash) {
     const { status } = this.state.getState()
     if (this.disposed || status === 'loading' || status === 'ready') return
-    this.state.setState({ status: 'loading' })
+    this.hash = hash
+    this.state.setState({ status: 'loading', errorCode: undefined })
     try {
       const { source, path, workspacePath } = this.input
       if (source !== undefined) this.frame = isolatedFrame(this.title, { source })
@@ -125,10 +164,19 @@ export class HtmlPage {
         const result = await window.electron.file.openHtmlPreview({ workspacePath, documentPath: path, conversation: true })
         this.lease = result.id
         if (this.disposed) { this.closeLease(); return }
-        this.frame = isolatedFrame(this.title, result)
+        const url = new URL(result.url)
+        url.hash = this.hash
+        this.frame = isolatedFrame(this.title, { url: url.href })
+        window.addEventListener('message', this.onMessage)
+      }
+      const frame = this.frame
+      const initialHash = this.hash
+      frame.onload = () => {
+        if (this.frame !== frame) return
+        this.state.setState({ status: 'ready' })
+        if (initialHash !== this.hash) this.navigate(this.hash)
       }
       this.move()
-      this.state.setState({ status: 'ready' })
     } catch {
       this.closeLease()
       this.state.setState({ status: 'failed' })
@@ -136,10 +184,14 @@ export class HtmlPage {
   }
 
   reload() {
-    if (this.frame) this.frame.setAttribute('srcdoc', this.frame.srcdoc)
+    if (!this.frame) return
+    this.closeLease()
+    this.state.setState({ status: 'idle' })
+    void this.load()
   }
 
   private closeLease() {
+    window.removeEventListener('message', this.onMessage)
     this.frame?.remove()
     this.frame = undefined
     if (this.lease) void window.electron.file.closeHtmlPreview(this.lease).catch(() => {})

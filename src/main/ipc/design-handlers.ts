@@ -21,7 +21,9 @@ import type { PluginService } from '../plugins/service'
 import type { DesignEntry, RevisionAction } from '../../shared/ipc/design'
 import { standaloneModule } from '../design/standalone-modules'
 import { isStandalone } from '../../shared/design/standalone'
-import { blankComponent, designFiles } from '../design/files'
+import { blankComponent, designFiles, digest } from '../design/files'
+import { studioAction } from '../../shared/design/studio'
+import { DesignMedia, canvasFile, createCanvas, suggestedName } from '../design/studio'
 import { history, watchDesign } from '../design/history'
 import { z } from 'zod'
 import { boardSettings } from '../design/commands'
@@ -175,6 +177,43 @@ export function registerDesignHandlers(main: () => BrowserWindow | null, workspa
     return inspectDocument(event.sender, lease)
   })
   const localFiles = new Map<string,{root:string;source:string}>()
+  ipcMain.handle(channels.studio, async (event, scope:DesignScope, input:unknown) => {
+    const window = authorize(event)
+    const action = studioAction.parse(input)
+    const base = scope.worktree ? await worktree(scope) : ''
+    const media = new DesignMedia(join(app.getPath('userData'),'design-media',digest(JSON.stringify([scope.workspaceId,base]))))
+    switch (action.type) {
+      case 'list': return media.list()
+      case 'import': return media.store(action)
+      case 'favorite': return media.change(action)
+      case 'link': {
+        const entries = isStandalone(action.source) ? await designCall<DesignEntry[]>('library.list',{}) : base && await listDesigns(base)
+        if (!entries || !entries.some(item=>item.source===action.source)) throw new Error('Design unavailable.')
+        return media.change(action)
+      }
+      case 'photo': return media.full(action.id)
+      case 'reference': return media.reference(action.id)
+      case 'create': {
+        if (action.parent) {
+          if (action.parent===defaultParent()) await mkdir(action.parent,{recursive:true})
+          else if (!chosenParents.has(action.parent)) throw new Error('Choose a destination folder')
+          return createCanvas(base,undefined,action,media)
+        }
+        if (!base) throw new Error('Choose a worktree.')
+        requirePreviewDependencies(base)
+        const folder = action.folder ?? ''
+        if (!inWorktree(base,join(base,folder))) throw new Error('Choose a folder in the worktree.')
+        const file = await chooseDestination(window,base,join(folder,suggestedName(action.name)),'tsx')
+        return file ? createCanvas(base,file,action,media) : null
+      }
+      case 'read': case 'edit': {
+        const doc = localFiles.get(action.lease)
+        if (!doc || (!isStandalone(doc.source) && doc.root!==base)) throw new Error('Design changed.')
+        return canvasFile(doc.root,doc.source,action,media,()=>localFiles.get(action.lease)===doc &&
+          designAvailable() && !event.sender.isDestroyed() && !!previewUrl(action.lease))
+      }
+    }
+  })
   ipcMain.handle(channels.revisions, async (event, scope: DesignScope, source:string, lease:string, change?:RevisionAction) => {
     authorize(event)
     const doc = localFiles.get(lease)

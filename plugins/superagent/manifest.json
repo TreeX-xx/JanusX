@@ -3,7 +3,7 @@
   "id": "official.superagent",
   "name": "SuperAgent",
   "description": "Experimental Worker orchestration in Janus conversations.",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "engines": {
     "pluginApi": "^1.0.0"
   },
@@ -44,7 +44,8 @@
       "settings.idle",
       "workers.list",
       "turn.instructions",
-      "scheduler.admit"
+      "scheduler.admit",
+      "orchestration.decide"
     ]
   },
   "contributes": {

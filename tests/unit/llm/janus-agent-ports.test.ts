@@ -6,6 +6,7 @@
  * with the reason. No Electron/singleton imports — all deps are injected.
  */
 import { describe, expect, it, vi } from 'vitest'
+import { batchChatText } from '../../../src/main/llm/chat-event-batch'
 import { runChatTurn } from '@janus-agent/janus-agent'
 import type { KnowledgeContextResult } from '@janus-agent/chat-core'
 import { ManagedChatSession } from '../../../src/main/llm/managed-chat-session'
@@ -512,4 +513,26 @@ describe('on-demand tool schemas in the installed chat loop', () => {
     expect(scoped.views[0]).not.toContain('automation_review')
     expect(scoped.views[0]).toContain('work_route')
   })
+})
+
+it('streams the first SuperAgent delta immediately and flushes bursts in order before UI boundaries', async () => {
+  vi.useFakeTimers()
+  try {
+    const send = vi.fn()
+    const frame = batchChatText('frame', send)
+    const text = (delta: string) => frame.emit({ requestId: 'frame', type: 'text_delta', delta })
+    text('先')
+    expect(send).toHaveBeenCalledWith({ requestId: 'frame', type: 'text_delta', delta: '先' })
+    for (let i = 0; i < 1000; i++) text('查')
+    expect(send).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(16)
+    expect(send.mock.calls.at(-1)![0].delta).toBe('查'.repeat(1000))
+    text('再核对')
+    frame.emit({ type: 'reasoning_delta', requestId: 'frame', delta: 'checking' })
+    text('结论')
+    text('。')
+    frame.emit({ type: 'stream_end', requestId: 'frame' })
+    await vi.advanceTimersByTimeAsync(200)
+    expect(send.mock.calls.slice(2).map(([e]) => e.delta ?? e.type)).toEqual(['再核对', 'checking', '结论', '。', 'stream_end'])
+  } finally { vi.useRealTimers() }
 })

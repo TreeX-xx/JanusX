@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { gunzipSync } from 'node:zlib'
-import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { cp, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { configureWorkflowMcp } from '../../../src/main/plugins/session-mcp'
@@ -21,6 +21,8 @@ const { search, searchWithUser, recordAccess, recordProjectAccess, capture, stre
   capturePersonEpisode: vi.fn(),
 }))
 const { readMemo, createMemo } = vi.hoisted(() => ({ readMemo: vi.fn(), createMemo: vi.fn() }))
+const getForkChatHost = vi.hoisted(() => vi.fn())
+vi.mock('../../../src/main/ipc/terminal-handlers', () => ({ getForkChatHost }))
 vi.mock('../../../src/main/memo/service', () => ({ memoStore: () => ({ get: readMemo, getReadOnly: readMemo, create: createMemo }) }))
 
 vi.mock('electron', () => ({ app: { getPath: () => '/tmp/janusx-test' } }))
@@ -39,6 +41,13 @@ vi.mock('../../../src/main/llm/LlmService', () => ({
     resolveModelMetadata: vi.fn(async () => ({ effectiveContextWindow: 16384, maxOutputTokens: 4096 })),
   },
 }))
+const nativeStream = vi.hoisted(() => vi.fn())
+vi.mock('../../../src/main/janus/superagent/codex-engine', async importOriginal => {
+  const module = await importOriginal<typeof import('../../../src/main/janus/superagent/codex-engine')>()
+  return { ...module, CodexEngine: class extends module.CodexEngine {
+    override stream = (options: Record<string, unknown>) => nativeStream(options, this)
+  } }
+})
 vi.mock('../../../src/main/llm/chat-model-stream', () => ({ streamChatModel: streamText }))
 vi.mock('../../../src/main/llm/ai-runtime', () => ({
   generateText: vi.fn(),
@@ -57,6 +66,7 @@ import { bindSuperAgentService } from '../../../src/main/janus/superagent/host'
 import { DesktopSuperAgentService } from '../../../src/main/janus/superagent/desktop-service'
 import { WorkerSettingsStore } from '../../../src/main/janus/superagent/worker-settings'
 import { superAgentFixture } from '../../helpers/superagent-fixture'
+import { createCoordinator } from '../../../plugins/superagent/src/coordinator'
 import { llmService } from '../../../src/main/llm/LlmService'
 import { configService } from '../../../src/main/config/service'
 import { DEFAULT_EXPERIMENTAL_FEATURES } from '../../../src/shared/ipc/experimental'
@@ -275,6 +285,7 @@ describe('chat turn guard (S6-a)', () => {
     service.workerPolicy = new WorkerSettingsStore(f.root)
     const change = vi.spyOn(service, 'configureCapacity').mockResolvedValue(4)
     const unbind = bindSuperAgentService(() => service, id => id === 1)
+    const advice = vi.spyOn(service.advice, 'register')
     const frame = {}, reply = vi.fn(), inputEventId = 'settings-' + agentMode, text = '把 Worker 并发上限设为 4'
     try {
       immediateStream('Done')
@@ -293,7 +304,165 @@ describe('chat turn guard (S6-a)', () => {
       expect(tools.includes('worker_settings_read')).toBe(agentMode === 'superagent')
       expect(tools.includes('worker_settings_update')).toBe(agentMode === 'superagent')
       expect(tools).not.toContain('work_route')
+      expect(advice).toHaveBeenCalledTimes(agentMode === 'superagent' ? 1 : 0)
       expect(change.mock.calls).toEqual(agentMode === 'superagent' ? [[4]] : [])
+      expect(reply.mock.calls.some(([channel]) => channel === 'llm:chat:error')).toBe(false)
+    } finally { unbind(); await service.close(); await f.dispose() }
+  })
+  it('uses an isolated native summary, then finds an omitted original through the production SuperAgent host', async () => {
+    const f = await superAgentFixture()
+    const service = new DesktopSuperAgentService(f.store, async () => undefined)
+    const unbind = bindSuperAgentService(() => service, id => id === 1)
+    const frame = {}, reply = vi.fn(), inputEventId = 'codex-history'
+    const rows = Array.from({length:130}, (_,i) => [
+      {role:'user' as const, content: i === 0 ? '早期代号是青铜铃。' : '无关的细节'.repeat(48) + i},
+      {role:'assistant' as const, content: '收到。'},
+    ]).flat()
+    const sessions = new Set(), summaries = new Set()
+    const outputs: string[] = []
+    nativeStream.mockReset().mockImplementation(async (opts,engine) => {
+      if (!opts.tools) {
+        summaries.add(engine)
+        return {textStream: (async function* () { yield '## Goal\nContinue discussion.\n## Progress\nMultiple messages.\n## Next Steps\nVerify the original.' })()}
+      }
+      sessions.add(engine)
+      if (!outputs.length) engine.onCompaction?.()
+      const content = opts.messages.at(-1).content
+      const result = Array.isArray(content) ? content[0]?.result : undefined
+      outputs.push(JSON.stringify(opts.messages))
+      const call = result?.hits ? {toolName:'context_read',args:{ref:result.hits[0].ref}} : {toolName:'context_search',args:{query:'早期代号'}}
+      return {textStream:(async function* () {})(), fullStream:(async function* () {
+        if (!result?.text && outputs.length <= 2) yield {type:'tool-call',toolCallId:'recall-'+outputs.length,...call}
+        else for (const textDelta of result?.text ?? 'missing') yield { type:'text-delta', textDelta }
+      })()}
+    })
+    try {
+      await handleChatStream({reply,senderFrame:frame,sender:{id:1,mainFrame:frame}} as never, {
+        requestId:inputEventId,inputEventId,conversationId:inputEventId,providerId:'janusx:codex-chatgpt',modelId:'Codex · ChatGPT',
+        sourceTag:'janus-chat',domain:'project',agentMode:'superagent',messages:[...rows,{role:'user',content:'当初的早期代号是什么？'}],
+      })
+      expect(reply.mock.calls.filter(([c]) => c === 'llm:chat:error')).toEqual([])
+      expect(summaries.size).toBeGreaterThan(0)
+      expect(sessions.size).toBe(1)
+      expect(summaries.has([...sessions][0])).toBe(false)
+      expect(outputs[0]).not.toContain('青铜铃')
+      expect(outputs[2]).toContain('青铜铃')
+      const events = reply.mock.calls.filter(([c]) => c === 'llm:chat:agent-event').map(([,e]) => e)
+      expect(events.filter(e => e.type === 'context_state').at(-1)?.state).toMatchObject({nativeCompacted:true, checkpoint:expect.any(Object)})
+      const deltas = events.filter(e => e.type === 'text_delta')
+      expect(deltas.map(e => e.delta).join('')).toBe('早期代号是青铜铃。')
+      expect(deltas.length).toBeLessThan(9)
+      expect(events.findIndex(e => e.type === 'stream_end')).toBeGreaterThan(events.indexOf(deltas.at(-1)))
+      expect(streamText).not.toHaveBeenCalled()
+      expect(llmService.getProviderSettings).not.toHaveBeenCalled()
+    } finally { unbind(); await service.close(); await f.dispose() }
+  })
+
+  it('offers authorized project knowledge directly to SuperAgent and isolates explicit scenarios and confirmations', async () => {
+    const f = await superAgentFixture(), workspaceId = 'sample'
+    const root = join(f.root, 'sample'), server = join(f.root, 'weave.cjs')
+    const resolve = async (id: string) => id === workspaceId ? root : undefined
+    const service = new DesktopSuperAgentService(f.store, resolve)
+    const coordinator = createCoordinator(), signal = new AbortController().signal
+    service.activation = { active: true, signal, call: (method, value, lifetime) => coordinator.call(method, value, lifetime ?? signal) }
+    const policy = service.workerPolicy = new WorkerSettingsStore(f.root)
+    service.bindProjectKnowledge(resolve)
+    const unbind = bindSuperAgentService(() => service, id => id === 1)
+    const frame = {}, run = vi.fn(async () => ({ revision: 0, result: { revision: 'abc', review: ['reconnect#revoked'] } }))
+    const load = vi.fn(async (id: string) => id === workspaceId ? { command: process.execPath, args: [server], env: {} } : undefined)
+    const settings = vi.spyOn(configService, 'get').mockResolvedValue({ language: 'en', agentApprovalMode: 'per-action' } as never)
+    const ask = vi.fn()
+    const reply = vi.fn((_channel, event) => {
+      if (event.type !== 'question_requested') return
+      ask(event.questions[0].question)
+      answerChatQuestion({ requestId: event.requestId, callId: event.callId, answer: {
+        status: 'answered', answers: [{ header: event.questions[0].header, selected: ['Apply update'] }],
+      } })
+    })
+    let turn = 0
+    const send = async (content: string, inspectOnly = false) => {
+      const requestId = 'project-knowledge-' + ++turn
+      const index = streamText.mock.calls.length
+      await handleChatStream({ reply, senderFrame: frame, sender: { id: 1, mainFrame: frame } } as never, {
+        requestId, inputEventId: requestId, conversationId: requestId, workspaceId, providerId: 'p', agentMode: 'superagent',
+        sourceTag: 'janus-chat', inspectOnly, messages: [{ role: 'user', content }],
+      })
+      expect(reply).toHaveBeenCalledWith('llm:chat:done', { requestId })
+      return streamText.mock.calls[index][0].tools
+    }
+    const step = (name: string, args: object) => ({ textStream: (async function* () {})(), fullStream: (async function* () {
+      yield { type: 'tool-call', toolCallId: name, toolName: name, args }
+      yield { type: 'finish', finishReason: 'tool-calls' }
+    })() })
+    try {
+      await cp('docs/examples/weave/project', root, { recursive: true })
+      await writeFile(server, gunzipSync(await readFile('plugins/weave/upstream/weave-mcp.cjs.gz')))
+      configureWorkflowMcp(load)
+      immediateStream('Done')
+      const ordinary = await send('修复设备重连')
+      expect(ordinary).toHaveProperty('work_route')
+      expect(Object.keys(ordinary)).not.toContain('weave_get')
+      expect(load).not.toHaveBeenCalled()
+      await policy.updatePolicy({ ...await policy.policy(), weave: true })
+      const weave = await send('只讨论，设备被移除后如何重连？')
+      expect(weave).toHaveProperty('weave_list')
+      expect(weave).not.toHaveProperty('blueprint_brief')
+      expect(weave).not.toHaveProperty('weave_record')
+      configureBlueprintViews((id, path) => id === workspaceId && path === root ? run : undefined)
+      streamText.mockImplementationOnce(async () => step('blueprint_brief', { question: '重连' }))
+      const plus = await send('修复设备重连')
+      expect(plus).toHaveProperty('blueprint_brief')
+      expect(plus).not.toHaveProperty('blueprint_view_preview')
+      expect(plus).not.toHaveProperty('weave_write')
+      expect(run).toHaveBeenCalledOnce()
+      const inspection = await send('进度如何？', true)
+      expect(inspection).toHaveProperty('blueprint_brief')
+      expect(inspection).not.toHaveProperty('weave_record')
+      const scenario = await send('#推演 改变重连规则')
+      expect(scenario).toHaveProperty('blueprint_view_preview')
+      for (const name of ['work_route', 'work_plan', 'weave_record', 'blueprint_view_save']) expect(scenario).not.toHaveProperty(name)
+      const ref = 'reconnect'
+      const version = (await service.projectKnowledge!.resolve(workspaceId, [`weave:${ref}`]))[0].version
+      streamText.mockImplementationOnce(async () => step('weave_record', {
+        ref, version, progress: { stage: 'active', summary: 'Rechecking device access' },
+      }))
+      await send('更新重连需求进度')
+      expect(ask).toHaveBeenCalledWith(expect.stringContaining('Rechecking device access'))
+      expect(await readFile(join(root, '.weave/network/reconnect.md'), 'utf8')).toContain('Rechecking device access')
+      await policy.updatePolicy({ ...await policy.policy(), weave: false })
+      expect(await send('修复设备重连')).not.toHaveProperty('blueprint_brief')
+    } finally {
+      settings.mockRestore()
+      configureWorkflowMcp(async () => undefined)
+      configureBlueprintViews(() => undefined)
+      unbind()
+      await service.close()
+      await f.dispose()
+    }
+  })
+  it('blocks a guessed Worker mutation during a read-only SuperAgent question', async () => {
+    const f = await superAgentFixture()
+    const service = new DesktopSuperAgentService(f.store, async () => undefined)
+    service.workerPolicy = new WorkerSettingsStore(f.root)
+    const change = vi.spyOn(service, 'configureCapacity').mockResolvedValue(4)
+    const unbind = bindSuperAgentService(() => service, id => id === 1)
+    const frame = {}, reply = vi.fn(), inputEventId = 'inspection', text = '并发上限为什么是 4？'
+    try {
+      immediateStream('No change.')
+      streamText.mockImplementationOnce(async () => ({
+        textStream: (async function* () {})(), fullStream: (async function* () {
+          yield { type: 'tool-call', toolCallId: 'change', toolName: 'worker_settings_update',
+            args: { inputId: inputEventId, sourceQuote: text, scope: 'capacity', capacity: 4 } }
+          yield { type: 'finish', finishReason: 'tool-calls' }
+        })(),
+      }))
+      await handleChatStream({ reply, senderFrame: frame, sender: { id: 1, mainFrame: frame } } as never, {
+        requestId: inputEventId, conversationId: inputEventId, inputEventId, providerId: 'p', agentMode: 'superagent',
+        inspectOnly: true, sourceTag: 'janus-chat', domain: 'project', messages: [{ role: 'user', content: text }],
+      })
+      expect(streamText).toHaveBeenCalled()
+      expect(Object.keys(streamText.mock.calls[0][0].tools ?? {})).not.toContain('worker_settings_update')
+      expect(change).not.toHaveBeenCalled()
       expect(reply.mock.calls.some(([channel]) => channel === 'llm:chat:error')).toBe(false)
     } finally { unbind(); await service.close(); await f.dispose() }
   })
@@ -344,6 +513,132 @@ describe('chat turn guard (S6-a)', () => {
     expect(createMemo).not.toHaveBeenCalled()
     expect(reply).toHaveBeenCalledWith('llm:chat:done', { requestId: 'island-read-only' })
   })
+  it('limits native fork tools to explicit turns in the bound Island project without opening other writes', async () => {
+    const workspaceId = 'fork-project', workspacePath = '/fixture/project', agentSessionId = 'fork-session'
+    const resource = { workspaceId, workspacePath, workspaceName: 'Fixture', agentSessionId }
+    const session = { id: agentSessionId, status: 'running', approvalMode: 'per-action', workspace: { workspaceId, workspaceRoot: workspacePath } }
+    getSession.mockReturnValue(session)
+    const owner = { terminalId: 'term', threadId: 'parent', controlEpoch: 1 }
+    const host = { forks: { bindChat: vi.fn(() => () => {}) }, workspaceRoot: vi.fn(async () => workspacePath) }
+    const sender = { id: 23, mainFrame: {} }, reply = vi.fn()
+    getForkChatHost.mockImplementation((web, frame) => web === sender && frame === sender.mainFrame ? host : undefined)
+    const send = async (content: string, extra: Partial<Parameters<typeof handleChatStream>[1]> = {}, unavailable = false) => {
+      immediateStream('Ready.')
+      reply.mockClear()
+      const requestId = 'fork-tools-' + streamText.mock.calls.length
+      await handleChatStream({ reply, sender, senderFrame: sender.mainFrame } as never, {
+        requestId, conversationId: 'fork-tools', sourceTag: 'janus-chat', providerId: 'p', islandChat: true,
+        workspaceId, workspaceResources: [resource], conversationFork: { owner }, messages: [{ role: 'user', content }], ...extra,
+      })
+      if (unavailable) {
+        expect(reply).toHaveBeenCalledWith('llm:chat:error', { requestId, error: expect.stringContaining('session is unavailable') })
+        return []
+      }
+      expect(reply).toHaveBeenCalledWith('llm:chat:done', { requestId })
+      const names = Object.keys(streamText.mock.calls.at(-1)![0].tools ?? {})
+      expect(names).not.toContain('command_run')
+      expect(names).not.toContain('workspace_edit')
+      return names.filter(name => name.startsWith('conversation_fork_')).sort()
+    }
+    const inspect = 'conversation_fork_inspect', request = 'conversation_fork_request'
+    expect(await send('检查当前分叉，可以的话帮我合回原分支')).toEqual([inspect, request])
+    expect(host.forks.bindChat).toHaveBeenCalledWith(owner, workspaceId)
+    expect(await send('今天有什么安排？')).toEqual([])
+    expect(await send('看看这个分叉有哪些改动')).toEqual([inspect])
+    expect(await send('只检查分叉，先不要合并')).toEqual([inspect])
+    expect(await send('Review this fork, do not merge.')).toEqual([inspect])
+    expect(await send('帮我合并吧', { conversationFork: undefined })).toEqual([])
+    expect(await send('帮我合并吧', { workspaceResources: [] })).toEqual([])
+    expect(await send('帮我合并吧', { workspaceId: 'another' })).toEqual([])
+    expect(await send('帮我合并吧', { toolAllowlist: ['workspace.read'] })).toEqual([])
+    expect(await send('帮我合并吧', { inspectOnly: true })).toEqual([])
+    getSession.mockReturnValue({ ...session, approvalMode: 'plan' })
+    expect(await send('帮我合并吧')).toEqual([inspect])
+    getSession.mockReturnValue({ ...session, approvalMode: 'auto-run' })
+    expect(await send('帮我合并吧')).toEqual([inspect, request])
+    host.workspaceRoot.mockResolvedValueOnce('/fixture/different')
+    expect(await send('帮我合并吧')).toEqual([])
+    getForkChatHost.mockReturnValueOnce(undefined)
+    expect(await send('帮我合并吧')).toEqual([])
+    getSession.mockReturnValue({ ...session, status: 'stopped' })
+    const before = streamText.mock.calls.length
+    await send('帮我合并吧', {}, true)
+    expect(streamText).toHaveBeenCalledTimes(before)
+  })
+
+  it.each([false, true])('accepts a fork approval only from its own frame and rechecks a moved project (%s)', async moved => {
+    const frame = {}, workspaceId = 'local', workspacePath = '/local', agentSessionId = 'native'
+    const owner = { terminalId: 'current', threadId: 'native', controlEpoch: 1 }
+    const session = { id: agentSessionId, status: 'running', approvalMode: 'auto-run', workspace: { workspaceId, workspaceRoot: workspacePath } }
+    getSession.mockReturnValue(session)
+    const original = { id: 'origin', title: 'Parent', mainline: true }
+    const branch = { id: 'fork', title: 'My fork', fork: { parentId: 'origin' } }
+    const execute = vi.fn(async ({ action }) => action === 'review' ? { branch, origin: original } : { current: original, children: [branch] })
+    const workspaceRoot = vi.fn(async () => workspacePath)
+    getForkChatHost.mockReturnValue({ forks: { bindChat: () => () => {}, execute }, workspaceRoot })
+    const settings = vi.spyOn(configService, 'get').mockResolvedValue({ language: 'en' } as never)
+    const step = (name: string, args: object) => ({ textStream: (async function* () {})(), fullStream: (async function* () {
+      yield { type: 'tool-call', toolCallId: name, toolName: name, args }
+      yield { type: 'finish', finishReason: 'tool-calls' }
+    })() })
+    const received: boolean[] = []
+    const reply = vi.fn((_channel, event) => {
+      if (event.type !== 'question_requested') return
+      const { requestId, callId, forkApproval } = event
+      const payload = { requestId, callId, answer: { status: 'answered' as const,
+        answers: [{ header: forkApproval.header, selected: [forkApproval.accept] }] } }
+      received.push(answerChatQuestion(payload, {}).accepted)
+      if (moved) workspaceRoot.mockResolvedValue('/changed')
+      received.push(answerChatQuestion(payload, frame).accepted, answerChatQuestion(payload, frame).accepted)
+    })
+    try {
+      immediateStream('Done.')
+      streamText.mockImplementationOnce(async () => step('conversation_fork_inspect', {}))
+      streamText.mockImplementationOnce(async options => {
+        const previewId = JSON.stringify(options.messages).match(/previewId.{1,12}([a-f0-9-]{36})/)?.[1]
+        return step('conversation_fork_request', { action: 'prefer_fork', previewId })
+      })
+      const requestId = 'fork-frame-' + moved
+      await handleChatStream({ reply, senderFrame: frame, sender: { id: 1, mainFrame: frame } } as never, {
+        requestId, conversationId: requestId, providerId: 'p', sourceTag: 'janus-chat', islandChat: true,
+        workspaceId, conversationFork: { owner }, workspaceResources: [{ workspaceId, agentSessionId, workspacePath, workspaceName: 'Fixture' }],
+        messages: [{ role: 'user', content: '将当前分叉设为主线' }],
+      })
+      expect(reply).toHaveBeenCalledWith('llm:chat:done', { requestId })
+      expect(received).toEqual([false, true, false])
+      expect(execute.mock.calls.map(([input]) => input.action)).toEqual(moved ? ['family', 'review'] : ['family', 'review', 'mainline'])
+    } finally { settings.mockRestore() }
+  })
+
+  it('lets the project SuperAgent coordinator inspect and request the same host-confirmed fork operation', async () => {
+    const f = await superAgentFixture()
+    const workspaceId = 'sample', agentSessionId = 'fork-runtime', frame = {}
+    const workspaceRoot = async (id: string) => id === workspaceId ? f.root : undefined
+    const service = new DesktopSuperAgentService(f.store, workspaceRoot)
+    service.workerPolicy = new WorkerSettingsStore(f.root)
+    const coordinator = createCoordinator(), signal = new AbortController().signal
+    service.activation = { active: true, signal, call: (method, value, lifetime) => coordinator.call(method, value, lifetime ?? signal) }
+    const unbind = bindSuperAgentService(() => service, id => id === 1)
+    getSession.mockReturnValue({ id: agentSessionId, status: 'running', approvalMode: 'per-action',
+      workspace: { workspaceId, workspaceRoot: f.root } })
+    const forks = { bindChat: vi.fn(() => () => {}) }
+    getForkChatHost.mockReturnValue({ forks, workspaceRoot })
+    const owner = { terminalId: 'current', threadId: 'native', controlEpoch: 1 }
+    const reply = vi.fn(), requestId = 'super-fork'
+    try {
+      immediateStream('Ready for review.')
+      await handleChatStream({ reply, senderFrame: frame, sender: { id: 1, mainFrame: frame } } as never, {
+        requestId, inputEventId: requestId, conversationId: requestId, providerId: 'p', sourceTag: 'janus-chat',
+        agentMode: 'superagent', domain: 'project', workspaceId, conversationFork: { owner },
+        workspaceResources: [{ workspaceId, agentSessionId, workspacePath: f.root, workspaceName: 'Fixture' }],
+        messages: [{ role: 'user', content: '帮我把这个分叉合回原分支' }],
+      })
+      expect(reply).toHaveBeenCalledWith('llm:chat:done', { requestId })
+      expect(forks.bindChat).toHaveBeenCalledWith(owner, workspaceId)
+      expect(Object.keys(streamText.mock.calls[0][0].tools)).toEqual(expect.arrayContaining(['conversation_fork_inspect', 'conversation_fork_request']))
+    } finally { unbind(); await service.close(); await f.dispose() }
+  })
+
   it('offers unbound memo creation and emits a binding for the originating message', async () => {
     const memo = { id: '00000000-0000-4000-8000-000000000300', title: '工程排期', revision: 0, nodes: [] }
     createMemo.mockResolvedValue(memo)
@@ -487,6 +782,7 @@ describe('chat turn guard (S6-a)', () => {
     recordProjectAccess.mockReset().mockResolvedValue(undefined)
     capture.mockReset().mockResolvedValue(undefined)
     streamText.mockReset()
+    getForkChatHost.mockReset()
     getSession.mockReset()
     listTools.mockReset().mockReturnValue([])
     executeFunctionCall.mockReset()

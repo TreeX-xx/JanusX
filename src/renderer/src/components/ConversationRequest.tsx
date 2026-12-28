@@ -117,7 +117,7 @@ export function ConversationApprovalCard({ approval, engine, item, disabled, pet
           })}
         </div>
         <div className={styles.actions}>
-          <Button variant="plain" className={styles.submit} type="button" disabled={disabled || !choice}
+          <Button variant="primary" type="button" disabled={disabled || !choice}
             onClick={() => { if (choice && !disabled) onDecide(choice.id, choice.actionLabel) }}>
             {choice ? t('conversation.request.confirm', { choice: choice.actionLabel }) : t('conversation.request.select')}
             <ArrowRight size={14} aria-hidden />

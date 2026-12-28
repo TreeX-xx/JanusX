@@ -9,6 +9,7 @@ import { useWorkspaceStore } from '@/stores/workspace'
 import type { Terminal } from '@/types'
 import { readDesignLibraries, invalidateDesignLibrary, useLibraryRevision } from './library-cache'
 import { attachDesign } from './attach'
+import { observeStudio, studioCommand } from './studio'
 import { registerCanvas } from './canvas'
 import { setDesignSession, useDesignSessions, type DesignSession, type SuperAgentDesignTarget } from './session-state'
 
@@ -36,9 +37,13 @@ export default function PackagePanel(props: { owner: string; scope: DesignScope;
   const libraryRevision = useLibraryRevision()
   const context = useRef<DesignPanelContext>()
   useEffect(() => {
+    if (!load || !props.active || props.worker || !window.electron.design?.studio) return
+    return observeStudio({workspaceId: props.scope.workspaceId, worktree: props.scope.worktree}, () => channel.current?.postMessage({event:'media'}))
+  }, [load, props.active, props.worker, props.scope.worktree, props.scope.workspaceId])
+  useEffect(() => {
     const styles = getComputedStyle(document.documentElement)
     const { owner, scope, active, mountedSource, terminal, worker, session } = props
-    context.current = { owner, scope, active, mountedSource, allowHistory: !worker,
+    context.current = { owner, scope, active, mountedSource, allowHistory: !worker, studio:!worker && !!window.electron.design?.studio,
       canEditElement: !!terminal && !worker && terminal.preset !== 'shell' && terminal.preset !== 'dsh',
       session: useDesignSessions.getState().sessions[owner] ?? session, terminal: Boolean(terminal || worker), language: currentLanguage, theme, libraryRevision,
       tokens: Object.fromEntries(themeTokens.map(name => [name, styles.getPropertyValue(name).trim()])) }
@@ -60,6 +65,11 @@ export default function PackagePanel(props: { owner: string; scope: DesignScope;
       const { scope, terminal, worker, active, owner, session } = latest.current
       const [a,b,c] = args
       switch (method) {
+        case 'studio': case 'photoSource': case 'composeImage': case 'quoteImage':
+          if (worker) throw new Error('Studio unavailable')
+          return studioCommand(scope, terminal, method, a, lease=>live && latest.current.active && latest.current.owner===owner &&
+            (!lease || latest.current.session.page==='preview' && leases.get(lease)===latest.current.session.source &&
+              latest.current.session.source===session.source && ((a as {type:string}).type!=='edit'||latest.current.session.mode==='design')))
         case 'independentList': return (await readDesignLibraries(scope))[1]
         case 'list': return (await readDesignLibraries(scope))[0]
         case 'services': return api.services(scope)
@@ -106,7 +116,8 @@ export default function PackagePanel(props: { owner: string; scope: DesignScope;
             if (selected?.selector !== input.target.selector || selected?.tag !== input.target.tag || selected?.label !== input.target.label) throw new Error('Selection changed')
             return attachDesign(scope, terminal, source, '', lease, selected, undefined, { ...input, valid: () => !!valid() })
           }
-          return attachDesign(scope, terminal, source, z.string().max(512).parse(b), lease, element.optional().parse(c), worker)
+          const note = z.string().max(4001).optional().parse(args[3])
+          return attachDesign(scope, terminal, source, z.string().max(512).parse(b), lease, element.optional().parse(c), worker, undefined, note)
         }
       }
       if (!active) throw new Error('Design panel is inactive')

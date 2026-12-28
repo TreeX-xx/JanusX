@@ -25,3 +25,15 @@ it('shares a checkout with terminals and peer leases, preserves edits and coordi
     await expect(f.service.reuse(scope, { workId: c.id, path: f.repo, branch: 'main' })).rejects.toThrow('no confirmed stop')
   } finally { await f.dispose() }
 }, 30000)
+
+it('blocks alias paths for an execution whose stop was never confirmed', async () => {
+  const f = await environmentFixture()
+  try {
+    const { symlink } = await import('node:fs/promises')
+    const alias = join(f.root, 'alias')
+    await symlink(f.repo, alias, process.platform === 'win32' ? 'junction' : 'dir')
+    f.service.setExecutionGuard(async () => [alias])
+    const work = await f.work()
+    await expect(f.service.reuse(f.workspace.workspaceId, {workId: work.id, path:f.repo, branch:'main'})).rejects.toThrow('no confirmed stop')
+  } finally { await f.dispose() }
+})

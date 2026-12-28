@@ -49,6 +49,64 @@ function claudeAssistant(text: string, sessionId: string, cwd: string, timestamp
 }
 
 describe('external session scanner', () => {
+  it('repairs a title lost to Codex sampling only with native terminal and rollout evidence', async () => {
+    const home = await tempDir('codex-sidebar-')
+    const store = join(home, '.codex', 'sessions')
+    const original = new AgentSessionRegistry(home)
+    await original.load()
+    const bindings: Record<string, unknown> = {}
+    const ids = ['native', 'correlated', 'other-cwd', 'stale', 'switched', 'other-store', 'ambiguous-a', 'ambiguous-b']
+    const rows = ids.map((terminalId, i) => {
+      const sessionId = `11111111-1111-4111-8111-11111111111${i}`
+      const row = original.createSession({ workspaceId: 'ws', engine: 'codex', terminalId, cwd: home,
+        providerStorePath: terminalId === 'other-store' ? join(home, 'elsewhere') : store, providerSessionId: sessionId })
+      original.noteProviderTitle(terminalId, sessionId, 'Original')
+      original.recordTurnEnd(terminalId, 'done', undefined, 'Reply')
+      original.noteProviderSession(terminalId, 'sample-' + terminalId)
+      original.recordTurnEnd(terminalId, 'interrupted')
+      bindings[terminalId] = { engine: 'codex', sessionId, source: terminalId === 'correlated' ? 'correlated' : 'native',
+        updatedAt: terminalId === 'stale' ? 1 : Date.parse(row.createdAt) }
+      return { row, sessionId, terminalId }
+    })
+    bindings['ambiguous-b'] = { engine: 'codex', sessionId: rows.at(-2)!.sessionId, source: 'native',
+      updatedAt: Date.parse(rows.at(-1)!.row.createdAt) }
+    await original.flush()
+    await writeFile(join(home, 'janusx', 'terminal-context-ledger.json'), JSON.stringify({ version: 1, terminals: bindings }))
+    for (const { sessionId, terminalId } of rows) {
+      const cwd = terminalId === 'other-cwd' ? join(home, 'other') : home
+      const rollout = join(store, `rollout-date-${sessionId}.jsonl`)
+      await writeJsonl(rollout, [
+        { type: 'session_meta', payload: { id: sessionId, cwd } },
+        { type: 'event_msg', payload: { type: 'user_message', message: 'Real question ' + terminalId } },
+        { type: 'event_msg', payload: { type: 'agent_message', message: 'Real reply' } },
+      ])
+      // Sampling interrupts after the real transcript has stopped changing.
+      await utimes(rollout, 1, 1)
+    }
+    await writeJsonl(join(home, '.codex', 'session_index.jsonl'), rows.map(({ sessionId, terminalId }) =>
+      ({ id: sessionId, thread_name: 'Title ' + terminalId })))
+    const registry = new AgentSessionRegistry(home)
+    registries.push(registry)
+    await registry.load()
+    expect(registry.recordForTerminal('native')?.title).toBeUndefined()
+    const savedTurns = structuredClone(registry.recordForTerminal('native')?.turns)
+    registry.noteProviderSession('switched', 'manually-selected')
+    await scanExternalSessions(registry, { env: {}, home })
+    const { row, sessionId } = rows[0]
+    expect(registry.recordForTerminal('native')).toMatchObject({ id: row.id, providerSessionId: sessionId,
+      title: 'Title native', firstPrompt: 'Real question native', turns: savedTurns,
+      transcriptPath: join(store, `rollout-date-${sessionId}.jsonl`) })
+    for (const id of ids.slice(1)) {
+      expect(registry.providerSessionIdForTerminal(id)).toBe(id === 'switched' ? 'manually-selected' : 'sample-' + id)
+    }
+    await registry.flush()
+    const reopened = new AgentSessionRegistry(home)
+    await reopened.load()
+    expect(reopened.listSessions().filter(s => s.providerSessionId === sessionId).map(s => s.id)).toEqual([row.id])
+    expect(reopened.recordForTerminal('native')?.title).toBe('Title native')
+    expect(reopened.listSessions().find(s => s.id === row.id)?.conversationPreview).toContain('Real reply')
+  })
+
   it('repairs persisted Codex page conflicts and resumes the linked head with the original thread ID', async () => {
     const home = await tempDir('codex-pages-')
     const store = join(home, '.codex', 'sessions')

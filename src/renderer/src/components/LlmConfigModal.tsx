@@ -13,12 +13,14 @@ interface LlmConfigModalProps {
   isOpen?: boolean
   onClose?: () => void
   embedded?: boolean
+  initialSuperAgent?: boolean
 }
 
-export function LlmConfigModal({ isOpen = false, onClose, embedded = false }: LlmConfigModalProps) {
+export function LlmConfigModal({ isOpen = false, onClose, embedded = false, initialSuperAgent = false }: LlmConfigModalProps) {
   const { t } = useI18n('llm')
   const modalRootRef = useRef<HTMLDivElement | null>(null)
   const [runtimeStatus, setRuntimeStatus] = useState<LlmRuntimeStatus | null>(null)
+  const [superAgent, setSuperAgent] = useState(initialSuperAgent)
   const [runtimeChecking, setRuntimeChecking] = useState(false)
 
   const refreshRuntimeStatus = useCallback(async () => {
@@ -33,15 +35,16 @@ export function LlmConfigModal({ isOpen = false, onClose, embedded = false }: Ll
   }, [])
 
   useEffect(() => {
-    if (isOpen || embedded) {
+    if (!superAgent && (isOpen || embedded)) {
       void refreshRuntimeStatus()
     }
-  }, [isOpen, embedded, refreshRuntimeStatus])
+  }, [isOpen, embedded, refreshRuntimeStatus, superAgent])
 
   // Janus 终端配置变化后重检内部默认模型的可用性
   useEffect(() => {
     if (!isOpen && !embedded) return
-    const onChanged = () => {
+    const onChanged = (event: Event) => {
+      if ((event as CustomEvent).detail?.superAgent) return
       void refreshRuntimeStatus()
     }
     window.addEventListener('janus:llm-config-changed', onChanged)
@@ -63,7 +66,7 @@ export function LlmConfigModal({ isOpen = false, onClose, embedded = false }: Ll
       )}
 
       <ScrollArea className={styles.configBody}>
-        {runtimeStatus && (
+        {!superAgent && runtimeStatus && (
           <div className={styles.runtimeStatus} data-state={runtimeStatus.connection.state}>
             <span className={styles.runtimeIndicator} />
             <div>
@@ -95,7 +98,7 @@ export function LlmConfigModal({ isOpen = false, onClose, embedded = false }: Ll
           </div>
         )}
 
-        <CliSyncSection />
+        <CliSyncSection superAgent={superAgent} onSuperAgentChange={setSuperAgent} />
       </ScrollArea>
     </div>
   )

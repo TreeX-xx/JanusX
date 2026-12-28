@@ -80,6 +80,10 @@ export function registerFileHandlers(authorize: RendererActionAuthorizer = autho
     openPreview(event, owner => htmlPreviewServer.open(owner, request)))
   ipcMain.handle(FILE_CHANNELS.openVideoPreview, (event, path: string) =>
     openPreview(event, owner => htmlPreviewServer.openVideo(owner, path)))
+  ipcMain.handle(FILE_CHANNELS.convertVideoPreview, (event, id: string) => {
+    if (event.senderFrame !== event.sender.mainFrame) throw new Error('File previews require the application frame')
+    return htmlPreviewServer.convertVideo(event.sender.id, id)
+  })
   ipcMain.handle(FILE_CHANNELS.closeVideoPreview, (event, id: string) => htmlPreviewServer.release(event.sender.id, id))
   ipcMain.handle(FILE_CHANNELS.updateHtmlPreview, (event, id: string, content: string) => {
     if (event.senderFrame !== event.sender.mainFrame) throw new Error('Invalid preview frame')

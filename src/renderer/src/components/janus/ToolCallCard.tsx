@@ -10,6 +10,12 @@ import { useI18n } from '@/i18n/useI18n'
 // Keep coordinator arguments available in the disclosure, out of the transcript summary.
 export function toolCallTarget(entry: ChatToolTraceEntry, t: ReturnType<typeof useI18n>['t']) {
   switch (entry.toolName) {
+    case 'conversation_fork_inspect': return t('terminal:fork.review')
+    case 'conversation_fork_request': return t('terminal:fork.operation')
+    case 'work_history': return t('janus:superagent.history')
+    case 'work_group': return t('janus:continuity.groups')
+    case 'work_parallel': return t('janus:activities.title')
+    case 'work_activity': return t('janus:chat.tool.workActivity')
     case 'work_plan': return t('janus:chat.tool.workPlan')
     case 'work_route': return t('janus:chat.tool.workRoute')
     case 'worker_settings_read': return t('janus:chat.tool.workerSettingsRead')

@@ -3,6 +3,7 @@
 // weave:sessions-records-resume
 // Conversation titles and recent discussion preview:
 // weave:sessions-records-content
+import type { ConversationFork } from '../conversation-fork'
 import type { ConversationDisplayMode } from '../conversation-display'
 
 export const SESSION_CHANNELS = {
@@ -57,6 +58,10 @@ export interface AgentSessionSummary {
   identityConflict?: boolean
   transcriptPath?: string
   continuedFrom?: string
+  /** A reopened native session retains the ID referenced by its forks. */
+  forkNodeId?: string
+  fork?: ConversationFork
+  mainline?: boolean
   createdAt: string
   updatedAt: string
   archived: boolean

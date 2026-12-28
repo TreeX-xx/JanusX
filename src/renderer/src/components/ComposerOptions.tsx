@@ -1,6 +1,6 @@
 import type { ConversationModelOption, ConversationSnapshot } from '../../../shared/conversation-display'
 import { Button, ScrollArea } from '@janusx/ui'
-import { forwardRef, useEffect, useLayoutEffect, useRef, type ButtonHTMLAttributes, type KeyboardEventHandler, type ReactNode, type RefObject } from 'react'
+import { forwardRef, useEffect, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type KeyboardEventHandler, type ReactNode, type RefObject } from 'react'
 import { Check, ChevronDown, ChevronRight, Clock3, Layers, Search, Star, type LucideIcon } from 'lucide-react'
 import { ComposerMenuPanel, ComposerMenuRow, revealComposerOption } from './ComposerSuggestions'
 import { effortToneClass, effortVisualLevel } from './ReasoningEffort'
@@ -96,6 +96,9 @@ export function ComposerOptions({ id, kind, trigger, title, options, active, onA
   const { t } = useTranslation('terminal')
   const fallbackSearch = useRef<HTMLInputElement>(null), input = searchRef ?? fallbackSearch
   const fallbackList = useRef<HTMLDivElement>(null), list = listRef ?? fallbackList
+  // Keep the Enter target for keyboard navigation, but don't paint a departed pointer.
+  // Slash completion keeps its highlight while the editor owns keyboard events.
+  const [pointerNavigation, setPointerNavigation] = useState(false)
   const horizontal = kind === 'effort', index = Math.max(0, Math.min(active, options.length - 1))
   const activeKey = options[index]?.id
   const activeId = options.length ? `${id}-${index}` : undefined
@@ -118,7 +121,7 @@ export function ComposerOptions({ id, kind, trigger, title, options, active, onA
     const label = models && option.description ? `${name} · ${option.description}` : name
     if (horizontal) return <button key={option.id} id={`${id}-${row}`} type="button" role="option" aria-selected={Boolean(option.selected)} aria-disabled={option.disabled || undefined}
       className={`${styles.effortOption} ${effortToneClass(option.id)}`} data-active={row === index} tabIndex={-1} aria-label={option.label}
-      onMouseEnter={() => onActiveChange(row)} onMouseDown={event => event.preventDefault()} onClick={() => { if (!option.disabled) option.run() }}>
+      onMouseMove={() => { if (!option.disabled && row !== index) onActiveChange(row) }} onMouseDown={event => event.preventDefault()} onClick={() => { if (!option.disabled) option.run() }}>
       <span className={styles.effortStep} aria-hidden="true"><span style={{ height: 6 + (effortVisualLevel(option.id) ?? 0) * 3 }} data-filled={row === index} /></span><span>{option.label}</span><i className={styles.effortSelected} aria-hidden="true" />
     </button>
     return <ComposerMenuRow key={option.id} id={`${id}-${row}`} role="option" tabIndex={-1}
@@ -151,7 +154,10 @@ export function ComposerOptions({ id, kind, trigger, title, options, active, onA
   </ScrollArea>
   return <ComposerMenuPanel containerRef={containerRef} label={title} trigger={trigger} back={back}
     hint={(!emptyMessage || options.length > 0) ? hint : undefined} data-composer-options="" data-panel={kind} data-model-layout={models && (models.wide ? 'wide' : 'compact')}
+    data-pointer-navigation={!trigger && pointerNavigation || undefined}
+    onMouseMove={!trigger && !pointerNavigation ? () => setPointerNavigation(true) : undefined}
     onPointerDown={event => event.stopPropagation()} onKeyDown={event => {
+      setPointerNavigation(false)
       if (event.target instanceof HTMLSelectElement && event.key !== 'Escape') return
       if (event.target instanceof HTMLButtonElement && event.key === 'Enter') return
       if (models && !event.nativeEvent.isComposing && event.altKey) {

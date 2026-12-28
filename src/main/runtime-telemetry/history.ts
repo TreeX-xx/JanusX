@@ -8,8 +8,8 @@ import { createHash } from 'node:crypto'
 import { statSync, type Stats } from 'node:fs'
 import type { RuntimeTelemetryRequest, RuntimeTelemetrySnapshot } from '../../shared/ipc/system'
 import type { UsageEngine, UsageObservation, UsageSourceCheckpoint } from '../../shared/usage'
-import { codexPricingReplay, collectUsageEvents, cumulativeUsage, usageTokens } from './history-usage'
-import { scanJsonl } from './projected-jsonl'
+import { codexPricingContext, codexPricingReplay, collectUsageEvents, cumulativeUsage, usageTokens } from './history-usage'
+import { CODEX_HISTORY_BYTES, scanJsonl } from './projected-jsonl'
 import { sourceVersion } from './source-version'
 import { OpenCodeUsageSource } from './opencode-source'
 import { resolveOpencodeDbPath } from '../sessions/opencode-store-path'
@@ -270,7 +270,10 @@ export async function parseCodexSession(
     confidence: 'authoritative',
   }
 
-  const pricing = reconcilePricing ? codexPricingReplay() : undefined
+  const checkpoint = checkpointLookup?.('codex', codexHome, boundSessionId)
+  const since = !reconcilePricing && startedAt === undefined && checkpoint?.mode === 'cumulative' ? checkpoint.updatedAt : undefined
+  const pricing = reconcilePricing || since !== undefined ? codexPricingReplay(since) : undefined
+  const context = pricing ? codexPricingContext() : undefined
   let inheritedUntil: number | undefined
   let requestModel: string | undefined
   function observe(value: JsonRecord) {
@@ -300,7 +303,9 @@ export async function parseCodexSession(
       if (runtimeWindow !== undefined) snapshot.contextWindowTokens = runtimeWindow
     }
 
+    const inherited = inheritedUntil !== undefined && (typeof value.ordinal !== 'number' || value.ordinal < inheritedUntil)
     if (rootType === 'turn_context' || payloadType === 'thread_settings_applied') {
+      context?.settings(payload, inherited)
       const model = readString(payload?.model) ?? readString(asRecord(payload?.thread_settings)?.model)
       if (rootType === 'turn_context' || model) requestModel = model
       const turnCwd = readString(payload?.cwd)
@@ -312,8 +317,10 @@ export async function parseCodexSession(
     }
 
     if (payloadType !== 'token_count' || !info) return
-    if (rootType === 'event_msg') pricing?.observe(info, readRecordTimestampMs(value), requestModel,
-      inheritedUntil !== undefined && (typeof value.ordinal !== 'number' || value.ordinal < inheritedUntil))
+    if (rootType === 'event_msg' && pricing && payload) {
+      const at = readRecordTimestampMs(value)
+      pricing.observe(info, at, requestModel, inherited, context?.request(payload, at))
+    }
     const lastUsage = asRecord(info.last_token_usage) ?? asRecord(info.lastTokenUsage)
     const totalUsage = asRecord(info.total_token_usage) ?? asRecord(info.totalTokenUsage)
 
@@ -332,7 +339,7 @@ export async function parseCodexSession(
     snapshot.totalTokens = readNonNegativeNumber(totalUsage?.total_tokens ?? totalUsage?.totalTokens)
   }
 
-  const limit = checkpointLookup?.('codex', codexHome, boundSessionId)?.sourceSize
+  const limit = checkpoint?.sourceSize
   const hash = createHash('sha256')
   const prefix = limit === undefined ? undefined : createHash('sha256')
   let position = 0
@@ -340,7 +347,7 @@ export async function parseCodexSession(
     hash.update(bytes)
     if (limit !== undefined && position < limit) prefix?.update(bytes.subarray(0, limit - position))
     position += bytes.length
-  })
+  }, reconcilePricing ? CODEX_HISTORY_BYTES : undefined)
   if (!read.info || !read.completeBytes || snapshot.sessionId !== boundSessionId) return null
   snapshot.sourceVersion = sourceVersion(read.info)
 
@@ -357,7 +364,10 @@ export async function parseCodexSession(
     snapshot.usageObservation.sourceHash = hash.digest('hex')
     snapshot.usageObservation.sourcePrefixHash = prefix?.digest('hex')
     snapshot.usageObservation.modelChangedAt = snapshot.modelChangedAt
-    if (pricing && read.completeBytes === read.size) snapshot.usageObservation.pricingEvidence = pricing.finish()
+    if (pricing && read.completeBytes === read.size) {
+      snapshot.usageObservation.pricingEvidence = pricing.finish()
+      if (since !== undefined) snapshot.usageObservation.pricingSince = since
+    }
   }
   return hasTelemetry(snapshot) ? snapshot : null
 }

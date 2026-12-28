@@ -7,7 +7,9 @@ import { pathToFileURL } from 'node:url'
 import { htmlPreviewServer, OutsidePreviewWorkspace, PreviewServiceUnavailable } from '../preview/html-preview-server'
 import { parseRuntimeResource } from '../../shared/workspace-runtime'
 import type { BrowserTabState } from '../../shared/ipc/browser'
+import type { BookmarkProject, BookmarkTarget } from '../../shared/browser-bookmarks'
 import {
+  BROWSER_EVENT_CHANNELS,
   type BrowserAgentControlEvent,
   type BrowserBounds,
   type BrowserCarrier,
@@ -16,17 +18,19 @@ import {
   type CreateBrowserSurfaceRequest,
 } from '../../shared/ipc/browser'
 import { createStandaloneBrowserWindow } from '../windows/browser-window'
+import { localPlatform } from '../platform/local-platform'
 
 interface BrowserTab {
   tabId: string
   view: WebContentsView
   requestedUrl: string
-  document?: { source: NonNullable<BrowserTabState['htmlFile']>; url: string; leaseId?: string }
+  documents?: Array<{ source: NonNullable<BrowserTabState['htmlFile']>; url: string; leaseId?: string }>
   /** 最近一次主框架加载失败的错误描述；undefined 表示没有失败。 */
   loadError?: string
 }
 
 interface BrowserSurface {
+  bookmarkProject?: BookmarkProject
   surfaceId: string
   carrier: BrowserCarrier
   tabs: Map<string, BrowserTab>
@@ -75,9 +79,14 @@ export class BrowserSurfaceManager {
     return () => this.showListeners.delete(listener)
   }
 
+  isUserBrowser(surfaceId: string): boolean {
+    const options = this.surfaces.get(surfaceId)?.options
+    return !!options && !options.partition && !options.httpOnly && !options.externalPopups
+  }
+
   // Only ordinary browser guests are eligible; service partitions and the shell never enter this list.
   automationTabs(): Array<{ surfaceId: string; tabId: string; contents: Electron.WebContents; visible: boolean }> {
-    return [...this.surfaces.values()].filter(surface => !surface.options.partition && !surface.options.httpOnly && !surface.options.externalPopups)
+    return [...this.surfaces.values()].filter(surface => this.isUserBrowser(surface.surfaceId))
       .flatMap(surface => [...surface.tabs.values()].filter(tab => !tab.view.webContents.isDestroyed()).map(tab => ({
         surfaceId: surface.surfaceId, tabId: tab.tabId, contents: tab.view.webContents,
         visible: surface.activeTabId === tab.tabId && !!surface.bounds && surface.bounds.width > 0 && surface.bounds.height > 0 && !tab.loadError,
@@ -85,7 +94,7 @@ export class BrowserSurfaceManager {
   }
 
   private newUserTab(url?: string): { surfaceId: string; tab: BrowserTab; created?: boolean } {
-    const existing = [...this.surfaces.values()].find(surface => !surface.options.partition && !surface.options.httpOnly && !surface.options.externalPopups)
+    const existing = [...this.surfaces.values()].find(surface => this.isUserBrowser(surface.surfaceId))
     if (existing) {
       const result = this.openTab(existing.surfaceId, url)
       if (!result.success) throw new Error(result.error)
@@ -128,26 +137,9 @@ export class BrowserSurfaceManager {
       }
     }
     const { surfaceId, tab, created } = this.newUserTab()
-    const owner = tab.view.webContents.id
     try {
-      let url: string, leaseId: string | undefined, useDocumentDirectory = false
-      try {
-        const lease = await htmlPreviewServer.openFile(owner, { documentPath: filePath, workspacePath })
-        url = lease.url
-        leaseId = lease.id
-      } catch (error) {
-        useDocumentDirectory = error instanceof OutsidePreviewWorkspace
-        if ((!useDocumentDirectory && !(error instanceof PreviewServiceUnavailable)) || remote || !isAbsolute(filePath)) throw error
-        if (!(await stat(filePath)).isFile()) throw error
-        url = pathToFileURL(filePath).href
-      }
-      if (!this.getTab(surfaceId, tab.tabId)) {
-        if (leaseId) htmlPreviewServer.release(owner, leaseId)
-        return
-      }
-      tab.document = { source: { filePath, workspacePath, useDocumentDirectory }, url, leaseId }
-      this.navigate(surfaceId, tab.tabId, url)
-      this.automationShow(surfaceId, tab.tabId)
+      await this.loadDocument(surfaceId, tab, filePath, workspacePath)
+      if (this.getTab(surfaceId, tab.tabId)) this.automationShow(surfaceId, tab.tabId)
     } catch (error) {
       this.closeTab(surfaceId, tab.tabId)
       if (created && !this.surfaces.get(surfaceId)?.tabs.size) this.destroySurface(surfaceId)
@@ -155,12 +147,59 @@ export class BrowserSurfaceManager {
     }
   }
 
+  async openBookmark(surfaceId: string, target: BookmarkTarget, tabId?: string): Promise<void> {
+    if (!this.isUserBrowser(surfaceId)) throw new Error('Browser unavailable')
+    const existing = tabId ? this.getTab(surfaceId, tabId) : undefined
+    if (tabId && !existing) throw new Error('Tab closed')
+    if ('url' in target) {
+      if (existing) this.navigate(surfaceId, existing.tabId, target.url)
+      else this.openTab(surfaceId, target.url)
+      return
+    }
+    const { filePath, workspacePath } = target
+    if (!/\.html?$/i.test(filePath) || (!isAbsolute(filePath) && !parseRuntimeResource(filePath))) throw new Error('Invalid HTML file')
+    const opened = existing ? null : this.openTab(surfaceId)
+    if (opened && !opened.success) throw new Error(opened.error)
+    const tab = existing ?? (opened && this.getTab(surfaceId, opened.data.tabId))
+    if (!tab) throw new Error('Tab unavailable')
+    try {
+      await this.loadDocument(surfaceId, tab, filePath, workspacePath)
+    } catch (error) {
+      if (!existing) this.closeTab(surfaceId, tab.tabId)
+      throw error
+    }
+  }
+
+  private async loadDocument(surfaceId: string, tab: BrowserTab, filePath: string, workspacePath: string): Promise<void> {
+    // Keep previous leases alive for Back/Forward when opening a saved file in place.
+    const previous = tab.documents?.find(entry => entry.source.filePath === filePath && entry.source.workspacePath === workspacePath)
+    if (previous) return this.navigate(surfaceId, tab.tabId, previous.url)
+    const remote = parseRuntimeResource(filePath)
+    const owner = tab.view.webContents.id
+    let url: string, leaseId: string | undefined, useDocumentDirectory = false
+    try {
+      const lease = await htmlPreviewServer.openFile(owner, { documentPath: filePath, workspacePath })
+      url = lease.url
+      leaseId = lease.id
+    } catch (error) {
+      useDocumentDirectory = error instanceof OutsidePreviewWorkspace
+      if ((!useDocumentDirectory && !(error instanceof PreviewServiceUnavailable)) || remote || !isAbsolute(filePath)) throw error
+      if (!(await stat(filePath)).isFile()) throw error
+      url = pathToFileURL(filePath).href
+    }
+    if (!this.getTab(surfaceId, tab.tabId)) {
+      if (leaseId) htmlPreviewServer.release(owner, leaseId)
+      return
+    }
+    tab.documents ??= []
+    tab.documents.push({ source: { filePath, workspacePath, useDocumentDirectory }, url, leaseId })
+    this.navigate(surfaceId, tab.tabId, url)
+  }
+
   private currentHtmlFile(tab: BrowserTab): BrowserTabState['htmlFile'] {
-    const document = tab.document
-    if (!document) return undefined
+    if (!tab.documents) return undefined
     const url = tab.view.webContents.getURL() || tab.requestedUrl
-    if (url.split(/[?#]/, 1)[0] === document.url) return document.source
-    return undefined
+    return tab.documents.find(entry => entry.url === url.split(/[?#]/, 1)[0])?.source
   }
 
   automationShow(surfaceId: string, tabId: string): void {
@@ -244,7 +283,7 @@ export class BrowserSurfaceManager {
     for (const surfaceId of [...this.surfaces.keys()]) this.destroySurface(surfaceId)
   }
 
-  popOut(surfaceId: string): BrowserResult<{ surfaceId: string }> {
+  popOut(surfaceId: string, project?: BookmarkProject): BrowserResult<{ surfaceId: string }> {
     const surface = this.surfaces.get(surfaceId)
     if (!surface) return { success: false, error: 'Surface not found' }
     if (surface.carrier === 'window') {
@@ -262,6 +301,7 @@ export class BrowserSurfaceManager {
       for (const tab of surface.tabs.values()) this.detachView(mainWindow, tab.view)
     }
     surface.carrier = 'window'
+    surface.bookmarkProject = project
     surface.bounds = null
     this.openStandaloneWindow(surface)
     this.emitState(surface)
@@ -279,6 +319,7 @@ export class BrowserSurfaceManager {
     }
     /*-- 先切回 pane 载体再关窗：closed 回调只在 carrier=window 时销毁 surface --*/
     surface.carrier = 'pane'
+    surface.bookmarkProject = undefined
     surface.bounds = null
     surface.standaloneWindow = null
     if (standalone && !standalone.isDestroyed()) standalone.close()
@@ -437,6 +478,20 @@ export class BrowserSurfaceManager {
     })
     const tab: BrowserTab = { tabId: randomUUID(), view, requestedUrl: url ? normalizeBrowserUrl(url) : '' }
 
+    // The guest has its own keyboard focus. Forward only browser commands to its current host.
+    if (this.isUserBrowser(surface.surfaceId)) view.webContents.on('before-input-event', (event, input) => {
+      if (input.type !== 'keyDown' || input.isAutoRepeat || input.isComposing || input.shift || input.alt
+        || surface.activeTabId !== tab.tabId || !surface.bounds?.width || !surface.bounds.height) return
+      const bookmark = input.key.toLowerCase() === 'd' && (localPlatform() === 'darwin' ? input.meta && !input.control : input.control && !input.meta)
+      if (!bookmark && (input.key !== 'Escape' || input.meta || input.control)) return
+      const host = this.hostWindowOf(surface)
+      if (!host || host.isDestroyed()) return
+      if (bookmark) event.preventDefault()
+      host.webContents.send(BROWSER_EVENT_CHANNELS.shortcut, {
+        surfaceId: surface.surfaceId, tabId: tab.tabId, action: bookmark ? 'bookmark' : 'escape',
+      })
+    })
+
     /*-- 空白 tab 与加载过渡期间保持深色，避免白闪 --*/
     view.setBackgroundColor('#0a0a0a')
 
@@ -495,6 +550,7 @@ export class BrowserSurfaceManager {
       emit()
     })
     view.webContents.on('did-stop-loading', emit)
+    view.webContents.on('did-navigate-in-page', (_event, _url, isMainFrame) => { if (isMainFrame) emit() })
     view.webContents.on('page-title-updated', emit)
 
     if (url) void view.webContents.loadURL(tab.requestedUrl).catch(() => {})
@@ -502,7 +558,9 @@ export class BrowserSurfaceManager {
   }
 
   private destroyTabView(tab: BrowserTab): void {
-    if (tab.document?.leaseId) htmlPreviewServer.release(tab.view.webContents.id, tab.document.leaseId)
+    for (const document of tab.documents ?? []) {
+      if (document.leaseId) htmlPreviewServer.release(tab.view.webContents.id, document.leaseId)
+    }
     try {
       tab.view.webContents.close()
     } catch {
@@ -539,6 +597,7 @@ export class BrowserSurfaceManager {
 
   private buildState(surface: BrowserSurface): BrowserSurfaceState {
     return {
+      bookmarkProject: surface.bookmarkProject,
       surfaceId: surface.surfaceId,
       carrier: surface.carrier,
       tabs: [...surface.tabs.values()].map((tab) => {

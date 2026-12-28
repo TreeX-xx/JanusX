@@ -15,7 +15,7 @@ let port: MessagePort
 let sequence = 0
 let sessionRevision = 0
 const pending = new Map<number, { resolve(value: unknown): void; reject(error: Error): void }>()
-function call<T>(method: string, ...args: unknown[]): Promise<T> {
+export function call<T>(method: string, ...args: unknown[]): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const id = ++sequence
     pending.set(id, { resolve: value => resolve(value as T), reject })
@@ -62,6 +62,8 @@ export function connectPanel(channel: MessagePort) {
       usePanel.setState({ context })
     } else if (data.event === 'canvas' && ports[0]) {
       reportCanvas(ports[0], data.source, data.viewport, data.reload)
+    } else if (data.event === 'media') {
+      window.dispatchEvent(new Event('janusx:media'))
     } else if (data.event === 'home') {
       window.dispatchEvent(new Event('janusx:design-home'))
     } else if (data.event === 'changed' || data.event === 'stopped') {
@@ -74,7 +76,7 @@ export function connectPanel(channel: MessagePort) {
     }
   }
 }
-export const designApi: Omit<DesignAPI, 'onRequested' | 'onLibraryChanged' | 'onCanvasQuery' | 'thumbnail' | 'independentFile' | 'figmaContext' | 'onWorkerPreview' | 'sources'> = {
+export const designApi: Omit<DesignAPI, 'studio' | 'onRequested' | 'onLibraryChanged' | 'onCanvasQuery' | 'thumbnail' | 'independentFile' | 'figmaContext' | 'onWorkerPreview' | 'sources'> = {
   revisions: async (_scope,_source,lease,action) => {
     if (action && 'save' in action) {
       const frame = document.querySelector<HTMLIFrameElement>('iframe[data-design-lease]')
@@ -165,7 +167,7 @@ export const invalidateLibrary = (project: boolean) => port.postMessage({ method
 export const elementEditMode = (lease: string) => call<'draft' | 'send'>('editMode', lease)
 export const editElement = (lease: string, target: DesignElement, request: string, mode: 'draft' | 'send') =>
   call<void>('editElement', lease, { target, request, mode })
-export const attachPreview = (lease: string, title: string, element?: DesignElement) => call('attach', lease, title, element)
+export const attachPreview = (lease: string, title: string, element?: DesignElement, note?: string) => call('attach', lease, title, element, note)
 export function useI18n() {
   const currentLanguage = usePanel(s => s.context?.language ?? 'en')
   const messages = __DESIGN_MESSAGES__[currentLanguage] ?? __DESIGN_MESSAGES__.en

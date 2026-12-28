@@ -1,6 +1,7 @@
 // weave:workbench-navigation
 import type { Terminal } from '@/types'
 import type { AgentSessionSummary } from '../../../shared/ipc/session'
+import { sameRuntimePath } from '../../../shared/runtime/path-identity'
 import { getTerminalPresetMeta } from '../../../shared/terminalLaunch'
 
 const generic = /^(?:继续|好的?|开始|你好|分析一个问题|帮我看一下|请帮忙|continue|ok|hello|new (?:chat|session))[.!。！…]*$/i
@@ -44,4 +45,39 @@ export function orderedSidebarSessions(terminals: Terminal[], order?: string[]):
     remaining.delete(id)
   }
   return rows.concat([...remaining.values()])
+}
+
+// weave:workbench-conversation-fork
+export type ForkGuide = 'space' | 'line' | 'join' | 'end'
+type SidebarSession = Pick<AgentSessionSummary, 'id' | 'forkNodeId' | 'providerSessionId' | 'cwd' | 'fork'>
+
+/** Connect only contiguous families in the user's order. Beyond two indents,
+ *  or when the parent is elsewhere, the row names its source instead. */
+export function sidebarForkGuides(rows: readonly (SidebarSession | undefined)[]): ForkGuide[][] {
+  const guides = rows.map((): ForkGuide[] => [])
+  const path: number[] = []
+  rows.forEach((row, i) => {
+    const link = row?.fork
+    while (path.length) {
+      const parent = rows[path[path.length - 1]]
+      if (parent && link && !link.checkout && link.parentId === (parent.forkNodeId ?? parent.id) &&
+        link.parentThreadId === parent.providerSessionId && sameRuntimePath(link.parentCwd, parent.cwd)) break
+      path.pop()
+    }
+    if (path.length > 2) path.length = 0
+    if (path.length) {
+      const column = path.length - 1
+      guides[i] = [...Array<ForkGuide>(column).fill('space'), 'end']
+      // A later sibling extends the line through the previous sibling's children.
+      for (let j = i - 1; j > path[column]; j--) {
+        if (guides[j][column] === 'end') {
+          guides[j][column] = 'join'
+          break
+        }
+        guides[j][column] = 'line'
+      }
+    }
+    path.push(i)
+  })
+  return guides
 }

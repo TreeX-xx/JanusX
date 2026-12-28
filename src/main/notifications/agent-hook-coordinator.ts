@@ -8,6 +8,7 @@ import { remoteNotificationDispatcher } from '../remote-notifications/dispatcher
 import type { RemoteNotificationType } from '../remote-notifications/types'
 import { notifyAgentAttention, notifyAgentEvent } from './agent-notifier'
 import {
+  JANUSX_SYNTHETIC_HOOK_EVENTS,
   type AgentHookSemantic,
   type AgentHookCompletion,
   type AgentHookCompletionKind,
@@ -87,7 +88,7 @@ export class AgentHookCoordinator {
   private readonly terminals = new Map<string, RegisteredHookTerminal>()
   private readonly activeTurns = new Map<string, ActiveHookTurn>()
   private readonly syntheticTurnEnds = new Set<string>()
-  private readonly sessions = new Map<string, string>()
+  private readonly sessions = new Map<string, { id: string | null; native: boolean }>()
   private readonly latestEventAt = new Map<string, number>()
   private readonly now: () => number
   private readonly deliverCompletion: (completion: AgentHookCompletion) => Promise<boolean> | boolean
@@ -111,7 +112,23 @@ export class AgentHookCoordinator {
   }
 
   registerTerminal(terminal: RegisteredHookTerminal): void {
+    if (this.terminals.has(terminal.terminalId)) this.unregisterTerminal(terminal.terminalId)
     this.terminals.set(terminal.terminalId, terminal)
+  }
+
+  // Only native attach selects the visible Codex thread. thread/sample and
+  // child threads inherit the terminal's hooks, including UserPromptSubmit.
+  // weave:workbench-conversation-native-chat
+  bindCodexThread(terminalId: string, threadId: string | null): void {
+    if (this.terminals.get(terminalId)?.engine !== 'codex') return
+    const previous = this.sessions.get(terminalId)
+    if (previous?.native && previous.id === threadId) return
+    if (this.activeTurns.has(terminalId) && previous?.id !== threadId) {
+      // Settle the old turn before the registry switches to /new or /resume.
+      this.handleHookPayload({ source: 'codex', terminalId, event: JANUSX_SYNTHETIC_HOOK_EVENTS.interrupted })
+    }
+    this.sessions.set(terminalId, { id: threadId, native: true })
+    this.latestEventAt.delete(terminalId)
   }
 
   unregisterTerminal(terminalId: string): void {
@@ -179,8 +196,11 @@ export class AgentHookCoordinator {
     const eventAt = payload.timestamp ? Date.parse(payload.timestamp) : NaN
     const previousAt = this.latestEventAt.get(id)
     const stale = Number.isFinite(eventAt) && previousAt !== undefined && eventAt < previousAt
-    const wrongSession = payload.sessionId && this.sessions.has(id) && payload.sessionId !== this.sessions.get(id)
-      && (Boolean(active) || semantic.type !== 'session-update' && semantic.type !== 'turn-start')
+    const session = this.sessions.get(id)
+    const wrongSession = session?.native
+      ? (payload.sessionId ? payload.sessionId !== session.id : !normalizedEvent.startsWith('janusx.turn.'))
+      : session && payload.sessionId && payload.sessionId !== session.id
+        && (Boolean(active) || semantic.type !== 'session-update' && semantic.type !== 'turn-start')
     const providerTurnId = payload.source === 'codex' && getRawString(payload.raw, ['turn_id', 'turnId'])
     if (semantic.type === 'turn-end' && active?.providerTurnId && providerTurnId && providerTurnId !== active.providerTurnId) {
       this.emit({ type: 'ignored', terminalId: id, engine: terminal.engine, source: payload.source,
@@ -220,7 +240,7 @@ export class AgentHookCoordinator {
       this.syntheticTurnEnds.add(id)
     }
     if (Number.isFinite(eventAt)) this.latestEventAt.set(id, eventAt)
-    if (payload.sessionId) this.sessions.set(id, payload.sessionId)
+    if (payload.sessionId && !session?.native) this.sessions.set(id, { id: payload.sessionId, native: false })
     // The boundary is committed synchronously. Slow history/capture consumers
     // cannot make a duplicate end pass validation or block another terminal.
     try {

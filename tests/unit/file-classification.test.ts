@@ -69,11 +69,17 @@ describe('file classification', () => {
     expectClassification('README.MD', 'markdown', 'markdown', 'markdown')
     expectClassification('index.HTML', 'code', 'html', 'html')
     expectClassification('icon.SVG', 'image', 'image', null)
-    expectClassification('录屏/demo.WeBM', 'video', 'video', null)
     expectClassification('parts/housing.STL', 'document', 'stl', null)
     expectClassification('settings.json', 'data', 'code', 'json')
     expectClassification('config.YAML', 'data', 'code', 'yaml')
     expectClassification('table.csv', 'data', 'code', 'plaintext')
+  })
+
+  it.each(['WeBM', 'Mp4', 'MOV', 'm4v', 'mkv', 'AVI'])('opens .%s as a video, including on remote workspaces', extension => {
+    const path = `录屏/demo.${extension}`
+    expectClassification(path, 'video', 'video', null)
+    expectClassification(`janusx-workspace://one/project/demo%20%231.${extension}`, 'video', 'video', null)
+    expect(getFileViewType(path + '.txt')).toBe('code')
   })
 
   it('prioritizes special full names, dotfiles and lock files', () => {

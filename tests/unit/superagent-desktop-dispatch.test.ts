@@ -86,7 +86,7 @@ it('rejects disabled and cancelled plans before work is created', async () => {
   expect((await service.workflowSnapshot(scope)).workflows).toEqual([])
 })
 
-it('pages long originals and dispatch revisions before the agent loop can cut their JSON or evidence', async () => {
+it.each([10000, 2300])('pages originals and revisions before the loop can cut JSON or evidence at %i tokens', async limit => {
   const f = await superAgentFixture()
   cleanups.push(f.dispose)
   const service = new DesktopSuperAgentService(f.store, async () => workspace.workspacePath)
@@ -99,7 +99,7 @@ it('pages long originals and dispatch revisions before the agent loop can cut th
   const { input } = await f.store.receiveInput(workspace, { workspaceId: id, conversationId: 'origin', eventId: randomUUID(), text: source })
   const work = await f.store.createWork(id, { creationId: randomUUID(), sourceInputId: input.id, title: 'Alpine', goal: 'Align headline' })
   const turn = await createSuperAgentChatTurn({ service, workspaceId: id, conversationId: 'follow-up', eventId: randomUUID(),
-    text: 'Continue Alpine', signal: controller.signal })
+    text: 'Continue Alpine', signal: controller.signal, ...(limit < 10000 ? {getToolRoom: () => limit} : {}) })
   cleanups.push(async () => { await turn.close() })
   turn.configure({ contextWindow: 128_000, maxOutputTokens: 4_096 })
   const ports = { localTools: [] } as unknown as ChatTurnPorts
@@ -110,7 +110,7 @@ it('pages long originals and dispatch revisions before the agent loop can cut th
     const tool = ports.localTools!.find(row => row.name === name)!
     const result = await tool.execute({ id: randomUUID(), name, arguments: args } as never, controller.signal)
     expect(result.isError).toBeFalsy()
-    expect(truncateModelText(result.content, 'Narrow the range', 10_000)).toBe(result.content)
+    expect(truncateModelText(result.content, 'Narrow the range', limit)).toBe(result.content)
     messages.push({ role: 'tool', content: result.content })
     visible.observe(messages)
     return JSON.parse(result.content)

@@ -163,8 +163,8 @@ describe('bounded editor disk snapshot cache', () => {
     expect(file()).toMatchObject({ content: 'read later', isLoading: false, viewState: { revealPosition: location } })
   })
 
-  it('opens WebM using metadata only and keeps the player read-only', async () => {
-    const clip = `${workspace}/clip.WEBM`
+  it.each(['WEBM', 'MP4', 'MOV', 'MKV', 'AVI', 'M4V'])('opens %s using metadata only and keeps the player read-only', async extension => {
+    const clip = `${workspace}/clip.${extension}`
     await editor().openFile(clip, workspace)
     expect(file()).toMatchObject({ viewType: 'video', size: 96 * 1024 * 1024, content: '', isDirty: false })
     expect(window.electron.file.stat).toHaveBeenCalledWith(clip)

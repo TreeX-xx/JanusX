@@ -166,7 +166,7 @@
 }
 .terminalRow[data-sidebar-terminal] {
   position: relative;
-  grid-template-columns: 18px auto minmax(0, 1fr) 12px;
+  grid-template-columns: auto auto minmax(0, 1fr) 12px;
   gap: 5px;
   padding-inline-end: calc(var(--sidebar-action-inset) + 4px);
 }
@@ -183,6 +183,41 @@
 .terminalRow[data-drop-position='after']::after { bottom: 0; }
 .terminalNumber { font-size: 11px; font-variant-numeric: tabular-nums; color: var(--shell-dim); }
 .terminalRow:active { cursor: grabbing; }
+/* weave:workbench-conversation-fork */
+.terminalLabel { display: flex; align-items: center; min-width: 0; gap: 6px; }
+.mainline { flex: none; color: var(--shell-text); opacity: .82; }
+.forkGuide {
+  display: flex;
+  align-self: stretch;
+  margin-block: -2px;
+  padding-inline-start: 9px;
+  color: color-mix(in srgb, var(--shell-muted) 58%, transparent);
+  pointer-events: none;
+}
+.forkGuide > span { position: relative; width: 18px; }
+.forkGuide > :is([data-segment='line'], [data-segment='join'])::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  border-inline-start: 1px solid;
+}
+.forkGuide > :is([data-segment='end'], [data-segment='join'])::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 50% 0;
+  border-inline-start: 1px solid;
+  border-bottom: 1px solid;
+  border-end-start-radius: 7px;
+}
+.terminalRow[data-fork-depth='0'] { row-gap: 0; padding-block: 4px; }
+.forkSource {
+  grid-column: 3 / -1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  color: var(--shell-muted);
+}
 .terminalRow[data-dragging-session] {
   outline: 1px dashed color-mix(in srgb, var(--shell-text) 50%, transparent);
   outline-offset: -1px;

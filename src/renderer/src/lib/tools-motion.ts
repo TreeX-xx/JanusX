@@ -7,3 +7,4 @@ export interface ToolsMotion {
 }
 
 export const ToolsMotionContext = createContext<ToolsMotion | null>(null)
+export const ToolsFullscreenContext = createContext(false)

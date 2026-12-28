@@ -1,4 +1,8 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
+import { mkdir, writeFile } from 'node:fs/promises'
+import { createRequire } from 'node:module'
+import { join } from 'node:path'
+import { build } from 'esbuild'
 import type { ConversationSnapshot } from '../../src/shared/conversation-display'
 
 // Exercise the real conversation, right-hand tool and editor/browser commands.
@@ -70,6 +74,69 @@ const frame = (host: Locator) => host.frameLocator('iframe').frameLocator('ifram
 const expand = (host: Locator) => host.getByRole('button', { name: '在右侧展开' }).click()
 const back = (host: Locator) => host.getByRole('button', { name: '回到对话中操作' }).click()
 const preview = 'preview C:/intro-project/demo.html'
+
+test('chat anchors, sibling navigation and failed page recovery use the real preview server', async ({ page }, info) => {
+  const workspacePath = info.outputPath('workspace')
+  const documentPath = join(workspacePath, 'demo.html')
+  await mkdir(workspacePath, { recursive: true })
+  await writeFile(documentPath, `<input><output></output>
+    <a href="next.html#pipes">下一页</a><a href="missing.html">缺失</a><a href="../outside.html">越界</a>
+    <script>onhashchange = () => document.querySelector('output').textContent = location.hash; onhashchange()</script>`)
+  await writeFile(join(workspacePath, 'next.html'), '<input><a href="demo.html">首页</a><script>document.write(location.hash)</script>')
+  // Bundle as in Electron so the Node test runner can load the desktop runtime imports.
+  const outfile = info.outputPath('preview.cjs')
+  await build({ entryPoints: ['src/main/preview/html-preview-server.ts'], outfile, bundle: true,
+    platform: 'node', format: 'cjs', packages: 'external' })
+  const { HtmlPreviewServer } = createRequire(import.meta.url)(outfile) as typeof import('../../src/main/preview/html-preview-server')
+  const server = new HtmlPreviewServer()
+  try {
+    const { reply, detail, cards } = await conversation(page, '试用 [直拳](demo.html#punch) 或 [其他动作](demo.html#slap)。')
+    await page.exposeFunction('openDemo', () => server.open(1, { workspacePath, documentPath, conversation: true }))
+    await page.exposeFunction('closeDemo', (id: string) => server.release(1, id))
+    await page.evaluate(() => {
+      window.electron.file.openHtmlPreview = () => (window as any).openDemo()
+      window.electron.file.closeHtmlPreview = id => (window as any).closeDemo(id)
+    })
+    const open = () => reply.getByRole('link', { name: '直拳' }).click()
+    await open()
+    await expect(frame(detail).locator('output')).toHaveText('#punch')
+    await frame(detail).getByRole('textbox').fill('保留')
+    await reply.getByRole('link', { name: '其他动作' }).click()
+    await expect(frame(detail).locator('output')).toHaveText('#slap')
+    await expect(frame(detail).getByRole('textbox')).toHaveValue('保留')
+    await frame(detail).getByText('下一页').click()
+    await expect(frame(detail).locator('body')).toContainText('#pipes')
+    await frame(detail).getByRole('textbox').fill('第二页')
+    await back(detail)
+    await expect(frame(cards).getByRole('textbox')).toHaveValue('第二页')
+    await expand(cards)
+    await expect(frame(detail).getByRole('textbox')).toHaveValue('第二页')
+    await open()
+    await expect(frame(detail).locator('output')).toHaveText('#punch')
+    await frame(detail).getByText('缺失').click()
+    await expect(detail.getByRole('status')).toContainText('404')
+    await back(detail)
+    await expect(cards.getByRole('status')).toContainText('404')
+    await open()
+    await expect(frame(detail).locator('output')).toHaveText('#punch')
+    await frame(detail).getByText('缺失').click()
+    await detail.getByRole('button', { name: '重试' }).click()
+    await expect(frame(detail).locator('output')).toHaveText('#punch')
+    await frame(detail).getByText('越界').click()
+    await expect(detail.getByRole('status')).toContainText('同一目录')
+  } finally {
+    await server.dispose()
+  }
+})
+
+test('a standalone card starts at its anchor and keeps it on reload', async ({ page }) => {
+  const { cards, log } = await conversation(page, '[演示](demo.html#punch)')
+  const hash = () => frame(cards).getByRole('textbox').evaluate(input => input.ownerDocument.location.hash)
+  await expect.poll(hash).toBe('#punch')
+  await cards.getByRole('button', { name: '刷新' }).click()
+  await expect.poll(hash).toBe('#punch')
+  expect(await log()).toEqual([preview, 'close sample-1', preview])
+})
 
 test('a streamed full stop keeps the running HTML page and its return target', async ({ page }) => {
   const link = '[查看交互](demo.html)'

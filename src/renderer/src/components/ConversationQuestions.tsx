@@ -11,7 +11,8 @@ import styles from './ConversationQuestions.module.css'
 type Draft = ConversationQuestionAnswer['answers'][number] & { custom: boolean }
 
 // weave:workbench-conversation-native-chat — answer the waiting native request, never enqueue a prompt.
-export function ConversationQuestions({ request, disabled, answer, petKey, showingReply, draftKey, inline }: {
+export function ConversationQuestions({ request, disabled, answer, petKey, showingReply, draftKey, inline, hint }: {
+  hint?: (fill?: (text: string) => void) => React.ReactNode
   draftKey?: string
   inline?: boolean
   showingReply?: boolean
@@ -69,6 +70,8 @@ export function ConversationQuestions({ request, disabled, answer, petKey, showi
       <fieldset key={question.id} ref={field} tabIndex={-1} disabled={locked} className={styles.question}>
         <legend className={styles.title}>{question.header && <span className={styles.header}>{question.header}</span>}{question.text}</legend>
         {question.detail && <ScrollArea as="pre" className={styles.detail}>{question.detail}</ScrollArea>}
+        {key && hint?.(request.questions.length === 1 && question.allowText && !locked && !value.text && !value.selected.length && !question.inputType
+          ? text => update({ text, custom: true }) : undefined)}
         {question.options.length > 0 && <div className={styles.options} role={multiple ? 'group' : 'radiogroup'} aria-label={label}>
           {question.options.map(option => {
             const selected = value.selected.includes(option.id)
@@ -101,7 +104,7 @@ export function ConversationQuestions({ request, disabled, answer, petKey, showi
         {step > 0 && <button type="button" disabled={locked || composing} onClick={() => go(step - 1)}>
           <ChevronLeft size={14} aria-hidden />{t('conversation.request.previous')}
         </button>}
-        <Button type="submit" variant="plain" className={styles.submit} disabled={locked || !valid || composing}>
+        <Button type="submit" variant="primary" disabled={locked || !valid || composing}>
           {t(submitting ? 'conversation.question.submitting' : !last ? 'conversation.request.next'
             : inline ? 'janus:superagent.answerAndContinue' : 'conversation.question.submit')}
           {!submitting && <ArrowRight size={14} aria-hidden />}

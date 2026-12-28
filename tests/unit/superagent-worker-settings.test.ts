@@ -50,6 +50,18 @@ const launch = (threadId?: string) => ({ threadId } as Parameters<ManagedWorkerE
 const alternate = { terminal: 'codex' as const, model: 'alternate', effort: 'high' }
 
 describe('Worker settings preferences and native execution boundary', () => {
+  it('requires a boolean opt-in to proactive analysis and preserves it on older clients', async () => {
+    const defaults = await store(), policy = await defaults.policy()
+    expect(policy.proactive).toBeUndefined()
+    await expect(defaults.updatePolicy({ ...policy, proactive: 'true' })).rejects.toThrow('Invalid Worker policy')
+    await defaults.updatePolicy({ ...policy, proactive: true, weave: false })
+    await defaults.update(alternate)
+    await expect(defaults.updatePolicy(policy)).resolves.toMatchObject({ proactive: true, weave: false })
+    await expect(defaults.policy()).resolves.toMatchObject({ proactive: true, weave: false })
+    await defaults.updatePolicy({ ...policy, proactive: false })
+    await expect(defaults.policy()).resolves.toMatchObject({ proactive: false, weave: false })
+  })
+
   it('preserves the existing worker opt-in and saves only the new preference', async () => {
     const root = await mkdtemp(join(tmpdir(), 'worker-rename-'))
     cleanups.push(() => rm(root, { recursive: true, force: true }))
@@ -63,7 +75,7 @@ describe('Worker settings preferences and native execution boundary', () => {
     expect(saved.weave).toBe(false)
     expect(saved).not.toHaveProperty('workflowx')
   })
-  it('applies Weave to new Workers, preserves the flag on legacy saves and reports missing plugins', async () => {
+  it('shares the project knowledge preference, preserves legacy saves and starts ordinary tasks without a project grant', async () => {
     const defaults = await store(), original = await defaults.policy()
     const selected = { command: 'node', args: ['fixture.cjs'], env: {} }
     const resolve = vi.fn(async (_project: string) => selected)
@@ -86,8 +98,14 @@ describe('Worker settings preferences and native execution boundary', () => {
       expect(resolve).toHaveBeenCalledWith('fixture-project')
       expect(await restarted.mock.calls[0][0].configure({})).toMatchObject({ config: { mcp_servers: { weave: { ...selected, required: true }, foreign: { enabled: false } } } })
       expect(started).toHaveBeenCalledTimes(1)
-      configureWorkflowMcp(async () => undefined)
-      await expect(new WorkerSettingsEngine(new NativeSettingsFixture(), defaults).startManaged(options)).rejects.toThrow('Weave is unavailable')
+      for (const unavailable of [async () => undefined, async () => { throw Error('plugin disabled') }]) {
+        configureWorkflowMcp(unavailable)
+        const standalone = new NativeSettingsFixture()
+        const start = vi.spyOn(standalone, 'startManaged')
+        await new WorkerSettingsEngine(standalone, defaults).startManaged(options)
+        expect(start.mock.calls[0][0]).toBe(options)
+        expect((await defaults.policy()).weave).toBe(true)
+      }
       await defaults.updatePolicy({ ...original, weave: false })
       await new WorkerSettingsEngine(new NativeSettingsFixture(), defaults).startManaged(options)
     } finally { configureWorkflowMcp(async () => undefined) }

@@ -1,4 +1,60 @@
-import { test, expect } from '@playwright/test'
+import { test, expect, type Locator } from '@playwright/test'
+
+async function actionContrast(button: Locator) {
+  return button.evaluate(element => {
+    element.getAnimations().forEach(animation => animation.finish())
+    const style = getComputedStyle(element)
+    // Canvas resolves both rgb() and the color(srgb ...) returned by color-mix().
+    const context = document.createElement('canvas').getContext('2d')!
+    const luminance = (color: string) => {
+      context.fillStyle = color
+      context.fillRect(0, 0, 1, 1)
+      const [r, g, b] = Array.from(context.getImageData(0, 0, 1, 1).data, n => n / 255)
+        .map(n => n <= .04045 ? n / 12.92 : ((n + .055) / 1.055) ** 2.4)
+      return .2126 * r + .7152 * g + .0722 * b
+    }
+    const background = luminance(style.backgroundColor), text = luminance(style.color)
+    return (Math.max(text, background) + .05) / (Math.min(text, background) + .05)
+  })
+}
+
+for (const theme of ['dark', 'white', 'planche']) test(`question and approval actions stay readable in ${theme}`, async ({ page }) => {
+  await page.goto(`/codex-conversation.html?initialView=conversation&theme=${theme}&lang=zh-CN`)
+  await page.locator('[data-conversation-input]').waitFor()
+  const checkAction = async (button: Locator) => {
+    await expect(button).toBeEnabled()
+    expect(await actionContrast(button)).toBeGreaterThanOrEqual(4.5)
+    await button.hover()
+    expect(await actionContrast(button)).toBeGreaterThanOrEqual(4.5)
+    await page.mouse.move(0, 0)
+    expect(await actionContrast(button)).toBeGreaterThanOrEqual(4.5)
+  }
+  await page.evaluate(() => (window as any).codexFixture.questions())
+  const first = page.getByRole('radio').first()
+  const selected = first.locator('..')
+  const next = page.getByRole('button', { name: '下一题' })
+  await expect(next).toBeDisabled()
+  await first.check()
+  await page.getByRole('radio').nth(1).hover()
+  await expect(first).toBeChecked()
+  await expect(selected).not.toHaveCSS('box-shadow', 'none')
+  const resting = await selected.evaluate(el => getComputedStyle(el).backgroundColor)
+  await selected.hover()
+  await expect(selected).not.toHaveCSS('background-color', resting)
+  await checkAction(next)
+  await next.click()
+  await page.getByRole('checkbox').first().check()
+  await next.click()
+  await page.getByRole('form', { name: '需要你的回答' }).getByRole('textbox').fill('OK')
+  await checkAction(page.getByRole('button', { name: '提交回答' }))
+  await page.evaluate(() => (window as any).codexFixture.progressSnapshot({
+    turnId: 'review', items: [], questions: [], approvals: [{
+      id: 'run', itemId: 'tool', kind: 'command', choices: [{ id: 'accept', label: 'Allow once' }],
+    }],
+  }))
+  await page.getByRole('radio', { name: '允许一次' }).check()
+  await checkAction(page.getByRole('button', { name: '确认 · 允许一次' }))
+})
 
 test('a changed approval scope resets selection and a new thread clears the receipt', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 720, height: 900 })

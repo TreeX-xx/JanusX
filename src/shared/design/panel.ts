@@ -21,6 +21,7 @@ export interface DesignSession {
 }
 
 export interface DesignPanelContext {
+  studio?: boolean
   owner: string
   scope: DesignScope
   terminal: boolean

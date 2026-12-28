@@ -63,6 +63,7 @@ const TAB_ICONS: Record<BuiltinSettingsTab, LucideIcon> = {
 
 export function AppSettingsModal({ isOpen, navigationRequest, onClose, initialTab = 'general', initialIntegrationWorkspaceId, pluginConfiguration, pluginAuthorization }: AppSettingsModalProps) {
   const { t } = useI18n('settings')
+  const { t: tLlm } = useI18n('llm')
   const { t: tTeam } = useI18n('team')
   const { t: tCommon } = useI18n('common')
   const { t: tPlugins } = useI18n('plugins')
@@ -72,6 +73,8 @@ export function AppSettingsModal({ isOpen, navigationRequest, onClose, initialTa
   // 「终端管理」文案走 terminal 命名空间：settings.json 有历史编码损坏，不再追加 key。
   const { t: tTerminal } = useI18n('terminal')
   const [selectedTab, setActiveTab] = useState<SettingsTab>(initialTab)
+  const [openMainEngine, setOpenMainEngine] = useState(false)
+  useEffect(() => { if (!isOpen || selectedTab !== 'llm') setOpenMainEngine(false) }, [isOpen, selectedTab])
   // 创新开关门控团队页：关闭时 tab 隐藏；正停在 team 页则退回 general，避免悬空态。
   const teamCollabEnabled = useExperimentalStore((s) => s.teamCollab)
   const pluginSnapshot = usePluginSnapshot()
@@ -208,6 +211,11 @@ export function AppSettingsModal({ isOpen, navigationRequest, onClose, initialTa
       <section className={styles.content}>
         {activeTab !== 'plugins' && <header className={styles.header}>
           <h2 className={styles.title}>{title}</h2>
+          {activeTab === SUPERAGENT_SETTINGS_TAB && pluginPage?.enabled && (
+            <SettingsButton type="button" variant="ghost" onClick={() => { setOpenMainEngine(true); setActiveTab('llm') }}>
+              <SlidersHorizontal size={14} />{tLlm('llm:configuration.mainEngine')}
+            </SettingsButton>
+          )}
         </header>}
 
         <ScrollArea as="main" axis={pluginPage?.enabled ? 'layout' : 'both'} data-jx-surface="settings" data-jx-settings-scroll={pluginPage?.enabled ? undefined : ''}
@@ -226,7 +234,7 @@ export function AppSettingsModal({ isOpen, navigationRequest, onClose, initialTa
             {activeTab === 'notifications' && <NotificationSettingsPanel openRemotePlugin={() =>
               setActiveTab(pluginPages.find(page => page.id === 'extension:official.feishu/settings')?.id ?? 'plugins')} />}
             {activeTab === 'agent' && <AgentSettingsPanel />}
-            {activeTab === 'llm' && <LlmConfigModal embedded />}
+            {activeTab === 'llm' && <LlmConfigModal embedded initialSuperAgent={openMainEngine} />}
             {activeTab === 'usage' && <UsageStatsPanel embedded />}
             {activeTab === 'models' && <ModelCatalogPanel />}
             {activeTab === 'team' && <TeamSettingsPanel />}

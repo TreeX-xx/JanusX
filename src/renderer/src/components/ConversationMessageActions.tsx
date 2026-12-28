@@ -2,9 +2,10 @@ import { useState } from 'react'
 import { Check, Copy, Pencil } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { ConversationItem } from '../../../shared/conversation-display'
+import { ForkReplyButton } from './ConversationFork'
 import styles from './AgentSessionPane.module.css'
 
-export function ConversationMessageActions({ item, onEdit, editDisabled }: { item: ConversationItem; onEdit?: () => void; editDisabled?: boolean }) {
+export function ConversationMessageActions({ item, onEdit, editDisabled, forkable }: { item: ConversationItem; forkable?: boolean; onEdit?: () => void; editDisabled?: boolean }) {
   const { t, i18n } = useTranslation('terminal')
   const [copied, setCopied] = useState(false)
   const [failed, setFailed] = useState(false)
@@ -14,6 +15,7 @@ export function ConversationMessageActions({ item, onEdit, editDisabled }: { ite
       try { await navigator.clipboard.writeText(item.text); setCopied(true); setFailed(false) }
       catch { setFailed(true) }
     }}>{copied ? <Check size={14} /> : <Copy size={14} />}</button>
+    {forkable && <ForkReplyButton item={item} />}
     {onEdit && <button type="button" data-message-edit title={t('conversation.editMessageHint')} aria-label={t('conversation.editMessage')} disabled={editDisabled} onClick={onEdit}><Pencil size={14} /></button>}
     {date && Number.isFinite(date.getTime()) && <time dateTime={date.toISOString()} title={date.toLocaleString(i18n.language)}>{date.toLocaleTimeString(i18n.language, { hour: '2-digit', minute: '2-digit' })}</time>}
     {failed && <span role="alert">{t('conversation.copyMessageFailed')}</span>}

@@ -1,17 +1,83 @@
 // weave:workbench-aux-panels - shared geometry and responsive collapse.
-import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
 import { PanelRightOpen } from 'lucide-react'
 import { useGlobalToolsStore } from '@/stores/global-tools'
 import { useBrowserOcclusion } from '@/hooks/useBrowserOcclusion'
 import { useI18n } from '@/i18n/useI18n'
-import { AUTOMATIONS_VIEW, hasSelectedExtension, type WorkspacePaneNode } from '@/lib/workspace-pane'
+import { AUTOMATIONS_VIEW, FORK_REVIEW_VIEW, hasSelectedExtension, type WorkspacePaneNode } from '@/lib/workspace-pane'
 import { useReducedMotion } from './shared/CardFrame'
 import styles from './GlobalToolsLayout.module.css'
-import { projectMinimumWidth, PANEL_RESTORE_MARGIN } from '@/lib/auxiliary-layout'
+import { projectMinimumWidth, PANEL_RESTORE_MARGIN, TOOLS_DIVIDER_WIDTH } from '@/lib/auxiliary-layout'
 import { useAuxiliaryPanelsStore } from '@/stores/auxiliary-panels'
-import { ToolsMotionContext } from '@/lib/tools-motion'
+import { ToolsFullscreenContext, ToolsMotionContext } from '@/lib/tools-motion'
 
 const TOOLS_MOTION_MS = 240
+
+/** Keep the drag alive when Electron loses pointer capture over the other pane. */
+function useDividerDrag(enabled: boolean, available: number, ratio: number, resize: (next: number) => void) {
+  const [resizing, setResizing] = useState(false)
+  const cancel = useRef<(() => void) | null>(null)
+  useLayoutEffect(() => () => cancel.current?.(), [enabled, available])
+
+  function begin(event: ReactMouseEvent<HTMLDivElement>, pointerId?: number) {
+    if (!enabled || event.button !== 0) return
+    event.preventDefault()
+    if (cancel.current) return
+    const handle = event.currentTarget
+    const startX = event.clientX
+    const controller = new AbortController()
+    const options = { capture: true, signal: controller.signal }
+    let frame = 0
+    let lastX = startX
+    let appliedX = startX
+    function apply() {
+      frame = 0
+      if (lastX === appliedX) return
+      appliedX = lastX
+      resize(ratio + (lastX - startX) / available)
+    }
+    function finish() {
+      controller.abort()
+      if (frame) cancelAnimationFrame(frame)
+      cancel.current = null
+      if (pointerId !== undefined && handle.hasPointerCapture(pointerId)) handle.releasePointerCapture(pointerId)
+      setResizing(false)
+    }
+    function move(e: MouseEvent) {
+      // On macOS a chorded mouse drag can report buttons=16 even before
+      // the left mouseup. Only a pointer session can infer a release here.
+      if (pointerId !== undefined) {
+        if (!('pointerId' in e) || e.pointerId !== pointerId) return
+        if (!(e.buttons & 1)) return finish()
+      }
+      lastX = e.clientX
+      if (!frame) frame = requestAnimationFrame(apply)
+    }
+    function up(e: MouseEvent) {
+      if (e.button !== 0 || (pointerId !== undefined && (!('pointerId' in e) || e.pointerId !== pointerId))) return
+      lastX = e.clientX
+      finish()
+      apply()
+    }
+
+    cancel.current = finish
+    setResizing(true)
+    handle.focus({ preventScroll: true })
+    window.addEventListener('blur', finish, options)
+    window.addEventListener('selectstart', e => e.preventDefault(), options)
+    if (pointerId !== undefined) {
+      window.addEventListener('pointermove', move, options)
+      window.addEventListener('pointerup', up, options)
+      window.addEventListener('pointercancel', e => { if (e.pointerId === pointerId) finish() }, options)
+      try { handle.setPointerCapture(pointerId) } catch { /* Window listeners still track the drag. */ }
+    } else {
+      // A left press while another button is held may only produce mousedown.
+      window.addEventListener('mousemove', move, options)
+      window.addEventListener('mouseup', up, options)
+    }
+  }
+  return { resizing, begin }
+}
 
 /** The two region containers keep their identity when a project or responsive mode changes. */
 export function GlobalToolsLayout({ hasProject, projectTree, project, tools, externalControls = false }: {
@@ -30,15 +96,14 @@ export function GlobalToolsLayout({ hasProject, projectTree, project, tools, ext
   const root = useRef<HTMLDivElement>(null)
   const toolsBody = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(0)
-  const [resizing, setResizing] = useState(false)
   const reducedMotion = useReducedMotion()
   const minimum = projectMinimumWidth(projectTree)
-  const available = Math.max(1, width - 9)
+  const available = Math.max(1, width - TOOLS_DIVIDER_WIDTH)
   const [compact, setCompact] = useState(false)
   useLayoutEffect(() => {
     setCompact(previous => hasProject && width > 0 && available < minimum + 320 + (previous ? PANEL_RESTORE_MARGIN : -0.5))
   }, [hasProject, width, available, minimum])
-  const compactTools = compact && !hasSelectedExtension(paneTree, AUTOMATIONS_VIEW)
+  const compactTools = compact && !hasSelectedExtension(paneTree, AUTOMATIONS_VIEW) && !hasSelectedExtension(paneTree, FORK_REVIEW_VIEW)
   useLayoutEffect(() => {
     if (externalControls) useAuxiliaryPanelsStore.setState({ toolsCompact: compactTools })
   }, [compactTools, externalControls])
@@ -66,6 +131,8 @@ export function GlobalToolsLayout({ hasProject, projectTree, project, tools, ext
   const projectContent = useMemo(() => project(projectVisible, toolsVisible), [project, projectVisible, toolsVisible])
   const toolsContent = useMemo(() => tools(toolsVisible), [tools, toolsVisible])
   const divided = hasProject && toolsVisible && !compact
+  const resize = (next: number) => setRatio(Math.max(minRatio, Math.min(maxRatio, next)))
+  const { resizing, begin } = useDividerDrag(divided, available, effectiveRatio, resize)
   const railVisible = !!paneTree && !toolsVisible && !externalControls
   // Native views track size changes via ResizeObserver. Only cover them when
   // a region enters or exits, otherwise dragging detaches them until release.
@@ -117,12 +184,11 @@ export function GlobalToolsLayout({ hasProject, projectTree, project, tools, ext
       if (slide.playState === 'paused') slide.play()
     }
   }, [presentation, moving, settled])
-  const resize = (next: number) => setRatio(Math.max(minRatio, Math.min(maxRatio, next)))
   return (
     <div ref={root} className={styles.layout} data-global-tools-layout="" data-compact={compact}
       data-resizing={resizing} data-moving={moving} data-reduced-motion={reducedMotion}
       style={{ '--tools-motion': `${TOOLS_MOTION_MS}ms`,
-        gridTemplateColumns: `minmax(0, ${projectVisible ? divided ? effectiveRatio : 1 : 0}fr) ${divided ? 9 : 0}px minmax(0, ${toolsVisible ? divided ? 1 - effectiveRatio : 1 : 0}fr) ${railVisible ? 29 : 0}px`,
+        gridTemplateColumns: `minmax(0, ${projectVisible ? divided ? effectiveRatio : 1 : 0}fr) ${divided ? TOOLS_DIVIDER_WIDTH : 0}px minmax(0, ${toolsVisible ? divided ? 1 - effectiveRatio : 1 : 0}fr) ${railVisible ? 29 : 0}px`,
       } as CSSProperties}>
       <div className={styles.project} data-pane-region="project"
         data-visible={projectVisible}
@@ -134,22 +200,8 @@ export function GlobalToolsLayout({ hasProject, projectTree, project, tools, ext
         onFocus={() => useGlobalToolsStore.getState().setFocused(true)}
         aria-label={t('common:toolGroup.resizeRegions')} aria-orientation="vertical"
         aria-valuemin={Math.round(minRatio * 100)} aria-valuemax={Math.round(maxRatio * 100)} aria-valuenow={Math.round(effectiveRatio * 100)}
-        onPointerDown={(event) => {
-          if (event.button !== 0) return
-          event.preventDefault()
-          event.currentTarget.focus()
-          event.currentTarget.setPointerCapture(event.pointerId)
-          setResizing(true)
-        }}
-        onPointerMove={(event) => {
-          if (!event.currentTarget.hasPointerCapture(event.pointerId) || !root.current) return
-          resize((event.clientX - root.current.getBoundingClientRect().left - 4.5) / available)
-        }}
-        onPointerUp={(event) => {
-          if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId)
-          setResizing(false)
-        }}
-        onPointerCancel={() => setResizing(false)} onLostPointerCapture={() => setResizing(false)}
+        onPointerDown={event => { if (event.isPrimary) begin(event, event.pointerId) }}
+        onMouseDown={event => begin(event)}
         onDoubleClick={() => resize(0.62)}
         onKeyDown={(event) => {
           if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
@@ -163,7 +215,9 @@ export function GlobalToolsLayout({ hasProject, projectTree, project, tools, ext
           useGlobalToolsStore.getState().setFocused(true)
         }}>
         <ToolsMotionContext.Provider value={moving && (toolsVisible || collapsed) ? presentation : null}>
-          <div ref={toolsBody} className={styles.regionContent}>{toolsContent}</div>
+          <ToolsFullscreenContext.Provider value={compact}>
+            <div ref={toolsBody} className={styles.regionContent}>{toolsContent}</div>
+          </ToolsFullscreenContext.Provider>
         </ToolsMotionContext.Provider>
       </div>
       {!externalControls && <div className={styles.rail} data-visible={railVisible} aria-hidden={!railVisible} {...(!railVisible ? { inert: '' } : {})}><button type="button" className={styles.toggle} data-tools-toggle=""

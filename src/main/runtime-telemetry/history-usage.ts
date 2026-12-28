@@ -1,4 +1,4 @@
-import type { PricingEvidence, UsageEngine, UsageEvent, UsageObservation, UsageTokens } from '../../shared/usage'
+import type { PricingEvidence, UsageEngine, UsageEvent, UsageObservation, UsagePricing, UsageTokens } from '../../shared/usage'
 
 type RecordValue = Record<string, unknown>
 function record(value: unknown): RecordValue | undefined {
@@ -97,14 +97,44 @@ function codexCounts(raw: RecordValue | undefined) {
   return usageTokens(input - read - (write ?? 0), raw.output_tokens ?? raw.outputTokens, read, write, total)
 }
 
+function tier(value: unknown): UsagePricing['serviceTier'] {
+  if (value === 'priority' || value === 'fast') return 'fast'
+  return value === 'default' ? 'default' : undefined
+}
+
+/** Settings persist across turns. A returned tier overrides the requested speed for one emission only. */
+export function codexPricingContext() {
+  let requested: UsagePricing['serviceTier']
+  return {
+    settings(payload: RecordValue | undefined, inherited: boolean) {
+      const settings = record(payload?.thread_settings) ?? payload
+      if (inherited) return
+      if (payload?.type === 'thread_settings_applied' || settings?.service_tier !== undefined) {
+        requested = tier(settings?.service_tier)
+      }
+    },
+    request(payload: RecordValue, at: number | undefined): UsagePricing | undefined {
+      const returned = record(payload.info)?.service_tier ?? payload.service_tier
+      const serviceTier = returned === undefined ? requested : tier(returned)
+      if (!serviceTier) return
+      // Business Fast promotion through Dec 31, 2026 Pacific. Store no account identifiers.
+      const plan = record(payload.rate_limits)?.plan_type
+      if (serviceTier === 'fast' && (plan === 'business' || plan === 'team') && at !== undefined && at < Date.UTC(2027, 0, 1, 8)) {
+        return { serviceTier, fastAtStandardRate: true }
+      }
+      return { serviceTier }
+    },
+  }
+}
+
 /** Pair each native request with its cumulative delta. Repeated counters are not new requests. */
-export function codexPricingReplay() {
+export function codexPricingReplay(since?: number) {
   const events: PricingEvidence[] = []
   const fields = ['inputTokens', 'cacheReadTokens', 'cacheWriteTokens', 'outputTokens', 'totalTokens'] as const
   let previous = usageTokens(0, 0, 0, 0)
   let validTimes = true
   return {
-    observe(info: RecordValue, at: number | undefined, model: string | undefined, inherited: boolean) {
+    observe(info: RecordValue, at: number | undefined, model: string | undefined, inherited: boolean, pricing?: UsagePricing) {
       const raw = record(info.total_token_usage ?? info.totalTokenUsage)
       if (!raw) return
       const current = codexCounts(raw)
@@ -112,9 +142,10 @@ export function codexPricingReplay() {
       previous = current
       if (inherited || (prior && current && fields.every(k => (current[k] ?? 0) === (prior[k] ?? 0)))) return
       if (at === undefined) { validTimes = false; return }
+      if (since !== undefined && at <= since) return
       const last = codexCounts(record(info.last_token_usage ?? info.lastTokenUsage))
       const verified = last && model && prior && current && fields.every(k => (last[k] ?? 0) === (current[k] ?? 0) - (prior[k] ?? 0))
-      events.push({ at, request: verified ? { ...last, model } : undefined })
+      events.push({ at, request: verified ? { ...last, model, ...pricing } : undefined })
     },
     finish() { return validTimes ? events.sort((a, b) => a.at - b.at) : [] },
   }
@@ -142,6 +173,7 @@ export function collectCodexEvents(namespace: string, sessionId: string, values:
   let model: string | undefined
   const meta = values.find(value => value.type === 'session_meta')
   const inheritedFrom = count(record(meta?.payload)?.subagent_history_start_ordinal)
+  const pricing = codexPricingContext()
   // A root session's cumulative counters start at zero, so the first event's
   // delta is its own consumption. A forked thread inherits the parent's
   // counters, so its baseline is the last inherited event instead.
@@ -156,12 +188,14 @@ export function collectCodexEvents(namespace: string, sessionId: string, values:
     }
   }
   for (const value of values) {
-    if (value.type === 'turn_context') {
-      model = text(record(value.payload)?.model)
+    const payload = record(value.payload)
+    if (value.type === 'turn_context' || (value.type === 'event_msg' && payload?.type === 'thread_settings_applied')) {
+      const next = text(payload?.model) ?? text(record(payload?.thread_settings)?.model)
+      if (value.type === 'turn_context' || next) model = next
+      pricing.settings(payload, inheritedFrom !== undefined && (typeof value.ordinal !== 'number' || value.ordinal < inheritedFrom))
       continue
     }
     if (value.type !== 'event_msg') continue
-    const payload = record(value.payload)
     if (!payload || payload.type !== 'token_count') continue
     const ordinal = value.ordinal
     if (typeof ordinal !== 'number' || !Number.isFinite(ordinal)) { issue = 'missing-event-identity'; continue }
@@ -197,7 +231,8 @@ export function collectCodexEvents(namespace: string, sessionId: string, values:
     }
     const tokens = usageTokens(deltaInput - deltaCached - (deltaWritten ?? 0), deltaOutput, deltaCached, deltaWritten, deltaTotal)
     if (!tokens) { issue = 'invalid-event'; previous = cumulative; continue }
-    const event: UsageEvent = { ...tokens, id, at: time(value.timestamp), model }
+    const at = time(value.timestamp)
+    const event: UsageEvent = { ...tokens, id, at, model, ...pricing.request(payload, at) }
     const existing = events.get(id)
     if (!existing || event.totalTokens >= existing.totalTokens) events.set(id, event)
     previous = cumulative

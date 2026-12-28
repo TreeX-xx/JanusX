@@ -138,10 +138,12 @@ export function chatStream(
   options?: {
     sideChat?: true
     islandChat?: true
+    conversationFork?: import('../../../shared/conversation-fork').ForkChatContext
     inputEventId?: string
     workerBackend?: 'codex' | 'claude'
     projectWorkflow?: import('../../../shared/project-workflow').ProjectWorkflowSelection
     agentMode?: 'ordinary' | 'superagent'
+    inspectOnly?: boolean
     memoBinding?: import('../../../shared/memo').MemoBinding
     memoMessageId?: string
     providerId?: string
@@ -159,6 +161,7 @@ export function chatStream(
     noteWorkingSet?: string
     contextCheckpoint?: import('../../../shared/chat-context').ChatContextCheckpoint
     contextEpoch?: number
+    modelChanged?: boolean
     compact?: { keepRecentUnits: number }
     noteRepairId?: string
     maintenanceTaskId?: string
@@ -286,10 +289,12 @@ export function chatStream(
         requestId,
         ...(options?.sideChat ? { sideChat: true as const } : {}),
         ...(options?.islandChat ? { islandChat: true as const } : {}),
+        ...(options?.conversationFork ? { conversationFork: options.conversationFork } : {}),
         inputEventId: options?.inputEventId,
         workerBackend: options?.workerBackend,
         projectWorkflow: options?.projectWorkflow,
         agentMode: options?.agentMode,
+        inspectOnly: options?.inspectOnly,
         messages,
         providerId: def.providerId,
         modelId: def.modelId,
@@ -308,6 +313,7 @@ export function chatStream(
         ...(options?.noteWorkingSet ? { noteWorkingSet: options.noteWorkingSet } : {}),
         contextCheckpoint: options?.contextCheckpoint,
         contextEpoch: options?.contextEpoch,
+        modelChanged: options?.modelChanged,
         compact: options?.compact,
         ...(options?.noteRepairId ? { noteRepairId: options.noteRepairId } : {}),
         ...(options?.maintenanceTaskId ? { maintenanceTaskId: options.maintenanceTaskId } : {}),

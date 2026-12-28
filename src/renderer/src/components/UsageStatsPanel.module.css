@@ -186,3 +186,4 @@ button.heatmapDay:hover { outline: 1px solid var(--shell-muted); outline-offset:
 .costInline button { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--shell-dim); cursor: pointer; }
 .costInline button:hover { background: var(--shell-hover); color: var(--shell-text); }
 .costInline button:disabled { opacity: 0.5; cursor: wait; }
+.costInline .fastDetails { width: auto; max-width: 100%; color: var(--shell-muted); font: inherit; font-variant-numeric: tabular-nums; text-decoration: underline dotted; text-underline-offset: 3px; }

@@ -25,6 +25,18 @@ beforeEach(async () => { directory = await mkdtemp(join(tmpdir(), 'janusx-usage-
 afterEach(async () => { for (const value of openLedgers.splice(0)) value.close(); await rm(directory, { recursive: true, force: true }) })
 
 describe('persistent native usage accounting', () => {
+  it('can defer repeated session summaries until the last page without changing filtered records', () => {
+    ledger.record(events(2000, 'first'))
+    ledger.record({ ...events(2500, 'other'), engine: 'pi' })
+    ledger.record({ ...events(3000, 'second'), events: [{ ...counts(20), id: 'response-2', at: 2100 }] })
+    const query = { start: 0, end: 5000, engine: 'claude' as const, limit: 1, deferSummary: true }
+    const first = ledger.list(query)
+    expect(first).toMatchObject({ nextOffset: 1, sessions: [] })
+    const last = ledger.list({ ...query, offset: first.nextOffset, throughId: first.throughId })
+    expect(last.nextOffset).toBeUndefined()
+    expect(last.sessions).toHaveLength(2)
+    expect([...first.records, ...last.records].map(r => r.totalTokens)).toEqual([15, 20])
+  })
   it('groups the complete ledger by local day, engine and cursor without returning raw rows', () => {
     const midnight = new Date(2025, 2, 9).getTime()
     const next = new Date(2025, 2, 10).getTime()

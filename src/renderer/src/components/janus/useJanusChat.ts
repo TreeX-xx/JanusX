@@ -1,3 +1,4 @@
+import { CODEX_ENGINE, codexModel, superAgentSelection, type SuperAgentSelection } from '../../../../shared/superagent-engine'
 import { reviewUnavailable } from './deliveryStatus'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import i18n from '@/i18n'
@@ -14,6 +15,8 @@ import {
   type ChatMessage,
 } from '@/services/llm'
 import { useWorkspaceStore } from '@/stores/workspace'
+import { currentForkContext, refreshForkReview } from '@/stores/conversation-fork'
+import { forkChatIntent } from '../../../../shared/conversation-fork'
 import { useIslandStore } from '@/stores/island'
 import { activateAutomationCompanion } from '@/stores/automations'
 import { isAutomationRequest } from '../automations/automationIntent'
@@ -102,8 +105,18 @@ export interface ChatModelOption {
   isProviderDefault: boolean
 }
 
+async function getSuperAgentPreference(): Promise<SuperAgentSelection | null> {
+  const stored = await window.electron.llm.getSuperAgentDefault?.()
+  if (stored == null) return null
+  const selection = superAgentSelection(stored)
+  if (!selection) throw new Error(i18n.t('llm:configuration.engineUnavailable'))
+  return selection
+}
+
 async function getSuperAgentModel(selected?: PersistedJanusConversation['superAgentModel']): Promise<Pick<ChatModelOption, 'providerId' | 'modelId'>> {
   if (selected) return selected
+  const preferred = await getSuperAgentPreference()
+  if (preferred) return preferred
   const configured = await getTerminalDefault('janus')
   if (!configured?.provider.id || configured.provider.enabled === false || !configured.modelId) {
     throw new Error(i18n.t('janus:chat.model.settingsRequired'))
@@ -150,6 +163,10 @@ export interface UseJanusChatReturn {
   /** 本轮状态行（agentX store.ts parity：思考/输出/工具/等待）。 */
   turnStatus: JanusChatStatus
   error: string | null
+  superAgentModel?: PersistedJanusConversation['superAgentModel']
+  superAgentDefault?: SuperAgentSelection | null
+  superAgentDefaultError?: string
+  resetSuperAgentModel?: () => void
   modelOptions: ChatModelOption[]
   activeModel: ChatModelOption | null
   modelNotice: string | null
@@ -188,6 +205,7 @@ export interface UseJanusChatReturn {
 
 export interface UseJanusChatRegistryReturn {
   topicConversations: PersistedJanusConversation[]
+  topicContext: (id: string) => UseJanusChatReturn['contextStatus']
   streamingIds: ReadonlySet<string>
   attentionIds: ReadonlySet<string>
   topics: TopicScheduler
@@ -302,6 +320,9 @@ export function useJanusChat(): UseJanusChatRegistryReturn {
   const appliedIslandOpen = useRef(0)
   const [runtimeStates, setRuntimeStates] = useState<Record<string, ConversationRuntime>>({})
   const [modelOptions, setModelOptions] = useState<ChatModelOption[]>([])
+  const [superAgentDefault, setSuperAgentDefault] = useState<SuperAgentSelection | null>()
+  const [superAgentDefaultError, setSuperAgentDefaultError] = useState<string>()
+  const catalogRequest = useRef<symbol>()
   const [persistenceReady, setPersistenceReady] = useState(false)
   const [defaultApprovalMode, setDefaultApprovalMode] = useState<AgentApprovalMode>('per-action')
 
@@ -344,8 +365,15 @@ export function useJanusChat(): UseJanusChatRegistryReturn {
     id: string,
     update: (current: PersistedJanusConversation) => PersistedJanusConversation,
   ) => {
-    updateConversations((current) => current.map((conversation) =>
-      conversation.id === id ? update(conversation) : conversation))
+    updateConversations(current => {
+      const index = current.findIndex(conversation => conversation.id === id)
+      if (index < 0) return current
+      const changed = update(current[index])
+      if (changed === current[index]) return current
+      const next = current.slice()
+      next[index] = changed
+      return next
+    })
   }, [updateConversations])
 
   const loadOpeningWorkspace = useCallback(() => {
@@ -570,15 +598,17 @@ export function useJanusChat(): UseJanusChatRegistryReturn {
   }, [conversations, islandConversationId, persistenceReady])
 
   const loadConfiguredModels = useCallback(async (): Promise<ChatModelOption[]> => {
+    const generation = Symbol()
+    catalogRequest.current = generation
     try {
       const [providers, defaultProvider] = await Promise.all([getTerminalProviders('janus'), getTerminalDefault('janus')])
-      const enabledProviders = providers.filter((provider) => provider.enabled !== false)
-      const options = (await Promise.all(enabledProviders.map(async (provider) => {
-        const configuredModelIds = provider.models?.length
-          ? provider.models
-          : [provider.modelId || (defaultProvider?.provider.id === provider.id ? defaultProvider.modelId : '')]
-        const models = await listModels('janus', provider.id).catch(() => [])
-        const modelIds = [...new Set([...models.map((model) => model.id), ...configuredModelIds].filter(Boolean))]
+      if (generation !== catalogRequest.current) return modelOptionsRef.current
+      const enabledProviders = providers.filter(provider => provider.enabled !== false && provider.id !== CODEX_ENGINE)
+      const buildOptions = (catalogs?: string[][]) => enabledProviders.flatMap((provider, index) => {
+        const modelIds = Array.from(new Set([
+          ...(catalogs?.[index] ?? []), ...(provider.models || []), provider.defaultModelId, provider.modelId,
+          defaultProvider?.provider.id === provider.id ? defaultProvider.modelId : undefined,
+        ].filter((value): value is string => !!value)))
         return modelIds.map((modelId) => ({
           providerId: provider.id,
           providerName: provider.name,
@@ -587,11 +617,20 @@ export function useJanusChat(): UseJanusChatRegistryReturn {
           isDefault: defaultProvider?.provider.id === provider.id && defaultProvider.modelId === modelId,
           isProviderDefault: (provider.defaultModelId || provider.modelId) === modelId,
         }))
-      }))).flat()
+      })
+      // The saved models are usable immediately, even when a provider's remote catalog is slow.
+      const saved = buildOptions()
+      modelOptionsRef.current = saved
+      setModelOptions(saved)
+      const catalogs = await Promise.all(enabledProviders.map(async provider =>
+        (await listModels('janus', provider.id).catch(() => [])).map(model => model.id)))
+      if (generation !== catalogRequest.current) return modelOptionsRef.current
+      const options = buildOptions(catalogs)
       modelOptionsRef.current = options
       setModelOptions(options)
       return options
     } catch (error) {
+      if (generation !== catalogRequest.current) return modelOptionsRef.current
       console.error('Failed to load chat model options:', error)
       modelOptionsRef.current = []
       setModelOptions([])
@@ -600,10 +639,27 @@ export function useJanusChat(): UseJanusChatRegistryReturn {
   }, [])
 
   useEffect(() => {
-    void loadConfiguredModels()
-    const refresh = () => void loadConfiguredModels()
+    let request = 0
+    const refresh = (event?: Event) => {
+      const current = ++request
+      void getSuperAgentPreference().then(selection => {
+        if (current !== request) return
+        setSuperAgentDefault(selection)
+        setSuperAgentDefaultError(undefined)
+      }, () => {
+        if (current !== request) return
+        setSuperAgentDefault(undefined)
+        setSuperAgentDefaultError(i18n.t('llm:configuration.engineUnavailable'))
+      })
+      if (!(event as CustomEvent | undefined)?.detail?.superAgent) void loadConfiguredModels()
+    }
+    refresh()
     window.addEventListener('janus:llm-config-changed', refresh)
-    return () => window.removeEventListener('janus:llm-config-changed', refresh)
+    return () => {
+      request++
+      catalogRequest.current = undefined
+      window.removeEventListener('janus:llm-config-changed', refresh)
+    }
   }, [loadConfiguredModels])
 
   useEffect(() => {
@@ -733,6 +789,8 @@ export function useJanusChat(): UseJanusChatRegistryReturn {
     if (!conversation || (!recovery && runtime?.isStreaming) || handles.active) return
     const agentMode = conversation.topic ? 'superagent' : 'ordinary'
     const islandChat = !conversation.topic && !ephemeralIdsRef.current.has(id)
+    const conversationFork = !compact && !recovery && !conversation.topic?.inspect && forkChatIntent.test(userMessage.content)
+      ? currentForkContext(userMessage.workspaceId) : undefined
     const requestMemoBinding = !window.electron.memo || compact ? undefined : boundMemo ? boundMemo.binding : memoBinding(id, userMessage.id)
     const generation = handles.generation + 1
     handles.generation = generation
@@ -775,7 +833,7 @@ export function useJanusChat(): UseJanusChatRegistryReturn {
     const seenHistory = new Set(visibleHistory.map(message => message.id))
     // Direct messages may arrive while this topic is busy; expose them on the
     // next user turn without injecting a model turn or repeating their authority.
-    if (conversation.topic) for (const sibling of conversationsRef.current.filter(c => c.topic?.direct
+    if (conversation.topic && !conversation.topic.inspect && !conversation.topic.waitFor) for (const sibling of conversationsRef.current.filter(c => c.topic?.direct
       && c.topic.rootId === conversation.topic!.rootId && c.topic.workspaceId === conversation.topic!.workspaceId)) {
       for (const message of sibling.messages) if (message.timestamp <= userMessage.timestamp && !seenHistory.has(message.id)) {
         visibleHistory.push(message); seenHistory.add(message.id)
@@ -813,7 +871,9 @@ export function useJanusChat(): UseJanusChatRegistryReturn {
         ?? options.find((option) => option.isDefault)
         ?? options[0]
       if (handles.generation !== generation) return
+      let previousCheckpoint: PersistedJanusConversation['contextCheckpoint']
       if (latest.topic && model && (latest.providerId !== model.providerId || latest.modelId !== model.modelId)) {
+        previousCheckpoint = latest.contextCheckpoint
         updateConversation(id, current => ({ ...current, ...model, contextCheckpoint: undefined,
           contextEpoch: (current.contextEpoch ?? 0) + 1, updatedAt: Date.now() }))
         setRuntime(id, current => ({ ...current, contextStatus: undefined }))
@@ -885,12 +945,15 @@ export function useJanusChat(): UseJanusChatRegistryReturn {
           projectWorkflow: conversation.topic ? userMessage.context?.projectWorkflow : undefined,
           workerBackend: conversation.topic && userMessage.context?.worker?.kind === 'backend' ? userMessage.context.worker.backend : undefined,
           agentMode,
+          inspectOnly: !!conversation.topic?.inspect,
           ...(islandChat ? { islandChat: true } : {}),
+          conversationFork,
           workspaceId: userMessage.workspaceId ?? undefined,
           conversationId: id,
           memoBinding: requestMemoBinding,
           memoMessageId: window.electron.memo && !compact ? userMessage.id : undefined,
-          contextCheckpoint: latest.contextCheckpoint,
+          contextCheckpoint: previousCheckpoint ?? latest.contextCheckpoint,
+          modelChanged: previousCheckpoint ? true : undefined,
           contextEpoch: latest.contextEpoch,
           compact,
           workspaceResources: agentResources,
@@ -922,6 +985,8 @@ export function useJanusChat(): UseJanusChatRegistryReturn {
           },
           onAgentEvent: (agentEvent) => {
             if (handles.generation !== generation) return
+            if (conversationFork && agentEvent.type === 'tool_execution_end' && agentEvent.toolName === 'conversation_fork_request')
+              refreshForkReview(conversationFork)
             handles.usingAgentEvents = true
             handles.timeline = reduceChatTimeline(handles.timeline, agentEvent)
             scheduleFlush(id)
@@ -938,7 +1003,16 @@ export function useJanusChat(): UseJanusChatRegistryReturn {
             if (agentEvent.type === 'context_state') {
               if (handles.generation !== generation) return
               setRuntime(id, current => ({ ...current, contextStatus: agentEvent.state }))
-              if (agentEvent.state.checkpoint) updateConversation(id, current => ({ ...current, contextCheckpoint: agentEvent.state.checkpoint }))
+              const checkpoint = agentEvent.state.checkpoint
+              if (checkpoint) updateConversation(id, current => {
+                // Budget updates may repeat the same checkpoint on every tool step.
+                // Avoid cloning and persisting the entire conversation archive again.
+                const saved = current.contextCheckpoint
+                if (saved && saved.prefixHash === checkpoint.prefixHash && saved.scopeKey === checkpoint.scopeKey &&
+                  saved.coveredMessages === checkpoint.coveredMessages && saved.summary === checkpoint.summary &&
+                  JSON.stringify(saved.references) === JSON.stringify(checkpoint.references)) return current
+                return { ...current, contextCheckpoint: checkpoint }
+              })
               return
             }
             if (agentEvent.type === 'note_focus') {
@@ -1243,17 +1317,16 @@ export function useJanusChat(): UseJanusChatRegistryReturn {
   const selectModel = useCallback((id: string, providerId: string, modelId: string, superAgent = false) => {
     const model = modelOptionsRef.current.find((option) =>
       option.providerId === providerId && option.modelId === modelId)
-    if (!model) return
+    if (superAgent && providerId === CODEX_ENGINE) codexModel(modelId)
+    else if (!model) return
     updateConversation(id, (conversation) => ({
       ...conversation,
-      providerId,
-      modelId,
-      ...(superAgent ? { superAgentModel: {providerId, modelId} } : {}),
+      ...(superAgent ? { superAgentModel: {providerId, modelId} } : { providerId, modelId }),
       updatedAt: Date.now(),
     }))
     const handles = getHandles(id)
     if (handles.noticeTimer !== null) window.clearTimeout(handles.noticeTimer)
-    setRuntime(id, (current) => ({ ...current, contextStatus: undefined, modelNotice: `Model switched: ${model.modelId}` }))
+    setRuntime(id, (current) => ({ ...current, contextStatus: undefined, modelNotice: i18n.t('llm:configuration.modelSwitched', { model: modelId }) }))
     handles.noticeTimer = window.setTimeout(() => {
       handles.noticeTimer = null
       setRuntime(id, (current) => ({ ...current, modelNotice: null }))
@@ -1435,6 +1508,13 @@ export function useJanusChat(): UseJanusChatRegistryReturn {
       turnStartedAt: runtime.turnStartedAt,
       turnStatus: runtime.turnStatus,
       error: runtime.error,
+      superAgentModel: conversation?.superAgentModel,
+      superAgentDefault,
+      superAgentDefaultError,
+      resetSuperAgentModel: () => {
+        updateConversation(id, current => ({ ...current, superAgentModel: undefined, updatedAt: Date.now() }))
+        setRuntime(id, current => ({ ...current, contextStatus: undefined, modelNotice: null }))
+      },
       modelOptions,
       activeModel,
       modelNotice: runtime.modelNotice,
@@ -1484,6 +1564,8 @@ export function useJanusChat(): UseJanusChatRegistryReturn {
     islandConversationId,
     loadConfiguredModels,
     modelOptions,
+    superAgentDefault,
+    superAgentDefaultError,
     renameConversation,
     resolveApproval,
     retry,
@@ -1518,7 +1600,7 @@ export function useJanusChat(): UseJanusChatRegistryReturn {
       }
       if (!workspaces.length) return null
       if (workspacesRef.current.length === 1 && (!focusedId || focusedId === workspaces[0].id)) return workspaces[0].id
-      const recent = conversationsRef.current.filter(row => row.topic?.rootId === root.id)
+      const recent = conversationsRef.current.filter(row => row.topic?.rootId === root.id && !row.topic.resolvingWorkspace)
         .flatMap(row => {
           const scoped = row.topic!.workspaceId
           if (scoped && !workspaces.some(item => item.id === scoped)) return []
@@ -1544,7 +1626,7 @@ export function useJanusChat(): UseJanusChatRegistryReturn {
         conversationId: conversation.id, eventId: message.id, text: message.content })
     },
     settings: root => {
-      const model = root.superAgentModel ?? modelOptionsRef.current.find(m => m.isDefault)
+      const model = root.superAgentModel
       return { providerId: model?.providerId, modelId: model?.modelId,
         approvalMode: runtimesRef.current[root.id]?.approvalMode ?? topicPorts.current.defaultApprovalMode }
     },
@@ -1559,9 +1641,11 @@ export function useJanusChat(): UseJanusChatRegistryReturn {
     route: async request => {
       if (!window.electron.janusChat) throw new Error('Chat storage unavailable')
       const rootId = conversationsRef.current.find(row => row.id === request.candidates[0]?.id)?.topic?.rootId
-      const selected = conversationsRef.current.find(row => row.id === rootId)?.superAgentModel
-      return window.electron.janusChat.routeTopic({ ...request, ...(request.providerId && request.modelId
-        ? {providerId:request.providerId,modelId:request.modelId} : await getSuperAgentModel(selected)) })
+      // A follow-up during startup can be classified before the active stream registers.
+      // For follow-Janus the routing handler resolves its live default in Main.
+      const pinned = conversationsRef.current.find(row => row.id === rootId)?.superAgentModel
+      const model = pinned ?? await getSuperAgentPreference()
+      return window.electron.janusChat.routeTopic({ ...request, providerId: model?.providerId, modelId: model?.modelId })
     },
     run: (conversation, message) => new Promise<void>((resolve, reject) => {
       if (getHandles(conversation.id).active || runtimesRef.current[conversation.id]?.isStreaming) {
@@ -1605,5 +1689,6 @@ export function useJanusChat(): UseJanusChatRegistryReturn {
   const attentionIds = useMemo(() => new Set(Object.keys(runtimeStates).filter(id =>
     runtimeStates[id].agent.pendingQuestions.length > 0 || runtimeStates[id].error)), [runtimeStates])
   return { islandConversationId, getController, getProjectController, bindProject, bindPanelProject, persistenceReady, streamingIds, attentionIds,
+    topicContext: id => runtimeStates[id]?.contextStatus,
     topicConversations: conversations.filter(c => c.topic), topics: topicSchedulerRef.current }
 }

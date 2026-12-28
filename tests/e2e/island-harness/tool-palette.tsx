@@ -12,6 +12,8 @@ import { RightDock } from '../../../src/renderer/src/components/right-tools/Righ
 import { ThemedTooltip } from '../../../src/renderer/src/components/ui/ThemedTooltip'
 import { useWorkspaceStore } from '../../../src/renderer/src/stores/workspace'
 import { useRightToolStore } from '../../../src/renderer/src/stores/right-tools'
+import { useGlobalToolsStore } from '../../../src/renderer/src/stores/global-tools'
+import { getLeafPanes } from '../../../src/renderer/src/lib/workspace-pane'
 import { useAppStore } from '../../../src/renderer/src/stores/app'
 import { getRightDockLayout } from '../../../src/renderer/src/components/right-tools/layout'
 import dockStyles from '../../../src/renderer/src/components/right-tools/RightDock.module.css'
@@ -139,6 +141,8 @@ Object.assign(window, { builtinExtensionFixture: {
       clis: [], layout: { mode: 'tabs', positions: [] }, createdAt: '' })),
   }),
   state: () => ({ listeners: sessionListeners.size, sessionFilters, sessionScans, continuedSessions, terminalKills, stagedPaths,
+    views: getLeafPanes(useGlobalToolsStore.getState().paneTree).flatMap(leaf =>
+      leaf.tabs.flatMap(tab => tab.type === 'extension' ? [tab.viewId] : [])),
     active: useRightToolStore.getState().activeToolId, toolActivations,
     open: useRightToolStore.getState().openToolIds, inspectorWidth: useRightToolStore.getState().inspectorWidth }),
 } })

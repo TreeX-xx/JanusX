@@ -8,7 +8,7 @@ describe('usage ledger client pagination', () => {
       .mockResolvedValueOnce({ records: [{ id: '2' }], sessions: [], throughId: 3000 })
     vi.stubGlobal('window', { electron: { system: { listUsageLedger } } })
     expect((await loadUsageLedger({ start: 1000, end: 2000 })).records).toEqual([{ id: '1' }, { id: '2' }])
-    expect(listUsageLedger.mock.calls[1][0]).toMatchObject({ offset: 2000, throughId: 3000 })
+    expect(listUsageLedger.mock.calls[1][0]).toMatchObject({ offset: 2000, throughId: 3000, deferSummary: true })
   })
   it('does not publish a partial total if a later page fails', async () => {
     const listUsageLedger = vi.fn().mockResolvedValueOnce({ records: [{ id: '1' }], sessions: [], nextOffset: 2000, throughId: 3000 }).mockResolvedValueOnce({ records: [], sessions: [], error: 'Disk unavailable' })

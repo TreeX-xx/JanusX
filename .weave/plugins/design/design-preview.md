@@ -4,7 +4,7 @@ role: requirement
 state: confirmed
 progress:
   stage: active
-  summary: "已实现设计库与独立设计的缩略图网格、封面本地缓存和旧作品补图，已验证跨会话继续编辑，其他会话联动场景仍待逐项验收。"
+  summary: "已在正式设计插件和宿主接入设计稿、AI 生图、素材库和三种新建方式。桌面实测覆盖缩略图、项目与独立文件创建、设计和交互切换、编辑、换图、批注、草稿引用、历史版本及跨会话重开。已用模拟会话验证生图请求入队和结果归档，真实模型生成与发布升级尚未验证。"
 rules:
   - workbench-splits
 sources:

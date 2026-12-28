@@ -16,7 +16,7 @@ startNativePlugin(async context => {
           if (input.operation !== 'add' && input.operation !== 'rename') throw new Error('DESIGN_INVALID_PAGE')
           return { ...await library.pages(input.source, { operation: input.operation, target: input.target, name: input.name }) }
         }
-        case 'library.create': return { ...await library.create(input.parent, input.name) }
+        case 'library.create': return { ...await library.create(input.parent, input.name, input.starter) }
         case 'library.register': return { ...await library.register(input.folder, input.original ?? undefined) }
         case 'library.resolve': return { ...await library.resolve(input.source) }
         case 'library.remove': await library.remove(input.source); return null

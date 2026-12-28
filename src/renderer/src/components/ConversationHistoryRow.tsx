@@ -12,6 +12,7 @@ import { HistoryItemText } from './chat/HistoryItemText'
 import { DisclosureState, useHistoryDisclosure } from './chat/VirtualHistory'
 import { ConversationPrompt } from './ConversationPrompt'
 import { TerminalPresetIcon } from './ui/TerminalPresetIcon'
+import { ConversationMessageActions } from './ConversationMessageActions'
 import turnStyles from './AgentSessionPane.module.css'
 import styles from './ConversationHistoryBrowser.module.css'
 
@@ -68,8 +69,8 @@ function HistoryActivity({ row, openFile, ...context }: ReaderContext & { row: H
   </details>
 }
 
-export function ConversationHistoryRow({ row, engine, openFile, children, ...context }: ReaderContext & {
-  row: HistoryRow; engine: ConversationEngine; openFile(path: string): void; children?: ReactNode
+export function ConversationHistoryRow({ row, engine, openFile, children, forkable = true, ...context }: ReaderContext & {
+  row: HistoryRow; engine: ConversationEngine; openFile(path: string): void; children?: ReactNode; forkable?: boolean
 }) {
   const { t } = useTranslation('terminal')
   const item = row.items[0]
@@ -85,6 +86,7 @@ export function ConversationHistoryRow({ row, engine, openFile, children, ...con
   else if (reply) content = <div className={turnStyles.answer}>
     <div className={turnStyles.answerIdentity}><TerminalPresetIcon preset={engine} style={{ width: 14, height: 14 }} /><span>{t(`provider.${engine}`)}</span></div>
     <HistoryMessageText item={item} {...context} />
+    <ConversationMessageActions item={item} forkable={forkable} />
   </div>
   else if (item.type === 'error' || item.type === 'turnError') content = <div className={styles.failure}>
     <strong>{t('conversation.notice.failure')}</strong><HistoryMessageText item={item} {...context} />

@@ -12,6 +12,9 @@ if (process.platform === 'win32') {
   const temp = realpathSync.native(tmpdir())
   process.env.TEMP = temp
   process.env.TMP = temp
+} else if (process.platform === 'darwin') {
+  // macOS aliases /var to /private/var. Match the canonical roots used for workspace and Worker identity.
+  process.env.TMPDIR = realpathSync.native(tmpdir())
 }
 
 // Keep CI's memory use bounded; serialization alone does not fix native watchers.

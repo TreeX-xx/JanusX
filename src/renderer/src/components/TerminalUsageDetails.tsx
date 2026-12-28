@@ -3,6 +3,8 @@ import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { useI18n } from '@/i18n/useI18n'
 import type { Terminal } from '@/types'
+import { useConversationPreferences } from '@/stores/conversation-preferences'
+import type { OutputSpeedReading } from '../../../shared/ipc/terminal'
 import { resolveContextWindows } from '@/lib/runtime-telemetry'
 import { contextPercentLabel, contextRatio, modelLabel, providerLabel, useContextRatioColor } from '@/lib/terminal-labels'
 import { getTerminalStatusVisual } from '@/lib/terminal-sidebar-visual'
@@ -143,11 +145,59 @@ function TerminalContextFacts({ terminal, moreOnly = false }: { terminal: Termin
   )
 }
 
-/**
- * 用量悬浮提示：与底部抽屉卡片同一份数据（五项统计 + 上下文明细 + 运行
- * 时间），悬浮即可看全，不必打开抽屉。
- */
-function TerminalContextDetails({ terminal }: { terminal: Terminal }) {
+function useOutputSpeed(terminal: Terminal) {
+  const enabled = useConversationPreferences(s => s.showOutputSpeed)
+  const id = enabled && terminal.exitCode === undefined && (terminal.preset === 'codex' || terminal.preset === 'claude')
+    ? terminal.id : undefined
+  const [sample, setSample] = useState<{ id: string; speed: OutputSpeedReading }>()
+  useLayoutEffect(() => {
+    if (!id || !window.electron.terminal.onOutputSpeed) return
+    let off: (() => void) | undefined
+    const subscribe = () => {
+      off?.()
+      if (document.hidden) setSample(undefined)
+      off = document.hidden ? undefined : window.electron.terminal.onOutputSpeed?.(setSample, id)
+    }
+    subscribe()
+    document.addEventListener('visibilitychange', subscribe)
+    return () => {
+      document.removeEventListener('visibilitychange', subscribe)
+      off?.()
+      setSample(undefined)
+    }
+  }, [id])
+  if (!id || sample?.id !== id) return
+  if (terminal.status === 'needs-input' || terminal.status === 'needs-approval' || terminal.status === 'error' || terminal.status === 'degraded') {
+    return { ...sample.speed, live: undefined, recent: false }
+  }
+  return sample.speed
+}
+
+const speedText = (value: number) => `≈${value.toFixed(1)} tok/s`
+
+function OutputSpeedLabel({ rate }: { rate?: number }) {
+  const reduced = useReducedMotion()
+  const [last, setLast] = useState(rate)
+  if (rate !== undefined && last !== rate) setLast(rate)
+  if (last === undefined || (rate === undefined && reduced)) return null
+  return <span className={styles.speed} data-output-speed="" data-idle={rate === undefined}
+    onAnimationEnd={() => { if (rate === undefined) setLast(undefined) }}>{speedText(last)}</span>
+}
+
+function OutputSpeedDetails({ speed }: { speed: OutputSpeedReading }) {
+  const { t } = useI18n('terminal')
+  const rows = (['live', 'current', 'previous'] as const).filter(key => speed[key] !== undefined)
+  if (!rows.length) return null
+  return <div className="grid gap-0.5 border-t pt-1.5" style={{ borderColor: 'var(--shell-border-soft)' }}>
+    <span className="text-[10px] text-[var(--shell-muted)]">{t('terminal:context.speed.title')}</span>
+    {rows.map(key => <span key={key} className="flex items-baseline justify-between gap-4">
+      <span className="text-[10px] text-[var(--shell-muted)]">{t(`terminal:context.speed.${key}`)}</span>
+      <span className="text-[var(--shell-text)]">{speedText(speed[key]!)}</span>
+    </span>)}
+  </div>
+}
+
+function TerminalContextDetails({ terminal, speed }: { terminal: Terminal; speed?: OutputSpeedReading }) {
   const { t } = useI18n('terminal')
   return <div className="grid min-w-0 gap-1.5">
     <header className="flex items-baseline justify-between gap-3">
@@ -157,6 +207,7 @@ function TerminalContextDetails({ terminal }: { terminal: Terminal }) {
       <span className="shrink-0 text-[10px] text-[var(--shell-muted)]">{t('terminal:context.row.runtime')} {formatRuntimeDuration(terminal)}</span>
     </header>
     <TerminalContextFacts terminal={terminal} />
+    {speed && <OutputSpeedDetails speed={speed} />}
     <span className="border-t pt-1.5" style={{ borderColor: 'var(--shell-border-soft)' }}>
       <TerminalUsageStats terminal={terminal} layout="rows" />
     </span>
@@ -190,15 +241,18 @@ function useContextProgress(target: number) {
   return progress
 }
 
-/** Footer context ring — see weave:workspace-projects-monitor */
+/** Footer context ring and visible output speed — see weave:terminal-usage-footer */
 export function TerminalContextIndicator({ terminal }: { terminal: Terminal }) {
   const { t } = useI18n('terminal')
+  const speed = useOutputSpeed(terminal)
+  const rate = speed?.recent ? speed.previous : speed?.live
   const popover = useFooterUsagePopover()
   const ratio = contextRatio(terminal)
   const progress = useContextProgress(ratio ?? 0)
   const color = useContextRatioColor(ratio)
   return <FooterUsagePopover state={popover} kind="context" label={`${t('terminal:context.row.context')} · ${contextPercentLabel(terminal)}`}
     trigger={<>
+      {speed && <OutputSpeedLabel key={terminal.id} rate={rate} />}
       <svg className={styles.ring} width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"
         style={{ color: ratio !== undefined && ratio <= 0.7 ? 'var(--shell-muted)' : color }}>
         <circle className={styles.ringTrack} cx="10" cy="10" r="7" />
@@ -208,7 +262,7 @@ export function TerminalContextIndicator({ terminal }: { terminal: Terminal }) {
       <span className={styles.contextLabel}>{t('terminal:context.row.context')}</span>
       <span className={styles.percent} data-context-percent="">{ratio === undefined ? '–' : `${(progress * 100).toFixed(1)}%`}</span>
     </>}>
-    <TerminalContextDetails terminal={terminal} />
+    <TerminalContextDetails terminal={terminal} speed={speed} />
   </FooterUsagePopover>
 }
 

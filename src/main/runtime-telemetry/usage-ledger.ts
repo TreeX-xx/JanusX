@@ -1,5 +1,5 @@
 // native-session accounting — see weave:terminal-usage-single-source
-import { DatabaseSync } from 'node:sqlite'
+import { DatabaseSync, type StatementSync } from 'node:sqlite'
 import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import type { PricingEvidence, UsageEvent, UsageLedgerPage, UsageLedgerQuery, UsageObservation, UsageRecord, UsageSessionStatus, UsageTokens, UsageSourceCheckpoint } from '../../shared/usage'
@@ -24,6 +24,7 @@ interface SessionState extends UsageSessionStatus {
   claudePricingReplaySize?: number
   codexCacheWrites?: true
   codexEventModels?: true
+  codexServiceTiers?: true
   codexPricingSize?: number
   counters?: UsageTokens
   model?: string
@@ -53,10 +54,11 @@ function repairClaudeBooking(database: DatabaseSync, key: string, identity: stri
 }
 
 /** Scan disjoint cumulative intervals in booking order. Keep the original booking id and timestamp. */
-function reconcileSamplePricing(database: DatabaseSync, engine: string, key: string, evidence: PricingEvidence[]) {
+function reconcileSamplePricing(database: DatabaseSync, engine: string, key: string, evidence: PricingEvidence[], upgradeTiers: boolean, since = -Infinity) {
   if (!evidence.length) return
   const samples = database.prepare(`SELECT id,data FROM records WHERE engine=? AND json_extract(data,'$.sessionId')=?
-    AND json_extract(data,'$.intervalStart') IS NOT NULL AND json_extract(data,'$.pricingRequests') IS NULL ORDER BY at,id`).all(engine, key) as Array<{ id: number; data: string }>
+    AND at>? AND json_extract(data,'$.intervalStart') IS NOT NULL AND (? OR json_extract(data,'$.pricingRequests') IS NULL)
+    ORDER BY at,id`).all(engine, key, since, Number(upgradeTiers)) as Array<{ id: number; data: string }>
   const update = database.prepare('UPDATE records SET data=? WHERE id=?')
   let cursor = 0
   for (const row of samples) {
@@ -68,6 +70,11 @@ function reconcileSamplePricing(database: DatabaseSync, engine: string, key: str
     const requests = evidence.slice(start, cursor).flatMap(e => e.request ? [e.request] : [])
     if (requests.length !== cursor - start || requests.some(r => sample.model && r.model !== sample.model)) continue
     if (!FIELDS.every(k => requests.reduce((sum, r) => sum + (r[k] ?? 0), 0) === (sample[k] ?? 0))) continue
+    if (sample.pricingRequests) {
+      const prior = sample.pricingRequests
+      if (prior.length !== requests.length || !requests.some(r => r.serviceTier)
+        || prior.some((r, i) => r.model !== requests[i].model || !sameTokens(r, requests[i]) || r.serviceTier)) continue
+    }
     sample.pricingRequests = requests
     if (requests.every(r => r.model === requests[0].model)) sample.model = requests[0].model
     update.run(JSON.stringify(sample), row.id)
@@ -149,9 +156,10 @@ export class UsageLedger {
       if (previous && observation.collectedAt < previous.updatedAt) { database.exec('COMMIT'); return }
       const state: SessionState = previous ?? { engine: observation.engine, sessionId: key, coverageStart: observation.collectedAt, updatedAt: observation.collectedAt }
       const insertRecord = database.prepare('INSERT INTO records(engine, at, data) VALUES (?, ?, ?)')
-      const append = (tokens: UsageTokens, at: number, timeBasis: 'event' | 'sample', model?: string, intervalStart?: number, eventId?: string) => {
+      const append = (tokens: UsageTokens, at: number, timeBasis: 'event' | 'sample', model?: string, intervalStart?: number, event?: UsageEvent) => {
         if (tokens.totalTokens === 0) return
-        const record: UsageRecord = { ...tokens, id: '', engine: observation.engine, sessionId: key, at, timeBasis, model, intervalStart, eventId }
+        const record: UsageRecord = { ...tokens, id: '', engine: observation.engine, sessionId: key, at, timeBasis, model, intervalStart,
+          eventId: event?.id, serviceTier: event?.serviceTier, fastAtStandardRate: event?.fastAtStandardRate }
         insertRecord.run(record.engine, at, JSON.stringify(record))
       }
       // Only the full owning transcript can release a Claude quarantine.
@@ -188,6 +196,9 @@ export class UsageLedger {
       if (!observation.issue && observation.mode === 'events') {
         const findIdentity = database.prepare('SELECT tokens FROM identities WHERE key=?')
         const insertIdentity = database.prepare('INSERT INTO identities(key, tokens) VALUES (?, ?)')
+        // A cold tier migration may visit thousands of existing events in one file.
+        let matchBooking: StatementSync | undefined
+        let updateBooking: StatementSync | undefined
         for (const event of observation.events ?? []) {
           if (!event.id || !validTokens(event)) { state.issue = 'invalid-event'; continue }
           const identity = JSON.stringify([observation.engine, observation.namespace, event.id])
@@ -230,8 +241,9 @@ export class UsageLedger {
                   .all(event.at, key, event.id, oldTokens.inputTokens, oldTokens.outputTokens,
                     oldTokens.cacheReadTokens ?? null, oldTokens.totalTokens) as Array<{ id: number }> : []
                 const model = candidates.length === 1 && candidates[0].id === row.id && booked.timeBasis === 'event' && event.at !== undefined
-                  && (!booked.eventId || booked.eventId === event.id) && !booked.model && event.model
-                  ? { model: event.model, eventId: event.id } : {}
+                  && (!booked.eventId || booked.eventId === event.id) && (!booked.model || booked.model === event.model) && event.model
+                  ? { model: event.model, eventId: event.id, serviceTier: booked.serviceTier ?? event.serviceTier,
+                    fastAtStandardRate: booked.serviceTier ? booked.fastAtStandardRate : event.fastAtStandardRate } : {}
                 database.prepare('UPDATE records SET data=? WHERE id=?')
                   .run(JSON.stringify({ ...booked, ...tokens, ...model }), row.id)
                 database.prepare('UPDATE identities SET tokens=? WHERE key=?').run(JSON.stringify(tokens), identity)
@@ -240,18 +252,21 @@ export class UsageLedger {
             if (sameTokens(oldTokens, tokens) && (event.model || tokens.cacheWrite1hTokens !== undefined) && event.at !== undefined && event.totalTokens > 0) {
               // Legacy records lack an event-to-record link. Only enrich one
               // unambiguous exact-time/count match, never a latest-model guess.
-              const rows = database.prepare(`SELECT id,data FROM records WHERE engine=? AND at=?
+              matchBooking ??= database.prepare(`SELECT id,data FROM records WHERE engine=? AND at=?
                 AND json_extract(data,'$.sessionId')=? AND json_extract(data,'$.timeBasis')='event'
                 AND (json_extract(data,'$.eventId') IS NULL OR json_extract(data,'$.eventId')=?)
                 AND json_extract(data,'$.inputTokens')=? AND json_extract(data,'$.outputTokens')=?
                 AND json_extract(data,'$.cacheReadTokens') IS ? AND json_extract(data,'$.cacheWriteTokens') IS ?
                 AND json_extract(data,'$.totalTokens')=? LIMIT 2`)
-                .all(observation.engine, event.at, key, event.id, tokens.inputTokens, tokens.outputTokens,
+              const rows = matchBooking.all(observation.engine, event.at, key, event.id, tokens.inputTokens, tokens.outputTokens,
                   tokens.cacheReadTokens ?? null, tokens.cacheWriteTokens ?? null, tokens.totalTokens) as Array<{ id: number; data: string }>
               if (rows.length === 1) {
                 const booked = JSON.parse(rows[0].data) as UsageRecord
-                if ((!booked.model && event.model) || (booked.cacheWrite1hTokens === undefined && tokens.cacheWrite1hTokens !== undefined)) {
-                  database.prepare('UPDATE records SET data=? WHERE id=?').run(JSON.stringify({ ...booked, model: booked.model ?? event.model,
+                const addTier = !booked.serviceTier && event.serviceTier && (!booked.model || booked.model === event.model)
+                if (addTier || (!booked.model && event.model) || (booked.cacheWrite1hTokens === undefined && tokens.cacheWrite1hTokens !== undefined)) {
+                  updateBooking ??= database.prepare('UPDATE records SET data=? WHERE id=?')
+                  updateBooking.run(JSON.stringify({ ...booked, model: booked.model ?? event.model,
+                    ...(addTier && { serviceTier: event.serviceTier, fastAtStandardRate: event.fastAtStandardRate }),
                     cacheWrite1hTokens: booked.cacheWrite1hTokens ?? tokens.cacheWrite1hTokens, eventId: event.id }), rows[0].id)
                 }
               }
@@ -262,7 +277,7 @@ export class UsageLedger {
           const exact = event.at !== undefined && Number.isFinite(event.at) && event.at > 0 && event.at <= observation.collectedAt
           const at = exact ? event.at! : observation.collectedAt
           state.coverageStart = Math.min(state.coverageStart, at)
-          append(tokens, at, exact ? 'event' : 'sample', event.model, undefined, event.id)
+          append(tokens, at, exact ? 'event' : 'sample', event.model, undefined, event)
         }
         // Complete-byte cursor lets the corpus scanner skip unchanged files.
         if (observation.sourceSize !== undefined) state.sourceSize = observation.sourceSize
@@ -299,10 +314,20 @@ export class UsageLedger {
       }
       if (observation.engine === 'codex' && !state.issue) state.codexCacheWrites = true
       if (lockedMode === 'cumulative' && !state.issue && observation.pricingEvidence) {
-        reconcileSamplePricing(database, observation.engine, key, observation.pricingEvidence)
-        if (observation.engine === 'codex') state.codexPricingSize = observation.sourceSize
+        const fullReplay = observation.pricingSince === undefined
+        if (fullReplay || observation.pricingSince === state.updatedAt) {
+          reconcileSamplePricing(database, observation.engine, key, observation.pricingEvidence,
+            fullReplay && observation.engine === 'codex' && !state.codexServiceTiers, observation.pricingSince)
+        }
+        if (observation.engine === 'codex' && fullReplay) {
+          state.codexPricingSize = observation.sourceSize
+          state.codexServiceTiers = true
+        }
       }
-      if (observation.engine === 'codex' && observation.mode === 'events' && !state.issue) state.codexEventModels = true
+      if (observation.engine === 'codex' && observation.mode === 'events' && !state.issue) {
+        state.codexEventModels = true
+        state.codexServiceTiers = true
+      }
       if (pausedClaude && (!repairedClaude || state.issue)) {
         database.exec('ROLLBACK TO claude_replay')
         rememberPausedReplay()
@@ -346,15 +371,21 @@ export class UsageLedger {
       const throughId = query.throughId ?? Number((database.prepare('SELECT COALESCE(MAX(id),0) AS id FROM records').get() as { id: number }).id)
       if (!Number.isSafeInteger(throughId) || throughId < 0) throw new Error('Invalid usage cursor')
       const dailyTotals = query.groupBy === 'local-day' ? this.dailyTotals(database, query, throughId) : undefined
-      const rows = dailyTotals ? [] : database.prepare('SELECT id, data FROM records WHERE at>=? AND at<=? AND id<=? AND (? IS NULL OR engine=?) ORDER BY at,id LIMIT ? OFFSET ?')
-        .all(query.start, query.end, throughId, query.engine ?? null, query.engine ?? null, limit + 1, offset) as Array<{ id: number; data: string }>
+      const filter = query.engine ? 'AND engine=?' : ''
+      const rows = dailyTotals ? [] : database.prepare(`SELECT id, data FROM records WHERE at>=? AND at<=? AND id<=? ${filter} ORDER BY at,id LIMIT ? OFFSET ?`)
+        .all(query.start, query.end, throughId, ...(query.engine ? [query.engine] : []), limit + 1, offset) as Array<{ id: number; data: string }>
+      const records = rows.slice(0, limit).map(row => ({ ...JSON.parse(row.data) as UsageRecord, id: String(row.id) }))
+      if (query.deferSummary && rows.length > limit) {
+        database.exec('COMMIT')
+        return { records, sessions: [], throughId, nextOffset: offset + limit }
+      }
       const statusFilter = "json_extract(data,'$.coverageStart')<=? AND (? IS NULL OR json_extract(data,'$.engine')=?)"
       const scope = [query.end, query.engine ?? null, query.engine ?? null]
       const summary = database.prepare(`SELECT MIN(json_extract(data,'$.coverageStart')) AS coverageStart, MAX(json_extract(data,'$.issue') IS NOT NULL) AS hasIssues FROM sessions WHERE ${statusFilter}`).get(...scope) as { coverageStart: number | null; hasIssues: number | null }
       const sessions = (database.prepare(`SELECT data FROM sessions WHERE ${statusFilter} ORDER BY key LIMIT 2000`).all(...scope) as Array<{ data: string }>).map(row => JSON.parse(row.data) as UsageSessionStatus)
         .map(({ engine, sessionId, coverageStart, updatedAt, issue }) => ({ engine, sessionId, coverageStart, updatedAt, issue }))
       database.exec('COMMIT')
-      return { ...(dailyTotals && { dailyTotals }), records: rows.slice(0, limit).map(row => ({ ...JSON.parse(row.data) as UsageRecord, id: String(row.id) })), sessions, coverageStart: summary.coverageStart ?? undefined, hasIssues: Boolean(summary.hasIssues), throughId, nextOffset: rows.length > limit ? offset + limit : undefined }
+      return { ...(dailyTotals && { dailyTotals }), records, sessions, coverageStart: summary.coverageStart ?? undefined, hasIssues: Boolean(summary.hasIssues), throughId, nextOffset: rows.length > limit ? offset + limit : undefined }
     } catch (error) {
       try { database.exec('ROLLBACK') } catch { /* transaction may not have started */ }
       throw error
@@ -379,12 +410,12 @@ export class UsageLedger {
     const database = this.open()
     const row = database.prepare('SELECT data FROM sessions WHERE key=?').get(JSON.stringify([engine, namespace, sessionId])) as { data: string } | undefined
     if (!row) return undefined
-    const { counters, mode, sourceSize, codexCacheWrites, codexEventModels, codexPricingSize, claudePricingReplaySize } = JSON.parse(row.data) as SessionState
+    const { counters, mode, sourceSize, codexCacheWrites, codexEventModels, codexPricingSize, codexServiceTiers, claudePricingReplaySize } = JSON.parse(row.data) as SessionState
     const lockedMode = mode ?? (counters ? 'cumulative' : 'events')
     // Old Claude cursors predate completed-response accounting.
     if (engine === 'claude' && lockedMode === 'events') return { mode: lockedMode, sourceSize: claudePricingReplaySize }
     if (engine === 'codex' && lockedMode === 'cumulative' && codexPricingSize !== sourceSize) return { mode: lockedMode }
-    const needsReplay = engine === 'codex' && (!codexCacheWrites || (lockedMode === 'events' && !codexEventModels))
+    const needsReplay = engine === 'codex' && (!codexCacheWrites || !codexServiceTiers || (lockedMode === 'events' && !codexEventModels))
     return { mode: lockedMode, sourceSize: needsReplay ? undefined : sourceSize }
   }
 }

@@ -26,6 +26,23 @@ const now = () => new Date().toISOString()
 const claude = (id: string, input: number, extra: object = {}) => ({ timestamp: now(), sessionId: 's1', message: { id, role: 'assistant', stop_reason: 'end_turn', model: 'm', usage: { input_tokens: input, output_tokens: 0, cache_read_input_tokens: 0 } }, ...extra })
 
 describe('native session source accounting', () => {
+  it('respects served tier, promotion boundaries, missing settings and fork ownership', () => {
+    const settings = (ordinal: number, service_tier?: string) => ({ type: 'event_msg', ordinal, payload: {
+      type: 'thread_settings_applied', thread_settings: { model: 'gpt-6.3-astra', service_tier },
+    } })
+    const event = (ordinal: number, service_tier?: string) => ({
+      type: 'event_msg', ordinal, timestamp: Date.UTC(2027, 0, 1, 8) + ordinal - 7,
+      payload: { type: 'token_count', rate_limits: { plan_type: 'business' }, info: {
+        service_tier, total_token_usage: { input_tokens: ordinal, cached_input_tokens: 0, output_tokens: 0, total_tokens: ordinal },
+      } },
+    })
+    const events = collectCodexEvents('/native', 's', [
+      { type: 'session_meta', payload: { subagent_history_start_ordinal: 3 } },
+      settings(1, 'priority'), event(2), event(3), settings(4, 'fast'), event(5, 'default'), event(6), event(7), settings(8), event(9),
+    ], Date.UTC(2027, 0, 2)).events!
+    expect(events.map(e => e.serviceTier)).toEqual([undefined, 'default', 'fast', 'fast', undefined])
+    expect(events.map(e => e.fastAtStandardRate)).toEqual([undefined, undefined, true, undefined, undefined])
+  })
   it('attributes Codex requests to their preceding turn model, including switches and missing contexts', () => {
     const event = (ordinal: number) => ({ type: 'event_msg', ordinal, timestamp: '2026-10-14T06:00:00Z', payload: {
       type: 'token_count', info: { total_token_usage: { input_tokens: ordinal * 10, cached_input_tokens: 0, output_tokens: 0, total_tokens: ordinal * 10 } },
@@ -38,6 +55,37 @@ describe('native session source accounting', () => {
     expect(observation.issue).toBeUndefined()
     expect(observation.events?.map(event => event.model)).toEqual([undefined, 'model-a', 'model-b', undefined])
     expect(observation.events?.map(event => event.totalTokens)).toEqual([10, 10, 10, 10])
+  })
+  it('prices a live Fast interval immediately without marking historical migration complete', async () => {
+    const home = join(context.homeDir, '.codex')
+    const directory = join(home, 'sessions')
+    await mkdir(directory, { recursive: true })
+    const sessionId = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'
+    const path = join(directory, `rollout-${sessionId}.jsonl`)
+    const ledger = createLedger(() => join(context.homeDir, 'usage.sqlite'))
+    const at = Date.now() - 3000
+    const tokens = (n: number) => ({ input_tokens: n, output_tokens: 0, cached_input_tokens: 0, total_tokens: n })
+    const count = (n: number) => ({ type: 'event_msg', timestamp: new Date(at + n * 1000).toISOString(),
+      payload: { type: 'token_count', info: { last_token_usage: tokens(10), total_token_usage: tokens(10 * n) } } })
+    const collect = async () => {
+      const snapshot = await getRuntimeTelemetrySnapshot({ preset: 'codex', cwd: 'C:/repo', sessionId },
+        (engine, namespace, id) => ledger.sourceCheckpoint(engine, namespace, id))
+      return snapshot!.usageObservation!
+    }
+    await writeFile(path, [
+      { type: 'session_meta', payload: { id: sessionId, cwd: 'C:/repo' } },
+      { type: 'event_msg', payload: { type: 'thread_settings_applied', thread_settings: { model: 'gpt-6.3-astra', service_tier: 'priority' } } },
+      count(1),
+    ].map(row => JSON.stringify(row)).join('\n') + '\n')
+    ledger.record({ ...await collect(), collectedAt: at + 1500 })
+    await appendFile(path, JSON.stringify(count(2)) + '\n')
+    const next = await collect()
+    expect(next.pricingEvidence).toHaveLength(1)
+    ledger.record(next)
+    expect(ledger.list({ start: at, end: Date.now() }).records).toMatchObject([
+      { totalTokens: 10, pricingRequests: [{ serviceTier: 'fast', totalTokens: 10 }] },
+    ])
+    expect(ledger.sessionState('codex', home, sessionId)?.sourceSize).toBeUndefined()
   })
   it('counts Codex growth with unchanged mtime and rejects rewritten prefixes', async () => {
     const directory = join(context.homeDir, '.codex', 'sessions', '2026', '10', '13')

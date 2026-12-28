@@ -40,7 +40,8 @@ test('Island starts the shared workspace in the light theme without starting wor
   let startup = ''
   try {
     application = await electron.launch({ args: [resolve(process.env.JANUS_DESKTOP_ENTRY ?? '.'), `--user-data-dir=${join(cli.root, 'profile')}`],
-      env: { ...cli.env, NODE_ENV: 'production', ELECTRON_RENDERER_URL: '', JANUSX_KNOWLEDGE_ROOT: join(cli.root, 'knowledge') } })
+      env: { ...cli.env, JANUSX_LOCAL_PLUGIN_DIRECTORY: process.env.JANUSX_LOCAL_PLUGIN_DIRECTORY,
+        NODE_ENV: 'production', ELECTRON_RENDERER_URL: '', JANUSX_KNOWLEDGE_ROOT: join(cli.root, 'knowledge') } })
     releaseDesktopPipes(application)
     application.process().stderr?.on('data', data => { startup = (startup + data.toString()).slice(-12000) })
     application.process().stdout?.on('data', data => { startup = (startup + data.toString()).slice(-12000) })
@@ -120,9 +121,14 @@ test('Island starts the shared workspace in the light theme without starting wor
     const tools = page.locator('[data-pane-region="tools"]')
     const launcher = page.getByRole('button', { name: 'Choose a tool to open', exact: true })
     await openToolTab(page, 'Open the workspace browser')
-    // The isolated official SuperAgent package has no bundled Design plugin.
-    // The built-in Git tab and browser exercise the same multi-tab strip.
-    const secondary = process.env.JANUSX_LOCAL_PLUGIN_DIRECTORY ? 'Git' : 'Design'
+    // Isolated profiles can install SuperAgent without the optional Design plugin.
+    // Exercise the existing Git tab in that profile, retaining the three-tab checks.
+    const secondary = await page.evaluate(async () => {
+      const result = await window.electron.plugins.request({ type: 'list' })
+      if (!result.ok) throw new Error(result.code)
+      const { plugins } = result.data as import('../../src/shared/ipc/plugins').PluginHostSnapshot
+      return plugins.some(plugin => plugin.manifest.id === 'official.design' && plugin.enabled) ? 'Design' : 'Git'
+    })
     if (secondary === 'Design') await openToolTab(page, secondary)
     const strip = tools.locator('[data-tab-strip]')
     const divider = page.getByRole('separator', { name: 'Resize project and tools' })
@@ -198,6 +204,7 @@ const releaseSteps = [
     command: 'cat hero.css index.html', dependencies: ['hero', 'image'] },
 ]
 
+const adviceDraft = '建议确认是否按 375 像素检查。'
 const verificationAnswer = '宽度 390 像素时也要检查标题左对齐。'
 const reviewSteps = [
   { key: 'left', title: '方案 A', goal: '提出纯文字的排版。', summary: '仅保留标题正文。', command: 'cat baseline.txt', dependencies: [] },
@@ -205,7 +212,7 @@ const reviewSteps = [
   { ...releaseSteps[0], dependencies: ['left', 'right'] },
   { ...releaseSteps[2], command: 'cat hero.css', summary: '窄屏标题已复核。', dependencies: ['hero'] },
 ]
-function nativeRelease(withQuestion = false, saved = false) {
+function nativeRelease(withQuestion = false, saved = false, proposal = false) {
   const started = new Set<string>()
   const steps = (saved ? reviewSteps : releaseSteps).map(row => {
     let resume!: () => void
@@ -213,7 +220,7 @@ function nativeRelease(withQuestion = false, saved = false) {
     return { ...row, wait, resume, reportId: randomUUID() }
   })
   return {
-    started, steps, withQuestion,
+    started, steps, withQuestion, proposal,
     nodes: steps.map(({ key, title, goal, dependencies }) => ({
       key, title, label: title, goal, dependencies, role: key === 'review' ? 'test' as const
         : ['left', 'right'].includes(key) ? 'other' as const : 'develop' as const, workerBackend: 'codex' as const,
@@ -373,8 +380,24 @@ async function verifyRelease(page: Page, workspaceId: string, repo: string, rele
   await draft.press('Escape')
   await expect(standby).toBeVisible()
   await expect(brief).toHaveText('先确定标题和首图的调整方案，确认后再开始。')
-  await draft.fill('首页标题左对齐，优化首图加载。两项并行修改，最后一起验收。')
+  await draft.fill(release.proposal ? '首页标题左对齐，优化首图加载。先给分工建议，先不执行。'
+    : '首页标题左对齐，优化首图加载。两项并行修改，最后一起验收。')
   await draft.press('Enter')
+  if (release.proposal) {
+    const card = surface.locator('[data-parallel-activity]')
+    await expect(card).toHaveAttribute('data-parallel-activity', 'proposed', { timeout: 15000 })
+    await card.locator('summary').click()
+    await expect(card).toContainText('hero.css')
+    await expect(card).toContainText('index.html')
+    await expect(card).toContainText('等待 hero, image')
+    expect(release.started.size).toBe(0)
+    expect(await page.evaluate(async id => (await window.electron.superAgent.snapshot(id)).works.length, workspaceId)).toBe(0)
+    await capture('review-split')
+    await card.getByRole('button', { name: '采用分工并执行' }).click()
+    await expect(card).toHaveAttribute('data-parallel-activity', 'done', { timeout: 15000 })
+    await card.getByRole('button', { name: '收起记录' }).click()
+    await expect(card).toHaveCount(0)
+  }
   const board = surface.locator('[data-superagent-board][data-board-open=true]')
   await expect(board.locator('[data-board-key]:visible')).toHaveCount(3, { timeout: 20_000 })
   await expect(board.locator('nav')).toHaveCount(0)
@@ -422,6 +445,13 @@ async function verifyRelease(page: Page, workspaceId: string, repo: string, rele
     await expect.poll(() => page.evaluate(async ({ workspaceId, workId }) =>
       (await window.electron.superAgent.workers(workspaceId)).find(worker => worker.workId === workId)?.phase,
     { workspaceId, workId }), { timeout: 15000 }).toBe('idle')
+    const advice = question.locator('[data-advice="question"]')
+    await expect(advice).toContainText(adviceDraft, { timeout: 15_000 })
+    await expect(question.getByRole('textbox')).toHaveValue('')
+    await advice.getByRole('button', { name: '填入建议' }).click()
+    await expect(question.getByRole('textbox')).toHaveValue(adviceDraft)
+    expect((await page.evaluate(scope => window.electron.superAgent.snapshot(scope), workspaceId))
+      .works.find(work => work.id === workId)?.questionResponses ?? []).toHaveLength(0)
     const target = question.getByRole('checkbox', { name: /同步给验收.*发布前验收/ })
     await expect(target).not.toBeChecked()
     await question.getByRole('textbox').fill(verificationAnswer)
@@ -483,8 +513,8 @@ async function verifyRelease(page: Page, workspaceId: string, repo: string, rele
   await expect(draft).toHaveText('窄屏也要能看清主峰。')
   const transcript = surface.locator('[data-superagent-view="conversation"]')
   await expect(transcript.locator('[data-worker-report]:visible')).toHaveCount(3)
-  await expect(transcript.locator('.conversation-work-toggle:visible').filter({ hasText: '任务编排' })).toHaveCount(1)
-  await expect(transcript.locator('.conversation-work-toggle:visible')).not.toContainText(['environmentSelection'])
+  await expect(transcript.locator('.conversation-work-toggle:visible').filter({ hasText: release.proposal ? '并行工作' : '任务编排' })).toHaveCount(1)
+  await expect(transcript.locator('.conversation-work-toggle:visible')).not.toContainText([release.proposal ? 'writePaths' : 'environmentSelection'])
   expect(await transcript.locator('[data-worker-report]').evaluateAll(cards => cards.every(card => card.clientHeight < 110))).toBe(true)
   await capture('chat')
   await surface.getByRole('button', { name: '返回工作区', exact: true }).click()
@@ -500,10 +530,14 @@ async function verifyRelease(page: Page, workspaceId: string, repo: string, rele
 }
 
 const desktopCases = {
+  projects: 'one global request previews two projects and releases the second native worker only with versioned evidence',
   navigation: 'ordinary chat recalls, continues and stops work; app quit restores history without executing until explicitly continued',
   budget: 'context budget routes long originals once and preserves continuation, stop and restart',
+  proposal: 'reviewed split waits for approval, runs parallel Workers and verifies both edits',
   release: 'native board runs two parallel Workers and waits for both before verification',
   handoff: 'native board resumes a finished question turn and shares its original answer with verification',
+  adviceFailure: 'failure advice explains an explicit failure without retrying',
+  adviceGap: 'gap advice explains a missing deliverable without dispatching a repair',
   library: 'native named workflow keeps its decision and answer through deletion, repair and verification',
   settings: 'chat changes shared capacity and Worker defaults, then isolates a task and its next turn',
 }
@@ -511,13 +545,20 @@ const desktopCases = {
 for (const [scenario, title] of Object.entries(desktopCases)) test(title, async () => {
   const checkNavigation = scenario === 'navigation'
   const settings = scenario === 'settings'
+  const adviceRequests: any[] = []
+  const issue = scenario === 'adviceFailure' ? 'failure' : scenario === 'adviceGap' ? 'gap' : undefined
+  const explanation = issue === 'failure' ? 'The checksum tool could not start.' : 'The requested checksum is missing.'
+  const suggestion = issue === 'failure' ? 'Check the checksum tool permissions.' : 'Ask for the checksum of worker-desktop.txt.'
+  const projects = scenario === 'projects'
+  const projectIds: string[] = []
   const settingsTurn = Promise.withResolvers<void>()
   const capacityQuote = '把 Worker 并发上限调到 4，其他设置保持不变。'
   const nextQuote = '把首页检查这个 Worker 的推理强度调到高，下轮生效。'
   let workerModel = ''
   const defaultQuote = () => `把 Codex Worker 的默认模型设为 ${workerModel}，推理强度用高。`
   const named = scenario === 'library'
-  const release = scenario === 'release' || scenario === 'handoff' || named ? nativeRelease(scenario === 'handoff' || named, named) : undefined
+  const release = scenario === 'release' || scenario === 'handoff' || scenario === 'proposal' || named
+    ? nativeRelease(scenario === 'handoff' || named, named, scenario === 'proposal') : undefined
   test.setTimeout(300000)
   const cli = await hookCliFixture(), f = { repo: '' }
   f.repo = await realpath(cli.cwd)
@@ -526,6 +567,14 @@ for (const [scenario, title] of Object.entries(desktopCases)) test(title, async 
   await controlledGit(f.repo, ['config', 'user.email', 'p4@example.invalid'])
   await writeFile(join(f.repo, 'baseline.txt'), 'fixture\n')
   await controlledGit(f.repo, ['add', 'baseline.txt']); await controlledGit(f.repo, ['commit', '-m', 'Fixture'])
+  const second = join(dirname(f.repo), 'beta-project')
+  if (projects) {
+    await mkdir(second)
+    await controlledGit(second, ['init', '-b', 'main'])
+    await writeFile(join(second, 'baseline.txt'), 'desktop\n')
+    await controlledGit(second, ['add', 'baseline.txt'])
+    await controlledGit(second, ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-m', 'Beta'])
+  }
   let application: ElectronApplication | undefined
   let startup = ''
   const errors: string[] = [], reportId = randomUUID()
@@ -540,10 +589,24 @@ for (const [scenario, title] of Object.entries(desktopCases)) test(title, async 
       const chunks: Buffer[] = []; for await (const chunk of req) chunks.push(chunk)
       const body = JSON.parse(Buffer.concat(chunks).toString() || '{}')
       if (req.url?.startsWith('/janus/')) {
+        if (projects && !body.stream && JSON.stringify(body).includes('Resolve the scope of one message to Janus')) {
+          const content = JSON.stringify({ kind: 'projects', workspaceIds: projectIds })
+          res.writeHead(200, { 'content-type': 'application/json' })
+          res.end(JSON.stringify({ id: 'scope', object: 'chat.completion', model: 'fixture-model',
+            choices: [{ index: 0, message: { role: 'assistant', content }, finish_reason: 'stop' }],
+            output: [{ type: 'message', role: 'assistant', content: [{ type: 'output_text', text: content, annotations: [] }] }] }))
+          return
+        }
         if (!body.stream) { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ id: 'health', object: 'chat.completion', choices: [{ index: 0, message: { role: 'assistant', content: 'OK' }, finish_reason: 'stop' }] })); return }
         const reportCheck = JSON.stringify(body.instructions ?? body.messages ?? body.input ?? '').includes('Check a Worker delivery against the supplied user requests only')
-        if (reportCheck || body.tools?.some((tool: any) => (tool.name ?? tool.function?.name) === 'submit_review')) {
-          const message = reportCheck ? JSON.stringify({ state: 'report_passed', summary: 'The fixture reported the requested change.' })
+        const adviceCheck = JSON.stringify(body.instructions ?? body.messages ?? body.input ?? '').includes('Give private SuperAgent advice')
+        if (adviceCheck) adviceRequests.push(body)
+        if (adviceCheck || reportCheck || body.tools?.some((tool: any) => (tool.name ?? tool.function?.name) === 'submit_review')) {
+          const message = adviceCheck ? JSON.stringify(issue
+            ? { reason: explanation, suggestion, draft: 'Do not send this text.', citations: [0] }
+            : { reason: '当前要求没有约定具体宽度。', suggestion: '确认窄屏验收宽度。', draft: adviceDraft, citations: [0] })
+            : reportCheck ? JSON.stringify(issue === 'gap' ? { state: 'needs_supplement', summary: explanation }
+              : { state: 'report_passed', summary: 'The fixture reported the requested change.' })
             : 'This local fixture has no independent review verdict.'
           res.writeHead(200, { 'content-type': 'text/event-stream' })
           const emit = (value: unknown) => res.write('data: ' + JSON.stringify(value) + '\n\n')
@@ -565,6 +628,8 @@ for (const [scenario, title] of Object.entries(desktopCases)) test(title, async 
         const walk = (value: any) => {
           if (typeof value === 'string') {
             const line = value.split('\n').find(line => line.startsWith('Current host input: '))
+            const global = projects && value.split('\n').find(line => line.startsWith('Global proposal inputId: '))
+            if (global) context = { inputId: JSON.parse(global.slice('Global proposal inputId: '.length)) }
             if (line) context = JSON.parse(line.slice('Current host input: '.length))
             // Continuations can start in another topic. Recover the real ID from
             // the coordinator's compact work directory, then read its revision.
@@ -605,7 +670,18 @@ for (const [scenario, title] of Object.entries(desktopCases)) test(title, async 
         outputs.forEach(readResult)
         const previous = previousTools.get(context.inputId)
         let name: string | undefined, args: unknown, reply = 'General chat still available'
-        if (settings) {
+        if (projects) {
+          if (!step) { name = 'workspaces_read'; args = {} }
+          else if (step === 1) {
+            if (!projectIds.every(id => JSON.stringify(outputs).includes(id))) throw new Error('Incomplete project directory')
+            name = 'work_group'
+            args = { inputId: context.inputId, title: 'Two project delivery', steps: [
+              { key: 'lib', workspaceId: projectIds[0], title: 'Build package', goal: 'Write the package marker in worker-desktop.txt', action: 'new', outputs: ['worker-desktop.txt'] },
+              { key: 'app', workspaceId: projectIds[1], title: 'Integrate package', goal: 'Write the integration marker in worker-desktop.txt', action: 'new', dependencies: ['lib'] },
+            ] }
+          }
+          reply = 'Review the work group to start both projects.'
+        } else if (settings) {
           const inputId = context.inputId
           if (steps.size === 1) {
             if (!step) { name = 'worker_settings_update'; args = { scope: 'capacity', inputId, sourceQuote: capacityQuote, capacity: 4 } }
@@ -647,6 +723,14 @@ for (const [scenario, title] of Object.entries(desktopCases)) test(title, async 
           reply = '先提两版，等你选择。'
         } else if (release && steps.size === 1) {
           reply = '先确定标题和首图的调整方案，确认后再开始。'
+        } else if (release?.proposal) {
+          if (!step) {
+            name = 'work_parallel'
+            args = { inputId: context.inputId, request: { kind: 'plan', title: '首页发布', goal: '更新首页并验收',
+              reason: '样式与图片可以分别修改，最后一并验收。', nodes: release.nodes.map(node => ({ ...node, dependencies: [],
+                writePaths: node.key === 'hero' ? ['hero.css'] : node.key === 'image' ? ['index.html'] : [] })) } }
+          }
+          reply = '分工建议已列出，等你确认。'
         } else if (release) {
           if (!step) {
             name = 'work_plan'
@@ -726,7 +810,9 @@ for (const [scenario, title] of Object.entries(desktopCases)) test(title, async 
       if (name && !tool) throw new Error(`Tool missing: ${name}`)
       const id = asking ? 'desktop_question' : (name === 'exec_command' ? 'desktop_edit' : 'desktop_report') + suffix
       const args = release ? await release.reply(body.input, name) : name === 'exec_command' ? (process.platform === 'win32' ? { cmd: 'Set-Content -LiteralPath worker-desktop.txt -Value DESKTOP_WORKER_EDIT', shell: 'powershell.exe', login: false } : { cmd: 'echo DESKTOP_WORKER_EDIT > worker-desktop.txt', shell: '/bin/sh', login: false })
-        : { reportId, kind: 'ready', summary: 'Desktop work ready', report: fixtureWorkerReport('Desktop Worker report: created worker-desktop.txt through the managed native process.') }
+        : issue === 'failure' ? { reportId, kind: 'failure', summary: explanation, report: { ...fixtureWorkerReport(explanation),
+          checks: [{ method: 'Check file checksum', status: 'failed', result: explanation, evidence: [] }] } }
+        : { reportId: projects ? randomUUID() : reportId, kind: 'ready', summary: 'Desktop work ready', report: fixtureWorkerReport('Desktop Worker report: created worker-desktop.txt through the managed native process.') }
       const item = tool ? { id, call_id: id, type: 'function_call', name: tool.name, namespace: tool.namespace, status: 'completed', arguments: JSON.stringify(args) }
         : { id: 'desktop_message', type: 'message', status: 'completed', role: 'assistant', content: [{ type: 'output_text', text: 'Done', annotations: [] }] }
       const response = { id: randomUUID(), object: 'response', status: 'completed', model: body.model, output: [item] }
@@ -742,6 +828,7 @@ for (const [scenario, title] of Object.entries(desktopCases)) test(title, async 
       'model="probe"', 'model_provider="local"', 'check_for_update_on_startup=false',
       '[model_providers.local]', 'name="Desktop P4 fixture"', `base_url="http://127.0.0.1:${(server.address() as { port: number }).port}/v1"`, 'wire_api="responses"', 'requires_openai_auth=false',
       `[projects.${JSON.stringify(f.repo)}]`, 'trust_level="trusted"',
+      ...(projects ? [`[projects.${JSON.stringify(second)}]`, 'trust_level="trusted"'] : []),
     ].join('\n')
     await writeFile(join(cli.env.CODEX_HOME!, 'config.toml'), config)
     const env = { ...cli.env, JANUSX_LOCAL_PLUGIN_DIRECTORY: process.env.JANUSX_LOCAL_PLUGIN_DIRECTORY, NODE_ENV: 'production', ELECTRON_RENDERER_URL: '', JANUSX_KNOWLEDGE_ROOT: join(cli.root, 'knowledge') }
@@ -761,6 +848,8 @@ for (const [scenario, title] of Object.entries(desktopCases)) test(title, async 
       await window.electron.workspace.load(workspace.id)
       return workspace.id
     }, { path: f.repo, board: !!release || settings })
+    if (projects) projectIds.push(workspaceId, await page.evaluate(async path =>
+      (await window.electron.workspace.create({ name: 'Beta fixture', path })).id, second))
     if (process.env.JANUSX_LOCAL_PLUGIN_DIRECTORY) {
       expect(await page.evaluate(() => window.electron.plugins.request({ type: 'enable', id: 'official.superagent', projects: [] }))).toMatchObject({ ok: true })
     }
@@ -775,6 +864,42 @@ for (const [scenario, title] of Object.entries(desktopCases)) test(title, async 
     await enableSuperAgentPlugin(application, page)
     if (!await page.getByRole('button', { name: 'Super Agent', exact: true }).isVisible()) await page.locator('.janus-island').dblclick()
     await page.getByRole('button', { name: 'Super Agent', exact: true }).click()
+    if (issue || scenario === 'handoff') await page.evaluate(async () => {
+      const api = window.electron.superAgent!
+      await api.updateWorkerPolicy({ ...await api.workerPolicy(), proactive: true })
+    })
+    if (projects) {
+      const surface = page.locator('[data-superagent-workspace]')
+      const draft = surface.locator('[data-conversation-input]:visible')
+      await draft.fill('Build worker-desktop.txt in SuperAgent P4 fixture. Then integrate it in Beta fixture and write the marker there.')
+      await draft.press('Enter')
+      const proposal = surface.locator('[data-work-group="proposed"]')
+      await expect(proposal).toContainText('Integrate package', { timeout: 20_000 })
+      await expect(proposal).toContainText('SuperAgent P4 fixture')
+      await expect(proposal).toContainText('Beta fixture')
+      expect(nativeRequests).toHaveLength(0)
+      expect((await page.evaluate(() => window.electron.superAgent.searchHistory({}))).total).toBe(0)
+      await page.screenshot({ path: test.info().outputPath('projects-proposal.png'), animations: 'disabled' })
+      await proposal.getByRole('button', { name: 'Confirm and run' }).click()
+      const read = () => page.evaluate(async () => (await window.electron.superAgent.workGroups())[0])
+      await expect.poll(async () => {
+        const group = await read()
+        if (group.steps[1].state === 'active') expect(group.steps[0].state).toBe('done')
+        for (const allow of await page.getByRole('button', { name: 'Allow once', exact: true }).all())
+          if (await allow.isEnabled().catch(() => false)) await allow.click({ timeout: 1000 }).catch(() => undefined)
+        return group.state === 'blocked' ? JSON.stringify(group.steps.map(s => s.diagnostic)) : group.state
+      }, { timeout: 60_000 }).toBe('completed')
+      const group = await read()
+      const file = group.steps[0].result!.artifacts[0]
+      expect(file.path).toBe('worker-desktop.txt')
+      expect(group.steps.map(s => s.workspaceId)).toEqual(projectIds)
+      expect(nativeRequests.some(body => JSON.stringify(body.input).includes(file.sha256))).toBe(true)
+      for (const root of [f.repo, second]) expect(await readFile(join(root, file.path), 'utf8')).toContain('DESKTOP_WORKER_EDIT')
+      const pageResult = await page.evaluate(() => window.electron.superAgent.searchHistory({ query: 'worker-desktop.txt' }))
+      expect(pageResult.total).toBe(2)
+      expect(errors).toEqual([])
+      return
+    }
     if (settings) {
       const surface = page.locator('[data-superagent-workspace]')
       const draft = surface.locator('[data-conversation-input]:visible')
@@ -847,13 +972,17 @@ for (const [scenario, title] of Object.entries(desktopCases)) test(title, async 
       await verifyRelease(page, workspaceId, f.repo, release)
       if (release.withQuestion) {
         const prompts = nativeRequests.map(request => JSON.stringify(request.input))
+        expect(adviceRequests).toHaveLength(1)
+        expect(adviceRequests[0].tools ?? []).toHaveLength(0)
+        expect(JSON.stringify(adviceRequests[0])).toContain('需要检查哪个屏幕宽度？')
+        expect(JSON.stringify(prompts)).not.toContain(adviceDraft)
         expect(prompts.some(text => text.includes(releaseSteps[2].goal) && text.includes(verificationAnswer))).toBe(true)
         expect(prompts.some(text => text.includes(releaseSteps[1].goal) && !text.includes(releaseSteps[2].goal) && text.includes(verificationAnswer))).toBe(false)
       }
       expect(errors).toEqual([])
       // One plain reply, followed by a single planning call and its response.
       expect(janusRequests).toHaveLength(3)
-      expect(janusCalls.map((call: any) => call.name)).toEqual([undefined, 'work_plan', undefined])
+      expect(janusCalls.map((call: any) => call.name)).toEqual([undefined, release.proposal ? 'work_parallel' : 'work_plan', undefined])
       expect(new Set(janusCalls.map((call: any) => call.inputId)).size).toBe(2)
       return
     }
@@ -909,10 +1038,10 @@ for (const [scenario, title] of Object.entries(desktopCases)) test(title, async 
       const input = page.locator('[data-superagent-workspace] [data-conversation-input]:visible')
       await input.fill(text); await expect(input).toHaveText(text); await input.press('Enter')
     }
-    await send(longInput)
+    await send(issue ? 'P4_NEW: create worker-desktop.txt and report its checksum.' : longInput)
     await expect(page.locator('[data-superagent-workspace]')).toContainText('Desktop feature arranged', { timeout: 45000 })
     const board = surface.locator('[data-superagent-board][data-board-open="true"]')
-    if (!checkNavigation) {
+    if (!checkNavigation && !issue) {
       await expect(board.locator('[data-board-key]:visible')).toHaveCount(1)
       await expect(board.locator('[data-board-key] > header')).toContainText('Desktop feature')
       await expect(draft).toBeVisible()
@@ -947,6 +1076,30 @@ for (const [scenario, title] of Object.entries(desktopCases)) test(title, async 
       return await page.evaluate(async scope => (await window.electron.superAgent.snapshot(scope)).reports.length, workspaceId)
     }, { timeout: 90000 }).toBe(1)
     await expect(board.locator('[data-board-key]')).toBeVisible()
+    if (issue) {
+      const advice = board.locator('[data-advice="' + issue + '"]')
+      await expect(advice).toContainText(suggestion, { timeout: 20_000 })
+      await expect(advice).not.toContainText('Do not send this text.')
+      await expect(advice.getByRole('button')).toHaveCount(1)
+      await advice.getByText('View sources').click()
+      await expect(advice).toContainText('report its checksum')
+      expect(adviceRequests).toHaveLength(1)
+      expect(adviceRequests[0].tools ?? []).toHaveLength(0)
+      expect(JSON.stringify(adviceRequests[0])).toContain(explanation)
+      await mkdir('artifacts/superagent-hifi', { recursive: true })
+      await board.screenshot({ path: 'artifacts/superagent-hifi/desktop-advice-' + issue + '.png', animations: 'disabled' })
+      await advice.getByRole('button', { name: 'Dismiss' }).click()
+      await expect(advice).toHaveCount(0)
+      const state = await page.evaluate(id => window.electron.superAgent!.snapshot(id), workspaceId)
+      expect(state.inputs).toHaveLength(1)
+      expect(state.executions).toHaveLength(1)
+      expect(state.reports).toHaveLength(1)
+      if (issue === 'gap') expect(state.works[0].review?.state).toBe('needs_supplement')
+      else expect(state.reports[0].kind).toBe('failure')
+      expect(JSON.stringify(nativeRequests)).not.toContain(suggestion)
+      expect(errors).toEqual([])
+      return
+    }
     await setHistory(page, true)
     await expect(work).toContainText('Desktop work ready')
     await expect(work.getByRole('status')).toHaveText('Reported ready', { timeout: 15000 })
@@ -969,6 +1122,37 @@ for (const [scenario, title] of Object.entries(desktopCases)) test(title, async 
     await expect(page.locator('.janus-notification-center')).toHaveCount(0)
     await expect(surface).toHaveCount(1)
     await expect(draft).toHaveText('Draft survives reading and locating a result')
+    expect(janusRequests).toHaveLength(requestsBeforeNotice)
+    // weave:agent-superagent-continuity. Exercise the real preload/IPC and Git checkout.
+    const beforePreview = nativeRequests.length
+    await setHistory(page, true)
+    const history = page.getByRole('region', { name: 'Saved work' })
+    await history.getByRole('searchbox').fill('Desktop feature')
+    const record = history.locator('[data-saved-work]').filter({ hasText: 'Desktop feature' })
+    await expect(record).toContainText('Desktop work ready')
+    await record.click()
+    const timeline = history.getByRole('region', { name: 'Continue work', exact: true })
+    await timeline.getByText(/Executions · 1/).click()
+    await expect(timeline.getByText('Desktop work ready', { exact: true })).toBeVisible()
+    const extension = process.env.JANUSX_SUPERAGENT_DECISIONS === '1'
+    if (extension) {
+      const recipe = history.locator('[data-history-recipe="fix-and-review"]')
+      await expect(recipe).toHaveText('Fix and review')
+      await recipe.click()
+    } else await history.getByRole('button', { name: 'New fix', exact: true }).click()
+    await history.getByPlaceholder('What should happen next?').fill('Fix the desktop feature in a separate work')
+    await history.getByRole('button', { name: 'Preview plan' }).click()
+    const proposed = page.locator('[data-work-group="proposed"]')
+    await expect(proposed).toContainText('Fix the desktop feature in a separate work')
+    if (extension) {
+      await expect(proposed).toContainText('Review the fix')
+      await expect(proposed).toContainText('Independently check the current code')
+    }
+    await expect(proposed).toContainText(checkout)
+    await proposed.getByRole('button', { name: 'Discard plan' }).click()
+    await expect(proposed).toHaveCount(0)
+    await expect(draft).toHaveText('Draft survives reading and locating a result')
+    expect(nativeRequests).toHaveLength(beforePreview)
     expect(janusRequests).toHaveLength(requestsBeforeNotice)
     await draft.fill('')
     }

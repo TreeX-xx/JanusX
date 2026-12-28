@@ -2,6 +2,7 @@ import { clearTimeout, setTimeout } from 'node:timers'
 import { createUserMessage } from '__DSH_LLM_URL__'
 import { bridge } from './native-bridge.mjs'
 import { nativeQuestions } from './native-questions.mjs'
+import { dshChildren } from './dsh-subagents.mjs'
 
 export const inject = ['agents', 'commands']
 export function apply(ctx) {
@@ -22,8 +23,11 @@ export function apply(ctx) {
     await side.handle?.dispose()
   }
   const questions = nativeQuestions(event => link.emit(event))
+  const children = dshChildren(ctx, event => link.emit(event), () => active)
+  const setMode = mode => { children.setMode(mode); questions.setMode(mode) }
   const link = bridge(async command => {
     if (!active || String(active.session.id) !== command.sessionId) throw new Error('DSH session changed')
+    if (command.type === 'child-read' || command.type === 'child-send') return children.command(command)
     if (command.type === 'side-fork') {
       const owner = active
       const history = owner.session.snapshotEvents()
@@ -73,7 +77,7 @@ export function apply(ctx) {
       for (const row of ctx.commands.list(active)) entries.set(row.name, { name: row.name, description: row.description, source: 'extension' })
       return [...entries.values()]
     }
-    if (command.type === 'display-mode') { questions.setMode(command.mode); return }
+    if (command.type === 'display-mode') { setMode(command.mode); return }
     if (command.type === 'answer') { questions.answer(command); return }
     if (command.type === 'interrupt') {
       if (command.turnId !== turnId) throw new Error('DSH turn changed')
@@ -83,7 +87,7 @@ export function apply(ctx) {
       if (active.status !== 'idle') throw new Error('DSH is busy')
       active.followup(createUserMessage({ content: [{ type: 'text', text: command.text }], source: { kind: 'user' } }))
     }
-  }, questions.setMode)
+  }, setMode)
   const bind = agent => {
     if (sideFor(agent) || agent.session.header.origin === 'subagent') return
     if (active && active !== agent) return
@@ -96,7 +100,7 @@ export function apply(ctx) {
   for (const agent of ctx.agents.list()) bind(agent)
   ctx.on('agent/disposed', ({ agent }) => {
     if (agent !== active) return
-    questions.cancel(); active = null; turnId = ''
+    questions.cancel(); children.clear(); active = null; turnId = ''
     for (const side of sides.values()) void disposeSide(side).catch(() => {})
     // The TUI prepares the replacement before disposing the previous root.
     // Select only an unambiguous surviving root, never an arbitrary background agent.
@@ -125,6 +129,7 @@ export function apply(ctx) {
       }
       return
     }
+    children.observe(session, event, turnId)
     if (!active || session !== active.session) return
     const d = event.data
     if (event.type === 'turn/start') { turnId = String(d.turn); link.emit({ type: 'start', turnId }) }
@@ -150,7 +155,7 @@ export function apply(ctx) {
       }
       return
     }
-    if (agent !== active) return
+    if (agent !== active) return children.stream(agent, frame)
     if (frame.type === 'start') { text = ''; reasoning = ''; return }
     if (frame.type !== 'chunk') return
     if (frame.chunk.type === 'text-delta') { text = (text + frame.chunk.text).slice(0, 32001); item(`answer:${turnId}:${step}`, 'agentMessage', text) }
@@ -162,7 +167,7 @@ export function apply(ctx) {
   }
   ctx.on('approval/request', async (request, next) => {
     if (sideFor(request.agent)) return 'rejected'
-    if (request.agent !== active) return next()
+    if (request.agent !== active) return children.wait(request.agent, () => native(next))
     const reply = await questions.ask({ turnId, itemId: request.callId ? `tool:${request.callId}` : undefined,
       questions: [{ id: 'decision', text: request.displayReason ?? request.reason ?? request.toolName,
         options: [{ id: 'yes', label: 'Yes — allow once' }, { id: 'no', label: 'No — reject' }] }] }, request.signal)
@@ -171,7 +176,8 @@ export function apply(ctx) {
   })
   ctx.on('user-questions/request', async (request, next) => {
     if (sideFor(request.agent)) return { answers: [] }
-    if ((request.agent && request.agent !== active) || request.wait?.timed || !Array.isArray(request.questions) || !request.questions.length) return native(next)
+    if (request.agent && request.agent !== active) return children.wait(request.agent, () => native(next))
+    if (request.wait?.timed || !Array.isArray(request.questions) || !request.questions.length) return native(next)
     const reply = await questions.ask({ turnId, questions: request.questions.map(q => ({ id: q.id,
       text: q.question, header: q.header, detail: q.detail, multiple: q.multiSelect === true, allowText: true,
       options: (q.options ?? []).map((option, i) => ({ id: String(i), label: option.label, description: option.description })),

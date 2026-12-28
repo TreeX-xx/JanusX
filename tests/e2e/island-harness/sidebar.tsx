@@ -47,6 +47,34 @@ const terminals: Terminal[] = [
   { id: 'feature-cli', workspaceId: 'ws-0', cwd: root + '-sidebar', name: 'Refine sidebar navigation', preset: 'claude', status: 'running' },
 ]
 const background: Terminal = { id: 'background', workspaceId: 'ws-1', cwd: workspaces[1].path, name: 'Runtime validation', preset: 'codex', status: 'error' }
+if (params.has('forks')) {
+  const rows = [
+    ['review', '优化工作区搜索'],
+    ['incremental', '增量索引', 'review'],
+    ['filter', '忽略生成目录', 'incremental'],
+    ['batch', '合并连续保存事件', 'review'],
+    ['shell', '排查登录回调'],
+    ['feature-cli', '预热常用目录', 'review'],
+  ]
+  const sessions = rows.map(([id, title, parent]) => ({
+    id: 'session-' + id, title, engine: 'codex', workspaceId: 'ws-0', firstPrompt: title,
+    cwd: id === 'feature-cli' ? worktrees[1].path : root, providerSessionId: 'thread-' + id,
+    mainline: id === 'incremental',
+    fork: parent && {
+      name: title, parentId: 'session-' + parent, parentThreadId: 'thread-' + parent,
+      parentLabel: rows.find(row => row[0] === parent)![1], parentCwd: root,
+      rootId: 'session-review', point: 'reply', createdAt: '2026-12-25T12:00:00Z',
+    },
+  }))
+  terminals.splice(0, terminals.length, ...rows.map(([id], i) => ({
+    ...terminals[0], id, name: 'codex', cwd: sessions[i].cwd, status: id === 'batch' ? 'needs-input' as const : 'wait' as const,
+  })))
+  Object.assign(window.electron.session, {
+    recent: async () => ({ sessions, bindings: Object.fromEntries(rows.map(([id], i) => [id, sessions[i].id])) }),
+    refreshLiveTitles: async () => {},
+    onEvent: () => () => {},
+  })
+}
 if (params.has('recognition')) {
   const ids = ['review', 'shell', 'third', 'fourth', 'fifth', 'sixth']
   terminals.splice(0, terminals.length, ...ids.map((id, index) => ({
@@ -55,7 +83,7 @@ if (params.has('recognition')) {
   // The unmatched session still occupies its opening position in the main worktree.
   terminals[1].cwd = 'C:/temporary'
   const first = ['请帮我看一下登录回调失败，先不改代码', '', '终端焦点', '历史去重', '侧栏动画', '']
-  const titles = ['登录回调', undefined, '终端焦点', '历史去重', undefined, undefined]
+  const titles = ['登录回调', undefined, undefined, '历史去重', undefined, undefined]
   const listeners = new Set<() => void>()
   const calls: string[][] = []
   const update = () => { for (const listener of listeners) listener() }

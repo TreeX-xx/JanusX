@@ -7,7 +7,7 @@
 // weave:sessions-records-content
 import { randomUUID } from 'node:crypto'
 import { copyFile, readFile, rm } from 'node:fs/promises'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { app } from 'electron'
 import { SerialQueue, writeFileAtomic } from '../lib/atomic-file'
 import { isEnvironmentInjectionText } from './transcript-kernel'
@@ -16,7 +16,7 @@ import { sameRuntimePath, withinRuntimePath } from '../../shared/runtime/path-id
 import { RECENT_SESSION_COUNT } from '../../shared/ipc/session'
 import { selectSessionHistory } from '../../shared/session-history'
 import type { ConversationSnapshot } from '../../shared/conversation-display'
-import type { CodexHistoryPrefix } from './codex-rollout'
+import { codexRolloutName, type CodexHistoryPrefix } from './codex-rollout'
 import type {
   AgentSessionDetail,
   AgentSessionStatus,
@@ -32,6 +32,8 @@ import type {
 } from '../../shared/ipc/session'
 
 export interface AgentSessionRecord extends AgentSessionDetail {
+  /** Only on a promoted side conversation, never in the sidebar summary. */
+  forkAnswer?: string
   codexHistoryPrefix?: CodexHistoryPrefix[]
   /** Previously visible external page IDs can still be opened from recent history. */
   absorbedPageIds?: string[]
@@ -110,9 +112,16 @@ function recentResumes(
   return groups
 }
 
+function hasEmptyCodexInterrupt(row: AgentSessionRecord): boolean {
+  const last = row.turns.at(-1)
+  return row.engine === 'codex' && last?.kind === 'interrupted' && !last.prompt && !last.excerpt &&
+    row.turns.at(-2)?.kind === 'done'
+}
+
 export class AgentSessionRegistry {
   private readonly sessions = new Map<string, AgentSessionRecord>()
   private readonly terminalToSession = new Map<string, string>()
+  private readonly previousCodexThreads = new Map<string, { terminalId: string; recordId: string; displacedId: string } | null>()
   private readonly pendingTurnStart = new Map<string, string>()
   private readonly pendingTurnPrompt = new Map<string, string>()
   // A native thread switch can reuse a live ledger row. Keep the previous
@@ -230,6 +239,7 @@ export class AgentSessionRegistry {
         }
       }
       this.dropEmptyOrphans()
+      await this.loadDisplacedCodexThreads()
       this.loadOk = true
       if (clearedInjection) this.persist()
     } catch (err) {
@@ -240,6 +250,47 @@ export class AgentSessionRegistry {
       }
       console.error('[sessions] store failed to load; writes paused to protect disk state')
     }
+  }
+
+  // Older builds let thread/sample replace the native thread with a pathless
+  // interrupted turn. Keep only exact native evidence until the normal history
+  // scan confirms the rollout. Never restore a live controller from this file.
+  // weave:sessions-records-registry
+  private async loadDisplacedCodexThreads(): Promise<void> {
+    const candidates = [...this.sessions.values()].filter(row => hasEmptyCodexInterrupt(row) && !row.external &&
+      !row.archived && !row.identityConflict && !row.transcriptPath && !row.title && !row.firstPrompt &&
+      row.providerStorePath && row.terminalIds.length === 1)
+    if (!candidates.length) return
+    const path = join(dirname(this.storePath()), 'terminal-context-ledger.json')
+    const ledger: unknown = await readFile(path, 'utf8').then(text => JSON.parse(text)).catch(() => null)
+    if (!isRecord(ledger) || ledger.version !== 1 || !isRecord(ledger.terminals)) return
+    for (const row of candidates) {
+      const terminalId = row.terminalIds[0]
+      const entry = ledger.terminals[terminalId]
+      if (!isRecord(entry) || entry.engine !== 'codex' || entry.source !== 'native' ||
+        typeof entry.sessionId !== 'string' || !entry.sessionId || !row.providerSessionId ||
+        entry.sessionId === row.providerSessionId || typeof entry.updatedAt !== 'number' ||
+        !(entry.updatedAt >= Date.parse(row.createdAt) && entry.updatedAt <= Date.parse(row.updatedAt))) continue
+      // If two candidates claim the same native thread, neither may take it.
+      this.previousCodexThreads.set(entry.sessionId, this.previousCodexThreads.has(entry.sessionId)
+        ? null : { terminalId, recordId: row.id, displacedId: row.providerSessionId })
+    }
+  }
+
+  private recoverCodexThread(input: ImportExternalSessionInput): void {
+    const prior = this.previousCodexThreads.get(input.providerSessionId)
+    if (!prior) return
+    const row = this.recordForTerminal(prior.terminalId)
+    if (!row || row.id !== prior.recordId || row.providerSessionId !== prior.displacedId || !hasEmptyCodexInterrupt(row) ||
+      row.archived || row.identityConflict || row.transcriptPath || row.title || row.firstPrompt || this.livePrompts.has(row) ||
+      row.fork || row.mainline || this.hasForks(row) ||
+      !row.providerStorePath || !withinRuntimePath(input.transcriptPath, row.providerStorePath) ||
+      !sameRuntimePath(row.cwd, input.cwd) || codexRolloutName(input.transcriptPath)?.threadId !== input.providerSessionId ||
+      [...this.sessions.values()].some(other => other.engine === 'codex' && other.providerSessionId === input.providerSessionId)) return
+    this.previousCodexThreads.delete(input.providerSessionId)
+    row.providerSessionId = input.providerSessionId
+    // importExternalSession fills the missing path, title and preview, and
+    // persists them together without rewriting turn history or visit order.
   }
 
   private persist(): void {
@@ -362,6 +413,8 @@ export class AgentSessionRegistry {
     providerSessionId?: string
     transcriptPath?: string
     continuedFrom?: string
+    fork?: AgentSessionRecord['fork']
+    forkAnswer?: string
     /** Native recovery copies display history without borrowing source checkpoints. */
     historyFrom?: string
   }): AgentSessionRecord {
@@ -382,6 +435,13 @@ export class AgentSessionRegistry {
       command: input.command,
       args: input.args,
       providerStorePath: input.providerStorePath,
+      ...(input.fork ? { fork: input.fork, title: input.fork.name, forkAnswer: input.forkAnswer } : {}),
+      ...(history && !input.fork && history.engine === input.engine && history.providerSessionId === input.providerSessionId &&
+          history.workspaceId === input.workspaceId && sameRuntimePath(history.cwd, input.cwd) ? {
+        forkNodeId: history.forkNodeId ?? history.id,
+        ...(history.fork ? { fork: history.fork, title: history.title || history.fork.name, forkAnswer: history.forkAnswer } : {}),
+        ...(history.mainline ? { mainline: true } : {}),
+      } : {}),
       firstPrompt: history?.firstPrompt ?? '',
       lastPrompt: history?.lastPrompt ?? '',
       turnCount: history?.turnCount ?? 0,
@@ -459,8 +519,8 @@ export class AgentSessionRegistry {
       if (record.external === true) return false
       if (record.archived) return false
       if (record.terminalIds.length === 0) return false
-      if (record.firstPrompt || record.lastPrompt) return false
-      if (record.turns.length > 0 || record.checkpointIds.length > 0) return false
+      if (record.firstPrompt || record.lastPrompt || record.fork || record.mainline) return false
+      if (record.turns.length > 0 || record.checkpointIds.length > 0 || this.hasForks(record)) return false
       return record.terminalIds.every((id) => this.terminalToSession.get(id) !== record.id)
     })
     if (orphans.length === 0) return
@@ -594,18 +654,20 @@ export class AgentSessionRegistry {
     // session:event only when a card-visible field actually changes, otherwise
     // each tool call would refetch and reorder the panel.
     let changed = false
-    if (record.engine === 'agy' && record.providerSessionId && providerSessionId && record.providerSessionId !== providerSessionId) {
+    if (record.providerSessionId && providerSessionId && record.providerSessionId !== providerSessionId &&
+        (record.engine === 'agy' || record.fork || record.mainline || this.hasForks(record))) {
       // /new, /fork and /resume deliberately replace the native conversation inside one PTY.
       // Preserve the old record, its turns and its checkpoints when the owner changes.
       this.terminalToSession.delete(terminalId)
-      const existing = [...this.sessions.values()].find(other => other.engine === 'agy' && other.providerSessionId === providerSessionId
-        && !other.external && !other.archived && other.transcriptPath === transcriptPath)
+      const existing = [...this.sessions.values()].find(other => other.engine === record.engine && other.providerSessionId === providerSessionId
+        && !other.external && !other.archived && other.transcriptPath === transcriptPath
+        && (record.engine === 'agy' || (other.workspaceId === record.workspaceId && sameRuntimePath(other.cwd, record.cwd))))
       if (existing) {
         this.terminalToSession.set(terminalId, existing.id)
         if (!existing.terminalIds.includes(terminalId)) existing.terminalIds.push(terminalId)
         this.persist(); this.notify(existing.id)
       } else {
-        const next = this.createSession({ terminalId, workspaceId: record.workspaceId, cwd: record.cwd, engine: 'agy', preset: 'agy',
+        const next = this.createSession({ terminalId, workspaceId: record.workspaceId, cwd: record.cwd, engine: record.engine, preset: record.preset,
           shell: record.shell, branch: record.branch, providerStorePath: record.providerStorePath, providerSessionId, transcriptPath })
         if (this.absorbExternalRow(next)) { this.persist(); this.notify(next.id) }
       }
@@ -617,6 +679,7 @@ export class AgentSessionRegistry {
       else if (record.providerSessionId) this.livePrompts.set(record, { first: '', latest: '' })
       if (record.providerSessionId) {
         delete record.title
+        delete record.forkNodeId
         delete record.codexHistoryPrefix
         delete record.absorbedPageIds
         record.transcriptPath = transcriptPath
@@ -872,6 +935,7 @@ export class AgentSessionRegistry {
     const lastExcerpt = input.lastExcerpt?.trim() ? input.lastExcerpt.trim() : undefined
     const turnCount = Number.isFinite(input.turnCount) ? Math.max(0, Math.floor(input.turnCount)) : 0
 
+    if (engine === 'codex') this.recoverCodexThread(input)
     const scanIdentity = {
       external: true as const,
       cwd,
@@ -1189,6 +1253,32 @@ export class AgentSessionRegistry {
     return selectSessionHistory(this.sessions.values(), request, this.historyRevision, toSummary)
   }
 
+  // weave:workbench-conversation-fork
+  private hasForks(record: AgentSessionRecord): boolean {
+    const id = record.forkNodeId ?? record.id
+    for (const other of this.sessions.values()) if (other.fork?.parentId === id) return true
+    return false
+  }
+
+  forkMembers(owner: AgentSessionRecord) {
+    const root = owner.fork?.rootId ?? owner.forkNodeId ?? owner.id
+    return [...this.sessions.values()].filter(row => row.engine === owner.engine && row.workspaceId === owner.workspaceId &&
+      !row.external && !row.archived && !row.identityConflict && row.providerSessionId &&
+      (row.fork?.rootId ?? row.forkNodeId ?? row.id) === root)
+  }
+
+  /** Changes only the preferred conversation in this family. Git and native transcripts are untouched. */
+  preferFork(owner: AgentSessionRecord, selected: AgentSessionRecord) {
+    const family = this.forkMembers(owner)
+    if (!family.includes(selected)) throw new Error('This session no longer belongs to the fork family.')
+    for (const row of family) {
+      if ((row.forkNodeId ?? row.id) === (selected.forkNodeId ?? selected.id)) row.mainline = true
+      else delete row.mainline
+    }
+    this.persist()
+    this.notify(selected.id)
+  }
+
   recordForTerminal(terminalId: string): AgentSessionRecord | null {
     const sessionId = this.terminalToSession.get(terminalId)
     if (!sessionId) return null
@@ -1208,7 +1298,10 @@ export class AgentSessionRegistry {
 
 function toSummary(record: AgentSessionRecord): AgentSessionSummary {
   const ledgerTime = record.turns.at(-1)?.endedAt ?? ''
-  const turns = record.transcriptPreview && (record.transcriptUpdatedAt ?? '') >= ledgerTime
+  // A pathless sampling interrupt may postdate the last real answer. Once
+  // linked, show the transcript's prose without altering the recorded turns.
+  const turns = record.transcriptPreview && ((record.transcriptUpdatedAt ?? '') >= ledgerTime ||
+    (record.transcriptPath && hasEmptyCodexInterrupt(record)))
     ? record.transcriptPreview : record.turns
   const recent = turns.at(-1)
   const conversationPreview = [recent?.prompt, recent?.excerpt]
@@ -1222,6 +1315,9 @@ function toSummary(record: AgentSessionRecord): AgentSessionSummary {
     branch: record.branch,
     firstPrompt: record.firstPrompt,
     ...(record.title ? { title: record.title } : {}),
+    ...(record.forkNodeId ? { forkNodeId: record.forkNodeId } : {}),
+    ...(record.fork ? { fork: record.fork } : {}),
+    ...(record.mainline ? { mainline: true } : {}),
     ...(conversationPreview ? { conversationPreview } : {}),
     turnCount: record.external ? record.turnCount : Math.max(record.turnCount, record.transcriptTurnCount ?? 0),
     checkpointCount: record.checkpointIds.length,

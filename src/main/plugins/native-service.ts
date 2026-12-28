@@ -8,6 +8,8 @@ export interface NativeProcess extends NativeTransport {
 }
 export interface NativeServiceOptions {
   spawn(generation: string): NativeProcess
+  /** Optional operations advertised by the verified package, scoped to this activation. */
+  methods?: readonly string[]
   /** Only request-scoped services with durable state can retire between calls. */
   idleTimeoutMs?: number
   host: NativeHandler
@@ -36,6 +38,8 @@ export class NativePluginService {
   private ready = false
   get active() { return this.ready && !this.lifetime.signal.aborted }
   get signal() { return this.lifetime.signal }
+  private readonly methods: ReadonlySet<string>
+  declares(method: string) { return this.methods.has(method) }
   private process?: NativeProcess
   private peer?: NativePeer
   private unlistenExit?: () => void
@@ -47,7 +51,9 @@ export class NativePluginService {
   private listeners = new Set<(name: string, value: JsonValue) => void>()
   private stopReason?: string
   private shutdownFlight?: Promise<void>
-  constructor(private options: NativeServiceOptions) {}
+  constructor(private options: NativeServiceOptions) {
+    this.methods = new Set(options.methods)
+  }
   start(context: JsonValue, timeoutMs = 15_000): Promise<void> {
     if (this.lifetime.signal.aborted) return Promise.reject(new NativeServiceError('SERVICE_STOPPED'))
     this.activation ??= { context, timeoutMs }

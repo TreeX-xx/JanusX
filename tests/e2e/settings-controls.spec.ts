@@ -101,6 +101,21 @@ for (const theme of ['dark', 'planche', 'white']) {
   }
 }
 
+test('SuperAgent proactive analysis opts in independently of project knowledge and can be turned off', async ({ page }) => {
+  await page.goto('/settings-plugins.html?plugin=superagent&weave=available')
+  const frame = page.frameLocator('iframe')
+  const toggle = frame.getByLabel('Proactive analysis')
+  await expect(toggle).not.toBeChecked()
+  await expect(toggle).toHaveAccessibleDescription(/extra calls.*Only you can reply/)
+  const saves = () => page.evaluate(() => (window as unknown as { settingsCalls: { method: string; input?: unknown }[] })
+    .settingsCalls.filter(row => row.method === 'settings.save').map(row => row.input))
+  await toggle.check()
+  await expect.poll(saves).toEqual([{ defaultBackend: 'codex', enabled: ['codex', 'claude'], proactive: true }])
+  await toggle.uncheck()
+  await expect.poll(async () => (await saves()).at(-1)).toMatchObject({ proactive: false })
+  await expect(frame.getByLabel('Connect project knowledge')).not.toBeChecked()
+})
+
 for (const [state, label] of [
   ['available', 'View Weave in the marketplace'],
   ['installed', 'Manage Weave'],
@@ -109,13 +124,19 @@ for (const [state, label] of [
   test(`SuperAgent links to Weave when its plugin state is ${state}`, async ({ page }) => {
     await page.goto(`/settings-plugins.html?plugin=superagent&weave=${state}`)
     const frame = page.frameLocator('iframe')
-    const toggle = frame.getByLabel('Use Weave by default for Workers')
+    const knowledge = frame.getByRole('region', { name: 'Project knowledge', exact: true })
+    const toggle = knowledge.getByLabel('Connect project knowledge')
+    await expect(knowledge.getByRole('checkbox')).toHaveCount(1)
+    await expect(toggle).toHaveAccessibleDescription(/SuperAgent and new Workers use Weave.*Blueprint Plus/)
+    await expect(toggle).not.toBeChecked()
     await frame.getByRole('button', { name: label }).click()
     const calls = () => page.evaluate(() => (window as unknown as { settingsCalls: { method: string; input?: unknown }[] }).settingsCalls)
     await expect.poll(async () => (await calls()).filter(row => row.method === 'weave.open').length).toBe(1)
     if (state === 'enabled') {
       await toggle.check()
       await expect.poll(async () => (await calls()).find(row => row.method === 'settings.save')?.input).toMatchObject({ weave: true })
+      await toggle.uncheck()
+      await expect.poll(async () => (await calls()).filter(row => row.method === 'settings.save').at(-1)?.input).toMatchObject({ weave: false })
     } else {
       await expect(toggle).toBeDisabled()
       expect((await calls()).some(row => row.method === 'settings.save')).toBe(false)

@@ -3,7 +3,7 @@ button.control, span.control { display: flex; align-items: center; gap: 5px; min
 button.control { cursor: pointer; }
 .control :is(span, strong) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: inherit; }
 .control svg { flex-shrink: 0; }
-.control:where(:enabled):is(:hover, [aria-expanded=true]) { background: var(--shell-hover); color: var(--composer-control-color, var(--shell-text)); }
+.control:where(:enabled):is(:hover, [aria-expanded=true]) { background: var(--shell-active); color: var(--composer-control-color, var(--shell-text)); }
 .control:disabled { opacity: .4; cursor: default; }
 
 .control > small {
@@ -48,8 +48,15 @@ button.control { cursor: pointer; }
 .filters button span:last-child, .body button.family span { margin-left: auto; font-size: 10px; font-variant-numeric: tabular-nums; }
 .filters button:nth-child(3) { margin-bottom: 10px; position: relative; }
 .filters button:nth-child(3)::after { content: ''; position: absolute; inset: auto 6px -6px; height: 1px; background: var(--shell-border); }
-.filters button:is(:hover, [aria-pressed=true]), .body button.family:hover { color: var(--shell-text); background: var(--popover-hover); }
-.filters button[aria-pressed=true] { font-weight: 600; }
+:is(.filters, .tabs) button[aria-pressed=false]:not(:hover) { color: var(--shell-muted); }
+:is(.filters, .tabs) button:hover, .body button.family:hover { color: var(--shell-text); background: var(--popover-hover); }
+:is(.filters, .tabs) button[data-jx-control][aria-pressed=true] {
+  background: color-mix(in srgb, var(--shell-text) 11%, transparent);
+  color: var(--shell-text);
+  font-weight: 600;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--shell-text) 18%, transparent);
+}
+:is(.filters, .tabs) button[aria-pressed=true]:hover { background: color-mix(in srgb, var(--shell-text) 16%, transparent); }
 .body button.family { font-size: 11px; min-height: 28px; font-weight: 600; }
 .tag {
   max-inline-size: 38%;
@@ -70,11 +77,10 @@ button.control { cursor: pointer; }
   color: var(--shell-muted);
 }
 .body button.star[aria-pressed=true] { color: var(--shell-text); }
-.body button.star:hover { color: var(--shell-text); background: var(--popover-hover); }
+.body button.star:hover { color: var(--shell-text); background: color-mix(in srgb, var(--shell-text) 12%, transparent); }
 @media (hover: hover) {
   .body div:not(:hover, :focus-within) > button.star[aria-pressed=false] { opacity: 0; }
 }
 .check { display: grid; place-items: center; flex: 0 0 14px; }
 .tabs { display: flex; padding: 0 6px 4px; gap: 2px; }
 .tabs button { flex: 1; padding: 4px 2px; font-size: 11px; color: var(--shell-muted); border-radius: 5px; }
-.tabs button:is([aria-pressed=true], :hover) { background: var(--popover-hover); color: var(--shell-text); }

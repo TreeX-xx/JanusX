@@ -4,7 +4,7 @@ role: requirement
 state: draft
 progress:
   stage: active
-  summary: "已支持工作卡、补充输入和执行器协作，可在主对话调整并发上限、Worker 模型和推理强度，跨工作区调度与旧任务接续仍在完善。"
+  summary: "已支持工作卡、定向补充、执行器协作、跨项目分工和历史续接，可在主对话调整并发上限、Worker 模型和推理强度，其余多事项协作场景仍在完善。"
 sources:
   - path: .weave/blueprint/documents/assets/requirements-373a503e.md
     at: 多事项输入与 Worker 协作 · 旧版勾选 32/46
@@ -92,7 +92,7 @@ checks:
       - src/renderer/src/components/janus/SuperAgentWork.tsx
       - src/main/ipc/superagent-handlers.ts
       - tests/unit/superagent-work-ui.test.ts
-    expect: Worker 提问时，SuperAgent 将问题转交回答界面，由用户回答。答案回到提出问题的工作和对应请求。原生审批仍由用户决定。SuperAgent 不代答、不代批，本阶段不引入事件触发的主动思考。等待不暂停其他 Worker，该 Worker 可继续的活动遵循原生行为，不绕过被阻塞的操作。
+    expect: Worker 提问时，SuperAgent 将问题转交回答界面，由用户回答。答案回到提出问题的工作和对应请求。原生审批仍由用户决定。开启主动思考后，SuperAgent 可提供只读建议和待编辑草稿，不代答、不代批。等待不暂停其他 Worker，该 Worker 可继续的活动遵循原生行为，不绕过被阻塞的操作。
   ac-35:
     expect: CLI 崩溃或 MCP 断开明确显示异常，保留可用记录和未处理输入，首版不自动重试、重启或重放执行。
   ac-36:

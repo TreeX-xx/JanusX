@@ -2,15 +2,17 @@
 import type { ChatTurnPorts } from '@janus-agent/janus-agent'
 import { z } from 'zod'
 import { requestsWorkerPlan } from '../janus/superagent/worker-dispatch-intent'
+import { forkChatIntent } from '../../shared/conversation-fork'
 
 type ToolView = Parameters<NonNullable<ChatTurnPorts['selectModelTools']>>[0]
 const search = 'tool_search'
 const querySchema = z.object({ query: z.string().trim().min(1).max(256) }).strict()
 const core = new Set([
+  'context_search', 'context_read', 'context_compact',
   'ask_user', 'todo_write', 'workspace_list', 'workspace_overview', 'workspace_read', 'workspace_search',
   'workspace_edit', 'workspace_write', 'command_run', 'git_status', 'git_diff', 'git_log',
   'project_detect', 'project_list_processes', 'project_process_output',
-  'work_route', 'work_list', 'work_read', 'work_read_resource', 'workspaces_read',
+  'work_route', 'work_list', 'work_read', 'work_read_resource', 'workspaces_read', 'work_history', 'work_group',
 ])
 
 export const automationIntent = /自动化|提醒|通知|定时|日程|每天|每周|每个工作日|\b(?:automations?|remind(?:er|ers)?|schedule[ds]?|daily|weekly|every (?:day|week|hour|minute)|notify)\b/i
@@ -19,7 +21,10 @@ const workerSettingsIntent = /并发|并行上限|名额|模型|推理|强度|�
 const projectWorkflowIntent = /常驻流程|流程库|保存.{0,50}(?:流程|分工)|存为|以后都|按.{1,40}(?:做|实现|完成)|(?:项目|复用|命名)流程|\b(?:saved|named|project|reusable) workflows?\b/i
 
 function immediate(name: string, text: string, operation?: string) {
+  if (name.startsWith('conversation_fork_')) return forkChatIntent.test(text)
   // MCP extensions arrive via mcp_search, already selected by the user/model.
+  if (name === 'work_parallel') return /并行|分工|建议|复杂|完整|系统|后台|汇总|添加步骤|新增|调整编排|等待|总结|parallel|background|summari[sz]|workflow|plan|full.stack/i.test(text)
+  if (name === 'work_activity') return /状态|扫描|进度|汇总|后台|分工|status|progress|scan|background|revise|proposal/i.test(text)
   if (name === 'work_plan') return requestsWorkerPlan(text)
   if (core.has(name) || /^(?:mcp|memo|weave)_/.test(name) || text.includes(name)) return true
   if (name.startsWith('automation_')) return automationIntent.test(text) && ['automation_review', 'automation_reminder'].includes(name)
@@ -41,6 +46,7 @@ function immediate(name: string, text: string, operation?: string) {
 
 const normalize = (text: string) => text.toLowerCase().replace(/[.-]/g, '_')
 const aliases = [
+  [forkChatIntent, 'conversation_fork'],
   [projectWorkflowIntent, 'project_workflow'], [/删除流程|移除流程/, 'project_workflow_delete'],
   [/调用流程|使用流程/, 'project_workflow_run'], [/新建流程|修改流程/, 'project_workflow_save'],
   [workerSettingsIntent, 'worker_settings'],
@@ -62,6 +68,7 @@ function matches(tools: ToolView, query: string) {
 
 /** A fresh instance per turn. Only the engine's post-policy set may contribute names or schemas. */
 export function attachOnDemandTools(ports: ChatTurnPorts, text: string, operation?: string) {
+  const coordinatorBrief = ports.localTools?.some(tool => tool.name === 'blueprint_brief' && tool.coordinatorAccess === 'read')
   const queued = new Set<string>()
   let deferred: ToolView = {}
   let visible: ToolView | undefined
@@ -84,7 +91,7 @@ export function attachOnDemandTools(ports: ChatTurnPorts, text: string, operatio
     if (!Object.hasOwn(offered, search)) return offered
     const names = Object.keys(offered)
     if (!visible) {
-      const hidden = names.filter(name => name !== search && !immediate(name, text, operation))
+      const hidden = names.filter(name => name !== search && !(coordinatorBrief && name === 'blueprint_brief') && !immediate(name, text, operation))
       deferred = Object.fromEntries(hidden.map(name => [name, offered[name]]))
       const entries = names.filter(name => name !== search && !Object.hasOwn(deferred, name)).map(name => [name, offered[name]] as const)
       if (hidden.length) entries.push([search, { ...offered[search], description: tool.description + ' Index: ' + hidden.join(', ') }])

@@ -6,7 +6,7 @@ import { extensionRegistry } from '@/extensions/registry'
 import { providerLabel } from '@/lib/terminal-labels'
 import { useGitStore, normalizeGitCwd } from '@/stores/git'
 import { getActiveScopePath } from '@/features/workspace/actions'
-import { FILES_VIEW, GIT_VIEW, type PaneContent, type WorkspacePaneLeaf } from '@/lib/workspace-pane'
+import { FILES_VIEW, FORK_REVIEW_VIEW, GIT_VIEW, type PaneContent, type WorkspacePaneLeaf } from '@/lib/workspace-pane'
 import type { Terminal } from '@/types'
 import { pluginViewIcons } from '@/extensions/plugin-icons'
 import { JanusIcon } from './ui/JanusIcon'
@@ -44,9 +44,10 @@ export function PaneContentLabel({ tab, terminal, isActive, toolTab = false }: {
   if (tab.type === 'extension') {
     const view = extensionRegistry.getView(tab.viewId)
     const Icon = view?.icon
-    if (tab.viewId === FILES_VIEW || tab.viewId === GIT_VIEW) return <>
+    if (tab.viewId === FILES_VIEW || tab.viewId === GIT_VIEW || tab.viewId === FORK_REVIEW_VIEW) return <>
       {Icon && <Icon size={14} aria-hidden="true" />}
-      <span className="truncate">{t(tab.viewId === FILES_VIEW ? 'common:rightTool.tool.files.title' : 'common:rightTool.tool.git.title')}</span>
+      <span className="truncate">{t(tab.viewId === FILES_VIEW ? 'common:rightTool.tool.files.title'
+        : tab.viewId === GIT_VIEW ? 'common:rightTool.tool.git.title' : 'terminal:fork.review')}</span>
       {tab.viewId === GIT_VIEW && <GitTabCount />}
     </>
     return <>{Icon && <Icon size={13} aria-hidden="true" />}<span className="min-w-0 flex-1 truncate">{view?.title ?? tab.viewId}</span></>

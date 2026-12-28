@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "dependencies": [
+    {
+      "name": "@janusx/plugin-sdk",
+      "version": "0.1.0",
+      "file": "janusx-plugin-sdk-0.1.0.tgz",
+      "sha256": "472e844623a7030d8b1896b23c21fafc18bec4842ea134270ab4096632dce69e",
+      "integrity": "sha512-bHeveG45+0efVVb8C6V9qMz60JHkw5pOFDU59yrSZh84R3RyMsveMPs3nwZ7ahOQja7iJHoimbco6WDJfQZT3A=="
+    },
+    {
+      "name": "@janusx/ui",
+      "version": "0.1.0",
+      "file": "janusx-ui-0.1.0.tgz",
+      "sha256": "1e5dab933de5525717766840bef756f75018fbab7023f37d5697ef3b67c1e4bd",
+      "integrity": "sha512-EHLbPdrYO154PM9XgchBjmmzJ3rRc11SoraIAGrsukVFSTCromB94tWKS3SNNvLbnIPFpQj5NxROzlAXdtebNQ=="
+    }
+  ]
+}

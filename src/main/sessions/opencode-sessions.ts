@@ -38,8 +38,13 @@ export function probeOpencodeSessionPresence(
   let database: DatabaseSync | undefined
   try {
     database = new DatabaseSync(dbPath, { readOnly: true })
-    const row = database.prepare('SELECT 1 AS ok FROM session WHERE id = ? LIMIT 1').get(sessionId)
-    return row === undefined || row === null ? 'absent' : 'present'
+    // weave:workbench-conversation-fork — OpenCode 2 stores resumable copies in session_v2.
+    // Upgraded stores can contain both schemas. Keep older sessions resumable.
+    const tables = new Set(database.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('session_v2', 'session')")
+      .all().map(row => row.name))
+    if (tables.has('session_v2') && database.prepare('SELECT 1 FROM session_v2 WHERE id = ? LIMIT 1').get(sessionId)) return 'present'
+    if (tables.has('session') && database.prepare('SELECT 1 FROM session WHERE id = ? LIMIT 1').get(sessionId)) return 'present'
+    return tables.size ? 'absent' : 'unknown'
   } catch {
     return 'unknown'
   } finally {

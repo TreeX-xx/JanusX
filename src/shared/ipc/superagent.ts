@@ -10,6 +10,7 @@ import type { WorkerPolicy } from '../superagent-worker-settings'
 import type { SuperAgentWorkflow, SuperAgentWorkflowControl, SuperAgentWorkflowSnapshot, WorkflowSelection } from '../superagent-workflow'
 
 import type { ProjectWorkflowDefinition, ProjectWorkflowDelete, ProjectWorkflowSave, ProjectWorkflowSummary } from '../project-workflow'
+import type { HistoryAction, WorkGroup, WorkGroupControl, WorkPage, WorkQuery, WorkRef, WorkReview } from '../work-continuity'
 
 export interface SuperAgentWorkspaceRequest {
   text: string
@@ -42,11 +43,23 @@ export interface WorkerInboxItem {
 export interface WorkerInboxAck { received: string[]; read: string[] }
 
 export const SUPERAGENT_CHANNELS = {
+  searchHistory: 'superagent:search-history',
+  inspectHistory: 'superagent:inspect-history',
+  planHistory: 'superagent:plan-history',
+  workGroups: 'superagent:work-groups',
+  controlWorkGroup: 'superagent:control-work-group',
+  workGroupsChanged: 'superagent:work-groups-changed',
+  parallel: 'superagent:parallel',
+  advice: 'superagent:advice',
+  adviceChanged: 'superagent:advice-changed',
+  parallelChanged: 'superagent:parallel-changed',
+  controlParallel: 'superagent:control-parallel',
   inbox: 'superagent:inbox',
   acknowledgeInbox: 'superagent:acknowledge-inbox',
   inboxChanged: 'superagent:inbox-changed',
   available: 'superagent:available',
   routeWorkspace: 'superagent:route-workspace',
+  codexModels: 'superagent:codex-models',
   workerModels: 'superagent:worker-models',
   workflows: 'superagent:workflows',
   projectWorkflows: 'superagent:project-workflows',
@@ -93,11 +106,23 @@ export const SUPERAGENT_CHANNELS = {
 
 /** Renderer can submit user input and read records, never forge worker reports or delivery. */
 export interface SuperAgentAPI {
+  searchHistory(query: WorkQuery): Promise<WorkPage>
+  inspectHistory(ref: WorkRef): Promise<WorkReview>
+  planHistory(input: HistoryAction): Promise<WorkGroup>
+  workGroups(): Promise<WorkGroup[]>
+  controlWorkGroup(input: WorkGroupControl): Promise<void>
+  onWorkGroupsChanged(callback: () => void): () => void
+  parallel(workspaceId: string): Promise<import('../parallel-work').ParallelActivity[]>
+  controlParallel(value: import('../parallel-work').ParallelControl): Promise<void>
+  advice(workspaceId: string): Promise<import('../worker-advice').WorkerAdvice[]>
+  onAdviceChanged(callback: (change: { workspaceId: string }) => void): () => void
+  onParallelChanged(callback: (change: {workspaceId:string}) => void): () => void
   inbox(workspaceId: string): Promise<WorkerInboxItem[]>
   acknowledgeInbox(workspaceId: string, ack: WorkerInboxAck): Promise<void>
   onInboxChanged(callback: (change: { workspaceId: string }) => void): () => void
   available(workspaceId?: string): Promise<boolean>
   routeWorkspace(request: SuperAgentWorkspaceRequest): Promise<SuperAgentWorkspaceRoute>
+  codexModels(): Promise<string[]>
   workerModels(backend: 'codex' | 'claude'): Promise<import('../conversation-display').ConversationModelOption[]>
   workflows(workspaceId: string): Promise<SuperAgentWorkflowSnapshot>
   projectWorkflows(workspaceId: string): Promise<ProjectWorkflowSummary[]>

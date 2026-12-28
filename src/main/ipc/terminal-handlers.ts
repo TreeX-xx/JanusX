@@ -1,5 +1,6 @@
 import { bindPreviewTerminal, forgetPreviewTerminal } from '../computer/preview'
 import { codexLive } from '../computer/codex-preview'
+import type { SubagentRequest } from '../../shared/conversation-subagents'
 import { observePetHook, observePetRequests, clearPetRequests } from '../terminal/pet-requests'
 import { ipcMain, BrowserWindow, app, dialog } from 'electron'
 import { exportConversationImage } from '../terminal/conversation-image-export'
@@ -25,6 +26,9 @@ import { readNativeInputHistory } from '../terminal/input-history'
 import { CODEX_INPUT_CONFIG, DesktopCodexConversation } from '../terminal/codex-conversation'
 import type { QuotaReadReason } from '../../shared/codex-quota'
 import { openCodexSideChat } from '../terminal/codex-side-chat'
+import { forkCodexReply } from '../terminal/codex-fork'
+import { ConversationForks } from '../terminal/conversation-fork'
+import type { ConversationFork } from '../../shared/conversation-fork'
 import { NativeSideChats, validateSideChatCommand } from '../terminal/native-side-chat'
 import { ClaudeConversation, claudeSessionUpdateEnv } from '../terminal/claude-conversation'
 import { PiConversation, DshConversation } from '../terminal/extension-conversation'
@@ -260,6 +264,13 @@ export async function resendSessionHandoff(
  * 事件发送方每次调用取最新窗口，窗口重建后不再持有旧引用（audit M1）。
  */
 let getHostWindow: () => BrowserWindow | null = () => null
+let forkChatHost: { forks: ConversationForks; workspaceRoot: ResolveWorkspaceRoot } | undefined
+
+// The chat orchestrator and the review panel must use the same live native controllers.
+export function getForkChatHost(sender: unknown, frame: unknown) {
+  const host = getHostWindow()?.webContents
+  if (host && !host.isDestroyed() && host === sender && host.mainFrame === frame) return forkChatHost
+}
 
 /** 窗口 closed 时的终端侧清理；由 register.ts 在每个新窗口上挂载。 */
 let hostWindowClosedHandler: (() => void) | null = null
@@ -393,6 +404,30 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
     if (sender !== getMainWindow()?.webContents || event.senderFrame !== sender.mainFrame || !Array.isArray(ids)) return
     if (!conversationInterest.has(sender)) sender.once('render-process-gone', () => conversationInterest.delete(sender))
     conversationInterest.set(sender, new Set(ids.filter((id): id is string | null => id === null || typeof id === 'string')))
+  })
+  // Subscribe only the visible footer. A subscription can precede terminal creation.
+  const speedInterest = new WeakMap<Electron.WebContents, Set<string>>()
+  function watchSpeed(id: string, enabled: boolean) {
+    const owner = conversations.get(id)
+    if (!(owner instanceof DesktopCodexConversation || owner instanceof ClaudeConversation)) return
+    owner.outputSpeed.watch(enabled ? speed => {
+      const window = getMainWindow()
+      if (window && speedInterest.get(window.webContents)?.has(id) && conversations.get(id) === owner) {
+        sendToRenderer(window, TERMINAL_EVENT_CHANNELS.outputSpeed, { id, speed })
+      }
+    } : undefined)
+  }
+  ipcMain.on(TERMINAL_SEND_CHANNELS.outputSpeedInterest, (event, ids: unknown) => {
+    const sender = event.sender
+    if (sender !== getMainWindow()?.webContents || event.senderFrame !== sender.mainFrame || !Array.isArray(ids)) return
+    if (!speedInterest.has(sender)) sender.once('render-process-gone', () => {
+      for (const id of speedInterest.get(sender) ?? []) watchSpeed(id, false)
+      speedInterest.delete(sender)
+    })
+    const next = new Set(ids.filter((id): id is string => typeof id === 'string'))
+    for (const id of speedInterest.get(sender) ?? []) if (!next.has(id)) watchSpeed(id, false)
+    speedInterest.set(sender, next)
+    for (const id of next) watchSpeed(id, true)
   })
   getHostWindow = getMainWindow
   const hookDiagnostics = new AgentHookDiagnostics()
@@ -1041,7 +1076,9 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
             }
           },
           (threadId, transcriptPath) => {
+            if (conversations.get(id) !== managed) return
             nativeBinding = { providerSessionId: threadId, transcriptPath }
+            if (engine === 'codex') hookCoordinator.bindCodexThread(id, threadId)
             remoteAccess?.bind(threadId)
             agentSessionRegistry.noteProviderSession(id, threadId, transcriptPath)
             // The owned Codex connection identifies its visible thread exactly;
@@ -1063,6 +1100,8 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
           }
         }
         conversations.set(id, conversation)
+        const host = getMainWindow()?.webContents
+        if (host && speedInterest.get(host)?.has(id)) watchSpeed(id, true)
         if (initialView === 'conversation') await managed.command({ type: 'mode', mode: 'conversation' })
         const managedLaunch = { command: runtimeProgram, args: providerLaunch.args, cwd,
           env: { ...process.env, ...launchEnv, ...(remoteAccess ? { JANUSX_HOOK_REMOTE_TOKEN: remoteAccess.token } : {}) },
@@ -1076,11 +1115,16 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
           resumeTranscriptPath: resume?.transcriptPath,
           foreground: managedContinuation,
         })
-        if (!(managed instanceof AgyConversation)) nativeSideChats.bind(managed, (threadId, signal) => managed instanceof DesktopCodexConversation
-          ? openCodexSideChat({ ...managedLaunch,
-            env: Object.fromEntries(Object.entries(managedLaunch.env).filter(([name]) => !name.startsWith('JANUSX_HOOK_'))),
-          }, managed.snapshot(), signal)
-          : managed.openSideChat(threadId, signal))
+        if (managed instanceof DesktopCodexConversation) {
+          const isolated = { ...managedLaunch,
+            env: Object.fromEntries(Object.entries(managedLaunch.env).filter(([name]) => !name.startsWith('JANUSX_HOOK_'))) }
+          nativeSideChats.bind(managed, (_threadId, signal) => openCodexSideChat(isolated, managed.snapshot(), signal))
+          forks.bind(managed, (threadId, item, target) => forkCodexReply(isolated, threadId, item.turnId, target, item.id))
+        } else if (!(managed instanceof AgyConversation)) {
+          nativeSideChats.bind(managed, (threadId, signal) => managed.openSideChat(threadId, signal))
+          if (managed instanceof ClaudeConversation || managed instanceof OpenCodeConversation)
+            forks.bind(managed, (threadId, item, target) => managed.forkReply(threadId, item, target))
+        }
         runtimeProgram = remote.command; runtimeArgs = remote.args
         if ('env' in remote) Object.assign(launchEnv, remote.env)
       } else if (engine === 'codex') {
@@ -1149,6 +1193,9 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
         workspaceId,
         cwd,
       })
+      if (conversation instanceof DesktopCodexConversation) {
+        hookCoordinator.bindCodexThread(id, conversation.state.threadId)
+      }
       companionSessionState.registerTerminal({
         terminalId: id,
         engine,
@@ -1400,10 +1447,11 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
   // History supplies the provider identity and recovery environment. The desktop
   // supplies the preferred view. See weave:sessions-records-resume.
   const spawnResumeTerminal = async (
-    source: AgentSessionRecord,
+    source: Pick<AgentSessionRecord, 'id' | 'engine' | 'workspaceId' | 'cwd' | 'branch' | 'providerSessionId' | 'transcriptPath' | 'codexHistoryPrefix'>,
     resumeArgs: string[],
     shell: string,
     opts?: ContinueSessionOptions,
+    fork?: { link: ConversationFork; answer?: string },
   ): Promise<{ sessionId: string; terminalId: string }> => {
     const prepared = isNativeResumeEngine(source.engine) ? await prepareSessionRecovery(source) : undefined
     const preset = isTerminalPreset(source.engine) ? source.engine : undefined
@@ -1421,8 +1469,8 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
       branch: source.branch,
       providerSessionId: source.providerSessionId,
       transcriptPath: prepared?.transcriptPath ?? source.transcriptPath,
-      continuedFrom: source.id,
-      historyFrom: prepared ? source.id : undefined,
+      ...(fork ? { fork: fork.link, forkAnswer: fork.answer } :
+        { continuedFrom: source.id, historyFrom: prepared ? source.id : undefined }),
     })
     try {
       await createTerminalLifecycle({
@@ -1441,6 +1489,18 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
     }
     return { sessionId: record.id, terminalId }
   }
+  // weave:workbench-conversation-fork
+  const forks = new ConversationForks(agentSessionRegistry, conversations, nativeSideChats, {
+    launch: async (parent, cwd, child, link, answer) => {
+      const args = buildProviderResumeArgs(parent.engine, child.threadId, child.transcriptPath)
+      if (!args) throw new Error('This engine cannot resume a native fork.')
+      return spawnResumeTerminal({ engine: parent.engine, workspaceId: parent.workspaceId, id: parent.id,
+        cwd, branch: link.checkout?.branch ?? parent.branch, providerSessionId: child.threadId, transcriptPath: child.transcriptPath },
+        args, parent.shell ?? getDefaultShellCommand(), { initialView: 'conversation' }, { link, answer })
+    },
+    resume: row => continueAgentSession(row.id, { mode: 'resume', initialView: 'conversation', workspaceId: row.workspaceId }),
+  })
+  forkChatHost = { forks, workspaceRoot }
   companionTerminalCreator = createTerminalLifecycle
   continueSessionImpl = async (sessionId, opts) => {
     const source = agentSessionRegistry.getSession(sessionId)
@@ -1573,6 +1633,11 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
     const conversation = conversations.get(id)
     return conversation instanceof DesktopCodexConversation ? conversation.predictions.request(request) : null
   })
+  ipcMain.handle(TERMINAL_INVOKE_CHANNELS.fork, (event, value: unknown) => {
+    if (event.sender !== getMainWindow()?.webContents || event.senderFrame !== event.sender.mainFrame)
+      throw new Error('Invalid conversation fork frame')
+    return forks.execute(value)
+  })
   ipcMain.handle(TERMINAL_INVOKE_CHANNELS.sideChat, (event, value: unknown) => {
     const window = getMainWindow()
     if (event.sender !== window?.webContents || event.senderFrame !== event.sender.mainFrame) throw new Error('Invalid side chat frame')
@@ -1583,6 +1648,13 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
       return
     }
     return nativeSideChats.command(conversation, command, update => sendToRenderer(window, TERMINAL_EVENT_CHANNELS.sideChat, update))
+  })
+  ipcMain.handle(TERMINAL_INVOKE_CHANNELS.subagent, (event, { id, request }: { id: string; request: SubagentRequest }) => {
+    if (event.sender !== getMainWindow()?.webContents || event.senderFrame !== event.sender.mainFrame)
+      throw new Error('Invalid subagent frame')
+    const session = conversations.get(id)
+    if (!session?.subagents) throw new Error('Native subagent unavailable')
+    return session.subagents.request(request, () => conversations.get(id) === session)
   })
   ipcMain.handle(TERMINAL_INVOKE_CHANNELS.conversationHistory, (event, { id, request }: { id: string; request: ConversationHistoryRequest }) => {
     if (event.senderFrame !== event.sender.mainFrame) throw new Error('Invalid history frame')

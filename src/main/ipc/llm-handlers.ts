@@ -5,7 +5,9 @@
  *              本文件只做参数解包与 handler 注册。
  */
 
-import { ipcMain, BrowserWindow, net } from 'electron'
+import { ipcMain, BrowserWindow, net, type IpcMainInvokeEvent } from 'electron'
+import { CODEX_DEFAULT, CODEX_ENGINE, superAgentSelection } from '../../shared/superagent-engine'
+import { llmConfigStore } from '../llm/ConfigStore'
 import { randomUUID } from 'node:crypto'
 import type { UserMemoryDelivery } from '../../shared/memory-strength'
 import { containsMemoryDelivery } from '../personal-profile/delivery'
@@ -82,43 +84,74 @@ export async function refreshLlmRuntimeStatus(): Promise<LlmRuntimeStatus> {
   return { profileSync: getDevelopmentLlmSyncStatus(), connection: { ...connectionStatus } }
 }
 
+function requireSettingsWindow(event: IpcMainInvokeEvent) {
+  if (!event.senderFrame || event.senderFrame !== event.sender.mainFrame ||
+    !BrowserWindow.getAllWindows().some(window => !window.isDestroyed() && window.webContents === event.sender)) {
+    throw new Error('Unauthorized')
+  }
+}
+
 /**
  * 注册 LLM 相关的 IPC handlers
  */
 export function registerLlmHandlers(): void {
-  for (const channel of [LLM_CHANNELS.getConfiguration, LLM_CHANNELS.saveProvider, LLM_CHANNELS.applyBinding, LLM_CHANNELS.getNativeLoginStatus]) {
+  for (const channel of [
+    LLM_CHANNELS.getConfiguration, LLM_CHANNELS.saveProvider, LLM_CHANNELS.applyBinding, LLM_CHANNELS.getNativeLoginStatus,
+    LLM_CHANNELS.getSuperAgentDefault, LLM_CHANNELS.applySuperAgentDefault, LLM_CHANNELS.getCodexStatus, LLM_CHANNELS.getCodexUsage,
+  ]) {
     ipcMain.handle(channel, async (event, first: unknown, second: unknown) => {
-      const authorized = BrowserWindow.getAllWindows().some(window => !window.isDestroyed() && window.webContents === event.sender)
-        && event.senderFrame === event.sender.mainFrame
-      if (!authorized) throw new Error('Unauthorized')
+      requireSettingsWindow(event)
       try {
         if (channel === LLM_CHANNELS.getConfiguration) return await configurationService.get()
+        if (channel === LLM_CHANNELS.getSuperAgentDefault) return await llmConfigStore.getSuperAgentDefault()
+        if (channel === LLM_CHANNELS.getCodexUsage) {
+          return await (await import('../janus/superagent/codex-connection')).codexUsage()
+        }
+        if (channel === LLM_CHANNELS.getCodexStatus) {
+          const { codexStatus } = await import('../janus/superagent/codex-engine')
+          return await codexStatus(first === true)
+        }
+        if (channel === LLM_CHANNELS.applySuperAgentDefault) {
+          const selection = first === null ? null : superAgentSelection(first)
+          if (selection === undefined) throw new Error('Invalid SuperAgent engine')
+          if (selection?.providerId === CODEX_ENGINE) {
+            const { codexStatus } = await import('../janus/superagent/codex-engine')
+            const status = await codexStatus(true)
+            if (status.state !== 'ready' ||
+                (selection.modelId !== CODEX_DEFAULT && !status.models.includes(selection.modelId))) {
+              return { success: false, status }
+            }
+          }
+          await llmConfigStore.setSuperAgentDefault(selection)
+          return { success: true }
+        }
         if (channel === LLM_CHANNELS.getNativeLoginStatus) return await nativeLoginService.getStatus(first as LlmConsumer)
         if (channel === LLM_CHANNELS.saveProvider) return await configurationService.save(first as ProviderSettings)
         await configurationService.apply(first as LlmConsumer, second as AgentModelBinding)
         return { success: true }
       } catch (error) {
-        if (channel === LLM_CHANNELS.getConfiguration) throw error
+        if (channel === LLM_CHANNELS.getConfiguration || channel === LLM_CHANNELS.getSuperAgentDefault) throw error
+        if (channel === LLM_CHANNELS.getCodexUsage) return []
+        if (channel === LLM_CHANNELS.getCodexStatus) return { state: 'unavailable' }
         if (channel === LLM_CHANNELS.getNativeLoginStatus) return { status: 'unknown', checkedAt: new Date().toISOString() }
         return { success: false, error: error instanceof Error ? error.message : String(error) }
       }
     })
   }
-  ipcMain.handle(LLM_CHANNELS.startNativeLogin, async (_event, consumer: LlmConsumer) => {
-    const authorized = BrowserWindow.getAllWindows().some(window => !window.isDestroyed() && window.webContents === _event.sender)
-      && _event.senderFrame === _event.sender.mainFrame
-    if (!authorized) throw new Error('Unauthorized')
+  ipcMain.handle(LLM_CHANNELS.startNativeLogin, async (event, consumer: LlmConsumer) => {
+    requireSettingsWindow(event)
+    if (consumer === 'codex') await (await import('../janus/superagent/codex-engine')).resetCodexConnections()
     return startNativeLogin(consumer)
   })
-  ipcMain.handle(LLM_CHANNELS.stopNativeLogin, async (_event, consumer: LlmConsumer) => {
-    const authorized = BrowserWindow.getAllWindows().some(window => !window.isDestroyed() && window.webContents === _event.sender)
-      && _event.senderFrame === _event.sender.mainFrame
-    if (!authorized) throw new Error('Unauthorized')
+  ipcMain.handle(LLM_CHANNELS.stopNativeLogin, async (event, consumer: LlmConsumer) => {
+    requireSettingsWindow(event)
     stopNativeLogin(consumer)
   })
   ipcMain.handle(LLM_CHANNELS.runtimeStatus, () => refreshLlmRuntimeStatus())
   ipcMain.handle(LLM_CHANNELS.getCatalog, () => getModelCatalogService().getCatalog())
-  ipcMain.handle(LLM_CHANNELS.getChatModelBudget, (_event, providerId: string, modelId: string) => llmService.getChatModelBudget(providerId, modelId))
+  ipcMain.handle(LLM_CHANNELS.getChatModelBudget, async (_event, providerId: string, modelId: string) =>
+    providerId === CODEX_ENGINE ? (await import('../janus/superagent/codex-engine')).codexBudget(modelId)
+      : llmService.getChatModelBudget(providerId, modelId))
   ipcMain.handle(LLM_CHANNELS.refreshCatalog, async () => {
     const catalogService = getModelCatalogService()
 
@@ -221,11 +254,22 @@ export function registerLlmHandlers(): void {
   })
 
   // 对话请求（非流式）
-  ipcMain.handle(LLM_CHANNELS.chat, async (_, request: ChatRequest) => {
+  ipcMain.handle(LLM_CHANNELS.chat, async (event, request: ChatRequest) => {
     try {
       const { messages, providerId, modelId, sourceTag, workspaceId, workspacePath, workspaceResources } = request
       const soleResource = workspaceResources?.length === 1 ? workspaceResources[0] : undefined
 
+      if (providerId === CODEX_ENGINE) {
+        if (!modelId || !event.senderFrame || event.senderFrame !== event.sender.mainFrame ||
+          !(await import('../janus/superagent/host')).superAgentAvailable(event.sender.id, workspaceId)) throw Error('SuperAgent is unavailable')
+        const engine = new (await import('../janus/superagent/codex-engine')).CodexEngine(modelId)
+        try {
+          const result = await engine.stream({ messages, abortSignal: AbortSignal.timeout(60_000) })
+          let text = ''
+          for await (const delta of result.textStream) text += delta
+          return text
+        } finally { await engine.close() }
+      }
       const settings = await llmService.getProviderSettings('janus', providerId)
       if (!settings) {
         throw new Error(`Provider "${providerId}" 未配置`)
@@ -333,8 +377,8 @@ export function registerLlmHandlers(): void {
   })
 
   // 中途提问答复：唤醒被 QuestionPort 挂起的 ask_user 工具调用。
-  ipcMain.handle(LLM_CHANNELS.answerQuestion, async (_, payload: ChatAnswerQuestionPayload) => {
-    return answerChatQuestion(payload)
+  ipcMain.handle(LLM_CHANNELS.answerQuestion, async (event, payload: ChatAnswerQuestionPayload) => {
+    return answerChatQuestion(payload, event.senderFrame)
   })
 
 }

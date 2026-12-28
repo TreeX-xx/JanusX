@@ -1,3 +1,5 @@
+import type { ForkAPI } from '../conversation-fork'
+import type { SubagentRequest, SubagentResult } from '../conversation-subagents'
 import type { CodexFigmaAction, CodexFigmaStatus } from '../codex-figma'
 import type { RuntimeTelemetrySnapshot } from './system'
 import type { DesktopConversationCommand, ConversationSnapshot } from '../conversation-display'
@@ -12,11 +14,13 @@ export const TERMINAL_INVOKE_CHANNELS = {
   kill: 'terminal:kill',
   conversation: 'terminal:conversation-snapshot',
   conversationHistory: 'terminal:conversation-history',
+  subagent: 'terminal:conversation-subagent',
   conversationCommand: 'terminal:conversation-command',
   codexFigma: 'terminal:codex-figma',
   codexPrediction: 'terminal:codex-prediction',
   readCodexQuota: 'terminal:read-codex-quota',
   sideChat: 'terminal:side-chat',
+  fork: 'terminal:conversation-fork',
   inputHistory: 'terminal:input-history',
   saveConversationImage: 'terminal:save-conversation-image',
 } as const
@@ -29,6 +33,7 @@ export interface CodexPredictionRequest {
 }
 
 export const TERMINAL_SEND_CHANNELS = {
+  outputSpeedInterest: 'terminal:output-speed-interest',
   conversationInterest: 'terminal:conversation-interest',
   input: 'terminal:input',
   resize: 'terminal:resize',
@@ -45,10 +50,19 @@ export const TERMINAL_EVENT_CHANNELS = {
   turnChanges: 'terminal:turn-changes',
   conversation: 'terminal:conversation',
   codexQuota: 'terminal:codex-quota',
+  outputSpeed: 'terminal:output-speed',
   sideChat: 'terminal:side-chat-update',
 } as const
 
 export type TerminalAgentEngine = 'claude' | 'codex' | 'opencode' | 'janus' | 'pi' | 'dsh' | 'agy'
+
+/** Estimated visible text only. Never a usage ledger or context reading. */
+export interface OutputSpeedReading {
+  live?: number
+  current?: number
+  previous?: number
+  recent?: boolean
+}
 
 // six internal states route hooks and sort order; approval and input share one attention visual — see weave:terminal-status
 // Sidebar display status of a terminal entry.
@@ -190,6 +204,9 @@ export interface TerminalAPI {
   codexPrediction?(id: string, request: CodexPredictionRequest): Promise<string | null>
   readCodexQuota?(id: string, reason: QuotaReadReason): Promise<void>
   onCodexQuota?(callback: (event: CodexQuotaEvent) => void): () => void
+  onOutputSpeed?(callback: (event: { id: string; speed: OutputSpeedReading }) => void, terminalId: string): () => void
+  fork?: ForkAPI
+  subagent?(id: string, request: SubagentRequest): Promise<SubagentResult>
   sideChat?(command: NativeSideChatCommand): Promise<NativeSideChatResult | undefined>
   onSideChat?(callback: (update: NativeSideChatUpdate) => void): () => void
   conversationHistory?(id: string, request: ConversationHistoryRequest): Promise<ConversationHistoryResult>

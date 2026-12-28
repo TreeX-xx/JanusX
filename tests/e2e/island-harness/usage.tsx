@@ -22,6 +22,9 @@ if (new URLSearchParams(location.search).has('dsh')) records.push(
   { id: 'dsh-call', engine: 'dsh', sessionId: 'dsh-session', at: now.getTime(), timeBasis: 'event', totalTokens: 6155, inputTokens: 448, outputTokens: 203, cacheReadTokens: 5504, model: 'deepseek-v4-flash' },
 )
 if (new URLSearchParams(location.search).has('autoReview')) records[0].model = 'codex-auto-review'
+if (new URLSearchParams(location.search).has('fast')) {
+  records.push({ ...records[0], id: 'fast', timeBasis: 'event', serviceTier: 'fast' })
+}
 if (new URLSearchParams(location.search).has('pricingEngines')) {
   const engines = ['claude', 'codex', 'agy', 'opencode', 'pi', 'dsh', 'janus'] as const
   records.splice(0, records.length, ...engines.map((engine, index) => ({

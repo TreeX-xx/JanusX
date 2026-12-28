@@ -111,7 +111,7 @@ export function ElementPickerControl({
   }
   const label = t(picking ? 'browser.pickCancel' : 'browser.pickElement')
   return (
-    <div ref={control} className={styles.control}>
+    <div ref={control} className={styles.control} data-element-picking={picking || undefined}>
       <ThemedTooltip label={label}><Button variant="tab" size="icon"
         type="button"
         disabled={disabled || pickUnavailable}

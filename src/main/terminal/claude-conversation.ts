@@ -1,9 +1,13 @@
+import { claudeTranscript, forkClaudeReply } from './claude-fork'
+import { ClaudeChildRestore, ClaudeSubagents } from './claude-subagents'
+import type { NativeForkTarget } from './native-side-chat'
 import { openClaudeSideChat } from './claude-side-chat'
 import { localPlatform } from '../platform/local-platform'
 import { claudeDarwinControlEndpoint } from './claude-darwin-control'
 import { confirmDarwinGroupExit, darwinGroupLeader } from '../janus/superagent/darwin-process'
 import { captureWindowsProcessTree, terminateWindowsProcessTree, verifyWindowsProcessTree, type WindowsProcessTree } from '@janus-agent/janus-agent/superagent/native/windows-process-tree'
 import { ManagedInputDeferred } from './codex-conversation'
+import { OutputSpeed } from './output-speed'
 import { ConversationCatalog } from './conversation-catalog'
 import { trimConversationWindow } from './conversation-display-window'
 import { ConversationSession, conversationState } from './conversation-session'
@@ -55,6 +59,8 @@ export function resolveClaudeBinary(command: string): string {
 }
 
 export class ClaudeConversation {
+  readonly outputSpeed = new OutputSpeed()
+  readonly subagents: ClaudeSubagents
   readonly state: ConversationSnapshot
   private session: ConversationSession
   private catalog: ConversationCatalog
@@ -106,6 +112,10 @@ export class ClaudeConversation {
     private readonly bind: (sessionId: string, transcriptPath?: string) => void = () => {}) {
     this.state = conversationState(id, 'claude', caps)
     this.session = new ConversationSession(this.state, publish)
+    this.subagents = new ClaudeSubagents(this.state, () => this.changed(false),
+      () => !this.disposed && !this.broken && !this.managed && !this.changingSession,
+      id => claudeTranscript({ binary: this.binary, cwd: this.cwd, env: this.env, configDir: this.configDir, settings: this.catalogSettings }, id),
+      command => this.call(command))
     this.state.capabilities.commands = true
     this.catalog = new ConversationCatalog(this.session, async () => {
       await this.loadModels()
@@ -121,7 +131,10 @@ export class ClaudeConversation {
   }
   snapshot(): ConversationSnapshot { return this.session.snapshot() }
   setNativeInput(write: (text: string) => void): void { this.session.setNativeInput(write) }
-  private changed(immediate = true): void { this.session.changed(immediate) }
+  private changed(immediate = true): void {
+    if (!this.managed) this.outputSpeed.sync(this.state)
+    this.session.changed(immediate)
+  }
 
   private async clearConversation(name: string, args: string): Promise<void> {
     if (args.trim()) throw new Error(`/${name} does not accept arguments`)
@@ -285,11 +298,12 @@ export class ClaudeConversation {
   private async loadResumedHistory(path: string, sessionId: string): Promise<void> {
     // Start the fixed-size transcript read before spawning the TUI. A large
     // history should neither delay the pane nor include a newly submitted turn.
-    const history = await readTranscriptSnapshot(path, 'claude')
+    const children = new ClaudeChildRestore(sessionId)
+    const history = await readTranscriptSnapshot(path, 'claude', undefined, undefined, [], children.observe)
     if (!history || this.disposed || this.broken || (this.state.threadId && this.state.threadId !== sessionId)) return
     const items: ConversationItem[] = []
     for (const [index, turn] of history.turns.entries()) {
-      const turnId = `history:${index}`
+      const turnId = `history:${history.totalTurns - history.turns.length + index}`
       for (const [type, text] of [['userMessage', turn.prompt], ['agentMessage', turn.excerpt]] as const) {
         if (text) items.push({ id: turnId + ':' + type, type, turnId,
           text: text.slice(0, MAX_TEXT), truncated: text.length > MAX_TEXT, status: 'completed' })
@@ -297,9 +311,14 @@ export class ClaudeConversation {
     }
     this.state.truncated ||= history.truncated || items.length + this.state.items.length > 500
     this.state.items = [...items, ...this.state.items].slice(-500)
+    if (!this.managed) this.subagents.restore(children, path, new Set(this.state.items.map(item => item.turnId)))
     this.changed()
   }
-  /** Native queue acceptance is delivery, never proof that a supplement was incorporated. */
+  forkReply(threadId: string, item: ConversationItem, target: NativeForkTarget) {
+    if (threadId !== this.state.threadId) throw new Error('Claude parent session changed.')
+    return forkClaudeReply({ binary: this.binary, cwd: this.cwd, env: this.env, configDir: this.configDir,
+      settings: this.catalogSettings }, threadId, item, target)
+  }
   openSideChat(threadId: string, signal: AbortSignal) {
     if (this.state.threadId !== threadId) throw new Error('Claude parent session changed.')
     return openClaudeSideChat({ binary: this.binary, cwd: this.cwd, env: this.env, configDir: this.configDir, settings: this.catalogSettings },
@@ -392,6 +411,7 @@ export class ClaudeConversation {
         // First identity and readiness belong to the authenticated exchange.
         if (this.foreground && !this.state.threadId) { this.json(response, {}); return }
         if (body.sessionId !== this.state.threadId) {
+          this.subagents.reset()
           this.session.resetThread(); this.tools.clear(); this.finishedTasks.clear(); this.questionReplies.clear()
           this.nativeToolRequests.clear(); this.nativeRequestTurn = undefined; this.nativeSettingsPending = false
           this.state.backgroundTasks = 0; this.state.settingsOverride = false
@@ -472,6 +492,10 @@ export class ClaudeConversation {
   }
   private receive(event: Json): void {
     const e = event.data ?? {}
+    if (event.type === 'child.start' || event.type === 'child.status') {
+      if (!this.managed && event.data) this.subagents.observe(event, this.tools.get(e.toolUseId))
+      return
+    }
     if (event.type === 'turn.inactive') {
       // The native abort reply confirms inactivity, even if the final outcome was lost.
       if (typeof e.turnId === 'string' && e.turnId === this.state.turnId) {
@@ -480,6 +504,7 @@ export class ClaudeConversation {
       return
     }
     if (event.type === 'question' && Array.isArray(e.questions)) {
+      if (e.turnId === this.state.turnId) this.outputSpeed.pause()
       const questions: ConversationQuestion[] = e.questions.map((q: Json, index: number) => ({ id: String(index), header: q.header, text: q.question,
         options: q.options.map((option: Json, n: number) => ({ id: String(n), label: option.label, description: option.description })), multiple: q.multiSelect === true, allowText: true }))
       this.nativeToolRequests.delete(e.toolUseId)
@@ -544,9 +569,12 @@ export class ClaudeConversation {
       if (latest?.turnId === e.turnId) this.state.plans = this.state.plans!.map(plan => plan === latest ? { ...plan, stale: true } : plan)
       else if (latest) this.state.plans = [...this.state.plans!, { ...latest, turnId: e.turnId, version: 1, stale: true, outcome: 'running' as const }].slice(-100)
     } else if (event.type === 'chunk' && e.chunk?.kind === 'text') {
+      if (e.turnId === this.state.turnId && typeof e.chunk.text === 'string') this.outputSpeed.text(e.chunk.text)
       const item = this.item(`text:${e.turnId}:${e.step}:${e.chunk.index ?? 0}`, e.turnId, 'agentMessage')
       const text = item.text + String(e.chunk.text ?? '')
       item.text = text.slice(0, MAX_TEXT); item.truncated = text.length > MAX_TEXT
+    } else if (event.type === 'chunk' && e.chunk?.kind === 'tool') {
+      if (e.turnId === this.state.turnId) this.outputSpeed.pause()
     } else if (event.type === 'step.complete') {
       const prefix = `text:${e.turnId}:${e.step}:`
       for (const item of this.state.items) if (item.turnId === e.turnId && item.type === 'agentMessage' && item.id.startsWith(prefix) && item.status === 'inProgress') item.status = 'completed'
@@ -555,6 +583,7 @@ export class ClaudeConversation {
       const field = permissionFields.get(e.tool)
       const target = !this.managed && e.tool.startsWith('mcp__') ? claudeMcpTarget(e.mcpInput) : e.permissionTarget
       delete e.mcpInput
+      if (e.turnId === this.state.turnId) this.outputSpeed.pause()
       this.tools.set(e.toolUseId, { turnId: e.turnId, name: e.tool, active: true,
         permissionTarget: field === 'command' ? e.command : field === 'file_path' ? e.path : target })
       if (this.tools.size > 1000) for (const [id, tool] of this.tools) {
@@ -603,6 +632,7 @@ export class ClaudeConversation {
       if (outcome !== 'completed') recordUnsuccessfulTurn(this.state, e.turnId)
       this.state.plans = this.state.plans?.map(plan => plan.turnId === e.turnId ? { ...plan, outcome } : plan)
       if (this.state.turnId === e.turnId) {
+        this.outputSpeed.finish(outcome === 'completed')
         if (this.state.turnStartedAt !== undefined) {
           const durationMs = Math.max(0, Date.now() - this.state.turnStartedAt)
           for (const item of this.state.items) if (item.turnId === e.turnId && item.type === 'agentMessage') item.durationMs = durationMs
@@ -722,7 +752,9 @@ export class ClaudeConversation {
     const id = randomUUID()
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
-        this.pending.delete(id); this.broken = true
+        this.pending.delete(id)
+        if (command.type === 'child-state' || command.type === 'child-send') { reject(new Error('Claude subagent timed out')); return }
+        this.broken = true
         this.fail('Claude control timed out; completion is unknown. Check the terminal.')
         reject(new Error('Claude control timed out; completion is unknown. Check the terminal.'))
       }, 15000)
@@ -858,6 +890,7 @@ export class ClaudeConversation {
   acceptsTerminalInput(data: string): boolean { return (this.state.mode === 'terminal' && !this.state.settingsUpdating) || /^\x1b\[[?\d;]*[Rcn]$/.test(data) }
   dispose(): Promise<void> {
     if (this.stopping) return this.stopping
+    this.outputSpeed.watch()
     this.disposed = true; this.session.stop()
     this.trustWaiter?.reject(new Error('Claude launch cancelled')); this.trustWaiter = undefined
     this.state.startup = undefined

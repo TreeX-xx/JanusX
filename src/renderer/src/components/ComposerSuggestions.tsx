@@ -104,7 +104,7 @@ export function ComposerMenuRow({ label, icon, detail, trailing, after, action, 
 }) {
   const blocked = disabled || props['aria-disabled'] === true || props['aria-disabled'] === 'true'
   return <div className={styles.row} role={props.role === 'option' ? 'presentation' : undefined} data-disabled={blocked || undefined}
-    onMouseMove={() => { if (!active) onHighlight() }}>
+    onMouseMove={() => { if (!blocked && !active) onHighlight() }}>
     <Button variant="plain" {...props} type="button" className={styles.option} disabled={disabled} data-active={active}
       onPointerDown={onPointerDown} onClick={blocked ? undefined : onClick}>
       {icon && <span className={styles.icon} aria-hidden="true">{icon}</span>}

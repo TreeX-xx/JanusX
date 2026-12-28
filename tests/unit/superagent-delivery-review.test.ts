@@ -18,9 +18,13 @@ const setup = async (inputText = '分析工具箱如何预览设计') => {
   const work = await store.createWork(scope, { creationId: randomUUID(), sourceInputId: input.id, title: 'Design', goal: 'Investigate' })
   const context = new SuperAgentContext(store)
   let notify!: (worker: unknown) => void
+  let settled!: (workspaceId: string, workId: string) => void
+  let settling = false
   const repair = vi.fn()
   const reviews = new SuperAgentReviews(store, { subscribe(cb: typeof notify) { notify = cb; return () => {} } } as never,
-    { snapshot: async () => ({ entries: [] }) } as never, context, async () => false, repair)
+    { snapshot: async () => ({ entries: settling ? [{ workId: work.id, status: 'stopped' }] : [] }),
+      isSettling: () => settling, subscribeSettled(cb: typeof settled) { settled = cb; return () => {} } } as never,
+    context, async () => false, repair)
   cleanups.push(() => reviews.close())
   await store.prepareDispatch(scope, work.id, input.id, { goal: 'Design', constraints: [], backgroundInputIds: [],
     outcome: { target: 'Design', acceptance: ['Model suggestion'], assumptions: ['Extra UI test'], maxRepairRounds: 1 } })
@@ -39,8 +43,22 @@ const setup = async (inputText = '分析工具箱如何预览设计') => {
     reviews.register(scope, input.conversationId, review)
     notify({ workspaceId: scope, workId: work.id, phase: 'ready', stopConfirmed: true })
   }
-  return { detail, context, report, current, start, repair, store, background, fixture }
+  return { detail, context, report, current, start, repair, store, background, fixture,
+    hold() { settling = true }, finish() { settling = false; settled(scope, work.id) } }
 }
+
+// weave:agent-superagent-continuity
+it('reviews a native ready receipt once after the scheduler finishes its transient stopped phase', async () => {
+  const f = await setup()
+  const { review, streamTextFn } = mock('{"state":"report_passed","summary":"Reviewed"}')
+  f.hold()
+  f.start(review)
+  expect((await f.current()).review?.state).toBe('pending')
+  expect(streamTextFn).not.toHaveBeenCalled()
+  f.finish()
+  await expect.poll(async () => (await f.current()).review?.state).toBe('report_passed')
+  expect(streamTextFn).toHaveBeenCalledTimes(1)
+})
 
 function mock(text: string) {
   const streamTextFn = vi.fn(async (_options: Record<string, unknown>) => ({ textStream: (async function* () { yield text })() }))

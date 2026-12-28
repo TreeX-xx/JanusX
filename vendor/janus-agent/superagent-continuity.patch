@@ -1,0 +1,110 @@
+diff --git a/janus-agent/dist/superagent/reviews.js b/janus-agent/dist/superagent/reviews.js
+index d3276de..ec4a3bb 100644
+--- a/janus-agent/dist/superagent/reviews.js
++++ b/janus-agent/dist/superagent/reviews.js
+@@ -54,11 +54,15 @@ export class SuperAgentReviews {
+                 }
+             }).catch(error => console.error('[superagent] review cancellation failed', error));
+         });
+-        this.unsubscribe = workers.subscribe(worker => {
+-            if (this.closing || worker.restored || !worker.stopConfirmed || worker.phase !== 'ready')
++        const direct = workers.subscribe(worker => {
++            if (this.closing || worker.restored || !worker.stopConfirmed || worker.phase !== 'ready' || scheduler.isSettling(worker.workId))
+                 return;
+             this.enqueue(worker.workspaceId, worker.workId);
+         });
++        const settled = scheduler.subscribeSettled((scope, id) => {
++            if (!this.closing) this.enqueue(scope, id);
++        });
++        this.unsubscribe = () => { direct(); settled(); };
+     }
+     enqueue(workspaceId, workId) {
+         if (this.active.has(workId)) {
+diff --git a/janus-agent/dist/superagent/scheduler.d.ts b/janus-agent/dist/superagent/scheduler.d.ts
+index f16b02e..5feb995 100644
+--- a/janus-agent/dist/superagent/scheduler.d.ts
++++ b/janus-agent/dist/superagent/scheduler.d.ts
+@@ -14,6 +14,7 @@ export declare class SuperAgentScheduler {
+     private settling;
+     private cancelled;
+     private listeners;
++    private settledListeners;
+     private unsubscribe;
+     private closing;
+     private fault?;
+@@ -26,6 +27,7 @@ export declare class SuperAgentScheduler {
+     constructor(store: SuperAgentStore, workers: SuperAgentWorkers, ledger?: SuperAgentSchedulingStore, readCheckpoint?: typeof workflowCheckpoint);
+     private queueContinuation;
+     subscribe(listener: (workspaceId: string) => void): () => void;
++    subscribeSettled(listener: (workspaceId: string, workId: string) => void): () => void;
+     setAdmissionGuard(guard: (workspaceId: string, workId: string, launching: boolean) => Promise<boolean | { path: string; sha256: string }>): void;
+     isSettling(workId: string): boolean;
+     kick(): Promise<void>;
+diff --git a/janus-agent/dist/superagent/scheduler.js b/janus-agent/dist/superagent/scheduler.js
+index a5817e3..d6ecf46 100644
+--- a/janus-agent/dist/superagent/scheduler.js
++++ b/janus-agent/dist/superagent/scheduler.js
+@@ -13,6 +13,7 @@ export class SuperAgentScheduler {
+     settling = new Set();
+     cancelled = new Set();
+     listeners = new Set();
++    settledListeners = new Set();
+     unsubscribe;
+     closing = false;
+     fault;
+@@ -68,6 +69,7 @@ export class SuperAgentScheduler {
+         return true;
+     }
+     subscribe(listener) { this.listeners.add(listener); return () => this.listeners.delete(listener); }
++    subscribeSettled(listener) { this.settledListeners.add(listener); return () => this.settledListeners.delete(listener); }
+     setAdmissionGuard(guard) { this.admissionGuard = guard; }
+     isSettling(workId) { return this.settling.has(workId); }
+     kick() { return this.queue.run(async () => { await this.initialize(); this.available(); await this.drain(); }); }
+@@ -561,8 +563,19 @@ export class SuperAgentScheduler {
+                     return;
+                 this.settling.delete(native.workId);
+                 const current = this.workers.snapshots(native.workspaceId).find(row => row.workId === native.workId);
+-                if (current)
++                if (current) {
+                     await this.observe(current);
++                    // Publish only after the ledger has caught up with native shutdown.
++                    // Otherwise a concurrent review can mistake its temporary stopped
++                    // phase for an explicit cancellation and skip the report forever.
++                    if (!this.closing && !this.cancelled.has(current.workId) && current.stopConfirmed
++                        && current.phase === 'ready' && current.executionId === native.executionId) {
++                        for (const listener of this.settledListeners) {
++                            try { listener(current.workspaceId, current.workId); }
++                            catch { /* observers do not own admission */ }
++                        }
++                    }
++                }
+                 else if (this.occupied.get(native.workId) === reservation) {
+                     // Retirement may remove the confirmed result before this queued settlement callback runs.
+                     this.occupied.delete(native.workId);
+@@ -582,6 +595,7 @@ export class SuperAgentScheduler {
+         this.closing = true;
+         this.unsubscribe();
+         this.listeners.clear();
++        this.settledListeners.clear();
+         const checks = [...this.checks.values()];
+         for (const check of checks) check.controller.abort();
+         return Promise.all([...checks.map(check => check.finished), this.queue.run(async () => {})]).then(() => {});
+diff --git a/janus-agent/package.json b/janus-agent/package.json
+index 93c1476..3b4e75d 100644
+--- a/janus-agent/package.json
++++ b/janus-agent/package.json
+@@ -1,6 +1,6 @@
+ {
+   "name": "@janus-agent/janus-agent",
+-  "version": "0.1.0-engine.feb5b8649b00ef2c",
++  "version": "0.1.0-engine.bf214bd388d60b9b",
+   "type": "module",
+   "description": "Janus agent facade - framework-agnostic chat-turn orchestration over agent-core and chat-core. No Electron dependency.",
+   "main": "./dist/index.js",
+@@ -52,5 +52,5 @@
+   "files": [
+     "dist"
+   ],
+-  "janusEngineBuild": "feb5b8649b00ef2c2bb93989357d611bd7063bee29c492f7200ac100b622158f"
++  "janusEngineBuild": "bf214bd388d60b9b1d76846c9a07f5167a70948ef83ad217989874666447c8bb"
+ }

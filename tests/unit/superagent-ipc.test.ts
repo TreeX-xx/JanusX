@@ -74,6 +74,46 @@ describe('SuperAgent host admission and IPC', () => {
     await expect(save(false)).resolves.toMatchObject({ weave: false })
   })
 
+  it('only lists advice for authorized workspaces and applies explicit opt-out immediately', async () => {
+    const desktop = new DesktopSuperAgentService(fixture.store, async () => workspace.workspacePath)
+    const defaults = desktop.workerPolicy = new WorkerSettingsStore(fixture.root)
+    service = desktop
+    const { handlers, event, host, send } = register(new WorkerSettingsEngines(defaults))
+    const list = handlers.get(SUPERAGENT_CHANNELS.advice)
+    await expect(list({ ...event, senderFrame: {} }, scope)).rejects.toThrow('main frames')
+    await expect(list(event, 'missing')).rejects.toThrow('unavailable')
+    await expect(host.pluginCall('superagent.settings.read', { workspaceId: scope })).resolves.toMatchObject({ proactive: false })
+    const save = (proactive: boolean) => host.pluginCall('superagent.settings.save', {
+      workspaceId: null, input: { defaultBackend: 'codex', enabled: ['codex'], proactive },
+    })
+    await save(true)
+    desktop.advice.register(scope, 'conversation-a', async () => ({ reason: 'Context', suggestion: 'Try A', sources: [] }))
+    const work = await createWork(fixture.store), execution = await recordExecution(fixture.store, work.id)
+    const delivery = await fixture.store.routeInput(scope, work.sourceInputId, work.id)
+    await fixture.store.updateDelivery(scope, { deliveryId: delivery.id, executionId: execution.id, status: 'delivered' })
+    await fixture.store.recordReport(scope, { reportId: randomUUID(), executionId: execution.id, kind: 'question', summary: 'Choose', text: 'Which?' })
+    await expect.poll(() => list(event, scope)).toMatchObject([{ kind: 'question', status: 'ready' }])
+    expect(send).toHaveBeenCalledWith(SUPERAGENT_CHANNELS.adviceChanged, { workspaceId: scope })
+    expect(await list(event, otherWorkspace.workspaceId)).toEqual([])
+    await save(false)
+    expect(await list(event, scope)).toEqual([])
+    await host.close()
+  })
+
+  it('limits activity listing and approval to the authorized project and displayed identity', async () => {
+    service = new DesktopSuperAgentService(fixture.store, async () => workspace.workspacePath)
+    const { handlers, event } = register()
+    const list = handlers.get(SUPERAGENT_CHANNELS.parallel), control = handlers.get(SUPERAGENT_CHANNELS.controlParallel)
+    const choice = { workspaceId: scope, id: randomUUID(), revision: 1, action: 'approve' }
+    await expect(list({ ...event, senderFrame: {} }, scope)).rejects.toThrow('main frames')
+    await expect(control({ ...event, senderFrame: {} }, choice)).rejects.toThrow('main frames')
+    await expect(list(event, 'missing')).rejects.toThrow('unavailable')
+    expect(await list(event, scope)).toEqual([])
+    await expect(control(event, choice)).rejects.toThrow('Activity changed')
+    await expect(control(event, { ...choice, request: { kind: 'scan' } })).rejects.toThrow()
+    expect((await fixture.store.snapshot(scope)).inputs).toHaveLength(0)
+  })
+
   it('reads and invalidates only the requested project library through authorized IPC', async () => {
     const desktop = new DesktopSuperAgentService(fixture.store, async () => workspace.workspacePath)
     service = desktop
@@ -124,6 +164,7 @@ describe('SuperAgent host admission and IPC', () => {
   it('permits only allowed main frames and broadcasts minimal changes after saving', async () => {
     const { handlers, event, send, closedWindow } = register()
     const submit = handlers.get(SUPERAGENT_CHANNELS.submitInput)!
+    await expect(handlers.get(SUPERAGENT_CHANNELS.codexModels)!({ ...event, senderFrame: {} })).rejects.toThrow('main frames')
     expect(() => handlers.get(SUPERAGENT_CHANNELS.routeWorkspace)!({ ...event, senderFrame: {} }, {})).toThrow('main frames')
     await expect(submit({ ...event, sender: { id: 99 } }, submission())).rejects.toThrow('main frames')
     await expect(submit({ ...event, senderFrame: {} }, submission())).rejects.toThrow('main frames')
@@ -136,7 +177,9 @@ describe('SuperAgent host admission and IPC', () => {
     await submit(event, input)
     expect(send).toHaveBeenCalledTimes(1)
     expect([...handlers.keys()]).toEqual([
-      SUPERAGENT_CHANNELS.available, SUPERAGENT_CHANNELS.routeWorkspace, SUPERAGENT_CHANNELS.workerModels,
+      SUPERAGENT_CHANNELS.available, SUPERAGENT_CHANNELS.searchHistory, SUPERAGENT_CHANNELS.inspectHistory,
+      SUPERAGENT_CHANNELS.planHistory, SUPERAGENT_CHANNELS.workGroups, SUPERAGENT_CHANNELS.controlWorkGroup,
+      SUPERAGENT_CHANNELS.routeWorkspace, SUPERAGENT_CHANNELS.codexModels, SUPERAGENT_CHANNELS.workerModels,
       SUPERAGENT_CHANNELS.workerDefaults, SUPERAGENT_CHANNELS.workerPolicy, SUPERAGENT_CHANNELS.updateWorkerPolicy, SUPERAGENT_CHANNELS.updateWorkerIdleTimeoutMinutes, SUPERAGENT_CHANNELS.workerIdleTimeoutMinutes, SUPERAGENT_CHANNELS.updateWorkerDefaults, SUPERAGENT_CHANNELS.workerSettings,
       SUPERAGENT_CHANNELS.configureWorker, SUPERAGENT_CHANNELS.refreshWorkerModels,
       SUPERAGENT_CHANNELS.submitInput, SUPERAGENT_CHANNELS.snapshot, SUPERAGENT_CHANNELS.workDetail, SUPERAGENT_CHANNELS.readResource,
@@ -144,12 +187,22 @@ describe('SuperAgent host admission and IPC', () => {
       SUPERAGENT_CHANNELS.environments, SUPERAGENT_CHANNELS.decideEnvironmentOperation,
       SUPERAGENT_CHANNELS.prepareWorker, SUPERAGENT_CHANNELS.startWorker, SUPERAGENT_CHANNELS.appendWorker, SUPERAGENT_CHANNELS.continueWorker,
       SUPERAGENT_CHANNELS.workers, SUPERAGENT_CHANNELS.controlWorker, SUPERAGENT_CHANNELS.workerLog,
-      SUPERAGENT_CHANNELS.schedule, SUPERAGENT_CHANNELS.projectWorkflows, SUPERAGENT_CHANNELS.projectWorkflow,
+      SUPERAGENT_CHANNELS.schedule, SUPERAGENT_CHANNELS.advice, SUPERAGENT_CHANNELS.parallel, SUPERAGENT_CHANNELS.controlParallel,
+      SUPERAGENT_CHANNELS.projectWorkflows, SUPERAGENT_CHANNELS.projectWorkflow,
       SUPERAGENT_CHANNELS.saveProjectWorkflow, SUPERAGENT_CHANNELS.deleteProjectWorkflow,
       SUPERAGENT_CHANNELS.projectWorkflowTopics, SUPERAGENT_CHANNELS.projectWorkflowSources,
       SUPERAGENT_CHANNELS.workflows, SUPERAGENT_CHANNELS.controlWorkflow, SUPERAGENT_CHANNELS.decideWorkflow,
       SUPERAGENT_CHANNELS.configureCapacity, SUPERAGENT_CHANNELS.controlWork, SUPERAGENT_CHANNELS.controlQueue,
     ])
+  })
+
+  it('does not expose history, planning or group controls outside the allowed main frames', () => {
+    const { handlers, event } = register()
+    for (const name of ['searchHistory', 'inspectHistory', 'planHistory', 'workGroups', 'controlWorkGroup'] as const) {
+      const handle = handlers.get(SUPERAGENT_CHANNELS[name])!
+      expect(() => handle({ ...event, senderFrame: {} }, {})).toThrow('main frames')
+      expect(() => handle({ ...event, sender: { id: 11, mainFrame: event.senderFrame } }, {})).toThrow('main frames')
+    }
   })
 
   it('authorizes inbox reads and receipts without admitting work or accepting foreign identities', async () => {
@@ -290,6 +343,46 @@ describe('SuperAgent preload contract', () => {
     expect(mocks.removeListener).toHaveBeenCalledWith(environmentChannel, environmentListener)
   })
 
+  it('forwards scoped history operations and review revisions without allowing a renderer to dispatch group steps', async () => {
+    const ref = { workspaceId: 'scope', workId: 'id' }
+    const query = { query: 'Login', workspaceId: ref.workspaceId }
+    const plan = { ...ref, eventId: 'event', revision: 7, conversationId: 'chat', action: 'extend' as const, target: 'current' as const, instruction: 'Add an account' }
+    const choice = { id: 'row', revision: 2, action: 'approve' as const }
+    await api.searchHistory(query); await api.inspectHistory(ref); await api.planHistory(plan)
+    await api.workGroups(); await api.controlWorkGroup(choice)
+    expect(mocks.invoke.mock.calls).toEqual([[SUPERAGENT_CHANNELS.searchHistory, query], [SUPERAGENT_CHANNELS.inspectHistory, ref],
+      [SUPERAGENT_CHANNELS.planHistory, plan], [SUPERAGENT_CHANNELS.workGroups], [SUPERAGENT_CHANNELS.controlWorkGroup, choice]])
+    const listener = vi.fn(), off = api.onWorkGroupsChanged(listener), [channel, callback] = mocks.on.mock.calls[0]
+    expect(channel).toBe(SUPERAGENT_CHANNELS.workGroupsChanged)
+    callback({ sender: 'private' }, {})
+    expect(listener).toHaveBeenCalledExactlyOnceWith({})
+    off()
+    expect(mocks.removeListener).toHaveBeenCalledWith(channel, callback)
+  })
+
+  it('exposes a read-only advice list and scoped change events through preload', async () => {
+    await api.advice('scope')
+    expect(mocks.invoke).toHaveBeenCalledExactlyOnceWith(SUPERAGENT_CHANNELS.advice, 'scope')
+    const listener = vi.fn(), off = api.onAdviceChanged(listener), [channel, callback] = mocks.on.mock.calls[0]
+    expect(channel).toBe(SUPERAGENT_CHANNELS.adviceChanged)
+    callback({ sender: 'private' }, { workspaceId: 'scope' })
+    expect(listener).toHaveBeenCalledExactlyOnceWith({ workspaceId: 'scope' })
+    off()
+    expect(mocks.removeListener).toHaveBeenCalledWith(channel, callback)
+  })
+
+  it('forwards parallel activity controls and removes their listener through preload', async () => {
+    const choice = { workspaceId: 'scope', id: 'row', revision: 2, action: 'cancel' as const }
+    await api.parallel('scope')
+    await api.controlParallel(choice)
+    expect(mocks.invoke.mock.calls).toEqual([[SUPERAGENT_CHANNELS.parallel, 'scope'], [SUPERAGENT_CHANNELS.controlParallel, choice]])
+    const listener = vi.fn(), off = api.onParallelChanged(listener), [channel, callback] = mocks.on.mock.calls[0]
+    callback({}, { workspaceId: 'scope' })
+    expect(listener).toHaveBeenCalledWith({ workspaceId: 'scope' })
+    off()
+    expect(mocks.removeListener).toHaveBeenCalledWith(channel, callback)
+  })
+
   it('preserves queue versions and priority controls through preload', async () => {
     const control = { workspaceId: 'scope', workId: 'work', expectedVersion: 4, action: 'priority' as const, priority: 'background' as const }
     await api.controlQueue(control)
@@ -320,11 +413,13 @@ describe('SuperAgent preload contract', () => {
   it('passes settings and exact execution identity through preload without rewriting null restores', async () => {
     const identity = { workspaceId: 'scope', workId: 'work', executionId: 'execution' }
     const settings = { terminal: 'codex' as const, model: 'alternate', effort: 'high' }
+    await api.codexModels()
     await api.workerModels('claude')
     await api.workerDefaults(); await api.workerIdleTimeoutMinutes(); await api.updateWorkerIdleTimeoutMinutes(60); await api.updateWorkerDefaults(settings)
     await api.workerSettings(identity); await api.configureWorker(identity, settings)
     await api.configureWorker(identity, null); await api.refreshWorkerModels(identity)
     expect(mocks.invoke.mock.calls).toEqual([
+      [SUPERAGENT_CHANNELS.codexModels],
       [SUPERAGENT_CHANNELS.workerModels, 'claude'],
       [SUPERAGENT_CHANNELS.workerDefaults], [SUPERAGENT_CHANNELS.workerIdleTimeoutMinutes], [SUPERAGENT_CHANNELS.updateWorkerIdleTimeoutMinutes, 60], [SUPERAGENT_CHANNELS.updateWorkerDefaults, settings],
       [SUPERAGENT_CHANNELS.workerSettings, identity], [SUPERAGENT_CHANNELS.configureWorker, identity, settings],

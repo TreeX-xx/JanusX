@@ -1,0 +1,625 @@
+diff --git a/chat-core/dist/main/llm/managed-chat-session.js b/chat-core/dist/main/llm/managed-chat-session.js
+index 6019e2e..ba2b6ab 100644
+--- a/chat-core/dist/main/llm/managed-chat-session.js
++++ b/chat-core/dist/main/llm/managed-chat-session.js
+@@ -79,3 +79,5 @@ export class ManagedChatSession extends ChatSessionRuntime {
+         super.recordToolResult(result);
+-        if (result.status === 'completed' && result.toolName === 'note.write') {
++        if (result.status !== 'completed')
++            return;
++        if (result.toolName === 'note.write') {
+             const files = result.output?.files ?? [];
+@@ -88,4 +90,8 @@ export class ManagedChatSession extends ChatSessionRuntime {
+         }
++        // MCP tools can return similarly shaped documents. Only the host Note reader
++        // supplies evidence that can be refreshed through note_read on later turns.
++        if (result.toolName !== 'note.read')
++            return;
+         const output = result.output;
+-        if (result.status === 'completed' && output?.uri && output.path && output.workspacePath && output.expectedHash && typeof output.markdown === 'string') {
++        if (output?.uri && output.path && output.workspacePath && output.expectedHash && typeof output.markdown === 'string') {
+             const key = JSON.stringify([output.workspacePath, output.uri]);
+diff --git a/chat-core/package.json b/chat-core/package.json
+index cb17d7e..3192e14 100644
+--- a/chat-core/package.json
++++ b/chat-core/package.json
+@@ -2,3 +2,3 @@
+   "name": "@janus-agent/chat-core",
+-  "version": "0.1.0-engine.a63496c7d7acc14b",
++  "version": "0.1.0-engine.355a432dcce00951",
+   "type": "module",
+@@ -20,3 +20,3 @@
+   ],
+-  "janusEngineBuild": "d61fe00183e9ffdb823ff7b6c00dfa1c405821fbc37c637d3f01907c6e26e457"
++  "janusEngineBuild": "355a432dcce0095124397871f89ea66734ca199bb82efc59ec244610aa213746"
+ }
+diff --git a/janus-agent/dist/orchestrator/chat-turn.js b/janus-agent/dist/orchestrator/chat-turn.js
+index 30f74ad..060a881 100644
+--- a/janus-agent/dist/orchestrator/chat-turn.js
++++ b/janus-agent/dist/orchestrator/chat-turn.js
+@@ -129,3 +129,4 @@ export async function runChatTurn(request, ports, callbacks = {}, signal) {
+         && (!allowlistedTools || allowlistedTools.has(normalizeOfferedToolName(name)))
+-        && (!profile || profileOffers(profile, name));
++        && (!profile || profileOffers(profile, name)
++            || (profile === 'read' && ports.tools.readProfileTools?.includes(name) === true));
+     const todoEnabled = endpoint.supportsFunctionCalling !== false && isToolAllowed(TODOWRITE_TOOL_NAME);
+@@ -536,3 +537,3 @@ export async function runChatTurn(request, ports, callbacks = {}, signal) {
+             const followUps = [];
+-            const mutationAttempted = executedToolTraces.some((entry) => WORKSPACE_MUTATION_TOOLS.has(entry.toolName));
++            const mutationAttempted = executedToolTraces.some((entry) => WORKSPACE_MUTATION_TOOLS.has(entry.toolName) || ports.tools.mutationTools?.includes(entry.toolName));
+             const needsRecovery = !coordinator && request.workspaceMutationRecovery !== false && !!workspaceTools
+diff --git a/janus-agent/dist/ports.d.ts b/janus-agent/dist/ports.d.ts
+index 1dd61a5..f172e5a 100644
+--- a/janus-agent/dist/ports.d.ts
++++ b/janus-agent/dist/ports.d.ts
+@@ -38,2 +38,6 @@ export interface SessionResolverPort {
+ export interface ToolExecutorPort {
++    /** Additional read-only provider tool names trusted by the host for the read profile. */
++    readProfileTools?: readonly string[];
++    /** Host tools that already attempted a workspace change, including a pending preview. */
++    mutationTools?: readonly string[];
+     prepareAllowlist?: (names: string[], signal?: AbortSignal) => Promise<void>;
+diff --git a/janus-agent/package.json b/janus-agent/package.json
+index 3b4e75d..5d110a7 100644
+--- a/janus-agent/package.json
++++ b/janus-agent/package.json
+@@ -2,3 +2,3 @@
+   "name": "@janus-agent/janus-agent",
+-  "version": "0.1.0-engine.bf214bd388d60b9b",
++  "version": "0.1.0-engine.355a432dcce00951",
+   "type": "module",
+@@ -8,6 +8,2 @@
+   "exports": {
+-    "./workflowx": {
+-      "types": "./dist/workflowx.d.ts",
+-      "import": "./dist/workflowx.js"
+-    },
+     ".": {
+@@ -28,3 +24,3 @@
+     "@janus-agent/agent-core": "0.1.0-engine.a63496c7d7acc14b",
+-    "@janus-agent/chat-core": "0.1.0-engine.a63496c7d7acc14b",
++    "@janus-agent/chat-core": "0.1.0-engine.355a432dcce00951",
+     "@janus-agent/harness-core": "0.2.0-engine.d61fe00183e9ffdb",
+@@ -36,3 +32,3 @@
+     "mdast-util-from-markdown": "^2.0.3",
+-    "@modelcontextprotocol/sdk": "^1.29.0"
++    "@modelcontextprotocol/sdk": "^1.32.2"
+   },
+@@ -43,5 +39,2 @@
+       ],
+-      "workflowx": [
+-        "dist/workflowx.d.ts"
+-      ],
+       "tools/*": [
+@@ -54,3 +47,3 @@
+   ],
+-  "janusEngineBuild": "bf214bd388d60b9b1d76846c9a07f5167a70948ef83ad217989874666447c8bb"
++  "janusEngineBuild": "355a432dcce0095124397871f89ea66734ca199bb82efc59ec244610aa213746"
+ }
+diff --git a/node-hosts/dist/index.d.ts b/node-hosts/dist/index.d.ts
+index da4281d..ec4261b 100644
+--- a/node-hosts/dist/index.d.ts
++++ b/node-hosts/dist/index.d.ts
+@@ -24,2 +24,3 @@ export { registerNoteTools, NOTE_TOOL_DEFINITIONS } from './note-tools.js';
+ export { McpToolManager, connectConfiguredMcp, defaultMcpConfigPath, type McpConfiguration } from './mcp.js';
++export { WEAVE_READ_TOOLS, WEAVE_WRITE_TOOLS } from './weave.js';
+ //# sourceMappingURL=index.d.ts.map
+\ No newline at end of file
+diff --git a/node-hosts/dist/index.d.ts.map b/node-hosts/dist/index.d.ts.map
+index 1e63687..454ab9e 100644
+--- a/node-hosts/dist/index.d.ts.map
++++ b/node-hosts/dist/index.d.ts.map
+@@ -1 +1 @@
+-{"version":3,"file":"index.d.ts","sourceRoot":"","sources":["../src/index.ts"],"names":[],"mappings":"AAAA;;;;;;GAMG;AACH,OAAO,EAAE,UAAU,EAAE,MAAM,WAAW,CAAA;AACtC,YAAY,EAAE,OAAO,EAAE,UAAU,EAAE,UAAU,EAAE,aAAa,EAAE,UAAU,EAAE,MAAM,WAAW,CAAA;AAC3F,OAAO,EACL,oBAAoB,EACpB,oBAAoB,EACpB,gBAAgB,EAChB,oBAAoB,EACpB,qBAAqB,GACtB,MAAM,cAAc,CAAA;AACrB,YAAY,EAAE,wBAAwB,EAAE,MAAM,cAAc,CAAA;AAC5D,OAAO,EACL,aAAa,EACb,WAAW,EACX,UAAU,EACV,WAAW,EACX,WAAW,EACX,YAAY,EACZ,aAAa,EACb,cAAc,EACd,gBAAgB,GACjB,MAAM,UAAU,CAAA;AACjB,OAAO,EAAE,qBAAqB,EAAE,uBAAuB,EAAE,MAAM,mBAAmB,CAAA;AAClF,OAAO,EAAE,0BAA0B,EAAE,MAAM,2BAA2B,CAAA;AACtE,YAAY,EAAE,uBAAuB,EAAE,MAAM,2BAA2B,CAAA;AACxE,OAAO,EAAE,cAAc,EAAE,iBAAiB,EAAE,0BAA0B,EAAE,MAAM,qBAAqB,CAAA;AACnG,YAAY,EAAE,eAAe,EAAE,MAAM,qBAAqB,CAAA;AAC1D,YAAY,EAAE,cAAc,EAAE,YAAY,EAAE,MAAM,yBAAyB,CAAA;AAC3E,OAAO,KAAK,EAAE,YAAY,EAAE,MAAM,yBAAyB,CAAA;AAC3D,OAAO,KAAK,EAAE,UAAU,EAAE,MAAM,WAAW,CAAA;AAM3C,yFAAyF;AACzF,wBAAgB,qBAAqB,CAAC,QAAQ,EAAE,YAAY,EAAE,IAAI,EAAE,UAAU,GAAG,IAAI,CAMpF;AAED,OAAO,EAAE,iBAAiB,EAAE,qBAAqB,EAAE,MAAM,iBAAiB,CAAA;AAC1E,OAAO,EAAE,cAAc,EAAE,oBAAoB,EAAE,oBAAoB,EAAE,KAAK,gBAAgB,EAAE,MAAM,UAAU,CAAA"}
+\ No newline at end of file
++{"version":3,"file":"index.d.ts","sourceRoot":"","sources":["../src/index.ts"],"names":[],"mappings":"AAAA;;;;;;GAMG;AACH,OAAO,EAAE,UAAU,EAAE,MAAM,WAAW,CAAA;AACtC,YAAY,EAAE,OAAO,EAAE,UAAU,EAAE,UAAU,EAAE,aAAa,EAAE,UAAU,EAAE,MAAM,WAAW,CAAA;AAC3F,OAAO,EACL,oBAAoB,EACpB,oBAAoB,EACpB,gBAAgB,EAChB,oBAAoB,EACpB,qBAAqB,GACtB,MAAM,cAAc,CAAA;AACrB,YAAY,EAAE,wBAAwB,EAAE,MAAM,cAAc,CAAA;AAC5D,OAAO,EACL,aAAa,EACb,WAAW,EACX,UAAU,EACV,WAAW,EACX,WAAW,EACX,YAAY,EACZ,aAAa,EACb,cAAc,EACd,gBAAgB,GACjB,MAAM,UAAU,CAAA;AACjB,OAAO,EAAE,qBAAqB,EAAE,uBAAuB,EAAE,MAAM,mBAAmB,CAAA;AAClF,OAAO,EAAE,0BAA0B,EAAE,MAAM,2BAA2B,CAAA;AACtE,YAAY,EAAE,uBAAuB,EAAE,MAAM,2BAA2B,CAAA;AACxE,OAAO,EAAE,cAAc,EAAE,iBAAiB,EAAE,0BAA0B,EAAE,MAAM,qBAAqB,CAAA;AACnG,YAAY,EAAE,eAAe,EAAE,MAAM,qBAAqB,CAAA;AAC1D,YAAY,EAAE,cAAc,EAAE,YAAY,EAAE,MAAM,yBAAyB,CAAA;AAC3E,OAAO,KAAK,EAAE,YAAY,EAAE,MAAM,yBAAyB,CAAA;AAC3D,OAAO,KAAK,EAAE,UAAU,EAAE,MAAM,WAAW,CAAA;AAM3C,yFAAyF;AACzF,wBAAgB,qBAAqB,CAAC,QAAQ,EAAE,YAAY,EAAE,IAAI,EAAE,UAAU,GAAG,IAAI,CAMpF;AAED,OAAO,EAAE,iBAAiB,EAAE,qBAAqB,EAAE,MAAM,iBAAiB,CAAA;AAC1E,OAAO,EAAE,cAAc,EAAE,oBAAoB,EAAE,oBAAoB,EAAE,KAAK,gBAAgB,EAAE,MAAM,UAAU,CAAA;AAE5G,OAAO,EAAE,gBAAgB,EAAE,iBAAiB,EAAE,MAAM,YAAY,CAAA"}
+\ No newline at end of file
+diff --git a/node-hosts/dist/index.js b/node-hosts/dist/index.js
+index c88dd41..0a7080e 100644
+--- a/node-hosts/dist/index.js
++++ b/node-hosts/dist/index.js
+@@ -28 +28,2 @@ export { McpToolManager, connectConfiguredMcp, defaultMcpConfigPath } from './mc
+ import { registerNoteTools } from './note-tools.js';
++export { WEAVE_READ_TOOLS, WEAVE_WRITE_TOOLS } from './weave.js';
+diff --git a/node-hosts/dist/mcp.d.ts b/node-hosts/dist/mcp.d.ts
+index e96a0f5..46aac8a 100644
+--- a/node-hosts/dist/mcp.d.ts
++++ b/node-hosts/dist/mcp.d.ts
+@@ -66,2 +66,3 @@ interface ServerStatus {
+ }
++/** Hosts own storage, encryption and expiry. Only tool metadata crosses this boundary. */
+ export interface McpCatalogCache {
+@@ -71,8 +72,12 @@ export interface McpCatalogCache {
+ export declare class McpToolManager {
+-    /** Opt into targeted discovery and lazy stdio metadata. */
+-    isCurrent?: () => Promise<boolean>;
+-    catalogCache?: McpCatalogCache;
+     private registry;
++    private readonly weaveWorkspaceRoot?;
++    private readonly reserveWeave;
++    catalogCache?: McpCatalogCache;
++    isCurrent?: () => Promise<boolean>;
++    allowServer?: (workspaceId: string, server: string) => boolean;
+     private connections;
+     private names;
++    private readonly owners;
++    private readonly catalogs;
+     private readonly configured;
+@@ -81,8 +86,18 @@ export declare class McpToolManager {
+     readonly status: ServerStatus[];
+-    constructor(registry: ToolRegistry);
++    private weaveInstructions?;
++    constructor(registry: ToolRegistry, weaveWorkspaceRoot?: string | undefined, reserveWeave?: boolean);
++    private isProjectWeave;
++    get hasProjectWeave(): boolean;
++    get hasDiscoveryServers(): boolean;
++    /** Prepare only the opted-in local project service, leaving other MCP servers lazy. */
++    prepareWeave(signal?: AbortSignal): Promise<string | undefined>;
+     configure(configuration: McpConfiguration): void;
+     connect(configuration: McpConfiguration): Promise<void>;
++    private assertCurrent;
+     private connectServers;
+-    prepareAllowlist(names: string[], signal?: AbortSignal): Promise<void>;
+-    discover(query: string, server?: string, signal?: AbortSignal): Promise<{
++    private cacheKey;
++    private prime;
++    prepareAllowlist(names: string[], signal?: AbortSignal, projects?: string[]): Promise<void>;
++    discover(query: string, server?: string, signal?: AbortSignal, project?: string): Promise<{
++        hint?: string | undefined;
+         tools: {
+@@ -98,3 +113,5 @@ export declare class McpToolManager {
+     }>;
+-    private readonly owners;
++    private remove;
++    /** Cached definitions are discovery proxies. Re-check the live contract before any call. */
++    private install;
+     private open;
+@@ -107,2 +124,4 @@ export declare function connectConfiguredMcp(registry: ToolRegistry, path?: stri
+     defer?: boolean;
++    weaveWorkspaceRoot?: string;
++    reserveWeave?: boolean;
+     catalogCache?: McpCatalogCache;
+diff --git a/node-hosts/dist/mcp.d.ts.map b/node-hosts/dist/mcp.d.ts.map
+index 4e4c38f..d4171ca 100644
+--- a/node-hosts/dist/mcp.d.ts.map
++++ b/node-hosts/dist/mcp.d.ts.map
+@@ -1 +1 @@
+-{"version":3,"file":"mcp.d.ts","sourceRoot":"","sources":["../src/mcp.ts"],"names":[],"mappings":"AAQA,OAAO,EAAE,CAAC,EAAE,MAAM,KAAK,CAAA;AACvB,OAAO,EAAmB,KAAK,YAAY,EAAwB,MAAM,yBAAyB,CAAA;AAElG,QAAA,MAAM,YAAY;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;EAGH,CAAA;AACf,MAAM,MAAM,gBAAgB,GAAG,CAAC,CAAC,KAAK,CAAC,OAAO,YAAY,CAAC,CAAA;AAC3D,eAAO,MAAM,oBAAoB,cAA8C,CAAA;AAG/E,UAAU,YAAY;IAAG,MAAM,EAAE,MAAM,CAAC;IAAC,KAAK,EAAE,MAAM,GAAG,YAAY,GAAG,WAAW,GAAG,UAAU,GAAG,QAAQ,CAAC;IAAC,KAAK,EAAE,MAAM,CAAA;CAAE;AAE5H,qBAAa,cAAc;IAOb,OAAO,CAAC,QAAQ;IAN5B,OAAO,CAAC,WAAW,CAAe;IAClC,OAAO,CAAC,KAAK,CAAe;IAC5B,OAAO,CAAC,QAAQ,CAAC,UAAU,CAAgC;IAC3D,OAAO,CAAC,QAAQ,CAAC,OAAO,CAAmC;IAC3D,OAAO,CAAC,QAAQ,CAAC,QAAQ,CAAwB;IACjD,QAAQ,CAAC,MAAM,EAAE,YAAY,EAAE,CAAK;gBAChB,QAAQ,EAAE,YAAY;IAE1C,SAAS,CAAC,aAAa,EAAE,gBAAgB,GAAG,IAAI;IAS1C,OAAO,CAAC,aAAa,EAAE,gBAAgB,GAAG,OAAO,CAAC,IAAI,CAAC;YAK/C,cAAc;IAwBtB,gBAAgB,CAAC,KAAK,EAAE,MAAM,EAAE,EAAE,MAAM,CAAC,EAAE,WAAW,GAAG,OAAO,CAAC,IAAI,CAAC;IAQtE,QAAQ,CAAC,KAAK,EAAE,MAAM,EAAE,MAAM,CAAC,EAAE,MAAM,EAAE,MAAM,CAAC,EAAE,WAAW;;;;;;;oBAzDpC,MAAM;mBAAS,MAAM,GAAG,YAAY,GAAG,WAAW,GAAG,UAAU,GAAG,QAAQ;mBAAS,MAAM;;;IA8ExH,OAAO,CAAC,QAAQ,CAAC,MAAM,CAA4B;YACrC,IAAI;IAoElB,cAAc,IAAI,IAAI;IAStB,iBAAiB,IAAI,IAAI;IASnB,KAAK,IAAI,OAAO,CAAC,IAAI,CAAC;CAO7B;AAED,8GAA8G;AAC9G,wBAAsB,oBAAoB,CAAC,QAAQ,EAAE,YAAY,EAAE,IAAI,SAAyB,EAAE,OAAO,GAAE;IAAE,KAAK,CAAC,EAAE,OAAO,CAAA;CAAO,GAAG,OAAO,CAAC,cAAc,CAAC,CAa5J"}
+\ No newline at end of file
++{"version":3,"file":"mcp.d.ts","sourceRoot":"","sources":["../src/mcp.ts"],"names":[],"mappings":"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"}
+\ No newline at end of file
+diff --git a/node-hosts/dist/mcp.js b/node-hosts/dist/mcp.js
+index 0b4d79e..ebff563 100644
+--- a/node-hosts/dist/mcp.js
++++ b/node-hosts/dist/mcp.js
+@@ -1,2 +1 @@
+-// Note: MCP connections and tool adaptation are owned by agentX — see .agents/notes/harness/storage/history/workflowx-runtime.md
+ import { createHash } from 'node:crypto';
+@@ -10,2 +9,3 @@ import { z } from 'zod';
+ import { toolSchemaToZod } from '@janus-agent/agent-core';
++import { weaveEnvironment, weaveTools } from './weave.js';
+ const configSchema = z.object({ mcpServers: z.record(z.union([
+@@ -15,6 +15,20 @@ const configSchema = z.object({ mcpServers: z.record(z.union([
+ export const defaultMcpConfigPath = () => join(homedir(), '.janus', 'mcp.json');
++const catalogTool = z.object({
++    name: z.string().min(1),
++    description: z.string().optional(),
++    inputSchema: z.object({ type: z.literal('object') }).passthrough(),
++}).strict();
++const catalogSchema = z.array(catalogTool).min(1).max(256);
++const digest = (text) => createHash('sha256').update(text).digest('hex');
+ export class McpToolManager {
+     registry;
++    weaveWorkspaceRoot;
++    reserveWeave;
++    catalogCache;
++    isCurrent;
++    allowServer;
+     connections = [];
+     names = [];
++    owners = new Map();
++    catalogs = new Map();
+     configured = new Map();
+@@ -23,4 +37,26 @@ export class McpToolManager {
+     status = [];
+-    constructor(registry) {
++    weaveInstructions;
++    constructor(registry, weaveWorkspaceRoot, reserveWeave = false) {
+         this.registry = registry;
++        this.weaveWorkspaceRoot = weaveWorkspaceRoot;
++        this.reserveWeave = reserveWeave;
++    }
++    isProjectWeave(server) {
++        const spec = this.configured.get(server);
++        return !!this.weaveWorkspaceRoot && server === 'weave' && !!spec && 'command' in spec;
++    }
++    get hasProjectWeave() {
++        return this.isProjectWeave('weave') && !this.configured.get('weave')?.disabled;
++    }
++    get hasDiscoveryServers() {
++        return this.status.some(row => row.state !== 'disabled' && this.configured.has(row.server) && !this.isProjectWeave(row.server));
++    }
++    /** Prepare only the opted-in local project service, leaving other MCP servers lazy. */
++    async prepareWeave(signal) {
++        const row = this.status.find(row => this.isProjectWeave(row.server));
++        if (!row || row.state === 'disabled')
++            return;
++        await this.connectServers([row], signal);
++        signal?.throwIfAborted();
++        return this.weaveInstructions;
+     }
+@@ -29,2 +65,5 @@ export class McpToolManager {
+         for (const [server, spec] of Object.entries(configSchema.parse(configuration).mcpServers)) {
++            // Desktop opens this service through its project-authorized plugin instead.
++            if (this.reserveWeave && server === 'weave' && 'command' in spec)
++                continue;
+             if (this.configured.has(server))
+@@ -72,23 +111,20 @@ export class McpToolManager {
+     }
+-    // Note: .agents/notes/agent/ideas/on-demand-tool-loading.md
+-    catalogCache;
+-    catalogs = new Map();
+     cacheKey(server) {
+-        return createHash('sha256').update(JSON.stringify(['mcp-catalog/1', server, this.configured.get(server)])).digest('hex');
++        return digest(JSON.stringify(['mcp-catalog/1', server, this.configured.get(server)]));
+     }
+     async prime(rows, signal) {
+-        if (!this.catalogCache)
++        const cache = this.catalogCache;
++        if (!cache)
+             return;
+-        await Promise.all(rows.map(async row => {
++        await Promise.all(rows.map(async (row) => {
+             const { server } = row;
+-            if (row.state !== 'idle' || !('command' in this.configured.get(server)))
++            const spec = this.configured.get(server);
++            if (row.state !== 'idle' || !spec || !('command' in spec) || this.isProjectWeave(server))
+                 return;
+             if (!this.catalogs.has(server)) {
+-                const loading = this.catalogCache.read(this.cacheKey(server)).then(tools => {
++                const loading = cache.read(this.cacheKey(server)).then(tools => {
+                     if (this.shutdown.signal.aborted || row.state !== 'idle')
+                         return;
+-                    const parsed = z.array(z.object({ name: z.string().min(1), description: z.string().optional(),
+-                        inputSchema: z.record(z.unknown()) }).strict()).min(1).max(256).parse(tools);
+-                    this.install(row, parsed);
+-                }).catch(() => { /* Missing, invalid or expired caches are cold starts. */ });
++                    this.install(row, catalogSchema.parse(tools));
++                }).catch(() => { });
+                 this.catalogs.set(server, loading);
+@@ -98,8 +134,9 @@ export class McpToolManager {
+         signal?.throwIfAborted();
+-        this.shutdown.signal.throwIfAborted();
++        await this.assertCurrent();
+     }
+-    async prepareAllowlist(names, signal) {
++    async prepareAllowlist(names, signal, projects = []) {
+         const normalize = (name) => name.replace(/[._-]/g, '').toLowerCase();
+         const tools = names.filter(name => !['mcpstatus', 'mcpsearch'].includes(normalize(name))).map(normalize);
+-        const selected = this.status.filter(row => this.configured.has(row.server)
++        const selected = this.status.filter(row => this.configured.has(row.server) && !this.isProjectWeave(row.server)
++            && projects.every(id => this.allowServer?.(id, row.server) !== false)
+             && tools.some(name => name.startsWith(normalize('mcp.' + row.server.replace(/[^a-zA-Z0-9]/g, '_').slice(0, 20)))));
+@@ -108,10 +145,11 @@ export class McpToolManager {
+     }
+-    async discover(query, server, signal) {
++    async discover(query, server, signal, project) {
+         signal?.throwIfAborted();
+-        const rows = this.status.filter(row => this.configured.has(row.server) && (!server || row.server === server));
++        const allowed = (row) => !this.allowServer || (project !== undefined && this.allowServer(project, row.server));
++        const rows = this.status.filter(row => this.configured.has(row.server) && !this.isProjectWeave(row.server)
++            && (!server || row.server === server) && allowed(row));
+         await this.prime(rows, signal);
+         const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+-        const enabled = rows.filter(row => row.state !== 'disabled');
+-        // A generic query must not start every configured process. A cold multi-server
+-        // catalog advertises server names so the caller can narrow the next search.
++        const enabled = rows.filter(row => row.state !== 'disabled' && allowed(row));
++        // With a catalog, broad searches can report idle servers without starting every process.
+         const cold = enabled.filter(row => !row.tools && (!this.catalogCache || server || enabled.length === 1
+@@ -120,3 +158,4 @@ export class McpToolManager {
+         signal?.throwIfAborted();
+-        const selected = new Set(rows.map(row => row.server));
++        const visible = rows.filter(allowed);
++        const selected = new Set(visible.map(row => row.server));
+         const tools = this.names.flatMap(name => {
+@@ -134,7 +173,6 @@ export class McpToolManager {
+         return { tools: tools.slice(0, 6).map(({ name, description }) => ({ name, description })), total: tools.length,
+-            servers: rows.map(row => ({ ...row })),
+-            ...(this.catalogCache && enabled.some(row => !row.tools && row.state === 'idle')
++            servers: visible.map(row => ({ ...row })),
++            ...(this.catalogCache && visible.some(row => !row.tools && row.state === 'idle')
+                 ? { hint: 'For an unindexed idle server, call mcp_search with its exact server name.' } : {}) };
+     }
+-    owners = new Map();
+     remove(server) {
+@@ -148,2 +186,3 @@ export class McpToolManager {
+     }
++    /** Cached definitions are discovery proxies. Re-check the live contract before any call. */
+     install(row, tools, client) {
+@@ -155,29 +194,35 @@ export class McpToolManager {
+                 toolSchemaToZod(schema);
+-                const suffix = createHash('sha256').update(`${server}\0${tool.name}`).digest('hex').slice(0, 12);
++                const suffix = digest(`${server}\0${tool.name}`).slice(0, 12);
+                 const name = `mcp.${server.replace(/[^a-zA-Z0-9]/g, '_').slice(0, 20)}.${tool.name.replace(/[^a-zA-Z0-9]/g, '_').slice(0, 20)}_${suffix}`;
+-                const definition = { name, description: `[MCP ${server}] ${tool.description ?? tool.name}`,
++                const definition = { name, mcpServer: server, description: `[MCP ${server}] ${tool.description ?? tool.name}`,
++                    // Server annotations do not grant authority. All calls retain the host's execution policy.
+                     actionRisk: 'network', inputSchema: { type: 'object', properties: {
+-                        workspaceId: { type: 'string' }, arguments: schema,
+-                    }, required: ['workspaceId', 'arguments'], additionalProperties: false } };
++                            workspaceId: { type: 'string' }, arguments: schema,
++                        }, required: ['workspaceId', 'arguments'], additionalProperties: false } };
+                 this.registry.register({ ...definition, execute: async (input, context) => {
+-                    if (input.workspaceId !== context.workspaceId)
+-                        throw new Error('MCP workspace does not match the session');
+-                    context.signal.throwIfAborted();
+-                    if (!client) {
+-                        await this.connectServers([row], context.signal);
++                        if (this.allowServer?.(context.workspaceId, server) === false)
++                            throw new Error('MCP server excluded by project policy');
++                        if (input.workspaceId !== context.workspaceId)
++                            throw new Error('MCP workspace does not match the session');
+                         context.signal.throwIfAborted();
+-                        if (row.state !== 'connected')
+-                            throw new Error('MCP connection failed. Search again to retry.');
+-                        const live = this.registry.get(name);
+-                        if (!live || live.description !== definition.description || JSON.stringify(live.inputSchema) !== JSON.stringify(definition.inputSchema))
+-                            throw new Error('MCP tool changed. No action taken. Start a new turn and search for the current definition.');
+-                        return live.execute(input, context);
+-                    }
+-                    await this.assertCurrent();
+-                    context.signal.throwIfAborted();
+-                    const result = await client.callTool({ name: tool.name, arguments: input.arguments }, undefined, { signal: context.signal, timeout: 60000 });
+-                    if (result.isError)
+-                        throw new Error(`MCP tool failed: ${server}/${tool.name}`);
+-                    return result;
+-                } });
++                        if (!client) {
++                            await this.connectServers([row], context.signal);
++                            context.signal.throwIfAborted();
++                            if (row.state !== 'connected')
++                                throw new Error('MCP connection failed. Search again to retry.');
++                            const live = this.registry.get(name);
++                            if (!live || live.description !== definition.description || JSON.stringify(live.inputSchema) !== JSON.stringify(definition.inputSchema)) {
++                                throw new Error('MCP tool changed. No action taken. Start a new turn and search for the current definition.');
++                            }
++                            return live.execute(input, context);
++                        }
++                        await this.assertCurrent();
++                        context.signal.throwIfAborted();
++                        if (this.allowServer?.(context.workspaceId, server) === false)
++                            throw new Error('MCP server excluded by project policy');
++                        const result = await client.callTool({ name: tool.name, arguments: input.arguments }, undefined, { signal: context.signal, timeout: 60000 });
++                        if (result.isError)
++                            throw new Error(`MCP tool failed: ${server}/${tool.name}`);
++                        return result;
++                    } });
+                 this.owners.set(name, server);
+@@ -195,5 +240,5 @@ export class McpToolManager {
+         const { server } = row;
++        const weaveRoot = this.isProjectWeave(server) ? this.weaveWorkspaceRoot : undefined;
+         const client = new Client({ name: 'janus-agentx', version: '0.1.0' });
+         let transport;
+-        const tools = [];
+         let disconnected = false;
+@@ -203,2 +248,4 @@ export class McpToolManager {
+                 return;
++            if (weaveRoot)
++                this.weaveInstructions = undefined;
+             this.connections = this.connections.filter(active => active !== client);
+@@ -208,4 +255,6 @@ export class McpToolManager {
+         try {
++            const env = 'command' in specification ? specification.env : undefined;
++            const stdioEnv = weaveRoot ? await weaveEnvironment(weaveRoot, env) : env;
+             transport = 'command' in specification
+-                ? new StdioClientTransport({ command: specification.command, args: specification.args, env: { ...getDefaultEnvironment(), ...specification.env }, cwd: specification.cwd, stderr: 'pipe' })
++                ? new StdioClientTransport({ command: specification.command, args: specification.args, env: { ...getDefaultEnvironment(), ...stdioEnv }, cwd: specification.cwd, stderr: 'pipe' })
+                 : new StreamableHTTPClientTransport(new URL(specification.url), { requestInit: { headers: specification.headers } });
+@@ -216,3 +265,3 @@ export class McpToolManager {
+             const cursors = new Set();
+-            let count = 0;
++            const tools = [];
+             do {
+@@ -220,7 +269,5 @@ export class McpToolManager {
+                 this.shutdown.signal.throwIfAborted();
+-                for (const tool of page.tools) {
+-                    if (++count > 256)
+-                        throw new Error('MCP tool limit exceeded');
+-                    tools.push({ name: tool.name, description: tool.description, inputSchema: tool.inputSchema });
+-                }
++                if (tools.length + page.tools.length > 256)
++                    throw new Error('MCP tool limit exceeded');
++                tools.push(...page.tools);
+                 cursor = page.nextCursor;
+@@ -231,9 +278,24 @@ export class McpToolManager {
+             } while (cursor);
++            await this.assertCurrent();
+             if (disconnected)
+                 throw new Error('MCP disconnected during discovery');
+-            this.install(row, tools, client);
++            const metadata = tools.map(({ name, description, inputSchema }) => ({ name, description, inputSchema }));
++            if (weaveRoot) {
++                const weave = weaveTools(client, tools, weaveRoot, env);
++                for (const tool of weave.registered) {
++                    this.registry.register(tool);
++                    this.owners.set(tool.name, server);
++                    this.names.push(tool.name);
++                }
++                this.weaveInstructions = weave.instructions;
++                row.tools = weave.registered.length;
++            }
++            else {
++                this.install(row, metadata, client);
++            }
+             this.connections.push(client);
+             row.state = 'connected';
+-            if (this.catalogCache && 'command' in specification)
+-                await this.catalogCache.write(this.cacheKey(server), tools).catch(() => {});
++            if (this.catalogCache && !weaveRoot && 'command' in specification) {
++                await this.catalogCache.write(this.cacheKey(server), metadata).catch(() => { });
++            }
+         }
+@@ -250,3 +312,3 @@ export class McpToolManager {
+             inputSchema: { type: 'object', properties: { workspaceId: { type: 'string' } }, additionalProperties: false },
+-            execute: () => ({ servers: this.status.map(row => ({ ...row })) }),
++            execute: (_input, context) => ({ servers: this.status.filter(row => this.allowServer?.(context.workspaceId, row.server) !== false).map(row => ({ ...row })) }),
+         });
+@@ -258,3 +320,3 @@ export class McpToolManager {
+             actionRisk: 'network', inputSchema: { type: 'object', properties: { query: { type: 'string' }, server: { type: 'string' }, workspaceId: { type: 'string' } }, additionalProperties: false },
+-            execute: (input, context) => this.discover(String(input.query ?? ''), typeof input.server === 'string' ? input.server : undefined, context.signal),
++            execute: (input, context) => this.discover(String(input.query ?? ''), typeof input.server === 'string' ? input.server : undefined, context.signal, context.workspaceId),
+         });
+@@ -265,2 +327,4 @@ export class McpToolManager {
+         await Promise.allSettled(this.pending.values());
++        this.weaveInstructions = undefined;
++        this.catalogs.clear();
+         this.owners.clear();
+@@ -273,3 +337,3 @@ export class McpToolManager {
+ export async function connectConfiguredMcp(registry, path = defaultMcpConfigPath(), options = {}) {
+-    const manager = new McpToolManager(registry);
++    const manager = new McpToolManager(registry, options.weaveWorkspaceRoot, options.reserveWeave);
+     manager.catalogCache = options.catalogCache;
+@@ -278,5 +342,4 @@ export async function connectConfiguredMcp(registry, path = defaultMcpConfigPath
+         if (manager.catalogCache) {
+-            const digest = text => createHash('sha256').update(text).digest('hex');
+             const version = digest(raw);
+-            manager.isCurrent = async () => await readFile(path, 'utf8').then(text => digest(text) === version, () => false);
++            manager.isCurrent = () => readFile(path, 'utf8').then(text => digest(text) === version, () => false);
+         }
+@@ -290,3 +353,3 @@ export async function connectConfiguredMcp(registry, path = defaultMcpConfigPath
+         if (manager.catalogCache && !manager.isCurrent)
+-            manager.isCurrent = async () => await readFile(path).then(() => false, () => true);
++            manager.isCurrent = () => readFile(path).then(() => false, () => true);
+         if (error.code !== 'ENOENT')
+@@ -294,3 +357,3 @@ export async function connectConfiguredMcp(registry, path = defaultMcpConfigPath
+     }
+-    if (manager.status.some(row => row.state !== 'disabled' && row.server !== 'configuration') && !registry.get('mcp.search'))
++    if (manager.hasDiscoveryServers && !registry.get('mcp.search'))
+         manager.registerDiscovery();
+diff --git a/node-hosts/dist/note-tools.js b/node-hosts/dist/note-tools.js
+index c7b2796..b2c3459 100644
+--- a/node-hosts/dist/note-tools.js
++++ b/node-hosts/dist/note-tools.js
+@@ -1,2 +1,2 @@
+-// Note: Note tools are shared engineering capabilities — see .agents/notes/harness/storage/history/workflowx-runtime.md
++// Note: Legacy Note tools and Weave use independent storage. See .agents/notes/harness/module.md
+ import { randomUUID } from 'node:crypto';
+@@ -40,3 +40,3 @@ export function registerNoteTools(registry, service = noteService, editor = new
+         registry.register({
+-            name: 'note.init', actionRisk: 'create', description: 'Preview explicit minimal Note repository initialization. Call without previewId to see the files; apply only by returning that previewId after the user authorizes initialization. Existing identity is never overwritten.',
++            name: 'note.init', actionRisk: 'create', description: 'Preview legacy .agents/notes initialization. Call without previewId to see the files; apply only by returning that previewId after the user authorizes initialization. Existing identity is never overwritten.',
+             inputSchema: { type: 'object', properties: { workspaceId: { type: 'string' }, name: { type: 'string' }, previewId: { type: 'string' } }, required: ['workspaceId'], additionalProperties: false },
+diff --git a/node-hosts/dist/weave.d.ts b/node-hosts/dist/weave.d.ts
+new file mode 100644
+index 0000000..129fe3d
+--- /dev/null
++++ b/node-hosts/dist/weave.d.ts
+@@ -0,0 +1,14 @@
++import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
++import type { Tool } from '@modelcontextprotocol/sdk/types.js';
++import { type RegisteredTool } from '@janus-agent/agent-core';
++export declare const WEAVE_READ_TOOLS: readonly ["weave_read", "weave_list", "weave_get", "weave_context"];
++export declare const WEAVE_WRITE_TOOLS: readonly ["weave_init", "weave_write"];
++/** Bind one stdio connection to the CLI runtime's canonical checkout. Never retarget a pinned service. */
++export declare function weaveEnvironment(root: string, env?: Record<string, string>): Promise<{
++    WEAVE_WORKSPACE_ROOT: string;
++}>;
++export declare function weaveTools(client: Client, tools: Tool[], root: string, env?: Record<string, string>): {
++    instructions: string;
++    registered: RegisteredTool[];
++};
++//# sourceMappingURL=weave.d.ts.map
+\ No newline at end of file
+diff --git a/node-hosts/dist/weave.d.ts.map b/node-hosts/dist/weave.d.ts.map
+new file mode 100644
+index 0000000..4a91cfe
+--- /dev/null
++++ b/node-hosts/dist/weave.d.ts.map
+@@ -0,0 +1 @@
++{"version":3,"file":"weave.d.ts","sourceRoot":"","sources":["../src/weave.ts"],"names":[],"mappings":"AAGA,OAAO,KAAK,EAAE,MAAM,EAAE,MAAM,2CAA2C,CAAA;AACvE,OAAO,KAAK,EAAE,IAAI,EAAE,MAAM,oCAAoC,CAAA;AAC9D,OAAO,EAAsB,KAAK,cAAc,EAAwB,MAAM,yBAAyB,CAAA;AAEvG,eAAO,MAAM,gBAAgB,qEAAsE,CAAA;AACnG,eAAO,MAAM,iBAAiB,wCAAyC,CAAA;AAEvE,0GAA0G;AAC1G,wBAAsB,gBAAgB,CAAC,IAAI,EAAE,MAAM,EAAE,GAAG,GAAE,MAAM,CAAC,MAAM,EAAE,MAAM,CAAM;;GAMpF;AAED,wBAAgB,UAAU,CAAC,MAAM,EAAE,MAAM,EAAE,KAAK,EAAE,IAAI,EAAE,EAAE,IAAI,EAAE,MAAM,EAAE,GAAG,GAAE,MAAM,CAAC,MAAM,EAAE,MAAM,CAAM;;;EAsCvG"}
+\ No newline at end of file
+diff --git a/node-hosts/dist/weave.js b/node-hosts/dist/weave.js
+new file mode 100644
+index 0000000..60b78fd
+--- /dev/null
++++ b/node-hosts/dist/weave.js
+@@ -0,0 +1,56 @@
++// Only the user-configured local Weave server can supply project instructions.
++import { realpath } from 'node:fs/promises';
++import { isAbsolute } from 'node:path';
++import { sanitizePolicyText } from '@janus-agent/agent-core';
++export const WEAVE_READ_TOOLS = ['weave_read', 'weave_list', 'weave_get', 'weave_context'];
++export const WEAVE_WRITE_TOOLS = ['weave_init', 'weave_write'];
++/** Bind one stdio connection to the CLI runtime's canonical checkout. Never retarget a pinned service. */
++export async function weaveEnvironment(root, env = {}) {
++    const pinned = env.WEAVE_WORKSPACE_ROOT;
++    if (pinned !== undefined && (!isAbsolute(pinned) || await realpath(pinned) !== root)) {
++        throw new Error('Weave is configured for another workspace');
++    }
++    return { ...env, WEAVE_WORKSPACE_ROOT: root };
++}
++export function weaveTools(client, tools, root, env = {}) {
++    const instructions = client.getInstructions()?.trim();
++    if (client.getServerVersion()?.name !== 'weave' || !instructions || instructions.length > 8192) {
++        throw new Error('Invalid Weave handshake');
++    }
++    const access = env.WEAVE_NOTE_ROLE === 'worker' ? 'read-only' : env.WEAVE_NOTE_ACCESS ?? 'read-write';
++    if (!['read-only', 'read-write', 'evidence', 'capture'].includes(access))
++        throw new Error('Invalid Weave access');
++    const allowed = new Set(WEAVE_READ_TOOLS);
++    if (access !== 'read-only')
++        allowed.add('weave_write');
++    if (access === 'read-write')
++        allowed.add('weave_init');
++    const definitions = tools.filter(tool => allowed.has(tool.name));
++    if (!WEAVE_READ_TOOLS.every(name => definitions.some(tool => tool.name === name))
++        || !definitions.find(tool => tool.name === 'weave_get')?.inputSchema.properties?.ref) {
++        throw new Error('Unsupported Weave tools');
++    }
++    const registered = definitions.map(tool => {
++        const schema = tool.inputSchema;
++        // The model can select a session, never a filesystem root.
++        const { workspacePath: _path, ...properties } = schema.properties ?? {};
++        return {
++            name: tool.name, description: tool.description ?? tool.name, actionRisk: 'network',
++            inputSchema: { ...schema, properties: { ...properties, workspaceId: { type: 'string' } },
++                required: ['workspaceId', ...(schema.required ?? [])], additionalProperties: false },
++            execute: async ({ workspaceId, ...args }, context) => {
++                if (context.workspaceId !== workspaceId || context.workspaceRoot !== root || 'workspacePath' in args) {
++                    throw new Error('Weave workspace does not match the session');
++                }
++                context.signal.throwIfAborted();
++                const result = await client.callTool({ name: tool.name, arguments: args }, undefined, { signal: context.signal, timeout: 60000 });
++                if (result.isError) {
++                    const message = Array.isArray(result.content) && result.content.find(item => item?.type === 'text')?.text;
++                    throw new Error(`Weave ${tool.name} failed: ${sanitizePolicyText(message || 'no details').slice(0, 240)}`);
++                }
++                return result;
++            },
++        };
++    });
++    return { instructions, registered };
++}
+diff --git a/node-hosts/package.json b/node-hosts/package.json
+index e522617..6da7742 100644
+--- a/node-hosts/package.json
++++ b/node-hosts/package.json
+@@ -2,3 +2,3 @@
+   "name": "@janus-agent/node-hosts",
+-  "version": "0.1.0-engine.338484b14af76c9e",
++  "version": "0.1.0-engine.355a432dcce00951",
+   "type": "module",
+@@ -15,6 +15,5 @@
+   "dependencies": {
+-    "smol-toml": "^1.9.0",
+     "@janus-agent/agent-core": "0.1.0-engine.a63496c7d7acc14b",
+     "@janus-agent/harness-node": "0.2.0-engine.a63496c7d7acc14b",
+-    "@modelcontextprotocol/sdk": "1.29.0",
++    "@modelcontextprotocol/sdk": "1.32.2",
+     "zod": "^3.25.76"
+@@ -24,3 +23,3 @@
+   ],
+-  "janusEngineBuild": "338484b14af76c9ed023dc8c5d700cf184366e34f04ec5091a1c6859302ba568"
++  "janusEngineBuild": "355a432dcce0095124397871f89ea66734ca199bb82efc59ec244610aa213746"
+ }

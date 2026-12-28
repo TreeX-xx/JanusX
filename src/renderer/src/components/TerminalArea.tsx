@@ -1814,7 +1814,9 @@ export function TerminalArea({ auxiliaryControls = false, visible = true, workbe
   /*-- 弹出为独立窗口：乐观更新载体后再移除 pane 内容，避免卸载时误隐藏已移交的视图 --*/
   const handleBrowserPopOut = useCallback(
     async (paneId: string, tabId: string, surfaceId: string) => {
-      const result = await popOutBrowserSurface(surfaceId)
+      const { workspaces, activeWorkspaceId } = useWorkspaceStore.getState()
+      const project = workspaces.find(item => item.id === activeWorkspaceId)
+      const result = await popOutBrowserSurface(surfaceId, project && { id: project.id, name: project.name })
       if (!result.success) return
       useBrowserStore.getState().markCarrier(surfaceId, 'window')
       if (useGlobalToolsStore.getState().browserSurfaceId === surfaceId) useGlobalToolsStore.getState().closePaneTab(paneId, tabId)

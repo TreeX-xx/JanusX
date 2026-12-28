@@ -1,4 +1,5 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { emptyBookmarks } from '../../src/shared/browser-bookmarks'
 import {
   BROWSER_EVENT_CHANNELS,
   BROWSER_INVOKE_CHANNELS,
@@ -86,7 +87,11 @@ describe('Browser IPC contract', () => {
 
     await browserApi.createSurface(request)
     await browserApi.destroySurface('s1')
-    await browserApi.popOut('s1')
+    const project = { id: 'a', name: 'Alpha' }
+    await browserApi.popOut('s1', project)
+    await browserApi.getBookmarks('s1')
+    await browserApi.saveBookmarks('s1', emptyBookmarks())
+    await browserApi.openBookmark('s1', 'b1', 't1')
     await browserApi.embed('s1')
     await browserApi.setBounds('s1', bounds)
     await browserApi.getState('s1')
@@ -103,7 +108,10 @@ describe('Browser IPC contract', () => {
     expect(mocks.invoke.mock.calls).toEqual([
       [BROWSER_INVOKE_CHANNELS.createSurface, request],
       [BROWSER_INVOKE_CHANNELS.destroySurface, 's1'],
-      [BROWSER_INVOKE_CHANNELS.popOut, 's1'],
+      [BROWSER_INVOKE_CHANNELS.popOut, 's1', project],
+      [BROWSER_INVOKE_CHANNELS.getBookmarks, 's1'],
+      [BROWSER_INVOKE_CHANNELS.saveBookmarks, 's1', emptyBookmarks()],
+      [BROWSER_INVOKE_CHANNELS.openBookmark, 's1', 'b1', 't1'],
       [BROWSER_INVOKE_CHANNELS.embed, 's1'],
       [BROWSER_INVOKE_CHANNELS.setBounds, 's1', bounds],
       [BROWSER_INVOKE_CHANNELS.getState, 's1'],
@@ -137,6 +145,10 @@ describe('Browser IPC contract', () => {
     const showHandler = mocks.on.mock.calls.find(([channel]) => channel === BROWSER_EVENT_CHANNELS.show)?.[1]
     offShow()
     expect(mocks.removeListener).toHaveBeenCalledWith(BROWSER_EVENT_CHANNELS.show, showHandler)
+    const offShortcut = browserApi.onShortcut(() => {})
+    const shortcut = mocks.on.mock.calls.find(([channel]) => channel === BROWSER_EVENT_CHANNELS.shortcut)?.[1]
+    offShortcut()
+    expect(mocks.removeListener).toHaveBeenCalledWith(BROWSER_EVENT_CHANNELS.shortcut, shortcut)
   })
 
   it('keeps surface state DTOs structured-clone safe', () => {

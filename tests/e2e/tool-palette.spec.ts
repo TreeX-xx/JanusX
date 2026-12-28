@@ -13,8 +13,8 @@ for (const [theme, dockColor, menuColor, hoverColor] of [
   ['white', 'rgb(244, 245, 247)', 'rgb(255, 255, 255)', 'rgb(240, 242, 245)'],
 ]) {
   test(`tool and workspace menu surfaces resolve in ${theme}`, async ({ page }) => {
-    await page.goto(`/tool-palette.html?theme=${theme}&toolbox=1`)
-    const files = page.getByRole('region', { name: /文件/ })
+    await page.goto(`/tool-palette.html?rail&theme=${theme}&toolbox=1`)
+    const files = page.getByRole('region', { name: /Files/ })
     await expect(files).toBeVisible()
     const dock = files.locator('..').locator('..').locator('..')
     await expect(dock).toHaveCSS('background-color', dockColor)
@@ -59,6 +59,7 @@ test('the expanded toolbox shows the bundled Figma mark and distinct Blueprint i
     await page.goto(`/tool-palette.html?theme=${theme}&figma=1`)
     await page.locator('button[data-id="tool-menu"]').click()
     const menu = page.getByRole('menu', { name: '工作区工具' })
+    await expect(menu.locator('[data-id="fork-review"]')).toHaveAccessibleName(/分叉审查/)
     const mark = menu.getByRole('menuitem', { name: 'Figma', exact: true }).locator('svg image')
     await expect(mark).toBeVisible()
     await expect(menu.getByRole('menuitem', { name: /^(Repository|仓库)$/ })).toHaveCount(1)

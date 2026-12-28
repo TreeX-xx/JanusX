@@ -58,6 +58,62 @@ function lifecycleTypes(events: AgentHookCoordinatorEvent[]): string[] {
 }
 
 describe('AgentHookCoordinator', () => {
+  it('ignores Codex sampling hooks between turns, including late events during the next real turn', () => {
+    const { coordinator, completions, attentionPayloads, resolvedPayloads } = createCoordinator(Date.now)
+    coordinator.registerTerminal(codexTerminal)
+    const post = (event: string, sessionId: string, turn_id: string) => coordinator.handleHookPayload({
+      source: 'codex', terminalId: codexTerminal.terminalId, event, sessionId, raw: { turn_id },
+    })
+    coordinator.bindCodexThread('term-1', 'main')
+    post('UserPromptSubmit', 'main', 'one')
+    post('Stop', 'main', 'one')
+    post('SessionStart', 'sample', 'prediction')
+    post('UserPromptSubmit', 'sample', 'prediction')
+    expect(coordinator.hasActiveTurn('term-1')).toBe(false)
+    // A legacy hook resolved by cwd must pass the same ownership check.
+    coordinator.handleHookPayload({ source: 'codex', cwd: codexTerminal.cwd, event: 'UserPromptSubmit',
+      sessionId: 'sample', timestamp: '2099-01-01T00:00:00Z' })
+    coordinator.handleHookPayload({ source: 'codex', terminalId: 'term-1', event: 'UserPromptSubmit',
+      sessionId: 'main', timestamp: '2026-01-01T00:00:00Z', raw: { turn_id: 'two' } })
+    for (const event of ['PermissionRequest', 'Interrupt', 'Stop', 'SessionEnd']) post(event, 'sample', 'prediction')
+    expect(coordinator.hasActiveTurn('term-1')).toBe(true)
+    post('Stop', 'main', 'two')
+    expect(attentionPayloads).toEqual([])
+    expect(resolvedPayloads.map(p => p.event)).toEqual(['UserPromptSubmit', 'Stop', 'UserPromptSubmit', 'Stop'])
+    expect(resolvedPayloads.every(p => p.sessionId === 'main')).toBe(true)
+    expect(completions.map(turn => turn.kind)).toEqual(['done', 'done'])
+  })
+
+  it('follows native Codex selection, settles the old turn and still accepts local interrupts', () => {
+    const { coordinator, completions, resolvedPayloads } = createCoordinator(Date.now)
+    const post = (event: string, sessionId?: string) => coordinator.handleHookPayload({
+      source: 'codex', terminalId: 'term-1', event, sessionId,
+    })
+    coordinator.registerTerminal(codexTerminal)
+    coordinator.bindCodexThread('term-1', null)
+    post('SessionStart', 'unconfirmed')
+    post('UserPromptSubmit')
+    expect(resolvedPayloads).toHaveLength(0)
+    coordinator.bindCodexThread('term-1', 'first')
+    post('UserPromptSubmit', 'first')
+    coordinator.bindCodexThread('term-1', 'first')
+    expect(coordinator.hasActiveTurn('term-1')).toBe(true)
+    coordinator.bindCodexThread('term-1', 'second')
+    expect(coordinator.hasActiveTurn('term-1')).toBe(false)
+    post('UserPromptSubmit', 'second')
+    post('SessionEnd', 'first')
+    expect(coordinator.hasActiveTurn('term-1')).toBe(true)
+    post('janusx.turn.interrupted')
+    coordinator.bindCodexThread('term-1', 'first')
+    post('UserPromptSubmit', 'first')
+    post('Stop', 'first')
+    expect(completions.map(turn => turn.kind)).toEqual(['interrupted', 'interrupted', 'done'])
+    // A replacement plain PTY has no native controller.
+    coordinator.registerTerminal(codexTerminal)
+    post('UserPromptSubmit', 'plain')
+    expect(coordinator.hasActiveTurn('term-1')).toBe(true)
+  })
+
   it.each(['codex', 'claude', 'opencode', 'pi', 'janus'] as const)('%s accepts a new start after an interrupt', source => {
     const { coordinator, completions } = createCoordinator(Date.now)
     coordinator.registerTerminal({ ...codexTerminal, engine: source })

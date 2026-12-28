@@ -4,6 +4,8 @@ import { BrowserSurface } from '../../../src/renderer/src/components/browser/Bro
 import { ConversationImages } from '../../../src/renderer/src/components/ConversationImages'
 import { installElectronApiFallback } from '../../../src/renderer/src/lib/electron-api-fallback'
 import { useBrowserStore } from '../../../src/renderer/src/stores/browser'
+import { useWorkspaceStore } from '../../../src/renderer/src/stores/workspace'
+import { emptyBookmarks, type BookmarkLibrary } from '../../../src/shared/browser-bookmarks'
 import { useThemeStore } from '../../../src/renderer/src/stores/theme'
 import { changeLanguage, initI18n } from '../../../src/renderer/src/i18n'
 import type { BrowserBounds, BrowserSurfaceState } from '../../../src/shared/ipc/browser'
@@ -13,6 +15,11 @@ import '../../../src/renderer/src/styles/themes.generated.css'
 
 installElectronApiFallback()
 const params = new URLSearchParams(location.search)
+if (params.has('project')) {
+  const workspaces = ['Alpha', 'Beta'].map(name => ({ id: name, name, path: '/' + name, clis: [],
+    layout: { mode: 'grid' as const, positions: [] }, createdAt: '', updatedAt: '' }))
+  useWorkspaceStore.setState({ workspaces, activeWorkspaceId: 'Alpha' })
+}
 useThemeStore.getState().applyExternal(params.get('theme') ?? 'dark')
 Object.assign(window.electron.system, { getLanguage: async () => 'en', setLanguage: async () => undefined })
 let sequence = 1
@@ -23,7 +30,16 @@ let state: BrowserSurfaceState = {
   tabs: [{ tabId: 'one', url: 'about:blank', title: '', isLoading: false, canGoBack: false, canGoForward: false }],
 }
 const publish = () => useBrowserStore.getState().applySurfaceState({ ...state, tabs: [...state.tabs] })
+let library = emptyBookmarks()
 Object.assign(window.electron.browser, {
+  getBookmarks: async () => library,
+  saveBookmarks: async (_id: string, next: BookmarkLibrary) => { library = next; return next },
+  openBookmark: async (id: string, bookmarkId: string, tabId?: string) => {
+    const target = library.items.find(item => item.id === bookmarkId)?.target
+    if (!target || !('url' in target)) throw new Error('Unknown bookmark')
+    if (!tabId) await window.electron.browser.openTab(id, target.url)
+    else await window.electron.browser.navigate(id, tabId, target.url)
+  },
   getState: async () => state,
   setBounds: async (_id: string, value: BrowserBounds) => { bounds = value },
   openTab: async (_id: string, url = '') => {
@@ -46,6 +62,7 @@ Object.assign(window.electron.browser, {
 })
 publish()
 export const browserWindow = Object.assign(window, { browserFixture: {
+  switchProject: (activeWorkspaceId: string) => useWorkspaceStore.setState({ activeWorkspaceId }),
   state: () => ({ ...state, bounds }),
   fail: () => {
     state = { ...state, tabs: state.tabs.map((tab) => tab.tabId === state.activeTabId ? { ...tab, loadError: 'ERR_CONNECTION_REFUSED' } : tab) }
@@ -53,7 +70,7 @@ export const browserWindow = Object.assign(window, { browserFixture: {
   },
 } })
 await initI18n()
-await changeLanguage('en')
+await changeLanguage(params.has('zh') ? 'zh-CN' : 'en')
 const withOutput = params.has('outputImage')
 if (withOutput) window.electron.file.readBinary = async () => ({ base64: PNG_PIXEL, mimeType: 'image/png', size: 68 })
 createRoot(document.getElementById('root')!).render(<div style={{ height: '100vh', ...(withOutput && { display: 'grid', gridTemplateColumns: '320px 1fr' }) }}>

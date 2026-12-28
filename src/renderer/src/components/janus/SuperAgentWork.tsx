@@ -15,6 +15,7 @@ import type { SuperAgentWorkflow, SuperAgentWorkflowNode } from '../../../../sha
 import { WorkerSummaryHeader } from './WorkerSummaryHeader'
 import { WorkerMonitorBody } from './WorkerMonitor'
 import { activeSharedAnswers, pendingReportQuestion } from '@janus-agent/janus-agent/superagent/contracts/superagent'
+import { adviceFor, AdvicePanel } from './WorkerAdvice'
 import { WorkerAnswerDetails, WorkerQuestionCard } from './WorkerQuestionCard'
 import { ProjectWorkflowRules } from './ProjectWorkflowControls'
 import { projectWorkflowOrigin, type ProjectWorkflowSelection } from '../../../../shared/project-workflow'
@@ -432,7 +433,7 @@ export function WorkCard({ view, worker, conversationId, refresh, mode, group, e
     {mode === 'decisions' && <>
     {!embedded && view.workflow && view.node && <p>{view.workflow.title} · {view.node.label}</p>}
     {pendingQuestion && <WorkerQuestionCard key={pendingQuestion.id} report={pendingQuestion} title={work.title} workflow={view.workflow} embedded={embedded}
-      priorAnswers={activeSharedAnswers(work, detail.inputs)}
+      advice={adviceFor(view, 'question')} priorAnswers={activeSharedAnswers(work, detail.inputs)}
       conversationId={detail.inputs.find(row => row.id === work.sourceInputId)?.conversationId ?? conversationId} refresh={refresh} />}
     {work.closedAt === null && operation && <div className={styles.decision}>
       <strong>{t(`superagent.gitOperation.${operation.plan.kind}`)}</strong>
@@ -464,6 +465,7 @@ export function WorkCard({ view, worker, conversationId, refresh, mode, group, e
       const key = JSON.stringify(['question', work.workspaceId, work.id, worker.executionId, worker.conversation.threadId,
         request.turnId ?? worker.conversation.turnId, request.id, request.version])
       return <ConversationQuestions key={key} request={request} draftKey={key} inline={embedded}
+        hint={fill => <AdvicePanel advice={adviceFor(view, 'question', request.id)} fill={fill} />}
         petKey={petRequestKey('worker:' + worker.executionId, worker.conversation.threadId, 'question', request.id)}
         disabled={busy || worker.conversation.connection !== 'ready'}
         answer={answer => control({ type: 'answer', requestId: request.id, version: request.version, answer })} />
@@ -489,6 +491,7 @@ export function WorkCard({ view, worker, conversationId, refresh, mode, group, e
         <details><summary>{t('superagent.diagnosticDetails')}</summary><pre>{diagnostic}</pre></details>
       </> : diagnostic}
     </div>}
+    {!embedded && mode !== 'management' && <AdvicePanel advice={adviceFor(view, 'issue')} />}
     {(confirmClose || (mode === 'decisions' && !embedded)) && (work.closedAt === null || (worker && !worker.stopConfirmed)) && <div className={styles.workActions}>
       {confirmClose && work.closedAt === null ? <div className={styles.closeConfirm} role="group" aria-label={t('topics.confirmClose')}
         onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); if (!busy) cancelClose() } }}>

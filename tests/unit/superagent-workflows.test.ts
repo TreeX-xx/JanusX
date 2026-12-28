@@ -398,3 +398,40 @@ describe('durable Worker workflows', () => {
     expect((await workflowCheckpoint(f.checkout)).sha256).not.toBe(before.sha256)
   })
 })
+
+describe('approved changes during execution', () => {
+  it('adds a prerequisite while a developer runs, without restarting it or releasing the test early', async () => {
+    const f = await setup()
+    const flow = await f.plan(), workspaceId = flow.workspaceId
+    await poll(async () => (await f.snapshot()).nodes[0].state).toBe('running')
+    const approval = await f.store.receiveInput(f.scope, submission('Add translation check, then test'))
+    const change = { eventId: approval.input.eventId, workflowId: flow.id, workspaceId, inputId: approval.input.id,
+      reason: 'Translation check', add: [step('i18n')], links: [{ target: 'test', requires: 'i18n' }],
+      expectedRevision: (await f.snapshot()).revision }
+    const [updated, repeat] = await Promise.all([f.workflows.amend(change), f.workflows.amend(change)])
+    expect(repeat.nodes).toHaveLength(3)
+    expect(updated.nodes[1].dependencies).toEqual(['dev', 'i18n'])
+    await poll(() => f.native.starts.length).toBe(2)
+    await f.native.report(flow.nodes[0].workId!, 'ready')
+    await poll(async () => (await f.snapshot()).nodes[0].state).toBe('done')
+    expect(f.native.starts).toHaveLength(2)
+    await f.native.report(updated.nodes[2].workId!, 'ready')
+    await poll(() => f.native.starts[2]).toBe(flow.nodes[1].workId)
+    expect((await new SuperAgentWorkflowStore(f.root).snapshot()).workflows[0].amendments).toEqual([change])
+    await expect(f.workflows.amend({ ...change, eventId: randomUUID() })).rejects.toThrow('changed')
+  })
+  it('rejects cycles and changed dependencies on live steps before creating any work', async () => {
+    const f = await setup()
+    const flow = await f.plan(), workspaceId = flow.workspaceId
+    await f.control('pause')
+    const approval = await f.store.receiveInput(f.scope, submission('Adjust'))
+    const change = { eventId: approval.input.eventId, workflowId: flow.id, workspaceId, inputId: approval.input.id,
+      reason: 'Adjust', add: [step('next', ['test'])], links: [{ target: 'test', requires: 'next' }],
+      expectedRevision: (await f.snapshot()).revision }
+    await expect(f.workflows.amend({ ...change, eventId: randomUUID() })).rejects.toThrow('new approval')
+    await expect(f.workflows.amend(change)).rejects.toThrow('cycle')
+    await expect(f.workflows.amend({ ...change, links: [{ target: 'dev', requires: 'next' }] })).rejects.toThrow('unstarted')
+    expect((await f.store.snapshot(workspaceId)).works).toHaveLength(2)
+    expect((await f.snapshot()).nodes).toHaveLength(2)
+  })
+})

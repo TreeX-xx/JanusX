@@ -8,10 +8,22 @@ const split = /分头|分工|拆分(?:任务|工作|执行|处理|一下|给|成
 const assign = /(?:派|用|让|由|开|给|安排|启动|需要)(?:多|[两二三四五六七八2-8])个?(?:worker|agent|智能体)|(?:多|[两二三四五六七八2-8])个?(?:worker|agent|智能体)(?:并行|分别|各|同时|分开)|(?:另一个|第二个)worker(?:负责|来|做)/i
 const parallel = /\b(?:in parallel|parallel workers?|multiple workers?|(?:[2-8]|two|three|four|five|six|seven|eight) workers?|split (?:it|this|the work|the task)|orchestrate|handoff)\b/i
 
+// A request to discuss or revise a split grants no execution authority.
+export function previewOnly(text: string) {
+  const compact = text.replace(/\s+/g, '')
+  return /(?:先不|暂不|不要|不必|不需要|不用|禁止|别)(?:立即|直接|实际|开始)?(?:执行|开工|派工|启动|实施)|(?:只|仅)(?:要|看|给|做|讨论|提供|调整)?(?:分工)?(?:建议|方案|计划)/.test(compact)
+    || /(?:分工建议|建议分工|如何分工|怎么分工|分工方案|调整分工)/.test(compact) && !/(?:并|再|直接|立即|确认)(?:开始)?(?:执行|开工|实施)/.test(compact)
+    || /\b(?:do not|don't|without) (?:execute|start|dispatch|run|executing|running)|\b(?:preview (?:the |a )?(?:plan|split)|plan only|propose a split|suggest a plan|revise the plan)\b/i.test(text)
+}
+
+export function requestsSingleWorker(text: string) {
+  return single.test(text.replace(/\s+/g, '')) || /\b(?:single worker|only one worker|do not split|don't split|no parallel workers)\b/i.test(text)
+}
+
 export function requestsWorkerPlan(text: string) {
+  if (previewOnly(text) || requestsSingleWorker(text)) return false
   if (inputEngineLabels(text).length > 1) return true
   const compact = text.replace(/\s+/g, '')
-  if (single.test(compact) || /\b(?:single worker|only one worker|do not split|don't split|no parallel workers)\b/i.test(text)) return false
   if (split.test(compact) || assign.test(compact) || parallel.test(text)) return true
   // Mentioning both products (e.g. editing their icons) is not a handoff.
   return /codex/i.test(text) && /claude/i.test(text) && /负责|交给|先由|再由|强度|分别|then (?:let |use )?(?:claude|codex)/i.test(text)

@@ -4,7 +4,7 @@ import ReactDOM from 'react-dom/client'
 import { Terminal as Xterm } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import { requestTerminalForceFit } from '../../../src/renderer/src/lib/terminal-geometry'
-import type { TerminalDataEvent } from '../../../src/shared/ipc/terminal'
+import type { OutputSpeedReading, TerminalDataEvent } from '../../../src/shared/ipc/terminal'
 import { TerminalArea } from '../../../src/renderer/src/components/TerminalArea'
 import { installElectronApiFallback } from '../../../src/renderer/src/lib/electron-api-fallback'
 import { createBrowserPaneContent, createTerminalPaneContent, getLeafPanes, type WorkspacePaneNode } from '../../../src/renderer/src/lib/workspace-pane'
@@ -23,6 +23,19 @@ installElectronApiFallback()
 Object.assign(window.electron.system, { getLanguage: async () => 'en', setLanguage: async () => undefined })
 document.documentElement.dataset.theme = DEFAULT_APP_THEME
 const params = new URLSearchParams(location.search)
+if (params.has('speed')) {
+  const readings = new Map<string, OutputSpeedReading>()
+  const listeners = new Map<string, (speed: OutputSpeedReading) => void>()
+  window.electron.terminal.onOutputSpeed = (listener, id) => {
+    listeners.set(id, speed => listener({ id, speed }))
+    listener({ id, speed: readings.get(id) ?? {} })
+    return () => listeners.delete(id)
+  }
+  Object.assign(window, { speedFixture: {
+    active: () => [...listeners.keys()],
+    publish: (id: string, speed: OutputSpeedReading) => { readings.set(id, speed); listeners.get(id)?.(speed) },
+  } })
+}
 useThemeStore.getState().applyExternal(params.get('theme') === 'planche' ? 'planche' : params.get('theme') === 'white' ? 'white' : 'dark')
 if (params.has('quota')) {
   let official = !params.has('nonofficial')

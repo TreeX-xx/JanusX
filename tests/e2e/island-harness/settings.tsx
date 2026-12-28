@@ -8,6 +8,7 @@ import { normalizeAppTheme } from '../../../src/shared/ipc/theme'
 import { DEFAULT_AGENT_NOTIFICATION_SETTINGS, normalizeAgentNotificationSettings } from '../../../src/shared/notifications'
 import type { UpdaterEvent, UpdaterState } from '../../../src/shared/ipc/updater'
 import { LLM_CONSUMERS, authTypeForProtocol, type AgentModelBinding, type LlmConfiguration, type LlmConsumer } from '../../../src/shared/llm-configuration'
+import type { SuperAgentSelection } from '../../../src/shared/superagent-engine'
 import type { NativeLoginState } from '../../../src/shared/native-login'
 import { installPluginSettingsFixture } from './plugin-settings-fixture'
 import { installLocalIntegrationsFixture } from './local-integrations-fixture'
@@ -19,7 +20,7 @@ const params = new URLSearchParams(location.search)
 if (params.get('tab') === 'integrations') installLocalIntegrationsFixture()
 if (params.has('plugin-market')) installPluginSettingsFixture()
 const language = params.has('en') ? 'en' : 'zh-CN'
-if (params.get('tab') === 'llm') {
+if (params.get('tab') === 'llm' || params.has('coordinator')) {
   const config: LlmConfiguration = {
     version: '3.0.0',
     providers: params.has('empty') ? {} : {
@@ -30,6 +31,17 @@ if (params.get('tab') === 'llm') {
   }
   Object.assign(window.electron.llm, {
     getConfiguration: async () => structuredClone(config),
+    getCodexUsage: async () => [{ usedPercent: 39, windowDurationMins: 10080, resetsAt: 1900000000 }],
+    getCodexStatus: async () => {
+      const state = params.get('codexStatus')
+      if (state && !document.documentElement.dataset.nativeLoginStart) return { state }
+      return { state: 'ready', plan: 'pro', defaultModel: 'gpt-test', reasoningEffort: 'high', models: ['gpt-test', 'gpt-alt'] }
+    },
+    applySuperAgentDefault: async (selection: SuperAgentSelection | null) => {
+      if (selection) config.bindings.superagent = selection
+      else delete config.bindings.superagent
+      return { success: true }
+    },
     getRuntimeStatus: async () => ({ profileSync: { state: 'not-applicable', importedProviderCount: 0 }, connection: { state: 'unconfigured' } }),
     saveProvider: async (provider: typeof config.providers[string]) => {
       if (params.has('saveFail')) return { success: false, error: 'Fixture channel save failed' }

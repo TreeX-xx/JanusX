@@ -122,21 +122,25 @@ function FileActions({ page, active = true, card }: { page: HtmlPage; active?: b
 
 function PreviewStatus({ page }: { page: HtmlPage }) {
   const { t } = useTranslation('common')
-  const status = useStore(page.state, s => s.status)
+  const { status, errorCode } = useStore(page.state)
   if (status === 'loading') return <span className={styles.status} role="status">{t('status.loading')}</span>
   if (status !== 'failed') return null
-  return <span className={styles.status} role="status">{t('action.inlineUnavailable')}
+  const reason = errorCode === 403 ? t('action.htmlNavigationBlocked')
+    : errorCode === 404 ? t('action.htmlPageMissing')
+    : errorCode === 413 ? t('action.htmlPageTooLarge') : t('action.inlineUnavailable')
+  return <span className={styles.status} role="status">{reason}{errorCode && ` (HTTP ${errorCode})`}
     <Button variant="plain" size="small" onClick={() => void page.load()}>{t('action.retry')}</Button>
   </span>
 }
 
 interface HtmlProps {
   title: string
+  hash?: string
   actions?: ReactNode
   link?: { href: string; title?: string; children: ReactNode }
 }
 
-export function InteractiveHtml({ source, path, workspacePath, title, actions, link }: HtmlInput & HtmlProps) {
+export function InteractiveHtml({ source, path, workspacePath, title, hash = '', actions, link }: HtmlInput & HtmlProps) {
   const [page, setPage] = useState<HtmlPage | null>(null)
   const anchor = useRef<HTMLAnchorElement>(null)
   const [paragraph, setParagraph] = useState<HTMLParagraphElement | null>(null)
@@ -155,9 +159,10 @@ export function InteractiveHtml({ source, path, workspacePath, title, actions, l
     if (!path || !anchor.current) return
     const target = htmlPage({ path, workspacePath }, title)
     setPage(target)
+    target.navigate(hash)
     expand(target, title, anchor.current)
   }
-  const card = page && <HtmlCard page={page} title={title} compact={compact} actions={actions} />
+  const card = page && <HtmlCard page={page} title={title} hash={hash} compact={compact} actions={actions} />
   // Returning a prose link should put the interactive surface after the sentence,
   // without splitting it in the middle or pushing its punctuation onto a new line.
   return <>
@@ -168,7 +173,7 @@ export function InteractiveHtml({ source, path, workspacePath, title, actions, l
   </>
 }
 
-function HtmlCard({ page, title, compact, actions }: { page: HtmlPage; compact: boolean; title: string; actions?: ReactNode }) {
+function HtmlCard({ page, title, hash, compact, actions }: { page: HtmlPage; compact: boolean; title: string; hash: string; actions?: ReactNode }) {
   const { t } = useTranslation('common')
   const slot = useRef<HTMLSpanElement>(null)
   const card = useRef<HTMLSpanElement>(null)
@@ -181,12 +186,12 @@ function HtmlCard({ page, title, compact, actions }: { page: HtmlPage; compact: 
       if (slot.current && page.state.getState().status === 'idle' && entries.some(item => item.isIntersecting)) {
         observer.disconnect()
         page.setHome(slot.current)
-        void page.load()
+        void page.load(hash)
       }
     })
     observer.observe(card.current!)
     return () => observer.disconnect()
-  }, [page, compact, status])
+  }, [page, compact, status, hash])
 
   return <span ref={card} className={styles.card} data-interactive-html="" data-preview-card={page.input.path ? 'html' : undefined}
     hidden={compact && (!owns || docked || status === 'idle')}>
@@ -197,10 +202,12 @@ function HtmlCard({ page, title, compact, actions }: { page: HtmlPage; compact: 
       {owns && !docked && status === 'ready' && <Reload page={page} />}
       {!owns && <Button variant="plain" size="small" onClick={() => {
         page.setHome(slot.current)
+        page.navigate(hash)
         if (docked) returnToChat()
       }}>{t('action.useHtmlHere')}</Button>}
       {!docked && status !== 'failed' && <Button variant="plain" size="small" onClick={event => {
         page.setHome(slot.current)
+        if (!owns || status === 'idle') page.navigate(hash)
         expand(page, title, event.currentTarget)
       }}><PanelRightOpen size={14} />{t('action.expandHtml')}</Button>}
       <FileActions page={page} card={card} />

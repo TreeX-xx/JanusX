@@ -72,3 +72,23 @@ it('checks persisted workflow dependencies before dequeue and preserves paused a
   expect(await check('paused', ['done'], true, false)).toBe(true)
   expect(await check('paused', ['done'], true)).toBe(false)
 })
+
+it('keeps pause and dependency checks even when a native package grants every launch', async () => {
+  const workId = randomUUID()
+  const flow = { state: 'paused', nodes: [{ key: 'upstream', workId: 'first', state: 'waiting', dependencies: [] },
+    { key: 'target', workId, state: 'queued', dependencies: ['upstream'] }] }
+  const scheduler = { setAdmissionGuard: vi.fn() }
+  const service = { scheduler, workflows: { snapshot: async () => ({ workflows: [flow] }) } } as unknown as SuperAgentService
+  const grant = vi.fn().mockResolvedValue(true)
+  const native = { active: true, signal: new AbortController().signal, call: grant } as unknown as NativePluginService
+  new SuperAgentRemoval(service, native)
+  const guard = () => scheduler.setAdmissionGuard.mock.calls[0][0]('project', workId, true)
+  expect(await guard()).toBe(false)
+  flow.state = 'running'
+  expect(await guard()).toBe(false)
+  expect(grant).not.toHaveBeenCalled()
+  flow.nodes[0].state = 'done'
+  expect(await guard()).toBe(true)
+  grant.mockResolvedValue(false)
+  expect(await guard()).toBe(false)
+})

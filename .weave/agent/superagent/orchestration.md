@@ -59,32 +59,32 @@ inputs:
 checks:
   reuse:
     proof:
-      basis: f1fae27f8c74f3e3b02ca1bd9eff6f3db7ad7867d3a19a496ba187e5854efc30
-      method: "worker-shortcut-routing 验证从一次编排保存模板并换对话调用。隔离桌面使用模拟模型验证重启后按命名流程新版本执行，上次选择和答复不重放。"
+      basis: 1159e8963edfeaf8022c3cb7bfb81aff7e315364558c6540359a0452b3a16e3f
+      method: "worker-shortcut-routing 从一次编排保存规则并换对话调用，核对保存时未派工及版本固定。桌面命名流程使用模拟模型和本机 Codex 验证重启后新运行按新版本执行且未沿用旧答复。"
       result: pass
     expect: 用户可预先定义并保存命名流程，也可从已有编排保存。切换对话、重启后仍能在同一项目用新目标直接调用，无需复述步骤。保存不启动任务，复用不重放上次输入和审批。
   manage:
     proof:
-      basis: 7cca6c76e4375687da7a5c1f683b9b00baf73f7a5b46fafb494b2efa545b48af
-      method: "conversation-topics-ui 实测新建、另存、编辑、调用与删除，worker-shortcut-routing 核对失效选择、旧版本与同名项目隔离。桌面以模拟模型验证删除流程后原有运行仍继续。"
+      basis: c308aba262605abbb4f33711c6cbb9c96ab915ceb25ea9bb34f776ea5f464996
+      method: "浏览器实测常驻流程新建、另存、修改、调用与删除。worker-shortcut-routing 核对同名项目隔离、编辑冲突及失效选择，桌面核对删除后已在运行的流程仍能返修和验收。"
       result: pass
     expect: 可以在当前项目新增、查看、修改、调用和删除常驻流程。用户能区分只改本次与修改长期规则。删除后流程从可用集合移除，不能经旧选择或名称继续创建新运行，已有运行和记录保持原归属。
   knowledge:
     proof:
-      basis: 9481b836e9fecdc241c695ca55c996fd0c6a0e41937458eec06fe2452c2e5790
-      method: "weave-plugin 和 superagent-workflows 回归授权接入、不同项目隔离、撤权与必要依据校验，确认本次验收及返修复用固定版本，新运行重读。"
+      basis: 4bb399520d9fd6c4c7f4c85053751b74b061a98ea26708cae659d4a4a0ff5498
+      method: "运行 superagent-workflows、superagent-worker-settings、weave-plugin 和 superagent-project-knowledge，验证流程引用固定版本，授权工作树独立，撤权和缺少必要依据时阻止派工，普通任务可独立使用。"
       result: pass
     expect: SuperAgent 与受管 Worker 可按授权接入 Weave。常驻流程可引用项目需求与验收条件，后续调用能获取当前项目对应的规则，追溯本次使用的依据。无关项目不共享知识，无法读取的必要依据会明确提示。
   language:
     proof:
-      basis: 56e2e9d52f84eb6bc5060881046fc432cb0dfef8e967a45a867c79fa1cdf823c
-      method: "superagent-desktop-dispatch、worker-shortcut-routing 与 janus-agent-ports 回归命名调用、中文改版、查询及歧义澄清。四卡实测显式补充不发起协调者新轮次。"
+      basis: d34eddcb8cb0900eb917ceca8c86a9f9e7a067e365039eabe2a5e1034c405c87
+      method: "superagent-desktop-dispatch、worker-shortcut-routing、janus-agent-ports 覆盖中文命名流程的查看、调用、修改、删除和歧义澄清，验证显式选择绑定本次请求，问规则不派工。"
       result: pass
     expect: 自然语言能区分查看、制定、调用、修改和删除常驻流程。中文说出流程名称与新目标或已在界面选中流程时，协调者能找到对应工具并遵循所选流程。仅询问规则不派工，名称或项目有歧义时先澄清。
   workspace:
     proof:
-      basis: 876dc8eeb2f28db10c90ac3277d455828d6f6184ef15e973d89146c1117f6f71
-      method: "superagent-board 核对原始分组、暂停与排队顺序。conversation-topics-ui 在 320 至 1190 像素宽度验证六组总览、共享名额、提案缩图、真实进度、返修、筛选返回和批准定位。桌面模拟模型验证命名流程版本、运行目标、删除与复验。"
+      basis: d5c57e78fe63a9cde4b65202d7f8cd216b3d716cd9dd4fc1d40f16bdaa00f0b3
+      method: "superagent-board 和 conversation-topics-ui 核对独立工作归组、总览筛选、队列位置、依赖、规则版本及另存。桌面验证命名流程经历重启、删除和返修仍能显示当前运行。"
       result: pass
     expect: 新编排界面可以查看分工、依赖和执行状态，能从临时编排保存常驻流程、管理已保存的规则并再次调用。用户能分清正在使用的版本、本次目标和长期规则。
 ---

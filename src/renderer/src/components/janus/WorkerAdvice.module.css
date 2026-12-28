@@ -1,0 +1,30 @@
+.panel, .notice {
+  margin-block: 8px;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  color: var(--shell-muted);
+}
+.panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px;
+  padding: 9px 11px;
+  border: 1px solid var(--shell-border-soft);
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--interaction-accent) 5%, var(--shell-canvas));
+  color: var(--shell-text);
+  user-select: text;
+}
+.heading { display: flex; gap: 5px; align-items: center; flex-wrap: wrap; }
+.heading svg { color: var(--interaction-accent); }
+.heading button { margin-inline-start: auto; }
+.panel strong { font-size: 12px; font-weight: 600; }
+.panel p { margin: 0; white-space: pre-wrap; }
+.panel .reason, .panel summary, .source { color: var(--shell-muted); }
+.panel summary { width: fit-content; cursor: pointer; }
+.panel summary:focus-visible { outline: 2px solid var(--interaction-accent); outline-offset: 1px; }
+.source { margin-top: 6px; padding-inline-start: 8px; border-inline-start: 2px solid var(--shell-border); }
+.draft { padding-top: 7px; border-top: 1px solid var(--shell-border-soft); }
+.draft p { margin-block: 3px; }

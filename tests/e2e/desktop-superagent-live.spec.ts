@@ -1,19 +1,22 @@
 import { enableSuperAgentPlugin } from './superagent-plugin'
-import { electron, expect, test, type ElectronApplication } from './fixtures/desktop-test'
+import { electron, expect, type ElectronApplication } from './fixtures/desktop-test'
+import { test } from './fixtures/design-market'
+import { tmpdir } from 'node:os'
+import { createHash } from 'node:crypto'
+import { CODEX_DEFAULT, CODEX_ENGINE } from '../../src/shared/superagent-engine'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
-import { copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, mkdtemp, realpath, readFile, rm, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { controlledGit } from '../../src/main/git/controlled-worktree'
 import { hookCliFixture } from '../helpers/hook-cli-fixture'
-import { seedIntroducedLearning } from './desktop-test-env'
+import { createDesktopTestEnv, seedIntroducedLearning } from './desktop-test-env'
 
 // Deliberately opt in: normal verify never uses credentials or a paid model.
 test.use({ trace: 'off', screenshot: 'off', video: 'off' })
-test.skip(!process.env.JANUS_SUPERAGENT_LIVE_CONFIG || !process.env.JANUS_SUPERAGENT_LIVE_CODEX_HOME
-  || !process.env.JANUS_SUPERAGENT_CODEX_BINARY || process.platform !== 'win32', 'Requires explicitly selected live configuration and native credentials')
-
 test('live Janus and Codex develop a bounded fixture and distinguish recall from continuation', async () => {
+  test.skip(!process.env.JANUS_SUPERAGENT_LIVE_CONFIG || !process.env.JANUS_SUPERAGENT_LIVE_CODEX_HOME
+    || !process.env.JANUS_SUPERAGENT_CODEX_BINARY || process.platform !== 'win32', 'Requires explicitly selected live configuration and native credentials')
   test.setTimeout(600000)
   const cli = await hookCliFixture()
   const profile = join(cli.root, 'profile'), configPath = join(profile, 'janusx', 'llm-config.json')
@@ -166,4 +169,140 @@ test('live Janus and Codex develop a bounded fixture and distinguish recall from
     await rm(join(cli.env.CODEX_HOME!, 'config.toml'), { force: true })
     await cli.close()
   }
+})
+
+// weave:agent-superagent-engines. Opt in to the signed-in CLI. The Electron
+// profile, chat, project and plugin market are disposable. Never copy auth material.
+test.describe('SuperAgent subscription engine', () => {
+  test.skip(process.env.JANUS_CODEX_SMOKE !== '1' || !process.env.JANUS_SUPERAGENT_LIVE_CODEX_HOME,
+    'Requires an explicitly selected signed-in Codex home and live smoke opt-in')
+
+  test('applies the main engine without an API, restarts, and retrieves an omitted user decision', async ({ market }) => {
+    test.setTimeout(210_000)
+    const root = await mkdtemp(join(await realpath(tmpdir()), 'janus-engine-desktop-'))
+    const profile = join(root, 'profile')
+    const project = join(root, 'project')
+    let app: ElectronApplication | undefined
+    const launch = async () => {
+      app = await market.launch({ args: ['--user-data-dir=' + profile],
+        env: { ...createDesktopTestEnv(root), CODEX_HOME: process.env.JANUS_SUPERAGENT_LIVE_CODEX_HOME! } })
+      await seedIntroducedLearning(app.context())
+      const page = await app.firstWindow()
+      await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1500, 900))
+      await page.waitForFunction(() => Boolean(window.electron?.llm?.getSuperAgentDefault))
+      return page
+    }
+    try {
+      await mkdir(project)
+      const page = await launch()
+      await enableSuperAgentPlugin(app!, page)
+      const workspaceId = await page.evaluate(async path => {
+        await window.electron.system.setLanguage('en')
+        const workspace = await window.electron.workspace.create({ name: 'Subscription fixture', path })
+        await window.electron.workspace.load(workspace.id)
+        return workspace.id
+      }, project)
+      await page.reload()
+      await page.getByRole('button', { name: 'Settings', exact: true }).click()
+      await page.getByText('LLM Engines', { exact: true }).first().click()
+      await page.getByRole('button', { name: /^SuperAgent / }).click()
+      await page.getByRole('button', { name: 'Main engine', exact: true }).click()
+      await page.getByRole('option', { name: 'Codex · ChatGPT', exact: true }).click()
+      const apply = page.getByRole('button', { name: 'Apply configuration', exact: true })
+      await expect(apply).toBeEnabled({ timeout: 30_000 })
+      await apply.click()
+      const selected = { providerId: CODEX_ENGINE, modelId: CODEX_DEFAULT }
+      await expect.poll(() => page.evaluate(() => window.electron.llm.getSuperAgentDefault())).toEqual(selected)
+      const history = Array.from({ length: 500 }, (_, i) => [
+        { role: 'user' as const, content: '核对模拟会议安排 ' + i },
+        { role: 'assistant' as const, content: '已核对。' },
+      ]).flat()
+      history[12].content = '纸鸢的试点编号为 A331。'
+      history[384].content = '更正，纸鸢的试点编号有变化。' + '请保留原记录供核对。'.repeat(25) + '最终改为 Q749。'
+      history[711].content = '也可以考虑将纸鸢的试点编号改成 M841，仅为备选。'
+      const checkpoint = {
+        summary: 'The user reviewed meeting plans. Older project details were omitted.', references: [],
+        coveredMessages: history.length - 2, scopeKey: JSON.stringify(['project', 0, [[workspaceId, project]], null]),
+        prefixHash: createHash('sha256').update(JSON.stringify(history.slice(0, -2))).digest('hex'),
+      }
+
+      // Seed the same persisted journal the desktop reloads. The actual request
+      // must originate from the composer and select the stored account itself.
+      await page.evaluate(async ({ history, checkpoint, selected, workspaceId }) => {
+        const rootId = crypto.randomUUID(), now = Date.now()
+        const shared = { createdAt: now - 2000, updatedAt: now, attachedWorkspaceIds: [workspaceId], toolTraces: [] }
+        if (!window.electron.janusChat) throw Error('Janus chat storage is unavailable')
+        await window.electron.janusChat.save({ version: 1, activeConversationId: rootId, conversations: [
+          { ...shared, id: rootId, title: 'Fixture history', messages: [] },
+          { ...shared, ...selected, id: 'subscription-topic', title: 'Old agreements', contextCheckpoint: checkpoint,
+            engineeringContext: { domain: 'project', intent: 'assist', scope: 'selected', noteRefs: [], repoIds: [] },
+            topic: { rootId, workspaceId, base: [], inputs: [], state: 'ready' },
+            messages: history.map((item, i) => ({ ...item, id: crypto.randomUUID(), timestamp: now - history.length + i, workspaceId })),
+          },
+        ] })
+      }, { history, checkpoint, selected, workspaceId })
+      await app!.close()
+      app = undefined
+
+      const after = await launch()
+      expect(await after.evaluate(() => window.electron.llm.getSuperAgentDefault())).toEqual(selected)
+      expect(await after.evaluate(async () => Object.keys((await window.electron.llm.getConfiguration()).providers))).toEqual([])
+      await enableSuperAgentPlugin(app!, after)
+
+      const persisted = () => after.evaluate(async () =>
+        (await window.electron.janusChat?.load())?.conversations.find(c => c.id === 'subscription-topic'))
+      expect((await persisted())?.messages).toHaveLength(1000)
+      await after.locator('.ws').filter({ hasText: 'Subscription fixture' }).first().click()
+      if (!await after.getByRole('button', { name: 'Super Agent', exact: true }).isVisible()) await after.locator('.janus-island').dblclick()
+      await after.getByRole('button', { name: 'Super Agent', exact: true }).click()
+      const surface = after.locator('[data-superagent-workspace]')
+      const prompt = surface.locator('[data-conversation-input]:visible')
+      await expect(prompt).toBeVisible()
+      await expect(surface.locator('[data-selection-trigger="model"]')).toContainText('Codex')
+      await prompt.fill('仅根据我们的对话回答。好久前说的纸鸢试点编号，最后定的是哪个？只回答编号。')
+      const observation = await after.evaluateHandle(hash => {
+        const started = performance.now()
+        let text = '', restored = false, final = false, error = '', firstText = 0, firstEvent = 0
+        const tools: string[] = []
+        const unsubscribe = window.electron.llm.onAgentEvent(event => {
+          firstEvent ||= Math.round(performance.now() - started)
+          if (event.type === 'context_state' && event.state.checkpoint?.prefixHash === hash) restored = true
+          if (event.type === 'tool_execution_end') tools.push(event.toolName)
+          if (event.type === 'text_delta') {
+            firstText ||= Math.round(performance.now() - started)
+            text += event.delta
+          }
+          if (event.type !== 'stream_end' && event.type !== 'stream_error') return
+          if (event.type === 'stream_error') error = event.error
+          final = true
+          unsubscribe()
+        })
+        return () => ({ text, restored, tools, final, error, firstEvent, firstText })
+      }, checkpoint.prefixHash)
+      await prompt.press('Enter')
+      await expect.poll(() => observation.evaluate(read => read().final), {timeout: 120_000}).toBe(true)
+      const result = await observation.evaluate(read => read())
+      await observation.dispose()
+      expect(result.error).toBe('')
+      console.log('SuperAgent synthetic desktop turn (ms)', { firstEvent: result.firstEvent, firstText: result.firstText, tools: result.tools })
+      expect(result.restored).toBe(true)
+      expect(result.tools).toEqual(expect.arrayContaining(['context_search', 'context_read']))
+      expect(result.text).toContain('Q749')
+      expect(result.text).not.toMatch(/A331|M841/)
+      await expect.poll(async () => (await persisted())?.messages.at(-1)?.content).toContain('Q749')
+      const saved = await persisted()
+      expect(saved?.messages).toHaveLength(1002)
+      expect(saved?.messages[384]?.content).toEqual(history[384].content)
+      expect(saved?.contextCheckpoint?.prefixHash).toBe(checkpoint.prefixHash)
+      const works = await after.evaluate(async id => (await window.electron.superAgent?.snapshot(id))?.works, workspaceId)
+      expect(works).toHaveLength(0)
+      await surface.locator('[data-selection-trigger="model"]').click()
+      await expect(after.locator('[data-host-context]')).toContainText('original history retained')
+      expect(await after.evaluate(() => window.electron.llm.applySuperAgentDefault(null))).toEqual({ success: true })
+      expect(await after.evaluate(() => window.electron.llm.getSuperAgentDefault())).toBeNull()
+    } finally {
+      await app?.close()
+      await rm(root, { recursive: true, force: true })
+    }
+  })
 })

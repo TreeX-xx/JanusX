@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { pendingReportQuestion } from '@janus-agent/janus-agent/superagent/contracts/superagent'
+import type { WorkerAdvice } from '../../../../shared/worker-advice'
 import type { SuperAgentAPI } from '../../../../shared/ipc/superagent'
 import type { SuperAgentWorkDetail } from '../../../../shared/superagent'
 import type { SuperAgentEnvironment, SuperAgentGitOperation } from '../../../../shared/superagent-environment'
@@ -21,11 +22,13 @@ export interface WorkView {
   node?: SuperAgentWorkflowNode
   workflow?: SuperAgentWorkflow
   worker?: SuperAgentWorkerSnapshot
+  advice?: WorkerAdvice[]
   workspaceLabel?: string
 }
 
 interface ProjectWork {
   views: WorkView[]
+  advice?: WorkerAdvice[]
   workers: SuperAgentWorkerSnapshot[]
   workflows: SuperAgentWorkflow[]
   schedule?: SuperAgentScheduleSnapshot
@@ -97,8 +100,8 @@ export function useSuperAgentWorkFeed(enabled: boolean) {
       return
     }
     let active = true
-    type Source = { read: number; streaming?: Set<string>; dirty: boolean; visible: Set<string>; poll: boolean }
-    const sources = new Map<string, Source>(workspaceIds.map(id => [id, { read: 0, dirty: false, visible: new Set<string>(), poll: true }]))
+    type Source = { read: number; advice: number; streaming?: Set<string>; dirty: boolean; visible: Set<string>; poll: boolean }
+    const sources = new Map<string, Source>(workspaceIds.map(id => [id, { read: 0, advice: 0, dirty: false, visible: new Set<string>(), poll: true }]))
     const pending = new Map<string, number>()
     const lastRead = new Map<string, number>()
     setProjects(previous => new Map([...previous].filter(([id]) => sources.has(id))))
@@ -106,6 +109,14 @@ export function useSuperAgentWorkFeed(enabled: boolean) {
       if (!active) return previous
       return new Map(previous).set(id, change(previous.get(id) ?? emptyProject))
     })
+    // Optional suggestions must never delay the question, controls or live output.
+    const readAdvice = async (id: string) => {
+      const source = sources.get(id)
+      if (!api.advice || !active || !source) return
+      const request = ++source.advice
+      const advice = await api.advice(id).catch(() => [])
+      if (active && source.advice === request) update(id, previous => ({ ...previous, advice }))
+    }
     const read = async (id: string, focusWorkId?: string) => {
       const source = sources.get(id)
       if (!active || !source || (focusWorkId && source.visible.has(focusWorkId))) return
@@ -124,7 +135,7 @@ export function useSuperAgentWorkFeed(enabled: boolean) {
         source.poll = !!(result.total || result.workflows.length || result.error)
         // A turn can stream while this project snapshot is in flight. Preserve
         // only those Workers, so a sibling's fresh result is still published.
-        update(id, previous => ({ ...result, order, workers: streaming.size ? [
+        update(id, previous => ({ ...result, advice: previous.advice, order, workers: streaming.size ? [
           ...result.workers.filter(row => !streaming.has(row.workId)),
           ...previous.workers.filter(row => streaming.has(row.workId)),
         ] : result.workers }))
@@ -142,7 +153,10 @@ export function useSuperAgentWorkFeed(enabled: boolean) {
     refreshProject.current = read
     // Bound initial fan-out. Subsequent changes only reread the project that emitted them.
     const readBatch = async (ids: string[]) => {
-      for (let i = 0; active && i < ids.length; i += 4) await Promise.all(ids.slice(i, i + 4).map(id => read(id)))
+      for (let i = 0; active && i < ids.length; i += 4) await Promise.all(ids.slice(i, i + 4).map(id => {
+        void readAdvice(id)
+        return read(id)
+      }))
     }
     // Keep original inputs, reports and manual actions immediate. Only combine
     // schedule, workflow and environment notifications for the same workspace.
@@ -164,6 +178,7 @@ export function useSuperAgentWorkFeed(enabled: boolean) {
     }
     const records = api.onChanged(onRecord), environments = api.onEnvironmentsChanged(onChange)
     const scheduling = api.onScheduleChanged(onChange), workflows = api.onWorkflowsChanged?.(onChange)
+    const advice = api.onAdviceChanged?.(({ workspaceId }) => { void readAdvice(workspaceId) })
     const runtime = api.onWorkerChanged(worker => {
       const source = sources.get(worker.workspaceId)
       if (!active || !source) return
@@ -184,7 +199,7 @@ export function useSuperAgentWorkFeed(enabled: boolean) {
       window.clearInterval(timer)
       for (const timer of pending.values()) window.clearTimeout(timer)
       pending.clear()
-      records(); environments(); scheduling(); workflows?.(); runtime()
+      records(); environments(); scheduling(); workflows?.(); advice?.(); runtime()
     }
   }, [api, workspaceIds, limit])
   useEffect(() => {
@@ -207,7 +222,8 @@ export function useSuperAgentWorkFeed(enabled: boolean) {
       const workspaceLabel = workspaces.length > 1 ? workspace.label : undefined
       for (const view of data.views) {
         const worker = data.workers.find(row => row.workId === view.detail.work.id)
-        views.push({ ...view, workspaceLabel, worker })
+        const advice = data.advice?.filter(row => row.workId === view.detail.work.id)
+        views.push({ ...view, workspaceLabel, worker, advice })
         trackTitle(workerHeadline(view.detail.work.title, worker), workspace.id)
       }
       for (const flow of data.workflows) {

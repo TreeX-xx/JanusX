@@ -443,3 +443,24 @@ describe('configurable Worker admission', () => {
     expect(f.workers.starts).toHaveLength(2)
   })
 })
+
+// weave:agent-superagent-continuity
+it('keeps a ready report distinct from explicit stop and notifies review only after settlement', async () => {
+  const f = await setup(1)
+  const id = f.works[0].id, receipt = deferred()
+  const notify = vi.fn()
+  f.scheduler.subscribeSettled(notify)
+  f.workers.stopReceipts.set(id, receipt.promise)
+  await f.arrange(0)
+  await expect.poll(() => f.workers.starts).toEqual([id])
+  try {
+    f.workers.state(id, 'ready')
+    await expect.poll(() => f.workers.rows.get(id)?.stopConfirmed).toBe(true)
+    await f.scheduler.kick()
+    expect(f.scheduler.isSettling(id)).toBe(true)
+    expect((await f.snapshot()).entries[0].occupiesSlot).toBe(true)
+    expect(notify).not.toHaveBeenCalled()
+  } finally { receipt.resolve() }
+  await expect.poll(async () => (await f.snapshot()).entries[0]).toMatchObject({ status: 'ready', occupiesSlot: false })
+  await expect.poll(() => notify.mock.calls).toEqual([[workspace.workspaceId, id]])
+})

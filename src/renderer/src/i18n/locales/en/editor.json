@@ -17,9 +17,12 @@
   },
   "video": {
     "loading": "Loading video…",
+    "converting": "Creating a preview with local FFmpeg. Close the file to cancel.",
+    "ffmpegMissing": "Unable to play this video. Install FFmpeg locally, add it to PATH, and retry.",
+    "conversionLimit": "Preview conversion took over 10 minutes or reached 1 GiB. Try a shorter clip or convert it to H.264 MP4.",
     "readError": "Unable to read the video file.",
-    "invalid": "Unable to play this WebM video. The file may be damaged or use an unsupported codec.",
-    "tooLarge": "This remote WebM video exceeds the {{limit}} MiB preview limit.",
+    "invalid": "Unable to play this video. The file may be damaged or use an unsupported codec.",
+    "tooLarge": "This remote video exceeds the {{limit}} MiB preview limit.",
     "retry": "Retry"
   },
   "stl": {

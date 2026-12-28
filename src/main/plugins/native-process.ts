@@ -23,7 +23,7 @@ export function createOfficialNativeService(record: InstalledPlugin, directory: 
   const entry = record.manifest.native.entry
   const agent = nativeAgentHost(record, () => service, resolveProject)
   const models = nativeModelsHost(record, credentials)
-  const service = new NativePluginService({ stopped,
+  const service = new NativePluginService({ stopped, methods: [...record.manifest.native.methods],
     idleTimeoutMs: requestScopedReleases.has(`${record.manifest.id}@${record.manifest.version}`) ? 30_000 : undefined,
     host: (method, value, signal) => method === 'agent.run' ? agent(method, value, signal)
     : method === 'mcp.launch' && record.manifest.native?.mcp ? Promise.resolve({

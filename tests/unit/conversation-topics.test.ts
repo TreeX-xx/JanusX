@@ -89,7 +89,7 @@ describe('topic routing and scheduling', () => {
     f.runs[0].gate.resolve()
   })
 
-  it('resolves consecutive inputs in order and delivers a named Worker to its own project', async () => {
+  it('lets an explicitly bound Worker bypass a pending workspace decision', async () => {
     const f = fixture(), first = deferred<string>()
     const resolved: Array<[string, string | undefined]> = []
     f.ports.resolveWorkspace = async (_root, _focusedId, text, boundId) => {
@@ -102,7 +102,9 @@ describe('topic routing and scheduling', () => {
       text: 'Send to Beta Worker', references: [], worker: { kind: 'worker', workspaceId: 'b', workId: 'work', title: 'Beta Worker' },
     }, { resolveWorkspace: true })
     await tick()
-    expect(resolved).toEqual([['Fix Beta', undefined]])
+    expect(resolved).toEqual([['Fix Beta', undefined], ['Send to Beta Worker', 'b']])
+    expect(f.ports.direct).toHaveBeenCalledOnce()
+    expect(f.topics()[0].topic?.resolvingWorkspace).toBe(true)
     first.resolve('b')
     await Promise.all([one, two])
     expect(resolved).toEqual([['Fix Beta', undefined], ['Send to Beta Worker', 'b']])
@@ -442,11 +444,17 @@ describe('topic routing and scheduling', () => {
     await f.scheduler.submit('root', 'workspace', 'Discuss a plan')
     const first = f.topics()[0]
     await f.scheduler.submit('root', 'workspace', 'Another plan', true)
-    f.ports.update(all => all.map(c => c.id === first.id ? { ...c, messages: [first.topic!.inputs[0].message] } : c))
+    // A live update is newer than either submission, independently of millisecond clock ties.
+    f.ports.update(all => {
+      const updatedAt = Math.max(...all.map(row => row.updatedAt)) + 1
+      return all.map(c => c.id === first.id ? { ...c, updatedAt, messages: [first.topic!.inputs[0].message] } : c)
+    })
     f.ports.pendingReply = id => id === first.id ? 'The plan currently being explained' : ''
     vi.mocked(f.ports.route).mockResolvedValueOnce({ kind: 'continue', targetId: first.id })
     await f.scheduler.submit('root', 'workspace', 'Implement that plan')
-    expect(vi.mocked(f.ports.route).mock.calls[0][0].candidates[0].messages).toEqual([
+    const [latest] = vi.mocked(f.ports.route).mock.calls[0][0].candidates
+    expect(latest.id).toBe(first.id)
+    expect(latest.messages).toEqual([
       { role: 'user', content: 'Discuss a plan' },
       { role: 'assistant', content: 'The plan currently being explained' },
     ])
@@ -523,5 +531,97 @@ describe('topic routing and scheduling', () => {
     const recovered = recoverTopics(saved.conversations)
     expect(recovered[1].topic?.inputs[0].state).toBe('paused')
     expect(saved.conversations[1].topic?.inputs[0].state).toBe('running')
+  })
+})
+
+describe('parallel foreground and scoped joins', () => {
+  it('retains the original target and input identity when retrying an interrupted scope lookup', async () => {
+    const f = fixture()
+    await f.scheduler.submit('root', 'a', 'Branch')
+    const targetId = f.runs[0].id
+    const lookup = deferred<string>()
+    f.ports.resolveWorkspace = vi.fn(() => lookup.promise)
+    const send = f.scheduler.submit('root', 'b', 'Constraint', false, undefined,
+      { targetId, resolveWorkspace: true, eventId: 'constraint' })
+    await tick()
+    const pending = f.topics()[1].id
+    f.scheduler.stop(pending)
+    await send
+    const saved = normalizeJanusChatSnapshot({ version: 1, activeConversationId: 'root', conversations: f.ports.read() })!
+    f.ports.update(all => all.map(c => c.id === pending ? recoverTopics(saved.conversations).find(p => p.id === pending)! : c))
+    f.ports.resolveWorkspace = vi.fn(async (_root, _focused, _text, bound) => bound ?? null)
+    await f.scheduler.retryWorkspace(pending)
+    lookup.resolve('b')
+    await tick()
+    expect(f.ports.resolveWorkspace).toHaveBeenCalledWith(expect.anything(), 'b', 'Constraint', 'a')
+    expect(f.steers).toEqual([{ id: targetId, messageId: 'constraint', text: 'Constraint' }])
+    expect(f.topics()).toHaveLength(1)
+    f.runs[0].gate.resolve()
+  })
+
+  it('releases a cancelled classifier without waiting for a late reply or delivering it', async () => {
+    const f = fixture()
+    await f.scheduler.submit('root', 'a', 'A')
+    const lookup = deferred<{kind:'continue';targetId:string}>()
+    vi.mocked(f.ports.route).mockReturnValueOnce(lookup.promise)
+    const send = f.scheduler.submit('root', 'a', 'discard')
+    await tick()
+    const pending = f.topics()[1].id
+    f.scheduler.stop(pending)
+    await f.scheduler.submit('root','a','keep')
+    lookup.resolve({kind:'continue',targetId:f.runs[0].id})
+    await send
+    expect(f.steers.map(s => s.text)).toEqual(['keep'])
+    f.runs[0].gate.resolve()
+  })
+
+  it('inspects a live answer in a read-only lane even when every ordinary slot is occupied', async () => {
+    const f = fixture(1)
+    await f.scheduler.submit('root', 'a', 'Research')
+    const active = f.runs[0].id
+    f.ports.pendingReply = () => 'Found a clue'
+    vi.mocked(f.ports.route).mockResolvedValue({ kind: 'inspect', targetId: active })
+    await f.scheduler.submit('root', 'a', 'Why?')
+    await tick()
+    expect(f.steers).toHaveLength(0)
+    expect(f.runs.map(r => r.text)).toEqual(['Research', 'Why?'])
+    expect(f.topics()[1].topic?.inspect).toBe(active)
+    expect(f.topics()[1].topic?.base.at(-1)?.content).toContain('Found a clue')
+    f.scheduler.stop(f.runs[1].id)
+    await tick()
+    expect(f.ports.stop).not.toHaveBeenCalledWith(active)
+    f.runs[0].gate.resolve()
+  })
+
+  it('joins only A and B, excludes C, rejects invented or duplicate dependencies', async () => {
+    const f = fixture()
+    for (const text of ['A', 'B', 'C']) await f.scheduler.submit('root', 'a', text, true)
+    const ids = f.runs.slice(0, 2).map(row => row.id)
+    const candidates = f.runs.map(r => ({ id: r.id, title: r.text, messages: [] }))
+    for (const targetIds of [[ids[0], ids[0]], [ids[0], 'fake'], ids.slice(0, 1)]) {
+      expect(parseTopicRoute(JSON.stringify({ kind: 'wait', targetIds }), candidates)).toBeNull()
+    }
+    vi.mocked(f.ports.route).mockResolvedValue({ kind: 'wait', targetIds: ids })
+    await f.scheduler.submit('root', 'a', 'Compare A and B')
+    f.ports.update(all => all.map(c => c.topic?.fork ? { ...c, messages: [
+      { role: 'assistant', id: c.id, content: c.title, timestamp: Date.now() },
+    ] } : c))
+    f.runs[0].gate.resolve(); await tick()
+    expect(f.runs).toHaveLength(3)
+    f.runs[1].gate.resolve(); await tick()
+    expect(f.runs[3]?.text).toBe('Compare A and B')
+    const saved = normalizeJanusChatSnapshot({ version: 1, activeConversationId: 'root', conversations: f.ports.read() })!
+    expect(recoverTopics(saved.conversations).at(-1)?.topic?.waitFor).toEqual(ids.slice().sort())
+    expect(f.topics()[3].topic?.base.map(m => m.content)).toEqual(['Shared prior context', 'A', 'B'])
+    for (const row of f.runs) row.gate.resolve()
+  })
+  it('keeps ten submitted inputs and deduplicates only repeated identities', async () => {
+    const f = fixture()
+    vi.mocked(f.ports.route).mockResolvedValue({kind:'new'})
+    const send = (n: number) => f.scheduler.submit('root', 'a', 'same text', false, undefined, { eventId: String(n) })
+    await Promise.all([...Array.from({ length: 10 }, (_, n) => send(n)), send(9)])
+    expect(f.topics()).toHaveLength(10)
+    for (let i=0;i<10;i++) { f.runs[i].gate.resolve(); await tick() }
+    expect(new Set(f.runs.map(r => r.messageId)).size).toBe(10)
   })
 })

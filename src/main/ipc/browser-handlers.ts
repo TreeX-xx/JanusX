@@ -1,4 +1,7 @@
-import { BrowserWindow, ipcMain } from 'electron'
+import { app, BrowserWindow, ipcMain, type IpcMainInvokeEvent } from 'electron'
+import { join } from 'node:path'
+import { BrowserBookmarks } from '../browser/bookmarks'
+import type { BookmarkLibrary, BookmarkProject } from '../../shared/browser-bookmarks'
 import { toViewBounds } from '../windows/view-bounds'
 import {
   BROWSER_EVENT_CHANNELS,
@@ -39,7 +42,30 @@ export function registerBrowserHandlers(
   ipcMain.handle(BROWSER_INVOKE_CHANNELS.destroySurface, (_event, surfaceId: string) =>
     surfaces.destroySurface(surfaceId),
   )
-  ipcMain.handle(BROWSER_INVOKE_CHANNELS.popOut, (_event, surfaceId: string) => surfaces.popOut(surfaceId))
+  ipcMain.handle(BROWSER_INVOKE_CHANNELS.popOut, (_event, surfaceId: string, project?: BookmarkProject) => surfaces.popOut(surfaceId, project))
+  const bookmarks = new BrowserBookmarks(() => join(app.getPath('userData'), 'janusx', 'browser-bookmarks.json'))
+  function requireHost(event: IpcMainInvokeEvent, surfaceId: string) {
+    const host = surfaces.getStandaloneWebContents(surfaceId) ?? getMainWindow()?.webContents
+    if (!surfaces.isUserBrowser(surfaceId) || !host || event.sender !== host || event.senderFrame !== host.mainFrame) {
+      throw new Error('Invalid bookmark host')
+    }
+  }
+  ipcMain.handle(BROWSER_INVOKE_CHANNELS.getBookmarks, (event, surfaceId: string) => {
+    requireHost(event, surfaceId)
+    return bookmarks.read()
+  })
+  ipcMain.handle(BROWSER_INVOKE_CHANNELS.saveBookmarks, (event, surfaceId: string, library: BookmarkLibrary) => {
+    requireHost(event, surfaceId)
+    const previews = surfaces.getState(surfaceId)?.tabs.flatMap(tab => tab.htmlFile ? [tab.htmlFile] : []) ?? []
+    return bookmarks.save(library, previews)
+  })
+  ipcMain.handle(BROWSER_INVOKE_CHANNELS.openBookmark, async (event, surfaceId: string, id: string, tabId?: string) => {
+    requireHost(event, surfaceId)
+    const bookmark = (await bookmarks.read()).items.find(item => item.id === id)
+    if (!bookmark) throw new Error('Bookmark unavailable')
+    requireHost(event, surfaceId)
+    return surfaces.openBookmark(surfaceId, bookmark.target, tabId)
+  })
   ipcMain.handle(BROWSER_INVOKE_CHANNELS.embed, (_event, surfaceId: string) => surfaces.embed(surfaceId))
   ipcMain.handle(BROWSER_INVOKE_CHANNELS.setBounds, (event, surfaceId: string, bounds: BrowserBounds) =>
     surfaces.setBounds(surfaceId, toViewBounds(bounds, event.sender.getZoomFactor())),

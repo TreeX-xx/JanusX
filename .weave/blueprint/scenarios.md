@@ -39,8 +39,8 @@ inputs:
 checks:
   trigger:
     proof:
-      basis: 71fac3e3dd6f0ca3872eb1dd7f3f7c406b43f87dee3b1ef7e62c88c5348784a9
-      method: "完整桌面 blueprint-local 验证输入 #推 后可选推演并保留原问题。chat-turn-guard 用模拟模型依次调用简报、读取和预览，检查无改文件、保存或派工工具。用 MCP 客户端验证未选择时被拒。签名桌面用结构化样例生成并保存草稿，逐字核对原文不变。"
+      basis: 48e9409e4998f49710e45bd55bddff6e796ffedfe76d178d84be6b8565839eba
+      method: "运行 conversation-topics-ui 的 SuperAgent 推演用例、chat-turn-guard、blueprint-scenarios 和 plugin-runtime。用模拟模型与本地样例验证显式触发、简报、协议、草稿和预览隔离，检查未触发时无推演预览，推演不开放派工或脉络写入。"
       result: pass
     expect: "用户用 #推演 主动发起请求。模型依据当前知识生成可回放草稿。未触发时不能暂存推演，生成和保存都不修改项目知识。"
   library:

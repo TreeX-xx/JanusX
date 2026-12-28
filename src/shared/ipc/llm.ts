@@ -9,10 +9,15 @@ import type { BlueprintMaintenanceTask } from '../../../plugins/blueprint/src/sh
 import type { MemoBinding } from '../memo'
 import type { AgentModelBinding, LlmConfiguration } from '../llm-configuration'
 import type { NativeLoginState } from '../native-login'
+import type { CodexStatus, CodexUsageWindow, SuperAgentSelection } from '../superagent-engine'
 
 export const LLM_CHANNELS = {
   getConfiguration: 'llm:configuration:get', saveProvider: 'llm:configuration:save-provider', applyBinding: 'llm:configuration:apply-binding',
   getNativeLoginStatus: 'llm:native-login-status',
+  getSuperAgentDefault: 'llm:superagent:get-default',
+  applySuperAgentDefault: 'llm:superagent:apply-default',
+  getCodexStatus: 'llm:superagent:codex-status',
+  getCodexUsage: 'llm:superagent:codex-usage',
   startNativeLogin: 'llm:native-login:start', stopNativeLogin: 'llm:native-login:stop',
   getTerminalProviders: 'llm:get-terminal-providers', saveTerminalProvider: 'llm:save-terminal-provider',
   testConnection: 'llm:test-connection', discoverModels: 'llm:discover-models',
@@ -41,12 +46,14 @@ export interface ChatRequest {
   workerBackend?: 'codex' | 'claude'
   projectWorkflow?: import('../project-workflow').ProjectWorkflowSelection
   agentMode?: 'ordinary' | 'superagent'
+  inspectOnly?: boolean
   inputEventId?: string
   memoBinding?: MemoBinding
   /** Originating user message, including turns with no bound memo yet. */
   memoMessageId?: string
   contextCheckpoint?: import('../chat-context').ChatContextCheckpoint
   contextEpoch?: number
+  modelChanged?: boolean
   compact?: { keepRecentUnits: number }
   messages: ChatMessage[]; providerId: string; modelId?: string; sourceTag?: 'janus-chat' | 'launch-assistant'; conversationId?: string; workspaceId?: string; workspacePath?: string; workspaceResources?: ChatWorkspaceResource[]
   /** Compact trace of tool calls from earlier turns, replayed into the model's context. */
@@ -75,7 +82,12 @@ export interface ChatRequest {
    */
   launchDraft?: { config: import('./project').LaunchConfig; projectPath: string }
 }
-export interface ChatStreamRequest extends ChatRequest { requestId: string; sideChat?: true; islandChat?: true }
+export interface ChatStreamRequest extends ChatRequest {
+  requestId: string
+  sideChat?: true
+  islandChat?: true
+  conversationFork?: import('../conversation-fork').ForkChatContext
+}
 export interface ChatStreamEvent { requestId: string; delta?: string; done?: boolean; error?: string }
 
 /** Tool-call status surfaced to the chat UI. Kept as a literal union so cards can branch on it. */
@@ -145,7 +157,7 @@ export type ChatAgentEvent =
   | { type: 'model_error'; requestId: string; code: string; retryable: boolean }
   | { type: 'steering_consumed'; requestId: string; keys: string[] }
   | { type: 'todo_update'; requestId: string; todos: ChatTodoItem[] }
-  | { type: 'question_requested'; requestId: string; callId: string; questions: ChatAskQuestion[]; allowCustom: boolean }
+  | { type: 'question_requested'; requestId: string; callId: string; questions: ChatAskQuestion[]; allowCustom: boolean; forkApproval?: import('../conversation-fork').ForkApproval }
   | { type: 'question_resolved'; requestId: string; callId: string; status: 'answered' | 'cancelled' }
   | { type: 'stream_end'; requestId: string; cancelled: boolean }
   | { type: 'stream_error'; requestId: string; error: string }
@@ -215,6 +227,10 @@ export type LlmTerminalConsumer = import('../llm-configuration').LlmConsumer
 
 export interface LlmAPI {
   getConfiguration(): Promise<LlmConfiguration>
+  getSuperAgentDefault(): Promise<SuperAgentSelection | null>
+  applySuperAgentDefault(selection: SuperAgentSelection | null): Promise<{ success: boolean; error?: string; status?: CodexStatus }>
+  getCodexStatus(refresh?: boolean): Promise<CodexStatus>
+  getCodexUsage(): Promise<CodexUsageWindow[]>
   saveProvider(settings: ProviderSettings): Promise<{ success: boolean; error?: string }>
   applyBinding(terminal: LlmTerminalConsumer, binding: AgentModelBinding): Promise<{ success: boolean; error?: string }>
   getNativeLoginStatus(terminal: LlmTerminalConsumer): Promise<NativeLoginState>

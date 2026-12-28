@@ -15,6 +15,7 @@ import { SideChatControls, type SideChatPanel } from './SideChatControls'
 import { useAnimatedOpen } from './shared/CardFrame'
 import { MarkdownContent, pauseFollowOnOutputScroll } from './chat/ChatContent'
 import { recentSideChatSource, selectedSideChatSource } from './side-chat-selection'
+import { ForkSideButton } from './ConversationFork'
 import styles from './ConversationSideChat.module.css'
 
 function Source({ source }: { source: SideChatSource }) {
@@ -148,6 +149,7 @@ export function ConversationSideChat({ owner, snapshot, workspacePath, visible, 
       data-visible={open && panelMotion.visible} aria-hidden={!open} {...(!open ? { inert: '' } : {})} aria-label={t('sideChat.title')}
       onKeyDown={e => { if (e.key === 'Escape' && !e.nativeEvent.isComposing && e.keyCode !== 229) { e.preventDefault(); e.stopPropagation(); close() } }}>
       <header className={styles.heading}><div><MessageSquareText size={16} aria-hidden="true" /><h2>{t('sideChat.title')}</h2></div>
+        {last?.status === 'done' && !busy && <ForkSideButton requestId={last.id} text={last.answer} disabled={!!chat.draft.trim() || !!chat.source || !!references.length || importing} />}
         <button type="button" className={styles.icon} title={t('sideChat.close')} aria-label={t('sideChat.close')} onClick={() => close()}><PanelRightClose size={16} /></button>
       </header>
       <ScrollArea ref={history} className={styles.history} onScrollCapture={event => pauseFollowOnOutputScroll(event, follow)}

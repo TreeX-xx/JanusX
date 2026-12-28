@@ -1,4 +1,9 @@
+import type { BookmarkLibrary, BookmarkProject } from '../browser-bookmarks'
+
 export const BROWSER_INVOKE_CHANNELS = {
+  getBookmarks: 'browser:bookmarks:get',
+  saveBookmarks: 'browser:bookmarks:save',
+  openBookmark: 'browser:bookmarks:open',
   createSurface: 'browser:surface:create',
   destroySurface: 'browser:surface:destroy',
   popOut: 'browser:surface:pop-out',
@@ -16,6 +21,7 @@ export const BROWSER_INVOKE_CHANNELS = {
 } as const
 
 export const BROWSER_EVENT_CHANNELS = {
+  shortcut: 'browser:event:shortcut',
   show: 'browser:event:show',
   state: 'browser:event:state',
   agentControl: 'browser:event:agent-control',
@@ -44,6 +50,7 @@ export interface BrowserTabState {
 }
 
 export interface BrowserSurfaceState {
+  bookmarkProject?: BookmarkProject
   surfaceId: string
   carrier: BrowserCarrier
   tabs: BrowserTabState[]
@@ -65,12 +72,17 @@ export interface CreateBrowserSurfaceRequest {
 }
 
 export type BrowserResult<T> = { success: true; data: T } | { success: false; error: string }
+export interface BrowserShortcut { surfaceId: string; tabId: string; action: 'bookmark' | 'escape' }
 
 export interface BrowserAPI {
+  getBookmarks(surfaceId: string): Promise<BookmarkLibrary>
+  saveBookmarks(surfaceId: string, library: BookmarkLibrary): Promise<BookmarkLibrary>
+  openBookmark(surfaceId: string, id: string, tabId?: string): Promise<void>
+  onShortcut(callback: (event: BrowserShortcut) => void): () => void
   onShowRequested(callback: (surfaceId: string) => void): () => void
   createSurface(request: CreateBrowserSurfaceRequest): Promise<BrowserResult<{ surfaceId: string }>>
   destroySurface(surfaceId: string): Promise<void>
-  popOut(surfaceId: string): Promise<BrowserResult<{ surfaceId: string }>>
+  popOut(surfaceId: string, project?: BookmarkProject): Promise<BrowserResult<{ surfaceId: string }>>
   embed(surfaceId: string): Promise<BrowserResult<{ surfaceId: string }>>
   setBounds(surfaceId: string, bounds: BrowserBounds): Promise<void>
   getState(surfaceId: string): Promise<BrowserSurfaceState | null>

@@ -1,7 +1,9 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkdir, mkdtemp, open, rm, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
+import { get } from 'node:http'
+import * as runtime from '../../src/main/workspace/runtime'
 import { HtmlPreviewServer } from '../../src/main/preview/html-preview-server'
 import { MAX_EDITOR_TEXT_BYTES, MAX_HTML_PREVIEW_BYTES } from '../../src/shared/editor'
 
@@ -21,9 +23,19 @@ describe('workspace HTML preview server', () => {
     await writeFile(join(workspace, 'root.js'), 'export const value=42')
   })
   afterEach(async () => {
+    vi.restoreAllMocks()
     await server.dispose()
     // Exact temporary root returned by mkdtemp above.
     await rm(root, { recursive: true, force: true })
+  })
+
+  // fetch() sets Sec-Fetch-Mode to cors, so use the browser's actual navigation headers.
+  const navigate = (url: string, path: string) => new Promise<{ status?: number; body: string; policy?: string }>((resolve, reject) => {
+    get(new URL(path, url), { headers: { 'Sec-Fetch-Dest': 'iframe', 'Sec-Fetch-Mode': 'navigate' } }, res => {
+      let body = ''
+      res.setEncoding('utf8').on('data', chunk => { body += chunk })
+      res.on('end', () => resolve({ status: res.statusCode, body, policy: res.headers['content-security-policy'] }))
+    }).on('error', reject)
   })
 
   it('isolates a conversation file and its adjacent styles without exposing the project root', async () => {
@@ -53,14 +65,58 @@ describe('workspace HTML preview server', () => {
     await expect(server.open(7, { ...request, workspacePath: join(workspace, 'docs') })).rejects.toThrow('outside')
   })
 
-  it('serves concurrent WebM seeks with one file per lease and releases it with its owner', async () => {
-    const clip = join(workspace, 'docs', '录屏 #1.WEBM')
+  it('allows only same-directory HTML navigations within a chat lease and reports failures to the frame', async () => {
+    const dir = join(workspace, 'docs')
+    await mkdir(join(dir, 'sub'))
+    await writeFile(join(dir, 'next.htm'), 'next')
+    await writeFile(join(dir, 'sub', 'index.html'), 'private')
+    await writeFile(join(dir, 'large.html'), Buffer.alloc(5 * 1024 * 1024 + 1))
+    if (process.platform !== 'win32') await symlink('sub/index.html', join(dir, 'alias.html'))
+    const { url } = await server.open(7, { workspacePath: workspace, documentPath: document, conversation: true })
+    const next = await navigate(url, 'next.htm#section')
+    expect(next).toMatchObject({ status: 200, body: 'next' })
+    expect(next.policy).toContain('sandbox allow-scripts')
+    expect((await fetch(new URL('next.htm', url))).status).toBe(403)
+    for (const [path, status] of [['sub/index.html', 403], ['theme.css', 403], ['missing.html', 404], ['large.html', 413]] as const) {
+      const result = await navigate(url, path)
+      expect(result.status).toBe(status)
+      expect(result.body).toContain(`previewError:${status}`)
+      expect(result.body).not.toContain(path)
+    }
+    if (process.platform !== 'win32') expect((await navigate(url, 'alias.html')).status).toBe(403)
+  })
+
+  it('checks a remote sibling against its resolved directory before reading its contents', async () => {
+    const ssh = { kind: 'ssh' as const, host: 'test', root: '/project' }
+    vi.spyOn(runtime, 'resolveRuntimeResource').mockImplementation(async path => ({
+      runtime: ssh, workspaceId: 'test', root: ssh.root, relative: '', path: String(path),
+    }))
+    const read = vi.spyOn(runtime, 'runtimeRequest').mockImplementation(async (_, method, params) => {
+      if (method === 'scope.resolve') return { root: '/project/docs', path: (params as { path: string }).path.replace('alias.html', 'sub/page.html') }
+      if (method === 'fs.stat') return { isFile: true, size: 4 }
+      if (method === 'fs.binary') return { base64: Buffer.from('next').toString('base64') }
+      throw new Error(method)
+    })
+    const { url } = await server.open(7, { workspacePath: ssh.root, documentPath: '/project/docs/start.html', conversation: true })
+    expect((await navigate(url, 'alias.html')).status).toBe(403)
+    expect(read.mock.calls.some(([, method]) => method === 'fs.binary')).toBe(false)
+    expect(await navigate(url, 'next.html')).toMatchObject({ status: 200, body: 'next' })
+  })
+
+  it.each([
+    ['WEBM', 'video/webm'], ['mp4', 'video/mp4'], ['M4V', 'video/mp4'],
+    ['Mov', 'video/quicktime'], ['mkv', 'video/x-matroska'], ['avi', 'video/x-msvideo'],
+  ])('serves concurrent %s seeks with one file per lease and releases it with its owner', async (extension, mime) => {
+    const clip = join(workspace, 'docs', '录屏 #1.' + extension)
     await writeFile(clip, '0123456789')
     const { id, url } = await server.openVideo(1, clip)
+    expect(url).toMatch('/video.' + extension.toLowerCase())
+    const other = extension === 'mp4' ? 'video.webm' : 'video.mp4'
+    expect((await fetch(new URL(other, url))).status).toBe(403)
     const metadata = await fetch(url, { method: 'HEAD' })
     expect(metadata.status).toBe(200)
     expect(metadata.headers.get('accept-ranges')).toBe('bytes')
-    expect(metadata.headers.get('content-type')).toBe('video/webm')
+    expect(metadata.headers.get('content-type')).toBe(mime)
     expect(metadata.headers.get('content-length')).toBe('10')
     expect(await metadata.text()).toBe('')
     const seek = (range: string) => fetch(url, { headers: { range: 'bytes=' + range } })
@@ -104,18 +160,22 @@ describe('workspace HTML preview server', () => {
     expect((await fetch(new URL('large.webm', html.url))).status).toBe(413)
   })
 
-  it('rejects non-WebM targets and allows seeking a WebM asset within an HTML preview', async () => {
+  it('rejects non-video targets and allows video seeks in ordinary HTML previews only', async () => {
     await expect(server.openVideo(1, document)).rejects.toThrow()
     if (process.platform !== 'win32') {
-      const disguised = join(workspace, 'link.webm')
+      const disguised = join(workspace, 'link.mp4')
       await symlink(document, disguised)
       await expect(server.openVideo(1, disguised)).rejects.toThrow()
     }
-    await writeFile(join(workspace, 'docs', 'clip.webm'), '0123456789')
     const { url } = await server.openFile(1, { workspacePath: workspace, documentPath: document })
-    const part = await fetch(new URL('clip.webm', url), { headers: { range: 'bytes=7-' } })
-    expect(part.status).toBe(206)
-    expect(await part.text()).toBe('789')
+    const chat = await server.open(1, { workspacePath: workspace, documentPath: document, conversation: true })
+    for (const name of ['clip.webm', 'clip.mp4', 'clip.MOV', 'clip.mkv', 'clip.avi']) {
+      await writeFile(join(workspace, 'docs', name), '0123456789')
+      const part = await fetch(new URL(name, url), { headers: { range: 'bytes=7-' } })
+      expect(part.status).toBe(206)
+      expect(await part.text()).toBe('789')
+      expect((await fetch(new URL(name, chat.url))).status).toBe(403)
+    }
   })
 
   it('serves drafts without writing disk and preserves sibling and root-relative resources', async () => {

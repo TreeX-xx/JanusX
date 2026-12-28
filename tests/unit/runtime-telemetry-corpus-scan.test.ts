@@ -332,6 +332,53 @@ describe('corpus usage scan', () => {
     expect(readRecords()).toHaveLength(1)
   })
 
+  it('streams long Codex rollouts in background and skips the full file on the next pass', async () => {
+    const sessionId = '01a77777-7777-4777-8777-777777777777'
+    await writeCodexRollout(sessionId, [{ at: '2026-10-14T06:01:00Z', input: 100, cached: 80, output: 10, total: 110 }])
+    const path = join(testContext.homeDir, '.codex/sessions/2026/10/14', `rollout-2026-10-14T06-00-00-${sessionId}.jsonl`)
+    const [meta, count] = (await readFile(path, 'utf8')).split('\n')
+    const settings = { type: 'event_msg', payload: { type: 'thread_settings_applied', thread_settings: { model: 'gpt-6.3-astra', service_tier: 'fast' } } }
+    const block = JSON.stringify({ type: 'response_item', text: 'x'.repeat(1024 * 1024) }) + '\n'
+    await writeFile(path, meta + '\n' + JSON.stringify(settings) + '\n')
+    for (let i = 0; i < 64; i++) await writeFile(path, block, { flag: 'a' })
+    await writeFile(path, count, { flag: 'a' })
+    expect((await scanNativeSessionCorpus({ ledger })).recorded).toBe(1)
+    expect(readRecords()).toMatchObject([{ serviceTier: 'fast', totalTokens: 110 }])
+    expect((await scanNativeSessionCorpus({ ledger })).skipped).toBe(1)
+  })
+
+  it.each(['events', 'cumulative'] as const)('backfills Fast switches once for existing %s bookings without changing counts', async mode => {
+    const sessionId = '01a77777-7777-4777-8777-777777777777'
+    const namespace = join(testContext.homeDir, '.codex')
+    const at = Date.parse('2026-10-14T06:00:00Z')
+    const model = 'gpt-6.3-astra'
+    await writeCodexRollout(sessionId, [1, 2].map(i => ({ at: new Date(at + i * 60000).toISOString(), input: 100, cached: 80, output: 10, total: 110 })))
+    const path = join(namespace, 'sessions/2026/10/14', `rollout-2026-10-14T06-00-00-${sessionId}.jsonl`)
+    const [meta, first, second] = (await readFile(path, 'utf8')).split('\n')
+    const settings = (service_tier: string) => JSON.stringify({ type: 'event_msg', payload: { type: 'thread_settings_applied', thread_settings: { model, service_tier } } })
+    await writeFile(path, [meta, settings('priority'), JSON.stringify({ type: 'turn_context', payload: { model } }), first, settings('default'), second].join('\n'))
+    const sourceSize = (await stat(path)).size
+    const tokens = (n: number) => ({ inputTokens: 20 * n, cacheReadTokens: 80 * n, outputTokens: 10 * n, totalTokens: 110 * n })
+    const common = { engine: 'codex' as const, namespace, sessionId, mode, model }
+    const requests = [1, 2].map(i => ({ at: at + i * 60000, request: { ...tokens(1), model } }))
+    if (mode === 'cumulative') {
+      ledger.record({ ...common, collectedAt: at, counters: tokens(0) })
+      ledger.record({ ...common, collectedAt: at + 120000, counters: tokens(2), pricingEvidence: requests, sourceSize })
+    } else {
+      ledger.record({ ...common, collectedAt: at + 120000, sourceSize, events: requests.map((r, i) => ({ ...r.request, id: sessionId + '#' + (i + 1), at: r.at })) })
+    }
+    const before = readRecords()
+    const database = new DatabaseSync(ledgerPath)
+    database.exec("UPDATE sessions SET data=json_remove(data,'$.codexServiceTiers')")
+    database.close()
+    expect((await scanNativeSessionCorpus({ ledger })).recorded).toBe(1)
+    const after = readRecords()
+    expect(after).toMatchObject(before)
+    expect(after.flatMap(r => r.pricingRequests?.map(p => p.serviceTier) ?? [r.serviceTier])).toEqual(['fast', 'default'])
+    expect((await scanNativeSessionCorpus({ ledger })).skipped).toBe(1)
+    expect(readRecords()).toEqual(after)
+  })
+
   it('enriches unchanged Codex samples only when request and ledger breakdowns reconcile', async () => {
     const sessionId = '01a77777-7777-4777-8777-777777777777'
     const namespace = join(testContext.homeDir, '.codex')

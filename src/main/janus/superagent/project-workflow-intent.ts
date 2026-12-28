@@ -1,6 +1,7 @@
 // weave:agent-superagent-orchestration
 import type { ProjectWorkflowSelection, ProjectWorkflowSummary } from '../../../shared/project-workflow'
 import { normalizedName } from './project-workflow-library'
+import { previewOnly } from './worker-dispatch-intent'
 
 type Operation = 'read' | 'run' | 'edit' | 'save' | 'delete' | 'clarify' | 'goal' | 'supplement'
 export interface ProjectWorkflowIntent {
@@ -70,6 +71,10 @@ function operationFor(text: string, matches: ProjectWorkflowSummary[], selection
   }
   if (/^(?:请|帮我)?(?:启动|停止|重启)项目[。！!]*$/.test(text)) return
   if (name && exactDelete(text, name)) return 'delete'
+  // A one-off split or an addition to a running graph is not a library operation.
+  if (!matches.length && !/常驻|保存|存为|流程库|以后|永久|reusable|saved workflow/i.test(text)
+    && (previewOnly(text) && /分工|拆分|并行|split|plan/i.test(text)
+      || /(?:当前|正在|运行中|这次|本次).{0,16}(?:编排|工作流|流程).{0,30}(?:增加|追加|新增|添加|插入|调整)|(?:add|insert).{0,50}(?:running|active) workflow/i.test(text))) return
   if (inquiry.test(text) && (matches.length || workflow.test(text))) return 'read'
   if (create.test(text) && (workflow.test(text) || /存为|存成|记为|常驻|教会|(?:开发|实现).{1,40}验收|\b(?:develop|build) and (?:verify|test)\b/.test(text))
     && (!invoke.test(text) || /存为|存成|记为|保存为|教会/.test(text))) return 'save'

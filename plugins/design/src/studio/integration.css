@@ -1,0 +1,52 @@
+.ds-home .ds-card{width:100%;text-align:start}
+.ds-home .ds-cover>span,.il-project-menu .ds-cover>span{height:100%;border-radius:inherit}
+.ds-resume .ds-cover>svg{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);color:#86878a}
+.ds-resume .ds-cover>img,.ds-template>img,.ds-starter-site img{width:100%;height:100%;object-fit:cover;display:block}
+.ds-resume .ds-cover>img{object-position:top}
+.ds-template>img{object-position:50% 50%}
+.ds-starter-site img{object-position:50% 51%}
+.ds-starter-site .ds-web{--page-bg:#fff;--page-fg:#151d21}
+.ds-bar[data-managed] .ds-tools .ds-file-tools{display:none}
+.il .ds-bar[data-managed] .ds-file-menu{display:flex}
+.ds-bar[data-managed] .ds-pages{padding:0}
+.ds-bar[data-managed] .ds-pages:not(:hover,:focus-visible) svg{visibility:hidden}
+.il.ds-editor{container:library/inline-size}
+.il .ds-pages{padding:4px;gap:4px}
+.ds-pages:hover{background:var(--soft)}
+.ds-file-tools{display:flex}
+.ds-tools .il-menu{min-width:max-content;max-height:65vh;overflow-y:auto}
+.ds-area>iframe[data-design-lease]{border-radius:3px;box-shadow:0 1px 5px #1010140a,0 0 0 1px #00000012,0 7px 24px #00000006}
+.il .ds-area{overflow:visible}
+.ds-empty-sheet{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:4px;cursor:text;color:#7d8592;user-select:none;font:400 13px/1.55 system-ui,sans-serif}
+.il .ds-empty-sheet button{display:flex;flex-direction:column;gap:12px;font-weight:500;font-size:15px;line-height:1.6;padding:7px 12px 2px;color:#464c55}
+.il .ds-empty-sheet button svg{width:32px;height:32px;color:#747e8b;stroke-width:1.45}
+.il .ds-empty-sheet button:hover,.il .ds-empty-sheet button:hover svg{color:#181b1f}
+.il .ds-recent-item{justify-content:start;width:100%;padding:6px;gap:10px}
+.il .ds-recent-item>span:first-child{width:52px;flex:none;border-radius:4px}
+.il .ds-recent-item:hover{background:var(--soft)}
+.il-project-menu button>span:first-child{width:60px;flex:none;border-radius:6px}
+.ds-current+button{flex:none}
+.ds-footer .il-icon[aria-pressed=true]{background:var(--over);color:var(--strong)}
+.il .ds-tools .ds-file-menu{display:none}
+.il nav h2{display:flex;font:inherit}
+.il .ds-field input:focus-visible{outline:1px solid var(--interaction-accent);outline-offset:1px}
+.il .ds-footer>svg{color:var(--muted)}
+@container library (width<565px){
+ .ds-bar:not([data-managed]) .ds-tools{flex:auto}
+ .ds-bar:not([data-managed]) .ds-doc{flex:1 1 20%}
+ .ds-bar:not([data-managed]) .ds-tools .il-icon{width:26px}
+}
+@container library (width<390px){
+ .ds-bar:not([data-managed]) .ds-tools .il-icon{width:23px}
+ .ds-bar:not([data-managed]) .ds-pages{padding:0}
+ .ds-bar:not([data-managed]) .ds-tools .il-quiet{width:23px}
+ .ds-bar:not([data-managed]) .ds-tools .il-quiet svg:last-child{display:none}
+ .il .ds-context button[aria-label] span{display:none}
+}
+
+.ds-footer{position:relative}
+
+.ds-recent-list{margin:0;padding:0;list-style:none}
+
+.il .il-composer textarea:focus-visible,.il .il-query input:focus-visible{outline:0}
+.il .il-composer:focus-within,.il .il-query:focus-within{box-shadow:0 0 0 1px var(--line)}

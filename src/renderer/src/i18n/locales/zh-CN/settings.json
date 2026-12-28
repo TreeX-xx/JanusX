@@ -164,6 +164,8 @@
       "saveError": "手机远程设置保存失败，请重试。"
     },
     "session": {
+      "outputSpeed": "显示输出速度",
+      "outputSpeedHelp": "Codex 和 Claude 回复时，在底栏显示估算的正文输出速度。空闲时自动隐藏，悬停在上下文上可查看上轮均速。",
       "predictions": "Codex 输入预测",
       "predictionsHelp": "每轮回复后，在空白输入框预览下一条消息。按 Tab 采纳，按 Esc 忽略。生成预测会额外调用当前模型，可能消耗额度。",
       "section": "会话启动习惯",
@@ -660,6 +662,10 @@
     }
   },
   "usageStats": {
+    "costFastShare": "Fast 用量 {{tokens}} tokens，占 Codex GPT 用量的 {{percent}}%",
+    "costFastBreakdown": "基础费用 {{base}} · Fast 加收 {{extra}}",
+    "costFastEstimate": "仅估算已计价部分。Fast 通常按 2 倍折算，实际扣费以套餐和服务端结算为准。",
+    "costTierUnknown": "另有 {{tokens}} tokens 档位未知，按基础价估算。",
     "costTitle": "预估费用",
     "costCoverage": "已计价 {{percent}}% tokens",
     "costEligibleCoverage": "应计用量覆盖 {{percent}}%",

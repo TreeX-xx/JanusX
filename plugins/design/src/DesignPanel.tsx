@@ -1,8 +1,13 @@
-import { Button } from '@janusx/ui'
+import { StudioBar } from './studio/StudioBar'
+import { useCanvas } from './studio/useCanvas'
+import { useMedia, studio } from './studio/media'
+import type { Picture } from './studio/ImageLibrary'
+import NewDesign, { type Device } from './studio/NewDesign'
+import type { CreateCanvas } from '../../../src/shared/design/studio'
 import { attachPreview, captureCover, designApi, previewSource } from './client'
 import { writeCover } from './design-covers'
 import { useEffect, useState } from 'react'
-import { ChevronDown, ArrowLeft, ArrowUpRight, BookmarkPlus, Check, FileCode2, FolderOpen, History, MousePointer2, Scan } from 'lucide-react'
+import { ArrowLeft } from 'lucide-react'
 import { useI18n } from './client'
 import type { DesignEntry, DesignScope } from '../../../src/shared/ipc/design'
 import { recordDesignPreview, setDesignSession, useDesignSessions, showDesignHome, type DesignElement, type DesignPage, type DesignSession } from './client'
@@ -35,6 +40,31 @@ export default function DesignPanel({ owner, scope, session, terminal, active, m
   const { page, source } = session
   const showPreview = page === 'preview'
   const { preview, restart } = useDesignService(scope, mountedSource)
+  const media=useMedia(active)
+  const [seed,setSeed]=useState<Picture>()
+  const [placing,setPlacing]=useState<{source:string;picture:Picture}>()
+  const canvas=useCanvas(preview.lease,active&&showPreview&&!!preview.url&&media.canUse&&preview.source===source,media.error)
+  useEffect(()=>{if(page!=='preview'||placing?.source!==source)setPlacing(undefined)},[page,source])
+  async function create(input:CreateCanvas,device:Device){
+    setBusy(true);setError('')
+    try{
+      const entry=await studio<DesignEntry|null>(input)
+      if(!entry)return
+      invalidateDesignLibrary(input.parent?undefined:scope)
+      const setList=input.parent?setIndependentItems:setItems
+      setList(prev=>[entry,...prev.filter(item=>item.source!==entry.source)])
+      if(input.image)void media.link(input.image,entry.source).catch(media.error)
+      if(useDesignSessions.getState().sessions[owner]?.page!=='create')return
+      select(entry.source)
+      setDesignSession(owner,{mode:'design',viewport:device.viewport,
+        selection:input.kind==='blank'?undefined:{tag:'div',selector:'#jx-photo',label:'主视觉图片'}})
+    }catch(err){setError(errorMessage(err))}
+    finally{setBusy(false)}
+  }
+  function place(picture:Picture,path:string){
+    setPlacing({source:path,picture});select(path)
+    setDesignSession(owner,{mode:'design'})
+  }
   useEffect(() => {
     if (active && showPreview && preview.url && preview.source === source) recordDesignPreview(owner, source)
   }, [active, showPreview, preview.url, preview.source, source, owner])
@@ -189,42 +219,19 @@ export default function DesignPanel({ owner, scope, session, terminal, active, m
   const url = preview.source === source ? preview.url : ''
   const missing = preview.error.includes('DESIGN_SOURCE_MISSING')
   const attachLabel = t(terminal ? 'common:design.attach' : 'common:design.continue')
-  return <aside hidden={!active} className={styles.panel + ' neutral-text-selection'} aria-label={t('common:design.title')}>
-    {page !== 'home' && <header className={styles.bar}>
-      <button className={showPreview ? styles.icon : styles.back} title={t('common:design.home')} aria-label={t('common:design.home')}
-        disabled={busy} onClick={() => navigate('home')}><ArrowLeft />{!showPreview && t('common:design.home')}</button>
-      {showPreview && <>
-        <div className={styles.identity}>
-          {group && allowHistory ? <Button variant="plain" className={styles.pageToggle} aria-expanded={pagesOpen}
-            title={t('common:design.pages')} aria-label={t('common:design.pages')}
-            onClick={() => { setPagesOpen(value => !value); setHistoryLease(''); setSaveSource(null) }}>
-            <strong title={label}>{title}</strong><ChevronDown />
-          </Button> : <strong title={label}>{title}</strong>}
-          <span className={styles.source}><FileCode2 /><span title={label}>{label}</span></span>
-        </div>
-        <div className={styles.previewTools}>
-          <div className={styles.modes} role="group" aria-label={t('common:design.mode')}>
-            {(['design', 'interaction'] as const).map(value => <button key={value} type="button"
-              aria-label={t(value === 'design' ? 'common:design.designMode' : 'common:design.interactionMode')}
-              title={t(value === 'design' ? 'common:design.designMode' : 'common:design.interactionMode')}
-              aria-pressed={mode === value} onClick={() => setDesignSession(owner, { mode: value })}>
-              {value === 'design' ? <Scan aria-hidden="true" /> : <MousePointer2 aria-hidden="true" />}
-              <span>{t(value === 'design' ? 'common:design.designMode' : 'common:design.interactionMode')}</span>
-            </button>)}
-          </div>
-          {!routePreview && url && allowHistory && <Button variant="plain" className={styles.icon} aria-label={t('common:design.history')}
-            title={t('common:design.history')} aria-expanded={historyLease === preview.lease}
-            onClick={() => { setPagesOpen(false); setSaveSource(null); setHistoryLease(current => current === preview.lease ? '' : preview.lease) }}><History /></Button>}
-          {!routePreview && <button className={styles.icon} title={t('common:design.reveal')} aria-label={t('common:design.reveal')}
-            onClick={() => void api.reveal(scope, source).catch(e => setError(String(e)))}><FolderOpen /></button>}
-          {!independent && !pageLink && <button className={styles.icon} aria-label={t('common:design.save')} title={t('common:design.save')} onClick={() => {
-            setPagesOpen(false); setHistoryLease(''); setName(title); setSaveSource(current => current === source ? null : source)
-          }}>{saved ? <Check /> : <BookmarkPlus />}</button>}
-          {mode === 'interaction' && (!independent || terminal) && <button className={styles.attach} title={attachLabel} aria-label={attachLabel}
-            onClick={() => void continueDesign().catch(e => setError(String(e)))}><span>{attachLabel}</span><ArrowUpRight /></button>}
-        </div>
-      </>}
+  const modernCreate = page==='create' && media.canUse
+  return <aside hidden={!active} className={styles.panel+' neutral-text-selection'+(showPreview?' il ds-editor':'')} aria-label={t('common:design.title')}>
+    {media.input}
+    {page!=='home'&&!showPreview&&!modernCreate&&<header className={styles.bar}>
+      <button className={styles.back} disabled={busy} onClick={()=>navigate('home')}><ArrowLeft/>{t('common:design.home')}</button>
     </header>}
+    {showPreview&&<StudioBar owner={owner} session={session} title={title} label={label} canvas={canvas}
+      back={()=>navigate('home')} saved={!!saved}
+      pages={group&&allowHistory?()=>{setPagesOpen(v=>!v);setHistoryLease('');setSaveSource(null)}:undefined}
+      history={!routePreview&&url&&allowHistory?()=>{setPagesOpen(false);setSaveSource(null);setHistoryLease(v=>v===preview.lease?'':preview.lease)}:undefined}
+      reveal={routePreview?undefined:()=>void api.reveal(scope,source).catch(media.error)}
+      save={independent||pageLink?undefined:()=>{setPagesOpen(false);setHistoryLease('');setName(title);setSaveSource(v=>v===source?null:source)}}/>}
+    {showPreview&&media.notice&&<div className="il-notice" role="status">{media.notice}</div>}
     {showPreview && pagesOpen && group && allowHistory && <DesignPages key={source} group={group} scope={scope}
       owner={owner} entries={entries} source={source} select={select} update={entry => {
         const setter = independent ? setIndependentItems : setItems
@@ -233,12 +240,13 @@ export default function DesignPanel({ owner, scope, session, terminal, active, m
     {showPreview && historyLease && historyLease === preview.lease && url && <DesignHistory key={historyLease} owner={owner}
       scope={scope} source={source} lease={historyLease} close={() => setHistoryLease('')} />}
     {error && <p role="alert" className={styles.error}>{error}</p>}
-    {page === 'home' && <div className={styles.scroll}><DesignHome worktree={worktree} items={items} independentItems={independentItems} source={source}
+    {page === 'home' && <DesignHome media={media} start={pic=>{setSeed(pic);navigate('create')}} place={place} worktree={worktree} items={items} independentItems={independentItems} source={source}
       recent={session.recent} title={title} thumbnail={session.thumbnail} loading={loadingLibrary} openPage={navigate} select={select}
       busy={busy} remove={path => void updateLibraryEntry(path, 'remove')}
-      registerFolder={() => void openFolder()} forgetFolder={path => void forgetFolder(path)} /></div>}
+      registerFolder={() => void openFolder()} forgetFolder={path => void forgetFolder(path)} />}
+    {modernCreate&&<NewDesign media={media} worktree={worktree} busy={busy} seed={seed} onCreate={create} onCancel={()=>navigate('home')}/>}
     {page === 'projectPage' && <div className={styles.scroll}><DesignProjectPage scope={scope} select={select} cancel={() => navigate('home')} /></div>}
-    {(page === 'create' || page === 'import') && <div className={styles.scroll}><DesignStart key={page} page={page}
+    {!modernCreate&&(page === 'create' || page === 'import') && <div className={styles.scroll}><DesignStart key={page} page={page}
       worktree={worktree} busy={busy} onSubmit={(label, parent) => void start(label, parent)} onError={err => setError(errorMessage(err))} onCancel={() => navigate('home')} /></div>}
     {mountedSource && <div className={styles.canvas} hidden={!showPreview}>
       {saveSource === source && <form className={styles.saveForm} onSubmit={e => { e.preventDefault(); void save() }}>
@@ -249,6 +257,8 @@ export default function DesignPanel({ owner, scope, session, terminal, active, m
       {url && preview.disconnected && <div data-preview-error="" className={styles.status} role="alert">{t('common:design.disconnected')}
         <button className={styles.secondary} onClick={restart}>{t('common:design.retry')}</button></div>}
       {url ? <DesignPreview key={preview.lease} url={url} owner={owner} source={source} lease={preview.lease} saved={saved}
+        canvas={canvas} media={media} placing={placing?.source===source?placing.picture:undefined} placed={()=>setPlacing(undefined)}
+        quotePage={(!independent||terminal)?()=>void continueDesign().catch(media.error):undefined}
         disconnected={preview.disconnected} retry={restart} visible={active && showPreview} designing={mode === 'design'} attachLabel={independent && !terminal ? undefined : attachLabel}
         attach={element => void continueDesign(element).catch(e => setError(String(e)))} />
         : preview.error && preview.source === source ? <div className={styles.status} role="alert"><p data-preview-error="">{missing ? t('common:design.missing') : errorMessage(preview.error)}</p>

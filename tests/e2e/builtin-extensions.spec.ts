@@ -5,20 +5,39 @@ const state = (page: Page) => page.evaluate(() => (window as any).builtinExtensi
 test('built-ins use extension lifecycle while preserving file search, Git actions and width preferences', async ({ page }) => {
   const errors: string[] = []
   page.on('pageerror', (error) => errors.push(error.stack ?? error.message))
-  await page.goto('/tool-palette.html?panel=480&figma')
-  const files = page.locator('#right-tool-panel-files')
+  await page.goto('/tool-palette.html?panel=480&figma&rail')
+  const files = page.locator('[id="right-tool-panel-extension:fixture.rail/files"]')
   await expect(files.getByText('README.md', { exact: true })).toBeVisible()
   await files.getByRole('textbox').fill('README')
-  await page.locator('#right-tool-rail-git').click()
-  const git = page.locator('#right-tool-panel-git')
-  await git.getByRole('button', { name: /^工作区变更/ }).click()
-  await expect(git.getByRole('button', { name: 'src/renderer/RightDock.tsx', exact: true })).toBeVisible()
-  await git.getByRole('button', { name: '暂存更改', exact: true }).click()
+  await page.locator('[data-rail-tool="extension:fixture.rail/git"]').click()
+  const git = page.locator('[id="right-tool-panel-extension:fixture.rail/git"]')
+  await expect(git.getByRole('tab', { name: /^全部变更/ })).toHaveAttribute('aria-selected', 'true')
+  const file = git.getByRole('button', { name: 'src/renderer/RightDock.tsx', exact: true })
+  await expect(file).toBeVisible()
+  await file.hover()
+  await file.locator('..').getByRole('button', { name: '暂存更改', exact: true }).click()
   await expect.poll(async () => (await state(page)).stagedPaths).toEqual([['src/renderer/RightDock.tsx']])
-  await page.locator('#right-tool-rail-files').click()
+  await page.locator('[data-rail-tool="extension:fixture.rail/files"]').click()
   await expect(files.getByRole('textbox')).toHaveValue('README')
 
-  for (const id of ['files', 'git', 'repository']) {
+  // Project tools open in the shared tools pane, while Repository stays on the dock.
+  for (const id of ['files', 'git', 'fork-review']) {
+    const view = 'extension:janusx.' + id + '/panel'
+    const open = () => page.evaluate(id => (window as any).builtinExtensionFixture.open(id), id)
+    const instances = async () => (await state(page)).views.filter((item: string) => item === view).length
+    expect(await open()).toBe(true)
+    await expect.poll(instances).toBe(1)
+    await page.evaluate(id => (window as any).builtinExtensionFixture.disable(id), id)
+    await expect.poll(instances).toBe(0)
+    expect(await open()).toBe(false)
+    await page.evaluate(id => (window as any).builtinExtensionFixture.enable(id), id)
+    expect(await instances()).toBe(0)
+    expect(await open()).toBe(true)
+    expect(await open()).toBe(true)
+    await expect.poll(instances).toBe(1)
+  }
+  {
+    const id = 'repository'
     await page.evaluate((id) => (window as any).builtinExtensionFixture.disable(id), id)
     await expect(page.locator(`#right-tool-rail-${id}`)).toHaveCount(0)
     await expect(page.locator(`#right-tool-panel-${id}`)).toHaveCount(0)

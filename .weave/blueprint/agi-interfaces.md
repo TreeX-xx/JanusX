@@ -26,14 +26,14 @@ inputs:
 checks:
   retrieval:
     proof:
-      basis: 9f7689b1ea987866a668fa3cfab0879244e315921e2186a762abc4b49b89a82c
-      method: "运行 blueprint-scenarios 和 weave-blueprint，验证原文、版本、约束、入口、草稿、验收状态和长文件头。用新版 MCP 对比四个蓝图问题，检索工具调用合计从 62 次降至 22 次，逐字核对全部 227 篇主题。"
+      basis: 9a124039a79a070b70f984dc26f8dfbefe871aaad58b3a5f0cbc362cb4e8d2ea
+      method: "运行 blueprint-scenarios、weave-blueprint 和 superagent-project-knowledge。用问题和引用查询临时项目，核对原文、版本、约束、关联输入、草稿、待验收项及回写后的单项状态。"
       result: pass
     expect: 不提供历史对话，仅用问题和可选主题、章节或验收引用，能定位相关原文、版本、约束、实现入口和逐项验收状态。区分已确认、草稿和缺口。
   access:
     proof:
-      basis: 50185f9a1deac2427de592d657956e9c60ded2e724287d4ab634283e62ffd023
-      method: "用 /private/tmp 运行 blueprint-scenarios、weave-blueprint、weave-plugin、plugin-runtime 和 chat-turn-guard，验证只读检索、错误凭证与路径拒绝、权限撤销、工作树切换、原文过期和预览冲突。"
+      basis: 03fbc520447c0feb2d1458c7c11ec3e77046ee08293d281e444668309e9c30f5
+      method: "运行 blueprint-scenarios、weave-blueprint、weave-plugin、plugin-runtime、chat-turn-guard 和 superagent-project-knowledge。核对只读简报、路径、项目授权、来源变化、取消和撤权后的结果隔离。"
       result: pass
     expect: 查询只读且限于获准的当前项目工作树。越权、取消或来源变化时不交付混合结果，不读取个人视图或派发工作。
 ---

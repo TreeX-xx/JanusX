@@ -1,2 +1,5 @@
-// compression is maintained in agentX — see weave:blueprint-documents-legacy-reader
-export type { ChatContextCheckpoint, ChatContextStatus } from '@janus-agent/chat-core'
+import type { ChatContextStatus as HostContextStatus } from '@janus-agent/chat-core'
+export type { ChatContextCheckpoint } from '@janus-agent/chat-core'
+
+/** A native thread can compact independently of the durable Janus checkpoint. */
+export type ChatContextStatus = HostContextStatus & { nativeCompacted?: boolean }

@@ -1,6 +1,6 @@
 // built-in right-hand views and compatibility — see weave:workbench-sidebar
 import { lazy, Suspense, type ComponentType } from 'react'
-import { Files, GitBranch } from 'lucide-react'
+import { Files, GitBranch, GitPullRequest } from 'lucide-react'
 import { AutomationIcon } from '@/components/ui/AutomationIcon'
 import { RepositoryIcon } from '@/components/ui/RepositoryIcon'
 import type { RightToolDefinition } from '@/right-tools/types'
@@ -18,7 +18,7 @@ function hostRightExtension(
   extensionId = `janusx.${tool.id}`,
 ): BuiltinRightExtension {
   // Defer tool imports: stores consult contribution metadata during hydration.
-  const projectTool = tool.id === 'files' || tool.id === 'git'
+  const projectTool = tool.id === 'files' || tool.id === 'git' || tool.id === 'fork-review'
   const Tool = lazy(load)
   function View({ active }: ExtensionViewProps) {
     return <Suspense fallback={null}><Tool active={active} /></Suspense>
@@ -57,6 +57,12 @@ export const BUILTIN_RIGHT_EXTENSIONS: readonly BuiltinRightExtension[] = [
     iconComponent: GitBranch, order: 1, instancePolicy: 'single', mountPolicy: 'while-open',
     panelWidth: { min: 340, default: 360, max: 520 },
   }, () => import('@/components/GitPanel').then(({ GitPanel }) => ({ default: GitPanel }))),
+  // weave:workbench-conversation-fork
+  hostRightExtension({
+    id: 'fork-review', title: 'Review forks', titleKey: 'terminal:fork.review',
+    iconComponent: GitPullRequest, order: 2, instancePolicy: 'single', mountPolicy: 'while-open',
+    panelWidth: { min: 280, default: 380, max: 560 },
+  }, () => import('@/components/ConversationForkReview').then(({ ConversationForkReview }) => ({ default: ConversationForkReview }))),
 ]
 
 export const repositoryExtension = hostRightExtension({
@@ -64,7 +70,7 @@ export const repositoryExtension = hostRightExtension({
   titleKey: 'common:rightTool.tool.repository.title',
   shortTitleKey: 'common:rightTool.tool.repository.shortTitle',
   ariaLabelKey: 'common:rightTool.tool.repository.ariaLabel',
-  iconComponent: RepositoryIcon, order: 2, instancePolicy: 'single', mountPolicy: 'while-open',
+  iconComponent: RepositoryIcon, order: 3, instancePolicy: 'single', mountPolicy: 'while-open',
   panelWidth: { min: 340, default: 380, max: 520 },
 }, () => import('@/components/RepositoryPanel').then(({ RepositoryPanel }) => ({ default: RepositoryPanel })), 'official.repository')
 

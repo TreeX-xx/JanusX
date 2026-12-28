@@ -32,32 +32,32 @@ inputs:
 checks:
   feedback:
     proof:
-      basis: 4bc24d56fc870c244cae2799458f4630863ce4d8fb4c5f518dd080449cf05f8b
-      method: "预览桥和双卡浏览器用例核对被动回传、当前及过期执行、匹配截图、独立草稿和焦点，检查设计讨论不会直接派发预览。"
+      basis: 2860c46e1c0037a9828e9fa83ded6ee995c82a4d6025bf70e91eb7fbe29de386
+      method: "superagent-worker-preview 与 conversation-topics-ui 交错回传双卡截图、过期执行和普通文字，核对当前卡的预览入口、被动接收、另一张卡输出和草稿保持。"
       result: pass
     expect: Worker 在运行中自主使用 Design 并回传可预览结果时，原卡出现查看入口，有匹配截图时显示缩略图。另一张卡继续更新，当前工具、输入焦点和草稿保持。只有讨论工具的文字时不生成预览。
   open:
     proof:
-      basis: 94415e7c82f3cd1b391ab2210821a1f05ca177dd161babffa2b80c5aa3c7c755
-      method: "浏览器验证显式预览只自动打开一次，按名称查看不派工，含重复来源的报告只展示两个独立入口，键盘和鼠标分别打开对应文件。"
+      basis: 595d21517f7cca9ad073f4a264da87981b3ef66c627ec3d74ab1a82c3ee6f152
+      method: "conversation-topics-ui 验证主动要求的预览只打开匹配提交，点选同一工作多个不同设计及按名称重开历史产物时命中原工作树，纯查看不额外派工。"
       result: pass
     expect: 点击工作卡的预览入口或缩略图，打开对应工作树和设计来源。用户明确要求完成后展示时，匹配的结果就绪后可自动展开一次。纯查看已有设计不新派 Worker。
   focus:
     proof:
-      basis: ceb0933a03559a57a6d7b8d47a3a7118a826061310c9bd802bea9399bfeed4c6
-      method: "浏览器验证不同对话的结果、切到其他工具后的回传和关闭后的重复通知不会抢回预览。"
+      basis: 9da0e53892b7af7d3fd30034b19ac6deba3fe921f17c8540403df699a65c3eeb
+      method: "conversation-topics-ui 依次切换工具、关闭预览、回传另一会话结果并重复上报，核对没有抢回面板或草稿焦点，原卡仍可手动打开。"
       result: pass
     expect: 用户正在操作其他工具、切走会话或主动收起预览后，即使收到迟到的结果、重复报告或热更新，也不自动切换或重新展开。用户可主动从原卡打开最新结果。
   isolation:
     proof:
-      basis: c4cc90d3735ba68710da8f182623f2872c8035472fb3b61ee1ea03bd2822320b
-      method: "预览桥校验工作树和请求，浏览器交错回传两个 Worker 的预览与旧执行，交替点击后仍复用一个 Design 面板，关闭后保留原卡截图和另一张卡的补充草稿。"
+      basis: 9c648c93b6b67bd2a7a76a5464647f5f0526d6623204a9dd5c7cab693d91b1fe
+      method: "superagent-worker-preview 校验请求及工作树。浏览器交错上报两个 Worker 的当前和过期预览，切换时复用一个面板并保持各卡归属、截图和补充目标。"
       result: pass
     expect: 两个 Worker 分别产出设计且结果乱序返回，每张卡只显示本工作本轮对应的预览。交替点击时复用一个 Design 面板，各自保留选区和草稿，不改变消息投递对象。
   responsive:
     proof:
-      basis: e732a5389c3e28ccebe0cdcf05e8af33eb1d0cdd21caedaa957d8897666a99a9
-      method: "浏览器验证单卡、双卡、三卡在宽窄及矮窗口下的正文和预览，global-tools 分栏测试检查窄屏返回、窗口拉宽及关闭后的布局、焦点和草稿。"
+      basis: 1a6d536eb65e6104b9a849548f5352af96d7cfa5e832a82c026ee4ef9ea4b206
+      method: "conversation-topics-ui 检查单、双、三卡在宽窄窗口与矮窗口的预览和正文。global-tools 测试手动分栏、合并和单例面板，浏览器验证预览返回时草稿、原卡和布局保留。"
       result: pass
     expect: 宽屏左侧继续显示 SuperAgent，工作卡按剩余宽度排列，右侧可操作 Design。窄屏可在全宽预览与 SuperAgent 间往返，关闭后恢复工作区阅读位置和草稿。
 ---

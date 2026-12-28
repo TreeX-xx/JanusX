@@ -819,3 +819,80 @@ it('accepts exact editor receipts only once and serializes versioned mutations w
   expect((await f.service.snapshot(workspaceId)).works).toEqual([])
   expect(f.engines).toEqual([])
 }, 15000)
+
+it('keeps a split proposal inert until approved and joins its current reports through the managed scheduler', async () => {
+  const f = await setup()
+  const turn = await f.turn(undefined, '先给我分工建议，先不执行。')
+  const nodes = [
+    { ...reusableSteps[0], writePaths: ['src/client'] },
+    { ...reusableSteps[0], key: 'api', title: 'API', writePaths: ['src/server'] },
+    { ...reusableSteps[1], writePaths: [], dependencies: [] },
+  ]
+  const inputId = turn.inputId
+  const request = { kind: 'plan', goal: 'Implement login', title: 'Login', reason: 'Separate owners', nodes }
+  await expect(turn.create('immediate')).rejects.toThrow('Preview only')
+  await expect(turn.call('work_plan', { inputId, key: 'wrong', title: request.title, goal: request.goal, nodes })).rejects.toThrow('No explicit')
+  const proposal = await turn.call('work_parallel', { inputId, request })
+  expect(proposal.status).toBe('proposed')
+  expect(proposal.steps[2].dependencies).toEqual(['dev', 'api'])
+  expect((await f.service.snapshot(f.scope)).works).toHaveLength(0)
+  await turn.host.close()
+  const [item] = await f.service.parallel.list(f.scope)
+  await f.service.parallel.control({ id: item.id, workspaceId: f.scope, revision: item.revision, action: 'approve' })
+  const [workflow] = (await f.service.workflowSnapshot(f.scope)).workflows
+  expect(workflow.nodes[0].goal).toContain('src/client')
+  expect(workflow.nodes[1].dependencies).toEqual([])
+  await vi.waitFor(() => expect(f.engines.filter(e => e.inputs.length)).toHaveLength(2), { timeout: 9000 })
+  const workIds = workflow.nodes.slice(0, 2).map(n => n.workId!)
+  const summary = await f.turn(undefined, '汇总这两项开发的结果')
+  const join = await summary.call('work_parallel', { inputId: summary.inputId, request: { kind: 'join', workIds } })
+  const read = () => summary.call('work_activity', { id: join.id })
+  expect((await read()).status).toBe('waiting')
+  for (const [i, engine] of f.engines.slice(0, 2).entries()) {
+    await engine.tool('report_work', { reportId: randomUUID(), kind: 'ready', summary: 'Report ' + i, text: 'Verified with fixtures' })
+    expect((await read()).status).toBe('waiting')
+    engine.end()
+  }
+  await vi.waitFor(async () => expect((await read()).status).toBe('done'), { timeout: 9000 })
+  expect((await read()).reports.map((r: any) => r.workId)).toEqual(workIds)
+  await vi.waitFor(() => expect(f.engines[2]?.state.turnId).toBeTruthy(), { timeout: 9000 })
+}, 35000)
+
+it('does not dispatch a proposal twice or approve an old instruction after a same-topic correction', async () => {
+  const f = await setup()
+  const turn = await f.turn(undefined, 'Build a login page')
+  const request = { kind: 'plan', goal: 'Login', title: 'Login', reason: 'UI and testing', nodes: reusableSteps }
+  const proposal = await turn.call('work_parallel', { inputId: turn.inputId, request })
+  await expect(turn.create('duplicate')).rejects.toThrow('already exists')
+  const single = await f.turn(undefined, '只用一个 Worker 执行这个目标。')
+  await expect(single.call('work_parallel', { inputId: single.inputId, request })).rejects.toThrow('single Worker')
+  await expect(f.service.parallel.control({ workspaceId: f.scope, id: proposal.id, revision: 1, action: 'approve' }))
+    .rejects.toThrow('superseded')
+  expect((await f.service.parallel.list(f.scope))[0].status).toBe('failed')
+  expect((await f.service.snapshot(f.scope)).works).toHaveLength(0)
+}, 15000)
+
+it('adds a reviewed prerequisite to an active workflow without reassigning a live Worker', async () => {
+  const f = await setup()
+  const turn = await f.turn(undefined, 'Use two Workers to develop and verify')
+  const start = await turn.call('work_plan', { inputId: turn.inputId, key: 'web', title: 'Launch web',
+    goal: 'Implement a homepage', nodes: reusableSteps })
+  const snapshot = async () => (await f.service.workflowSnapshot(f.scope)).workflows[0]
+  await vi.waitFor(async () => expect((await snapshot()).nodes[0].state).toBe('running'), { timeout: 10000 })
+  const revise = await f.turn(undefined, '在当前编排中新增文案检查，验证要等它结束。', undefined, 'side-topic')
+  const version = (await snapshot()).revision
+  const change = { workflowId: start.id, expectedRevision: version, links: [{ target: 'verify', requires: 'copy' }] }
+  const request = { kind: 'plan', change, goal: 'Check copy', title: 'Copy', reason: 'Confirm labels',
+    nodes: [{ key: 'copy', role: 'other', title: 'Copy review', label: 'Copy', goal: 'Check text', dependencies: [], writePaths: [] }] }
+  const pending = await revise.call('work_parallel', { inputId: revise.inputId, request })
+  expect(pending.status).toBe('proposed')
+  expect((await snapshot()).nodes).toHaveLength(2)
+  expect((await f.service.parallel.list(f.scope))[0].targetTitle).toEqual(start.title)
+  await f.service.parallel.control({ id: pending.id, workspaceId: f.scope, revision: 1, action: 'approve' })
+  const flow = await snapshot()
+  expect(flow.nodes[0].workId).toBe(start.nodes[0].workId)
+  expect(flow.nodes[1].dependencies).toEqual(['dev', 'copy'])
+  expect(flow.amendments?.[0]).toMatchObject({ ...change, eventId: pending.id })
+  await vi.waitFor(() => expect(f.engines[1]?.state.turnId).toBeTruthy(), { timeout: 9000 })
+  expect(f.engines).toHaveLength(2)
+}, 30000)

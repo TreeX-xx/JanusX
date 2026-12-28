@@ -1,10 +1,12 @@
 // weave:plugins-weave | weave:agent-superagent-orchestration
 import { realpath } from 'node:fs/promises'
+import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
 import { workflowPlanSchema } from '@janus-agent/janus-agent/superagent/workflow-store'
 import type { WorkflowKnowledge } from '../../../shared/superagent-workflow'
 import { openWorkflowChat } from '../../plugins/workflow-chat'
 import { projectWorkflowLaunch, workflowMcp, workflowReadTools, type McpLaunch } from '../../plugins/session-mcp'
+import { projectKnowledgeTools, type KnowledgeTurn } from './project-knowledge-tools'
 
 const page = z.object({ hash: z.string().min(1), text: z.string(), next: z.string().optional(),
   status: z.string().optional(), basis: z.string().optional() })
@@ -22,16 +24,18 @@ export class ProjectWorkflowKnowledge {
     return { path: await realpath(path), command }
   }
 
-  async authorize(id: string, path: string) {
-    if ((await this.scope(id))?.path !== path) throw new Error('Weave access was revoked or the project checkout changed')
+  async authorize(id: string, path: string, command?: McpLaunch) {
+    const current = await this.scope(id)
+    if (current?.path !== path || (command && !isDeepStrictEqual(current.command, command)))
+      throw new Error('Weave access was revoked or the project checkout changed')
   }
 
-  async open(id: string, signal: AbortSignal) {
+  async open(id: string, signal: AbortSignal, turn?: KnowledgeTurn) {
     const scope = await this.scope(id)
     if (!scope) return
-    const authorize = () => this.authorize(id, scope.path)
+    const authorize = () => this.authorize(id, scope.path, scope.command)
     const chat = await openWorkflowChat(projectWorkflowLaunch(scope.command, scope.path, { readOnly: true, worker: true }), signal, authorize)
-    const tools = chat.tools.filter(tool => workflowReadTools.includes(tool.name)).map(tool => ({
+    const tools: typeof chat.tools = chat.tools.filter(tool => workflowReadTools.includes(tool.name)).map(tool => ({
       ...tool, coordinatorAccess: 'read' as const,
       execute: (async (call, request) => {
         try {
@@ -46,13 +50,21 @@ export class ProjectWorkflowKnowledge {
         }
       }) satisfies typeof tool.execute,
     }))
-    return { ...chat, tools, path: scope.path }
+    if (!turn) return { ...chat, tools, path: scope.path }
+    try {
+      await authorize()
+      const extra = projectKnowledgeTools(turn, id, scope, signal, authorize)
+      return { ...chat, tools: [...tools, ...extra.tools], instructions: extra.instructions, path: scope.path }
+    } catch (error) {
+      await chat.close()
+      throw error
+    }
   }
 
   async search(id: string, query: string, signal: AbortSignal) {
     const term = z.string().trim().max(160).parse(query)
     const chat = await this.open(id, signal)
-    if (!chat) throw new Error('Enable Weave for this project and its Workers')
+    if (!chat) throw new Error('Turn on “Connect project knowledge” and authorize Weave for this project')
     try {
       const list = chat.tools.find(tool => tool.name === 'weave_list')
       if (!list) throw new Error('Weave project reading is unavailable')
@@ -68,7 +80,7 @@ export class ProjectWorkflowKnowledge {
     refs = workflowPlanSchema.shape.weaveRefs.unwrap().parse(refs)
     if (!refs.length) return []
     const chat = await this.open(id, signal)
-    if (!chat) throw new Error('Enable Weave in the Worker settings and grant this project read access to ' + refs.join(', '))
+    if (!chat) throw new Error('Turn on “Connect project knowledge” and grant Weave read access to ' + refs.join(', '))
     try {
       const get = chat.tools.find(tool => tool.name === 'weave_get')
       if (!get) throw new Error('Weave project reading is unavailable')

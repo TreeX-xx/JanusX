@@ -370,6 +370,89 @@ for (const theme of ['dark', 'planche', 'white']) {
   })
 }
 
+for (const mode of ['edge', 'mouse-only', 'lost-capture', 'capture-error'] as const) {
+  test(`tool divider resizes over selectable content without selecting it (${mode})`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.goto('/global-tools.html')
+    const divider = page.getByRole('separator', { name: 'Resize project and tools' })
+    const layout = page.locator('[data-global-tools-layout]')
+    const text = await region(page, 'project').evaluateHandle(el => {
+      const content = document.createElement('div')
+      content.style.cssText = 'position:absolute;inset:0;background:white;user-select:text;line-height:24px;overflow:hidden'
+      content.textContent = 'Selectable conversation text '.repeat(500)
+      el.style.position = 'relative'
+      el.append(content)
+      return content
+    })
+    await divider.evaluate((el, mode) => {
+      if (mode === 'mouse-only') el.addEventListener('pointerdown', e => e.stopPropagation(), { once: true })
+      if (mode === 'lost-capture') el.addEventListener('gotpointercapture', e => el.releasePointerCapture((e as PointerEvent).pointerId), { once: true })
+      if (mode === 'capture-error') el.setPointerCapture = () => { throw new DOMException('Inactive pointer', 'NotFoundError') }
+    }, mode)
+    const box = (await divider.boundingBox())!
+    const before = (await state(page)).ratio
+    const x = box.x + box.width / 2 - (mode === 'edge' ? 6 : 0)
+    const y = box.y + 190
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(x - 125, y + 48, { steps: 5 })
+    await page.mouse.up()
+    expect(await page.evaluate(() => window.getSelection()?.toString())).toBe('')
+    expect((await state(page)).ratio).toBeCloseTo(before - 125 / ((await layout.boundingBox())!.width - 9), 2)
+    await expect(layout).toHaveAttribute('data-resizing', 'false')
+    // A new gesture over the conversation must still select text.
+    const start = (await text.boundingBox())!
+    await page.mouse.move(start.x + 20, start.y + 12)
+    await page.mouse.down()
+    await page.mouse.move(start.x + 140, start.y + 12)
+    await page.mouse.up()
+    expect(await page.evaluate(() => window.getSelection()?.toString().length)).toBeGreaterThan(0)
+  })
+}
+
+test('Mac mouse drag waits for left mouseup even when moves report only a side button', async ({ page }) => {
+  await page.goto('/global-tools.html')
+  const divider = page.getByRole('separator', { name: 'Resize project and tools' })
+  const layout = page.locator('[data-global-tools-layout]')
+  const initial = (await state(page)).ratio
+  const width = (await layout.boundingBox())!.width - 9
+  const x = (await divider.boundingBox())!.x + 4
+  await divider.dispatchEvent('mousedown', { button: 0, buttons: 17, clientX: x })
+  await page.evaluate(x => window.dispatchEvent(new MouseEvent('mousemove', { buttons: 16, clientX: x - 90 })), x)
+  await expect.poll(async () => (await state(page)).ratio).toBeCloseTo(initial - 90 / width, 2)
+  await expect(layout).toHaveAttribute('data-resizing', 'true')
+  // Moving and releasing within a single frame must commit the release position.
+  await page.evaluate(x => {
+    window.dispatchEvent(new MouseEvent('mousemove', { buttons: 16, clientX: x - 115 }))
+    window.dispatchEvent(new MouseEvent('mouseup', { button: 0, buttons: 16, clientX: x - 130 }))
+  }, x)
+  await expect(layout).toHaveAttribute('data-resizing', 'false')
+  expect((await state(page)).ratio).toBeCloseTo(initial - 130 / width, 2)
+})
+
+test('tool divider cancels pending movement on blur and permits a fresh drag', async ({ page }) => {
+  await page.goto('/global-tools.html')
+  const divider = page.getByRole('separator', { name: 'Resize project and tools' })
+  const layout = page.locator('[data-global-tools-layout]')
+  const before = (await state(page)).ratio
+  const box = (await divider.boundingBox())!
+  const x = box.x + box.width / 2
+  const y = box.y + 120
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await expect(layout).toHaveAttribute('data-resizing', 'true')
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')))
+  await page.mouse.move(x - 120, y)
+  await page.mouse.up()
+  await expect(layout).toHaveAttribute('data-resizing', 'false')
+  expect((await state(page)).ratio).toBe(before)
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x - 120, y)
+  await page.mouse.up()
+  expect((await state(page)).ratio).toBeLessThan(before)
+})
+
 test('outer pointer resize and compact project navigation preserve the nested tree', async ({ page }) => {
   await page.goto('/global-tools.html')
   await page.getByRole('button', { name: 'Project B', exact: true }).click()

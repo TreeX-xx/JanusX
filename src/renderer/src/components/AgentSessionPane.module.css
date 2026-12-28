@@ -37,20 +37,59 @@
 .terminal { position: absolute; inset: 0; }
 .conversation { height: 100%; display: flex; flex-direction: column; }
 .conversation[hidden] { display: none; }
+.childConversation { position: absolute; inset: 0; background: var(--pane-surface, var(--shell-canvas)); }
+.childHeader {
+  display: flex; align-items: center; gap: 8px; flex-shrink: 0; padding: 4px clamp(10px, 3cqi, 28px); min-height: 40px;
+  color: var(--shell-muted); font-size: 12px; border-bottom: 1px solid var(--shell-border);
+}
+.childHeader button, .childNotice button, .childStatus { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; white-space: nowrap; }
+.childHeader button, .childNotice button { padding: 6px 8px; min-height: 28px; color: inherit; }
+.childHeader button:hover, .childNotice button:hover, .childConversation button.childNotice:hover { background: var(--shell-hover); color: var(--shell-text); }
+.childHeader > strong, .childConversation .childHeader button.childSelect { min-width: 0; flex-shrink: 1; font-size: 13px; font-weight: 600; color: var(--shell-text); }
+.childHeader > strong, .childRecipient { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.childStatus { margin-inline-start: auto; }
+.childDestination { min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; color: var(--shell-muted); font-size: 12px; }
+.childRecipient { min-width: 0; }
+.childNotice { flex: none; margin: auto; padding: 8px 12px; color: var(--shell-muted); font-size: 12px; text-align: center; }
+.childConversation > .childNotice { margin-block: 0; }
+.childConversation .composer :is(.notice, .error) { margin: 6px 0 0; font-size: 12px; }
+/* Match the native composer even with the shared Button typography reset. */
+.childConversation .composerActions .submit:enabled { color: var(--bg-deep); }
+.childConversation .composerActions .submit:disabled { color: var(--shell-dim); }
 .plan { border: 1px solid var(--shell-border); background: transparent; border-radius: 12px; color: var(--shell-text); font-size: calc(var(--conversation-font-size) - 1px); line-height: 1.6; overflow: hidden; }
 .plan .planToggle { font-size: var(--conversation-font-size); font-weight: 600; display: flex; align-items: center; gap: 8px; width: 100%; padding: 10px 12px; text-align: left; }
 .planToggle:hover { background: var(--shell-hover); }
 .planToggle > svg, .planBody > ol > li > svg { flex-shrink: 0; }
-.planToggle > span:not(.planTitle) { flex-shrink: 0; font-size: 12px; font-weight: 400; font-variant-numeric: tabular-nums; color: var(--shell-muted); }
+.planCount { flex-shrink: 0; margin-inline-start: auto; font-size: 12px; font-weight: 400; font-variant-numeric: tabular-nums; color: var(--shell-muted); }
+.planTabs { display: flex; align-items: center; padding: 4px 12px 4px 6px; gap: 2px; }
+.plan .planTabs button { display: inline-flex; align-items: center; min-width: 0; padding: 6px; }
+.plan .planTabs button[aria-pressed] { white-space: nowrap; color: var(--shell-muted); font-size: var(--conversation-font-size); font-weight: 500; line-height: 1.6; }
+.plan .planTabs button[aria-pressed=true] { color: var(--shell-text); font-weight: 600; }
+.planTabs button[aria-pressed] + button[aria-pressed] { position: relative; margin-inline-start: 2px; }
+.planTabs button[aria-pressed] + button[aria-pressed]::before { content: ''; position: absolute; left: -2px; height: 12px; width: 1px; background: var(--shell-border); }
+.planTabs button:hover, .planBody .planAgent:hover { background: var(--shell-hover); }
+.planTabs button:first-child { flex-shrink: 0; margin-right: -6px; }
 .planTitle { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--shell-text); }
 .planBody { max-height: min(220px, 28vh); padding: 0 12px 10px; }
 .planBody > ol { margin: 0; padding: 0; list-style: none; }
-.planBody > ol > li { display: flex; align-items: baseline; gap: 8px; padding: 7px 8px; border-radius: 6px; overflow-wrap: anywhere; }
-.planBody > ol > li > span:first-of-type { flex: 1; min-width: 0; }
+.planBody > ol > li, .planBody .planAgent { display: flex; align-items: baseline; gap: 8px; padding: 7px 8px; border-radius: 6px; overflow-wrap: anywhere; }
+.planBody > ol > li:has(> .planAgent) { padding: 0; }
+.planBody > ol > li[data-current=true] + li[data-current=true]:has(> .planAgent) { margin-block-start: 2px; }
+.plan .planBody button.planAgent { width: 100%; min-width: 0; font: inherit; text-align: left; color: inherit; }
+.plan .planBody button.planAgent:focus-visible { outline-offset: -2px; }
+.planAgent > svg { flex-shrink: 0; }
+.planAgent > span:first-of-type { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+.planBody > ol > li > span:first-of-type, .planAgent > span:first-of-type { flex: 1; min-width: 0; }
 .planBody > ol > li[data-state=inProgress] { color: var(--shell-text); }
 .planBody > ol > li[data-current=true] { background: color-mix(in srgb, var(--shell-text) 6%, transparent); font-weight: 600; }
 .planBody > ol > li[data-current=true] > svg { color: var(--shell-text); }
-.planBody > ol > li[data-state=completed] > svg { color: var(--shell-diff-add); }
+.planBody > ol > li[data-state=completed] svg { color: var(--shell-diff-add); }
+.planBody > ol > li:is([data-state=waiting], [data-state=failed]) svg { color: var(--status-warning); }
+@container (max-width: 390px) {
+  .planTabs { flex-wrap: wrap; padding-inline-end: 8px; }
+  .plan .planTabs button[aria-pressed] { font-size: 12px; padding-inline: 4px; }
+  .planTabs .planCount { font-size: 11px; }
+}
 .planStepState { flex-shrink: 0; font-size: 12px; color: var(--shell-muted); }
 .planExplanation, .planStatus { color: var(--shell-muted); font-size: 13px; line-height: 1.6; margin: 0 0 8px; overflow-wrap: anywhere; }
 .planStatus { padding: 0 12px; }
@@ -218,7 +257,7 @@
 .notice button { padding: 4px 8px; text-decoration: underline; text-underline-offset: 3px; }
 .error { color: var(--shell-text); padding: 12px; border-left: 2px solid var(--status-danger); white-space: pre-wrap; }
 .latestAnchor { position: relative; height: 0; flex-shrink: 0; z-index: 1; }
-.latestAnchor .latest { position: absolute; bottom: 10px; left: calc(50% - 16px); display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--shell-chrome-raised); border: 1px solid var(--shell-border); box-shadow: 0 2px 8px var(--shell-border); }
+.latestAnchor .latest, .childConversation .latest { position: absolute; bottom: 10px; left: calc(50% - 16px); display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--shell-chrome-raised); border: 1px solid var(--shell-border); box-shadow: 0 2px 8px var(--shell-border); }
 .composer { --composer-radius: 17px; flex-shrink: 0; margin: 12px auto 24px; width: calc(100% - 48px); max-width: 744px; border: 1px solid var(--shell-border); border-radius: var(--composer-radius); padding: 13px 17px 10px; background: var(--workbench-input-surface, var(--shell-card)); box-shadow: var(--workbench-input-shadow); transition: border-color 160ms, box-shadow 160ms; }
 .composer:focus-within { border-color: var(--conversation-focus-border); box-shadow: 0 0 0 1px var(--conversation-focus-shadow); }
 .composer button:focus-visible { outline: 1px solid var(--conversation-focus-ring); outline-offset: 1px; }
@@ -305,7 +344,6 @@
 .turnFilesGit:hover { background: var(--shell-hover); }
 :is(.turnFiles, .turnFilesPreview, .turnFilesBody) :global(.diff-counts) { display: inline-flex; gap: 6px; flex-shrink: 0; }
 .modelControls .speedControl { flex-shrink: 0; justify-content: center; gap: 2px; padding: 4px; border-radius: 5px; }
-.modelControls .speedControl:is(:hover, [aria-expanded=true]) { background: transparent; }
 .speedControl:disabled { opacity: .45; cursor: default; }
 .modelControls .speedControl[aria-busy=true] { opacity: 1; }
 .effortControl { --composer-control-color: var(--effort-color); }
@@ -347,6 +385,8 @@
 .effortTrack { position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(max-content, 1fr); min-width: min-content; isolation: isolate; anchor-scope: --effort-target; }
 .effortOption[data-active=true] { anchor-name: --effort-target; }
 .effortIndicator { position: absolute; inset: 0 anchor(--effort-target right) 0 anchor(--effort-target left); border-radius: 7px; background: var(--popover-hover); transition: left 200ms cubic-bezier(.22, 1, .36, 1), right 200ms cubic-bezier(.22, 1, .36, 1); pointer-events: none; z-index: -1; }
+[data-pointer-navigation] .effortTrack:not(:has(.effortOption:hover)) .effortIndicator,
+.effortTrack:has(.effortOption[data-active=true][aria-disabled=true]) .effortIndicator { visibility: hidden; }
 .effortScale .effortOption { min-width: 30px; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 6px 3px 8px; color: var(--effort-color); font-size: 10px; line-height: 1.2; border-radius: 6px; }
 .effortOption > span:nth-child(2) { white-space: nowrap; }
 .effortSelected { display: block; width: 4px; height: 4px; border-radius: 50%; background: currentColor; opacity: 0; }
@@ -357,6 +397,7 @@
 .effortStep { height: 28px; display: flex; align-items: flex-end; justify-content: center; width: 100%; }
 .effortStep > span { display: block; width: 18px; max-width: 70%; border-radius: 3px 3px 1px 1px; background: color-mix(in srgb, var(--effort-color) 38%, transparent); transform: scaleY(.85); transform-origin: bottom; transition: background 180ms ease, transform 200ms cubic-bezier(.22, 1, .36, 1); }
 .effortStep > span[data-filled=true] { background: var(--effort-color); transform: scaleY(1); }
+[data-pointer-navigation] .effortOption:not(:hover, [aria-selected=true]) .effortStep > span { background: color-mix(in srgb, var(--effort-color) 38%, transparent); transform: scaleY(.85); }
 .effortOption[aria-selected=true] .effortStep > span { background: var(--effort-color); }
 .pickerMessage button, .terminalCommand { padding: 6px 8px; text-decoration: underline; text-underline-offset: 3px; }
 .terminalCommand { align-self: flex-start; margin: 0 6px 8px; }

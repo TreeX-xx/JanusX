@@ -2,11 +2,12 @@ import { openWorkspaceSession } from '@/lib/select-workspace-terminal'
 import { prepareSessionHistory } from '@/lib/preload-session-history'
 import { SessionSnippet } from './SessionExcerpt'
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react'
-import { ChevronRight } from 'lucide-react'
+import { ChevronRight, GitFork } from 'lucide-react'
 import { useI18n } from '@/i18n/useI18n'
 import { sessionEnginePreset } from '@/lib/session-engine-preset'
 import { startExternalSessionSync } from '@/lib/external-session-sync'
 import { getTerminalStatusVisual } from '@/lib/terminal-sidebar-visual'
+import { sidebarForkGuides, sidebarSessionLabel } from '@/lib/sidebar-session'
 import { boundRecentKey, sessionRecentKey, terminalRecentKey, useRecentSessions, type RecentKey } from '@/stores/recent-sessions'
 import { useWorkbenchNavigation } from '@/stores/workbench-navigation'
 import type { Terminal, Workspace } from '@/types'
@@ -93,6 +94,11 @@ export function useSidebarSession(terminal: Terminal, expanded: boolean) {
     return () => { watching.delete(id) }
   }, [expanded, watching, id, preset, cwd])
   return { session: live.get(id), visible: visible && expanded }
+}
+
+export function useSidebarForkGuides(group: readonly string[]) {
+  const { live } = useContext(SidebarSessions)!
+  return useMemo(() => sidebarForkGuides(group.map(id => live.get(id))), [group, live])
 }
 
 export function SidebarSessionPreview({ name, excerpt, details, updatedAt }: {
@@ -212,14 +218,15 @@ export function SidebarRecentSessions({
           const isPinned = pinned.includes(key)
           const preset = terminal?.preset ?? sessionEnginePreset(session!.engine)
           const engine = preset === 'shell' && session ? session.engine : getTerminalPresetMeta(preset).label
-          const name = session?.title || terminal?.name || engine
+          const name = session?.fork?.name || sidebarSessionLabel(terminal ?? { name: '', preset }, engine, session)
           const status = terminal ? t(getTerminalStatusVisual(terminal.status).labelKey) : t('common:recentSessions.closed')
           const workspaceId = terminal?.workspaceId ?? session?.workspaceId
           const project = workspaceNames.get(workspaceId ?? '')
           const branch = session?.branch ?? (terminal ? branchOf(terminal) : undefined)
           const excerpt = session?.conversationPreview || session?.firstPrompt
           const details = [
-            engine !== name && engine, status, project || terminal?.cwd || session?.cwd, branch,
+            session?.fork && t('terminal:fork.sourceHint', { name: session.fork.parentLabel }),
+            session?.mainline && t('terminal:fork.preferred'), engine !== name && engine, status, project || terminal?.cwd || session?.cwd, branch,
             isPinned && t('common:recentSessions.pinned'),
           ].filter(Boolean).join(' · ')
           const current = readingId ? session?.id === readingId : terminal && terminal.id === visibleTerminalId
@@ -236,7 +243,9 @@ export function SidebarRecentSessions({
                       onCloseSidebar?.()
                     } else if (terminal) onSelectTerminal(terminal)
                   }}>
-                  <span className={styles.typeIcon}><TerminalPresetIcon preset={preset} /></span>
+                  <span className={styles.typeIcon}>
+                    {session?.fork ? <GitFork size={13} aria-hidden="true" /> : <TerminalPresetIcon preset={preset} />}
+                  </span>
                   <span className={styles.name}>{name}</span>
                 </button>
               </ThemedTooltip>

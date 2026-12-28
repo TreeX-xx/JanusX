@@ -155,3 +155,11 @@ describe('native plugin supervision', () => {
     expect(faults).toContain('TIMEOUT')
   })
 })
+
+it('pins the advertised method set to the selected activation', () => {
+  const methods = ['turn.route']
+  const service = new NativePluginService({ methods, spawn: () => { throw new Error('unused') }, host: async () => null, stopped: vi.fn() })
+  methods.splice(0, 1, 'orchestration.decide')
+  expect(service.declares('turn.route')).toBe(true)
+  expect(service.declares('orchestration.decide')).toBe(false)
+})

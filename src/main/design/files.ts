@@ -2,6 +2,7 @@
 import { createHash } from 'node:crypto'
 import { lstat, mkdir, readFile, realpath } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { canvasData, type CanvasState } from '../../shared/design/studio'
 import { isStandalone, standaloneEntry } from '../../shared/design/standalone'
 import type { DesignEntry } from '../../shared/ipc/design'
 import { designCall } from './plugin'
@@ -15,6 +16,16 @@ export const blankComponent = (name: string) => [
   '      <h1>{' + JSON.stringify(name) + '}</h1>', '    </main>', '  )', '}', '',
 ].join('\n')
 export const digest = (value: Buffer | string) => createHash('sha256').update(value).digest('hex')
+export const canvasMarker = /^const content = (\{.*\}) \/\/ janusx-studio-v1$/m
+export function parseCanvas(source:string): CanvasState | null {
+  const value = canvasMarker.exec(source)
+  if (!value) return null
+  try {
+    const data = canvasData.parse(JSON.parse(value[1]))
+    return { data, revision:digest(source) }
+  } catch { return null }
+}
+
 export const assetPattern = /\.(?:png|jpe?g|gif|svg|avif|webp|ico|woff2?|ttf|otf|mp4|webm)$/i
 const textPattern = /\.(?:[cm]?[jt]sx?|css|scss|less|vue|html?|json)$/i
 export function inside(root: string, path: string) {
@@ -71,6 +82,12 @@ export async function collectFiles(design: Files) {
       files.set(key, { bytes, hash: digest(bytes) })
       if (textPattern.test(key)) {
         const code = bytes.toString()
+        if (key === entry) {
+          // The studio assembles these local URLs dynamically, outside the static import scan.
+          const data = parseCanvas(code)?.data
+          if (data?.image && data.format) pending.add('assets/janusx-' + data.image + '.' + data.format)
+          if (data?.layout === 'hero') pending.add('assets/janusx-lake.webp')
+        }
         for (const match of code.matchAll(/(?:(?:\bfrom\s*|\bimport\s*(?:\(\s*)?|\brequire\s*\(\s*|@import\s*|\b(?:src|href)\s*=\s*)["']|\burl\(\s*["']?)([^'"\s)<>;]{1,512})/g)) {
           const value = match[1].split(/[?#]/)[0]
           if (!value || /^(?:data:|https?:|#)/.test(value)) continue

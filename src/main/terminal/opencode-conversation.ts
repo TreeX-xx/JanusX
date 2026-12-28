@@ -1,4 +1,4 @@
-import { toolActivity } from '../../shared/work-output'
+import { openCodeAssistantItem, OpenCodeSubagents } from './opencode-subagents'
 import type { ChildProcess } from 'node:child_process'
 import { spawnProcess as spawn } from '../platform/process-host'
 import { localRuntimeContext } from '../platform/runtime-context'
@@ -17,7 +17,8 @@ import { NativeConversation, type NativeLaunch } from './native-conversation'
 import type { ConversationCommand, ConversationItem, ConversationSnapshot } from '../../shared/conversation-display'
 import { openCodeAnswer, openCodeQuestions } from './opencode-questions'
 import { hasBlockingQuestions } from '../../shared/conversation-questions'
-import { NativeSideTurnError, sideChatPolicy, type NativeSideSession } from './native-side-chat'
+import { forkProblem } from '../../shared/conversation-fork'
+import { NativeSideTurnError, sideChatPolicy, type NativeForkResult, type NativeForkTarget, type NativeSideSession } from './native-side-chat'
 
 type Json = Record<string, any> // Native API boundary; validate actual responses rather than CLI versions.
 const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
@@ -36,6 +37,7 @@ export function openCodeTerminalConfig(content?: string): string {
 }
 
 export class OpenCodeConversation extends NativeConversation {
+  readonly subagents: OpenCodeSubagents
   private child?: ChildProcess
   private endpoint = ''
   private password = randomBytes(32).toString('hex')
@@ -62,6 +64,9 @@ export class OpenCodeConversation extends NativeConversation {
   private interactionRevision = 0
   constructor(id: string, publish: (snapshot: ConversationSnapshot) => void, bind?: (id: string) => void) {
     super(id, 'opencode', publish, bind)
+    this.subagents = new OpenCodeSubagents(this.state, () => this.changed(false),
+      () => !this.disposed && !this.editingHistory && !this.nativeSelectionsPending && !this.nativeSelectionUncertain,
+      (path, body) => this.api(path, body))
     this.state.capabilities.settings = true
     this.state.capabilities.edit = true
     this.state.capabilities.liveInput = true
@@ -180,6 +185,58 @@ export class OpenCodeConversation extends NativeConversation {
     if (!response.ok) throw new Error(`OpenCode ${response.status}: ${(await response.text()).slice(0, 1000)}`)
     return response.status === 204 ? {} : await response.json() as Json
   }
+  // weave:workbench-conversation-fork
+  forkReply(threadId: string, item: ConversationItem, target: NativeForkTarget) {
+    return this.copySession(threadId, threadId, item.turnId, target, item.id)
+  }
+
+  private async copySession(parentId: string, sourceId: string, turnId: string,
+    target: NativeForkTarget, itemId?: string): Promise<NativeForkResult> {
+    if (this.state.threadId !== parentId || !turnId) throw new Error('OpenCode session changed.')
+    const path = '/api/session/' + encodeURIComponent(sourceId)
+    const [page, parent] = await Promise.all([this.api(path + '/message?limit=200&order=desc'),
+      this.api('/api/session/' + encodeURIComponent(parentId))])
+    const messages: Json[] = [...page.data].reverse()
+    const start = messages.findIndex(msg => msg.type === 'user' && msg.id === turnId)
+    const end = messages.findIndex((msg, i) => i > start && msg.type === 'idle')
+    const content = messages.slice(start + 1, end)
+    if (start < 0 || end < 0 || messages[end].outcome !== 'succeeded' || content.some(msg => msg.type === 'user') ||
+        !content.some(msg => msg.type === 'assistant' && !msg.error && msg.content?.some((part: Json, i: number) =>
+          part.type === 'text' && (!itemId || itemId === msg.id + ':' + i))))
+      throw forkProblem('pointChanged', 'OpenCode could not locate this completed reply.')
+    const before = messages[end + 1]?.id
+    const { data: child } = await this.api(path + '/fork', before ? { before } : {})
+    if (!child?.id || typeof child.id !== 'string' || [parentId, sourceId].includes(child.id))
+      throw new Error('OpenCode did not create an independent fork.')
+    const copy = '/api/session/' + encodeURIComponent(child.id)
+    const rollback = async () => { await this.api(copy, undefined, 'DELETE') }
+    try {
+      // A native copy assigns new message IDs. Verify the source cutoff, then
+      // keep the corresponding *copied* user ID for filtering inherited replies.
+      const edge = child.fork?.boundary
+      if (child.parentID || child.fork?.sessionID !== sourceId ||
+          edge?.type !== (before ? 'before' : 'through') || edge.messageID !== (before ?? messages[end].id))
+        throw forkProblem('pointChanged', 'OpenCode did not confirm the selected history boundary.')
+      const copied: Json[] = (await this.api(copy + '/message?limit=200&order=desc')).data
+      const boundary = copied.find(msg => msg.type === 'user')
+      if (!boundary?.id || boundary.text !== messages[start].text || copied[0]?.type !== 'idle' || copied[0].outcome !== 'succeeded')
+        throw forkProblem('pointChanged', 'OpenCode returned an incomplete fork.')
+      const permissions = parent.data.permissions ?? []
+      await this.api(copy, { title: target.name, permissions }, 'PATCH')
+      const directory = runtimePathKey(resolve(target.cwd))
+      if (directory !== runtimePathKey(resolve(this.directory))) await this.api(copy + '/move', { directory: target.cwd })
+      for (let i = 0; i < 30; i++) {
+        const { data } = await this.api(copy)
+        if (data.id !== child.id || JSON.stringify(data.permissions ?? []) !== JSON.stringify(permissions))
+          throw new Error('OpenCode did not restore the original permissions.')
+        if (data.location?.directory && runtimePathKey(resolve(data.location.directory)) === directory)
+          return { threadId: child.id, boundary: boundary.id, rollback }
+        await delay(100)
+      }
+      throw new Error('OpenCode did not confirm the fork working directory.')
+    } catch (error) { await rollback().catch(() => {}); throw error }
+  }
+
   async openSideChat(threadId: string, signal: AbortSignal): Promise<NativeSideSession> {
     if (this.state.threadId !== threadId) throw new Error('OpenCode parent session changed.')
     const parent = `/api/session/${encodeURIComponent(threadId)}`
@@ -212,11 +269,21 @@ export class OpenCodeConversation extends NativeConversation {
       signal.throwIfAborted()
     } catch (error) { await dispose(); throw error }
     let first = true
+    let completed = ''
     return {
       dispose,
+      promote: target => this.copySession(threadId, child.id, completed, target),
       ask: async (text, publish, turnSignal, { settings } = {}) => {
         turnSignal.throwIfAborted()
         if (settings) {
+          // OpenCode may initially return only built-in models while project
+          // providers load. Recheck a missing selection once, never substitute it.
+          if (this.loadingModels) await this.loadingModels
+          turnSignal.throwIfAborted()
+          if (!this.modelRefs.has(settings.model)) {
+            await this.loadModels()
+            turnSignal.throwIfAborted()
+          }
           const ref = this.modelRefs.get(settings.model)
           if (!ref) throw new NativeSideTurnError('OpenCode side model is unavailable.')
           const effort = settings.effort ?? 'default'
@@ -241,7 +308,7 @@ export class OpenCodeConversation extends NativeConversation {
               .filter(part => part.type === 'text').map(part => part.text).join('\n\n').slice(0, 64_000)
             if (updated !== answer) { answer = updated; publish(answer) }
             const idle = items.find(message => message.type === 'idle')
-            if (idle?.outcome === 'succeeded') return answer
+            if (idle?.outcome === 'succeeded') { completed = id; return answer }
             if (idle) throw new NativeSideTurnError(idle.error?.message ?? 'OpenCode side question failed.')
           }
           await delay(250)
@@ -318,6 +385,7 @@ export class OpenCodeConversation extends NativeConversation {
     this.nativeSelectionUncertain = false
     this.historyRevision++; this.settingsRevision++
     if (id !== this.state.threadId) {
+      this.subagents.reset()
       this.rendered.clear(); this.lastUser = ''
       this.session.resetThread(); this.interactionRevision++
       this.state.model = null; this.state.effort = null
@@ -332,9 +400,18 @@ export class OpenCodeConversation extends NativeConversation {
     this.loadingModels = (async () => {
       try {
         const query = `?location[directory]=${encodeURIComponent(this.directory)}`
-        const [catalog, providers, fallback] = await Promise.all([
+        const read = () => Promise.all([
           this.api(`/api/model${query}`), this.api(`/api/provider${query}`), this.api(`/api/model/default${query}`),
         ])
+        let [catalog, providers, fallback] = await read()
+        // OpenCode can accept a new/resumed session before the location's
+        // providers are ready. Do not pin that transient empty side-chat catalog.
+        for (const wait of [100, 250, 500, 1000]) {
+          if (catalog.data?.length !== 0 || providers.data?.length !== 0 || fallback.data) break
+          await delay(wait)
+          if (this.disposed) return
+          ;[catalog, providers, fallback] = await read()
+        }
         if (!Array.isArray(catalog.data) || !Array.isArray(providers.data)) throw new Error('Invalid OpenCode model catalog')
         const available = new Map<string, string>(providers.data.filter((p: Json) => p.activation !== 'disabled' && typeof p.id === 'string')
           .map((p: Json) => [p.id, typeof p.name === 'string' && p.name.trim() ? p.name : p.id === 'opencode-go' ? 'OpenCode Go' : p.id === 'opencode' ? 'OpenCode Zen' : p.id]))
@@ -451,6 +528,7 @@ export class OpenCodeConversation extends NativeConversation {
           if (this.editingHistory || historyRevision !== this.historyRevision || this.nativeSelectionsPending || this.nativeSelectionUncertain) continue
           let turn = '', idle = false
           const messages: Json[] = [...page.data].reverse()
+          this.subagents.observe(info.data, messages)
           const visible = new Set(messages.map(msg => msg.id))
           for (const id of this.rendered.keys()) if (!visible.has(id)) this.rendered.delete(id)
           if (messages.length === 200) this.state.truncated = true
@@ -465,11 +543,7 @@ export class OpenCodeConversation extends NativeConversation {
               this.receive({ type: 'item', item: { id: msg.id, turnId: turn, type: 'userMessage', text: msg.text, status: 'completed', receivedAt: msg.time.created, editable: ![msg.files, msg.agents, msg.skills].some(parts => parts?.length) } })
             } else if (msg.type === 'assistant') {
               for (const [index, part] of (msg.content ?? []).entries()) {
-                const isTool = part.type === 'tool'
-                const text = isTool ? `${part.name}\n${JSON.stringify(part.state.input ?? {})}\n${(part.state.content ?? []).filter((c: Json) => c.type === 'text').map((c: Json) => c.text).join('\n')}` : part.text ?? ''
-                this.receive({ type: 'item', item: { id: `${msg.id}:${index}`, turnId: turn, type: isTool ? 'commandExecution' : part.type === 'reasoning' ? 'reasoning' : 'agentMessage', text,
-                  activity: isTool ? toolActivity(part.name, part.state.input ?? {}) : undefined,
-                  status: isTool ? part.state.status === 'completed' ? 'completed' : part.state.status === 'error' ? 'failed' : 'inProgress' : msg.error ? 'failed' : msg.time.completed ? 'completed' : 'inProgress', receivedAt: msg.time.created } })
+                this.receive({ type: 'item', item: openCodeAssistantItem(msg, part, index, turn) })
               }
             } else if (msg.type === 'idle') {
               if (msg.outcome !== 'succeeded') for (const item of this.state.items) if (item.turnId === turn && item.status === 'inProgress') item.status = msg.outcome
@@ -501,6 +575,7 @@ export class OpenCodeConversation extends NativeConversation {
       if (!Array.isArray(page.data) || page.data.some((msg: Json) => msg.id === item.id)) throw new Error('OpenCode history edit was not applied')
       const index = this.state.items.findIndex(row => row.id === item.id)
       this.state.items = this.state.items.slice(0, index)
+      this.subagents.reset()
       this.rendered.clear()
       this.state.turnId = null; this.state.turnStartedAt = undefined
       this.changed()
@@ -527,6 +602,7 @@ export class OpenCodeConversation extends NativeConversation {
   }
   dispose(): Promise<void> {
     if (this.stopping) return this.stopping
+    this.subagents.reset()
     this.close(); this.abort.abort()
     this.stopping = (async () => {
       await this.startup?.catch(() => {})

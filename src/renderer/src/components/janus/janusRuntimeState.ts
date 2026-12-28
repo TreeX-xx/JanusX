@@ -15,6 +15,7 @@ export interface JanusToolActivity {
 }
 
 export interface JanusPendingQuestion {
+  forkApproval?: import('../../../../shared/conversation-fork').ForkApproval
   requestId: string
   callId: string
   questions: ChatAskQuestion[]
@@ -102,6 +103,7 @@ export function reduceChatAgentEvent(state: JanusRuntimeState, event: ChatAgentE
       callId: event.callId,
       questions: event.questions,
       allowCustom: event.allowCustom,
+      ...(event.forkApproval ? { forkApproval: event.forkApproval } : {}),
     }
     return {
       ...state,

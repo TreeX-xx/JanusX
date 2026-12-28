@@ -7,6 +7,8 @@ import { parseWorkerReport } from '@janus-agent/janus-agent/superagent/contracts
 import type { SuperAgentInput, SuperAgentReport } from '../../../../shared/superagent'
 import { verificationTargets, type SuperAgentWorkflow } from '../../../../shared/superagent-workflow'
 import type { WorkView } from './useSuperAgentWorkFeed'
+import { AdvicePanel } from './WorkerAdvice'
+import type { WorkerAdvice } from '../../../../shared/worker-advice'
 import { WorkerReportCard } from './WorkerReportCard'
 import { useWorkflowDraft } from './WorkflowDrafts'
 import styles from './SuperAgentWork.module.css'
@@ -24,7 +26,8 @@ function replyOptions(question: string, yes: string, no: string) {
 }
 
 /** Host questions reuse the work input path; they never impersonate a native RPC request. */
-export function WorkerQuestionCard({ report, title, conversationId, workflow, priorAnswers = [], refresh, embedded }: {
+export function WorkerQuestionCard({ report, title, conversationId, workflow, priorAnswers = [], refresh, embedded, advice }: {
+  advice?: WorkerAdvice
   embedded?: boolean
   report: SuperAgentReport; title: string; conversationId: string; workflow?: SuperAgentWorkflow
   priorAnswers?: SuperAgentInput[]; refresh(): Promise<void>
@@ -85,6 +88,7 @@ export function WorkerQuestionCard({ report, title, conversationId, workflow, pr
     {questions && report.summary !== prompt && !questions.includes(report.summary) && <small>{report.summary}</small>}
     {questions && questions.length > 1 ? <ul>{questions.map((question, index) => <li key={index}>{question}</li>)}</ul>
       : <p>{prompt}</p>}
+    {!receipt && <AdvicePanel advice={advice} fill={!picked && !answer ? setAnswer : undefined} />}
     <form onSubmit={event => { event.preventDefault(); void submit(response) }}>
       {!receipt && options.length > 0 &&
         <div className={styles.quickAnswers} data-worker-quick="" title={t('orchestration.answerHint')}>{options.map(value =>

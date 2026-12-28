@@ -1,0 +1,75 @@
+import { useState } from 'react'
+
+/* STUDIO_CONTENT */
+const styles = /* STUDIO_STYLES */
+const reset = `
+body { margin:0 }
+.jx-page { height:100vh; width:100%; position:relative; container:site/size; -webkit-font-smoothing:antialiased }
+.jx-page *, .jx-page *::before, .jx-page *::after { box-sizing:border-box }
+.jx-page :is(h1,h2,p) { margin:0 }
+.jx-page button { border:0; display:inline-flex; align-items:center; justify-content:center; padding:0; margin:0; font:inherit; color:inherit; background:none; cursor:pointer; white-space:nowrap }
+.jx-page svg { stroke:currentColor; fill:none; stroke-width:1.75; stroke-linecap:round; stroke-linejoin:round; width:16px; height:16px; flex:none }
+.jx-page img { width:100%;height:100%;object-fit:cover;display:block }
+.jx-page [data-part=photo] img { object-position:50% 65% }
+.jx-page [data-part=heading] { margin:0 }
+.jx-page .ds-web { --page-bg:#fff; --page-fg:#151d21; scrollbar-width:none }
+.jx-page .ds-slide button { display:grid;place-items:center;border:1px solid #ffffffa8;border-radius:50%;background:#10141a32; }
+.jx-page .jx-title {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+`
+const assets = import.meta.url
+const file = (name:string) => new URL('./assets/janusx-'+name,assets).href
+const paths = {
+  mountain:'m8 3 4 8 5-5 5 15H2L8 3z M4.14 15.08c2.62-1.57 5.24-1.43 7.86.42 2.74 1.94 5.49 2 8.23.19',
+  left:'m15 18-6-6 6-6',right:'m9 18 6-6-6-6',
+  arrow:'M5 12h14 M12 5l7 7-7 7',link:'M7 17 17 7 M7 7h10v10',close:'M18 6 6 18 M6 6l12 12'
+}
+function Icon({name}:{name:keyof typeof paths}) {
+  return <svg viewBox="0 0 24 24" aria-hidden="true"><path d={paths[name]}/></svg>
+}
+export default function App(){
+  const [slide,setSlide]=useState(0)
+  const [open,setOpen]=useState(false)
+  const page=content.layout==='hero'
+  const {text}=content
+  const image=content.image ? file(content.image+'.'+content.format) : ''
+  const src=slide&&page?file('lake.webp'):image
+  const show=()=>setOpen(true)
+  const close=()=>{setOpen(false);setSlide(0)}
+  return <div className="jx-page">
+    <style>{reset+styles}</style>
+    <div className="ds-web" data-layout={content.layout}>
+      {page&&<div className="ds-site-nav">
+        <button id="jx-brand" data-part="brand" onClick={close}><Icon name="mountain"/>{text.brand}</button>
+        <div className="ds-site-right"><div id="jx-category" data-part="category">{text.category}</div><span>/</span>0{slide+1}</div>
+        <button id="jx-detail" data-part="detail" onClick={show}>{text.detail}<Icon name="link"/></button>
+      </div>}
+      <div className="ds-hero" data-filled={!!src}>
+        {src&&<div id="jx-photo" data-part="photo" aria-label="主视觉图片" role={page?undefined:'button'} onClick={page?undefined:show}>
+          <img src={src} alt="" draggable={false}/>
+        </div>}
+        {!page&&!text.heading&&<h1 className="jx-title">{title}</h1>}
+        <div className="ds-site-copy">
+          {page&&<div id="jx-label" data-part="label">{text.label}</div>}
+          {text.heading&&<h1 id="jx-heading" data-part="heading">{text.heading}</h1>}
+          {page&&<><p id="jx-subtitle" data-part="subtitle">{text.subtitle}</p>
+            <button id="jx-action" data-part="action" onClick={show}>{text.action}<Icon name="arrow"/></button></>}
+        </div>
+        {page&&<div className="ds-slide">
+          <button aria-label="上一幅" onClick={()=>setSlide(1-slide)} data-part="previous"><Icon name="left"/></button>
+          <button aria-label="下一幅" onClick={()=>setSlide(1-slide)} data-part="next"><Icon name="right"/></button>
+        </div>}
+      </div>
+      {page&&<div className="ds-facts">{(['fact0','fact1','fact2'] as const).map((k,i)=>
+        <div key={k}><div id={'jx-'+k} data-part={k}><small>{['徒步距离','行程天数','最佳季节'][i]}</small><b>{text[k]}</b></div></div>
+      )}</div>}
+      {open&&<div className="ds-read" role="dialog" aria-label="页面详情" onClick={close}>
+        <div className={page?'ds-article':'ds-lightbox'} onClick={e=>e.stopPropagation()}>
+          <div className="ds-read-photo"><img src={src} alt=""/></div>
+          {page&&<div className="ds-article-body"><h2>{text.action}</h2><p>沿着林间小径走向高山草甸，在湖边露营一晚。第二天越过垭口，看群峰在清晨的雾里一点点显露。</p>
+            <button onClick={close}><Icon name="arrow"/>返回首页</button></div>}
+          <button aria-label="关闭详情" className="ds-read-close" onClick={close}><Icon name="close"/></button>
+        </div>
+      </div>}
+    </div>
+  </div>
+}

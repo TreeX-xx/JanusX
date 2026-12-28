@@ -26,7 +26,8 @@ export async function claudeConversationFixture(firstStageGate?: Promise<void>) 
     const json = (value: unknown) => res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(value))
     if (req.url?.includes('count_tokens')) { json({ input_tokens: 8 }); return }
     if (!req.url?.includes('messages')) { json({ data: [] }); return }
-    const marker = [...JSON.stringify(body.messages).matchAll(/CC_[A-Z_]+/g)].at(-1)?.[0] ?? 'CC_NONE'
+    const marker = body.messages.some((message: any) => Array.isArray(message.content) && message.content.some((part: any) => part.type === 'tool_use' && part.name === 'Agent'))
+      ? 'CC_MAIN' : [...JSON.stringify(body.messages).matchAll(/CC_[A-Z_]+/g)].at(-1)?.[0] ?? 'CC_NONE'
     const n = ++number
     const request = { n, marker, model: body.model, effort: body.output_config?.effort, messages: body.messages, stream: body.stream, tools: body.tools?.map((tool: any) => tool.name), startedAt: Date.now(), finishedAt: 0 }; requests.push(request)
     if (marker === 'CC_STAGES' && body.stream) {
@@ -54,6 +55,7 @@ export async function claudeConversationFixture(firstStageGate?: Promise<void>) 
     const latest = body.messages.at(-1)?.content
     const hasResult = (Array.isArray(latest) && latest.some((item: any) => item.type === 'tool_result')) || JSON.stringify(latest).includes('<task-notification>')
     const plans: Record<string, { name: string; input: object }> = {
+      CC_DELEGATE: { name: 'Agent', input: { description: 'Inspect the fixture', subagent_type: 'general-purpose', prompt: 'CC_STAGES', run_in_background: true } },
       CC_WEAVE_READ: { name: 'mcp__weave__weave_read', input: { resource: 'engineeringX' } },
       CC_WEAVE_NOTES: { name: 'mcp__weave__weave_list', input: {} },
       CC_WEB_SEARCH: { name: 'WebSearch', input: { query: 'JanusX isolated approval fixture' } },

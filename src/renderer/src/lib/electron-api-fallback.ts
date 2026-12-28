@@ -74,6 +74,7 @@ export function installElectronApiFallback(): void {
       updateHtmlPreview: unavailable,
       closeHtmlPreview: unavailable,
       openVideoPreview: unavailable,
+      convertVideoPreview: unavailable,
       closeVideoPreview: unavailable,
       read: () => Promise.resolve({ error: 'Electron file API is unavailable' }),
       save: () => Promise.resolve({ error: 'Electron file API is unavailable' }),
@@ -116,6 +117,10 @@ export function installElectronApiFallback(): void {
       schemas: () => unavailableProjectResult(),
     },
     browser: {
+      getBookmarks: async () => ({ revision: '', items: [], folders: [] }),
+      saveBookmarks: unavailable,
+      openBookmark: unavailable,
+      onShortcut: () => () => {},
       onShowRequested: () => () => {},
       createSurface: unavailable,
       destroySurface: unavailable,
@@ -269,6 +274,8 @@ export function installElectronApiFallback(): void {
     },
     llm: {
       getConfiguration: unavailable, saveProvider: unavailable, applyBinding: unavailable,
+      getSuperAgentDefault: async () => null, applySuperAgentDefault: unavailable,
+      getCodexStatus: async () => ({ state: 'unavailable' }), getCodexUsage: async () => [],
       getNativeLoginStatus: () => Promise.resolve({ status: 'unknown', checkedAt: '' }),
       startNativeLogin: () => Promise.resolve({ success: false, error: 'Electron API is unavailable' }),
       stopNativeLogin: () => Promise.resolve(),

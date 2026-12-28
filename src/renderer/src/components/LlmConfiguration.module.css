@@ -16,6 +16,7 @@
 .agentRow > .pending { grid-column: 2 / -1; }
 .pending { color: var(--so-accent-ink, var(--shell-text)); font-size: 10px; white-space: nowrap; }
 .bindingPanel { padding: 3px 0 4px; min-width: 0; }
+.superAgentPanel { scroll-margin-bottom: 16px; }
 .panelHeading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
 .panelHeading h4 { margin: 0; font-size: 13px; font-weight: 600; }
 .panelHeading > span { color: var(--shell-muted); font-size: 11px; }
@@ -58,7 +59,7 @@
 .channelInfo > span, .channelInfo small { color: var(--shell-muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.6; }
 .badge { padding: 1px 5px; border: 1px solid var(--shell-border); border-radius: 4px; color: var(--shell-muted); font-size: 10px; flex-shrink: 0; }
 /* Native login status: text + hairline badge only, no filled chips. */
-.loginStatus { display: flex; align-items: center; gap: 8px; margin: 14px 0 -2px; }
+.loginStatus { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 14px 0 -2px; }
 .loginStatus .badge[data-state="logged-in"] { color: var(--status-success); border-color: var(--status-success); }
 .loginStatus .badge[data-state="logged-out"] { color: var(--status-warning); border-color: var(--status-warning); }
 .loginStatus .iconButton { width: 26px; }
@@ -97,3 +98,9 @@
   .bindingPanel { padding-left: 4px; padding-right: 4px; }
   .footer { align-items: flex-start; }
 }
+
+.codexUsage { margin-top: 10px; }
+.usageWindow { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; margin: 6px 0; font-size: 11px; color: var(--shell-muted); }
+.usageWindow progress { flex: 1 1 90px; height: 5px; border: 0; border-radius: 3px; overflow: hidden; min-width: 50px; max-width: 170px; }
+.usageWindow progress::-webkit-progress-bar { background: var(--shell-active); }
+.usageWindow progress::-webkit-progress-value { background: var(--shell-text); }

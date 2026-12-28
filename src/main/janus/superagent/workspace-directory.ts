@@ -1,4 +1,6 @@
+import { CODEX_ENGINE } from '../../../shared/superagent-engine'
 import { z } from 'zod'
+import { routingPrompt } from './routing-prompt'
 import type { SuperAgentWorkspaceRoute } from '../../../shared/ipc/superagent'
 import type { CoordinatorTool } from './project-workflow-tools'
 import type { SuperAgentService } from './service'
@@ -13,6 +15,7 @@ const requestSchema = z.object({
 }).strict()
 const routeSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('workspace'), workspaceId: identity }).strict(),
+  z.object({ kind: z.literal('projects'), workspaceIds: z.array(identity).min(2).max(8) }).strict(),
   z.object({ kind: z.literal('global') }).strict(),
   z.object({ kind: z.literal('clarify') }).strict(),
 ])
@@ -21,7 +24,8 @@ const routingInstructions = [
   'For one identifiable project return {"kind":"workspace","workspaceId":"registered id"}. Explicit project names, paths and the discussion being continued take precedence over the sidebar. "This project" refers to focusedId at submission. If that reference is absent or ambiguous, ask for clarification.',
   'For a question about multiple projects, overall status or an ordinary non-project question return {"kind":"global"}. Global scope can read work summaries and cannot dispatch a Worker.',
   'Use global for Worker concurrency, catalog or default model/effort settings alone. For a specific Worker or task, use its workspace. Settings never require inventing a project.',
-  'For an execution request with conflicting or insufficient targets, an unlisted project, or a change requiring multiple projects, return {"kind":"clarify"}. Never invent an id or substitute the focused project for an unknown one.',
+  'For explicitly requested changes in multiple identifiable projects, including downstream integration, return {"kind":"projects","workspaceIds":["first","second"]}. This opens global planning only. If the user refers to older work without a known project, use global history search first.',
+  'For an execution request with conflicting or insufficient targets, or an unlisted project, return {"kind":"clarify"}. Never invent an id or substitute the focused project for an unknown one.',
 ].join('\n')
 
 export async function routeWorkspace(value: unknown, directory: WorkspaceDirectory, signal?: AbortSignal): Promise<SuperAgentWorkspaceRoute> {
@@ -32,19 +36,32 @@ export async function routeWorkspace(value: unknown, directory: WorkspaceDirecto
   const recent = request.recent.filter(row => row.workspaceId === null || registered.has(row.workspaceId))
   if (!projects.length) return { kind: 'global' }
   const [{ llmService }, { generateText }] = await Promise.all([import('../../llm/LlmService'), import('../../llm/ai-runtime')])
+  if (request.providerId === CODEX_ENGINE && !request.modelId) throw Error('Missing Codex model')
   const fallback = request.providerId && request.modelId ? undefined : await llmService.getDefaultModel()
   const providerId = request.providerId || fallback?.provider.id
   const modelId = request.modelId || fallback?.modelId
   if (!providerId || !modelId) throw new Error('No SuperAgent model configured')
-  const model = await llmService.getLanguageModel('janus', providerId, modelId)
   const timeout = AbortSignal.timeout(30_000)
-  const response = await generateText({ model, system: routingInstructions,
-    prompt: JSON.stringify({ projects, focusedId, recent, text: request.text }),
-    abortSignal: signal ? AbortSignal.any([signal, timeout]) : timeout, maxTokens: 2048, maxRetries: 0 })
-  let route: SuperAgentWorkspaceRoute
+  const prompt = routingPrompt(routingInstructions, { projects, focusedId, recent, text: request.text })
+  if (!prompt) return { kind: 'clarify' }
+  const options = { system: routingInstructions, prompt,
+    abortSignal: signal ? AbortSignal.any([signal, timeout]) : timeout, maxTokens: 2048, maxRetries: 0 }
+  const response = providerId === CODEX_ENGINE ? await (await import('./codex-engine')).codexText(modelId, options)
+    : await generateText({ model: await llmService.getLanguageModel('janus', providerId, modelId), ...options })
+  let route: z.infer<typeof routeSchema>
   try { route = routeSchema.parse(JSON.parse(response.text.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, ''))) }
   catch { return { kind: 'clarify' } }
-  if (route.kind === 'workspace' && (!registered.has(route.workspaceId) || !(await directory()).some(row => row.id === route.workspaceId))) {
+  if (route.kind === 'projects') {
+    const current = await directory()
+    const unique = new Set(route.workspaceIds)
+    if (unique.size !== route.workspaceIds.length || route.workspaceIds.some(id =>
+      !registered.has(id) || !current.some(item => item.id === id && item.path === projects.find(p => p.id === id)?.path)))
+      return { kind: 'clarify' }
+    // Global context can only propose. Each project is admitted separately on user review.
+    return { kind: 'global' }
+  }
+  if (route.kind === 'workspace' && (!registered.has(route.workspaceId) || !(await directory()).some(row =>
+    row.id === route.workspaceId && row.path === projects.find(project => project.id === route.workspaceId)?.path))) {
     return { kind: 'clarify' }
   }
   return route
@@ -65,7 +82,7 @@ export function workspaceDirectoryTool(directory: WorkspaceDirectory, service: P
         if (!workspace) throw new Error('Workspace is not registered or accessible')
         const page = await service.listWorks(workspaceId, query, offset, 10)
         signal.throwIfAborted()
-        if (!(await directory()).some(item => item.id === workspaceId)) throw new Error('Workspace is no longer accessible')
+        if (!(await directory()).some(item => item.id === workspaceId && item.path === workspace.path)) throw new Error('Workspace is no longer accessible')
         return { content: JSON.stringify({ workspace, states: page.states, workflows: page.workflows, nextOffset: page.nextOffset,
           diagnostic: page.diagnostic, works: page.works.map(work => ({ workId: work.workId, title: work.title, closedAt: work.closedAt,
             status: work.schedule?.status, waitReason: work.schedule?.waitReason, latestReportId: work.latestReportId })) }) }

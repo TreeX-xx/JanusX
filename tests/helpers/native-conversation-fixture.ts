@@ -3,7 +3,7 @@ import { mkdtemp, mkdir } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-export async function nativeConversationFixture(options: { imageTool?: boolean } = {}) {
+export async function nativeConversationFixture(options: { imageTool?: boolean; subagent?: boolean } = {}) {
   const root = await mkdtemp(join(tmpdir(), 'janusx-native-dialog-'))
   const cwd = join(root, 'workspace'), config = join(root, 'config')
   await mkdir(cwd); await mkdir(config)
@@ -21,11 +21,18 @@ export async function nativeConversationFixture(options: { imageTool?: boolean }
     const marker = JSON.stringify(last?.content ?? '').match(/NATIVE_[A-Z]+/)?.[0] ?? 'OTHER'
     requests.push(marker)
     res.writeHead(200, { 'Content-Type': 'text/event-stream' })
-    if (options.imageTool && marker === 'NATIVE_IMAGE' && !body.messages.some((message: any) => message.role === 'tool' && message.tool_call_id === 'fixture_image_call')) {
+    const tool = (id: string, name: string, args: object) => {
+      const call = { index: 0, id, type: 'function', function: { name, arguments: JSON.stringify(args) } }
       res.write(`data: ${JSON.stringify({ id: 'fixture', object: 'chat.completion.chunk', model: 'fixture', choices: [{ index: 0,
-        delta: { role: 'assistant', tool_calls: [{ index: 0, id: 'fixture_image_call', type: 'function', function: { name: 'fixture_image', arguments: '{}' } }] }, finish_reason: null }] })}\n\n`)
+        delta: { role: 'assistant', tool_calls: [call] }, finish_reason: null }] })}\n\n`)
       res.end(`data: ${JSON.stringify({ id: 'fixture', object: 'chat.completion.chunk', model: 'fixture', choices: [{ index: 0, delta: {}, finish_reason: 'tool_calls' }] })}\n\ndata: [DONE]\n\n`)
-      return
+    }
+    if (options.subagent && marker === 'NATIVE_DELEGATE' && body.tools?.some((t: any) => t.function?.name === 'subagent') &&
+      !body.messages.some((message: any) => message.tool_call_id === 'fixture_delegate')) {
+      return tool('fixture_delegate', 'subagent', { agent: 'general', description: 'Inspect the fixture', prompt: 'NATIVE_LIVE' })
+    }
+    if (options.imageTool && marker === 'NATIVE_IMAGE' && !body.messages.some((message: any) => message.role === 'tool' && message.tool_call_id === 'fixture_image_call')) {
+      return tool('fixture_image_call', 'fixture_image', {})
     }
     const delta = (content: string, finish_reason: string | null = null) => res.write(`data: ${JSON.stringify({ id: 'fixture', object: 'chat.completion.chunk', created: 1, model: 'fixture', choices: [{ index: 0, delta: { role: 'assistant', content }, finish_reason }] })}\n\n`)
     delta(`First ${marker}`)

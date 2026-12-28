@@ -2,11 +2,12 @@ import { ScrollArea } from '@janusx/ui'
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ConversationItem } from '../../../../shared/conversation-display'
-import type { ConversationHistoryText } from '../../../../shared/conversation-history'
+import type { ConversationHistoryRequest, ConversationHistoryResult, ConversationHistoryText } from '../../../../shared/conversation-history'
 import styles from '../ConversationHistoryBrowser.module.css'
 
 export type HistoryTextPosition = { offset: number; version?: string }
 export const HistoryTextPositions = createContext<Map<string, HistoryTextPosition> | null>(null)
+export const HistoryReader = createContext<((request: ConversationHistoryRequest) => Promise<ConversationHistoryResult>) | null>(null)
 
 /** Only an explicitly opened record reads native text. Unmounting releases its chunk. */
 export function HistoryItemText({ terminalId, threadId, item, renderText }: {
@@ -14,6 +15,7 @@ export function HistoryItemText({ terminalId, threadId, item, renderText }: {
 }) {
   const { t } = useTranslation('terminal')
   const positions = useContext(HistoryTextPositions)
+  const reader = useContext(HistoryReader)
   const [position, setPosition] = useState<HistoryTextPosition>(() => positions?.get(item.id) ?? { offset: 0 })
   const [body, setBody] = useState<ConversationHistoryText>()
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
@@ -22,9 +24,8 @@ export function HistoryItemText({ terminalId, threadId, item, renderText }: {
     let current = true
     async function load() {
       try {
-        const result = await window.electron.terminal.conversationHistory?.(terminalId, {
-          type: 'text', threadId, itemId: id, turnId, ...position,
-        })
+        const request = { type: 'text' as const, threadId, itemId: id, turnId, ...position }
+        const result = await (reader ? reader(request) : window.electron.terminal.conversationHistory?.(terminalId, request))
         if (!current) return
         if (result?.type !== 'text' || result.threadId !== threadId || result.itemId !== id) {
           setStatus('error')
@@ -40,7 +41,7 @@ export function HistoryItemText({ terminalId, threadId, item, renderText }: {
     }
     void load()
     return () => { current = false }
-  }, [terminalId, threadId, id, turnId, position, positions])
+  }, [terminalId, threadId, id, turnId, position, positions, reader])
 
   function read(offset: number, version?: string) {
     setStatus('loading')

@@ -135,7 +135,8 @@ const CHAT_COMPONENTS: typeof MARKDOWN_COMPONENTS = {
       } catch (error) { setError(String(error)) }
     }
     if (href && file && filename && /\.html?$/i.test(filename)) {
-      return <InteractiveHtml key={JSON.stringify([workspacePath, file])} path={file} workspacePath={workspacePath} title={caption || filename}
+      const hash = href.includes('#') ? href.slice(href.indexOf('#')) : ''
+      return <InteractiveHtml key={JSON.stringify([workspacePath, file])} path={file} workspacePath={workspacePath} hash={hash} title={caption || filename}
         link={node?.properties.dataInteractiveReply ? undefined : { href, title, children }} />
     }
     return <><a href={href} title={title ?? artifact} data-preview-card={artifact ? 'document' : undefined}

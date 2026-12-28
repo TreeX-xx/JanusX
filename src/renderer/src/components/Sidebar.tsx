@@ -7,7 +7,7 @@ import { isExternalWorkspaceRuntime } from '../../../shared/workspace-runtime'
 import { memo, startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { createPortal } from 'react-dom'
-import { History, SquarePen, Folder, FolderOpen, Plus } from 'lucide-react'
+import { History, SquarePen, Folder, FolderOpen, Plus, GitFork, Star } from 'lucide-react'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { EMPTY_PENDING_LIST, EMPTY_STRING_LIST, EMPTY_WORKTREE_LIST, useWorktreeStore } from '@/stores/worktree'
 import { useAppStore } from '@/stores/app'
@@ -61,8 +61,8 @@ import {
 import { openSessionLauncher } from '@/lib/session-launcher'
 import { useSessionLauncherRequest, useWorkbenchNavigation } from '@/stores/workbench-navigation'
 import { terminalRecentKey, useRecentSessions } from '@/stores/recent-sessions'
-import { SidebarRecentSessions, SidebarSessionPreview, useSidebarSession } from './SidebarRecentSessions'
-import { orderedSidebarSessions, sidebarSessionLabel } from '@/lib/sidebar-session'
+import { SidebarRecentSessions, SidebarSessionPreview, useSidebarForkGuides, useSidebarSession } from './SidebarRecentSessions'
+import { orderedSidebarSessions, sidebarSessionLabel, type ForkGuide } from '@/lib/sidebar-session'
 import { providerLabel } from '@/lib/terminal-labels'
 import styles from './Sidebar.module.css'
 
@@ -100,6 +100,7 @@ const TerminalRow = memo(function TerminalRow({
   inSplit,
   index,
   group,
+  guide,
   dropPosition,
   setDrop,
   onReorder,
@@ -111,6 +112,7 @@ const TerminalRow = memo(function TerminalRow({
   inSplit: boolean
   index: number
   group: readonly string[]
+  guide: readonly ForkGuide[]
   dropPosition?: WorkspaceSidebarDropPosition
   setDrop: (drop: SessionDrop | null) => void
   onReorder: (ids: string[]) => void
@@ -119,7 +121,8 @@ const TerminalRow = memo(function TerminalRow({
   const { t } = useI18n()
   const { session, visible } = useSidebarSession(terminal, workspaceExpanded)
   const presetLabel = providerLabel(terminal.preset, t)
-  const displayName = sidebarSessionLabel(terminal, presetLabel, session)
+  const displayName = sidebarSessionLabel(terminal, presetLabel, session?.fork ? { title: session.fork.name, firstPrompt: session.firstPrompt } : session)
+  const forkHint = session?.fork && t('terminal:fork.sourceHint', { name: session.fork.parentLabel })
   const ordinal = String(index + 1).padStart(2, '0')
 
   function handleSessionDrop(event: React.DragEvent<HTMLDivElement>) {
@@ -153,7 +156,7 @@ const TerminalRow = memo(function TerminalRow({
     : terminal.status === 'needs-input' ? 'terminal:status.needs-input' : getTerminalStatusVisual(terminal.status).labelKey)
   const splitDescription = inSplit ? t('common:navigation.inSplit') : undefined
   const excerpt = session?.conversationPreview || session?.firstPrompt
-  const details = [presetLabel !== displayName && presetLabel, status, session?.recentFile || terminal.cwd, splitDescription].filter(Boolean).join(' · ')
+  const details = [forkHint, session?.mainline && t('terminal:fork.preferred'), presetLabel !== displayName && presetLabel, status, session?.recentFile || terminal.cwd, splitDescription].filter(Boolean).join(' · ')
   return (
     <ThemedTooltip variant="sessionPreview" delayMs={200} disabled={!visible} label={
       <SidebarSessionPreview name={displayName} excerpt={excerpt} details={details} updatedAt={session?.updatedAt ?? terminal.updatedAt} />
@@ -164,8 +167,9 @@ const TerminalRow = memo(function TerminalRow({
       tabIndex={0}
       aria-current={focused ? 'true' : undefined}
       aria-label={ordinal + ' ' + displayName}
-      aria-description={excerpt ? excerpt + '\n' + details : splitDescription}
+      aria-description={excerpt ? excerpt + '\n' + details : forkHint || session?.mainline ? details : splitDescription}
       data-sidebar-terminal={terminal.id}
+      data-fork-depth={forkHint ? guide.length : undefined}
       data-in-split={inSplit || undefined}
       onPointerDown={(event) => event.stopPropagation()}
       onClick={(event) => {
@@ -211,21 +215,24 @@ const TerminalRow = memo(function TerminalRow({
       }}
       className={styles.terminalRow}
     >
-      <span
-        data-session-icon=""
-        className="flex h-[18px] w-[18px] items-center justify-center"
-      >
-        <TerminalPresetIcon
+      {guide.length > 0 ? <span className={styles.forkGuide} aria-hidden="true">
+        {guide.map((segment, i) => <span key={i} data-segment={segment} />)}
+      </span> : <span data-session-icon="" className="flex h-[18px] w-[18px] items-center justify-center">
+        {forkHint ? <GitFork size={15} aria-hidden="true" /> : <TerminalPresetIcon
           preset={terminal.preset}
           alt={t('common:workspace.presetIconAlt', { preset: presetLabel })}
           className="h-4 w-4 shrink-0"
-        />
-      </span>
+        />}
+      </span>}
       <span aria-hidden="true" className={styles.terminalNumber}>{ordinal}</span>
-      <span className={styles.terminalName}>{displayName}</span>
+      <span className={styles.terminalLabel}>
+        <span className={styles.terminalName}>{displayName}</span>
+        {session?.mainline && <Star className={styles.mainline} size={12} fill="currentColor" aria-hidden="true" />}
+      </span>
       <span role="img" aria-label={t('common:workspace.terminalStatusTitle', { label: status })} className="flex">
         <TerminalStatusLight status={terminal.status} />
       </span>
+      {forkHint && !guide.length && <span aria-hidden="true" className={styles.forkSource}>{forkHint}</span>}
     </div>
     </ThemedTooltip>
   )
@@ -244,10 +251,11 @@ function TerminalRows({ rows, workspaceExpanded, activeTerminalId, splitTerminal
   // replace the changed row without invalidating every other drag target.
   const selectIds = useShallow((list: Terminal[]) => list.map(row => row.id))
   const group = selectIds(rows)
+  const guides = useSidebarForkGuides(group)
   const reorder = useCallback((ids: string[]) => onReorder(scope, ids), [scope, onReorder])
   const [drop, setDrop] = useState<SessionDrop | null>(null)
   return rows.map((terminal, index) => (
-    <TerminalRow key={terminal.id} terminal={terminal} index={index} group={group}
+    <TerminalRow key={terminal.id} terminal={terminal} index={index} group={group} guide={guides[index]}
       dropPosition={drop?.id === terminal.id ? drop.position : undefined} setDrop={setDrop}
       workspaceExpanded={workspaceExpanded} focused={terminal.id === activeTerminalId}
       inSplit={splitTerminalIds.has(terminal.id)} onReorder={reorder} onSelect={onSelect} />

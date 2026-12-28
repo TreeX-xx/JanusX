@@ -1,26 +1,33 @@
 // weave:workbench-browser-tabs — shared native layout with optional browser chrome.
 import { Button, ScrollArea } from '@janusx/ui'
+import { createPortal } from 'react-dom'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ButtonHTMLAttributes } from 'react'
 import {
   ArrowLeft,
   ArrowRight,
   ArrowUpRight,
+  BookMarked,
   CircleAlert,
   ExternalLink,
   Globe,
   Loader2,
+  Maximize,
+  Minimize,
   PanelRightOpen,
   FilePenLine,
   Plus,
   RotateCw,
+  Star,
   X,
 } from 'lucide-react'
 import { useBrowserStore } from '@/stores/browser'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { useAppStore } from '@/stores/app'
 import { useBrowserOcclusionStore } from '@/stores/browser-occlusion'
+import { useBrowserOcclusion } from '@/hooks/useBrowserOcclusion'
 import { useIslandStore } from '@/stores/island'
 import { useI18n } from '@/i18n/useI18n'
+import { localExecutionPlatform } from '@/lib/execution-capabilities'
 import { HoldToConfirm } from '@/components/ui/HoldToConfirm'
 import { ThemedTooltip } from '@/components/ui/ThemedTooltip'
 import { isBrowserStartPageUrl } from '../../../../shared/browser-url'
@@ -38,6 +45,8 @@ import {
 } from '@/services/browser'
 import styles from './BrowserSurface.module.css'
 import { ElementPickerControl } from './ElementPickerControl'
+import { useBrowserBookmarks } from './useBrowserBookmarks'
+import { BookmarkShortcuts, BrowserBookmarks } from './BrowserBookmarks'
 
 const ZERO_BOUNDS = { x: 0, y: 0, width: 0, height: 0 }
 
@@ -69,7 +78,6 @@ export function BrowserSurface({ surfaceId, carrier, visible, onRequestPopOut, o
   const surface = useBrowserStore((s) => s.surfaces[surfaceId])
   /*-- tab 拖拽期间隐藏原生视图：WebContentsView 盖在 DOM 之上会吞掉 dragover，落点区只有先让位才能命中 --*/
   const tabDragInFlight = useWorkspaceStore((s) => s.tabDragInFlight)
-  const dialogOpen = useBrowserOcclusionStore(s => s.count > 0 || s.workspaceCount > 0)
   const workbenchCovered = useAppStore((s) => s.activeWorkbench !== null)
   const islandCovered = useIslandStore(s => s.stage !== 'collapsed')
   const [missing, setMissing] = useState(false)
@@ -80,14 +88,67 @@ export function BrowserSurface({ surfaceId, carrier, visible, onRequestPopOut, o
   const addressRef = useRef<HTMLInputElement>(null)
   const addressTabRef = useRef<string | undefined>(undefined)
   const frameRef = useRef(0)
+  const userBrowser = showChrome && !serviceUrl
+  const mac = localExecutionPlatform() === 'darwin'
+  const project = useWorkspaceStore(s => s.workspaces.find(item => item.id === s.activeWorkspaceId))
+  const [expanded, setExpanded] = useState(false)
+  const fullscreen = expanded && visible && !missing && !workbenchCovered && !islandCovered
+  const [host] = useState(() => document.createElement('div'))
+  const slot = useRef<HTMLDivElement>(null)
+  const shell = useRef<HTMLDivElement>(null)
+  const dialogOpen = useBrowserOcclusionStore(s => s.count > 0 || (!fullscreen && s.workspaceCount > 0))
+  // Cover sibling native views without changing either split tree or the selected tab.
+  useBrowserOcclusion(fullscreen, 'workspace')
+  useLayoutEffect(() => {
+    if (!fullscreen) setExpanded(false)
+    if (!slot.current) return host.remove()
+    const root = document.getElementById('root')
+    const previous = root?.inert
+    const focused = document.activeElement
+    host.className = fullscreen ? styles.fullscreen : styles.mount
+    const parent = fullscreen ? document.body : slot.current
+    parent.appendChild(host)
+    if (fullscreen && root) root.inert = true
+    if (focused instanceof HTMLElement && host.contains(focused)) focused.focus({ preventScroll: true })
+    return () => {
+      if (fullscreen && root) root.inert = !!previous
+    }
+  }, [fullscreen, host, missing])
+  useLayoutEffect(() => () => host.remove(), [host])
 
   const activeTab = useMemo(
     () => surface?.tabs.find((tab) => tab.tabId === surface.activeTabId) ?? null,
     [surface],
   )
   const showStartPage = showChrome && !serviceUrl && (!activeTab || isBrowserStartPageUrl(activeTab.url))
+  const bookmarks = useBrowserBookmarks(surfaceId, userBrowser, visible, activeTab, carrier === 'window' ? surface?.bookmarkProject : project)
+  const { star, panel } = bookmarks
+  useBrowserOcclusion(visible && !!bookmarks.panel)
   const effectiveVisible = visible && !tabDragInFlight && !dialogOpen && !showStartPage
     && !(carrier === 'pane' && (workbenchCovered || islandCovered)) && !activeTab?.loadError
+
+  useEffect(() => {
+    if (!userBrowser || !visible || panel || dialogOpen) return
+    const escape = () => {
+      if (!shell.current?.querySelector('[data-element-picking]')) setExpanded(false)
+    }
+    const keyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing || event.repeat || event.shiftKey || event.altKey) return
+      if (fullscreen && event.key === 'Escape' && !event.ctrlKey && !event.metaKey) escape()
+      if (event.key.toLowerCase() === 'd' && (mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey)
+        && (fullscreen || carrier === 'window' || shell.current?.contains(event.target as Node))) {
+        event.preventDefault()
+        star()
+      }
+    }
+    window.addEventListener('keydown', keyDown)
+    const off = window.electron.browser.onShortcut(event => {
+      if (event.surfaceId !== surfaceId || event.tabId !== activeTab?.tabId) return
+      if (event.action === 'bookmark') star()
+      else if (fullscreen) escape()
+    })
+    return () => { off(); window.removeEventListener('keydown', keyDown) }
+  }, [userBrowser, visible, star, panel, dialogOpen, surfaceId, activeTab?.tabId, fullscreen, carrier, mac])
 
   /*-- 挂载时拉取一次最新状态：独立窗口首载、工作区切换回挂都靠它对齐 --*/
   useEffect(() => {
@@ -176,9 +237,9 @@ export function BrowserSurface({ surfaceId, carrier, visible, onRequestPopOut, o
 
   const isEmpty = !surface || surface.tabs.length === 0
 
-  return (
-    <div className={styles.shell} data-carrier={carrier} data-browser-surface={surfaceId}>
-      {showChrome && <div className={styles.header}>
+  return <div ref={slot} className={styles.mount}>{createPortal(
+    <div ref={shell} className={styles.shell} data-carrier={carrier} data-browser-surface={surfaceId} data-browser-fullscreen={fullscreen}>
+      {showChrome && <div className={styles.header} {...(bookmarks.panel ? { inert: '' } : {})}>
         <div className={styles.tabRow}>
           <ScrollArea axis="x" scrollbar="hidden" className={styles.tabs} role="tablist" aria-label={t('common:browser.tabsAria')}>
             {surface?.tabs.map((tab) => {
@@ -202,6 +263,17 @@ export function BrowserSurface({ surfaceId, carrier, visible, onRequestPopOut, o
           </ScrollArea>
           {!serviceUrl && <BrowserAction label={t('common:browser.openNewTab')}
             onClick={() => void openBrowserTab(surfaceId)}><Plus size={15} aria-hidden="true" /></BrowserAction>}
+          {userBrowser && <div className={styles.actions}>
+            <BrowserAction label={t('browser.bookmarks')} onClick={() => bookmarks.show()}><BookMarked size={15} /></BrowserAction>
+            {carrier === 'pane' && <BrowserAction label={t(fullscreen ? 'browser.exitFullscreen' : 'browser.enterFullscreen')}
+              onClick={() => setExpanded(!fullscreen)}>
+              {fullscreen ? <Minimize size={15} /> : <Maximize size={15} />}
+            </BrowserAction>}
+            {carrier === 'pane' && onRequestPopOut && <BrowserAction label={t('common:browser.popOut')}
+              onClick={onRequestPopOut}><ExternalLink size={14} aria-hidden="true" /></BrowserAction>}
+            {carrier === 'window' && onRequestEmbed && <BrowserAction label={t('common:browser.embedToMain')}
+              onClick={onRequestEmbed}><PanelRightOpen size={14} aria-hidden="true" /></BrowserAction>}
+          </div>}
         </div>
 
         <div className={styles.toolbar}>
@@ -233,6 +305,9 @@ export function BrowserSurface({ surfaceId, carrier, visible, onRequestPopOut, o
                   event.currentTarget.blur()
                 }
               }} />
+            {userBrowser && !showStartPage && <BrowserAction label={t(bookmarks.saved ? 'browser.bookmarkEdit' : 'browser.bookmarkAdd')}
+              disabled={!bookmarks.canStar} aria-keyshortcuts={mac ? 'Meta+D' : 'Control+D'}
+              onClick={bookmarks.star}><Star size={14} fill={bookmarks.saved ? 'currentColor' : 'none'} /></BrowserAction>}
             {!serviceUrl && <BrowserAction type="submit" label={t('common:browser.openAddress')}
               disabled={!addressDraft.trim()}><ArrowRight size={14} aria-hidden="true" /></BrowserAction>}
           </form>
@@ -245,14 +320,10 @@ export function BrowserSurface({ surfaceId, carrier, visible, onRequestPopOut, o
             pickUnavailable={!effectiveVisible} disabled={!visible || tabDragInFlight || !!activeTab.loadError || surface?.agentControlled} />}
           {!serviceUrl && surface?.agentControlled && <span className={styles.agentStatus}
             role="status" aria-label={t('common:browser.agentActive')} title={t('common:browser.agentActive')}>Agent</span>}
-          {carrier === 'pane' && onRequestPopOut && <BrowserAction label={t('common:browser.popOut')}
-            onClick={onRequestPopOut}><ExternalLink size={14} aria-hidden="true" /></BrowserAction>}
-          {carrier === 'window' && onRequestEmbed && <BrowserAction label={t('common:browser.embedToMain')}
-            onClick={onRequestEmbed}><PanelRightOpen size={14} aria-hidden="true" /></BrowserAction>}
         </div>
       </div>}
 
-      <div ref={bodyRef} className={styles.body}>
+      <div ref={bodyRef} className={styles.body} {...(bookmarks.panel ? { inert: '' } : {})}>
         {/*-- 冻结帧只补"本该显示网页"的空场：起始页 / 无 tab / 加载失败各有自己的 DOM，不盖 --*/}
         {!effectiveVisible && frozenFrame && !showStartPage && !isEmpty && !activeTab?.loadError && (
           <img className={styles.frozen} src={frozenFrame} alt="" data-browser-frozen="true" />
@@ -260,10 +331,11 @@ export function BrowserSurface({ surfaceId, carrier, visible, onRequestPopOut, o
         {showStartPage && <ScrollArea className={styles.empty} data-browser-start-page="true">
           <Globe size={32} strokeWidth={1.2} className={styles.emptyIcon} aria-hidden="true" />
           <h2>{t('common:browser.startTitle')}</h2>
-          <p>{t('common:browser.startHint')}</p>
+          {!bookmarks.links.length && <p>{t('common:browser.startHint')}</p>}
           <button type="button" className={styles.primaryAction} onClick={() => { addressRef.current?.focus(); addressRef.current?.select() }}>
             {t('common:browser.enterAddress')}<ArrowUpRight size={14} aria-hidden="true" />
           </button>
+          <BookmarkShortcuts controls={bookmarks} />
         </ScrollArea>}
         {isEmpty && !showStartPage && <ScrollArea className={styles.empty}>
           <Globe size={28} strokeWidth={1.2} className={styles.emptyIcon} aria-hidden="true" />
@@ -282,6 +354,7 @@ export function BrowserSurface({ surfaceId, carrier, visible, onRequestPopOut, o
           </button>
         </ScrollArea>}
       </div>
-    </div>
-  )
+      {bookmarks.panel && visible && <BrowserBookmarks controls={bookmarks} />}
+    </div>, host,
+  )}</div>
 }

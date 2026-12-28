@@ -252,7 +252,11 @@ async function bootstrapApp(): Promise<void> {
     disposeWatchers: () => disposeWorkspaceWatchers(),
     destroyToast: () => desktopToastWindow.destroy(),
     closeEditors: () => editorWindows.closeAll(),
-    destroyBrowserSurfaces: () => browserSurfaces.destroyAll(),
+    destroyBrowserSurfaces: async () => {
+      browserSurfaces.destroyAll()
+      const { htmlPreviewServer } = await import('./preview/html-preview-server')
+      await htmlPreviewServer.dispose()
+    },
   })
 
   function createWindow(): void {

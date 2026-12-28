@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Terminal } from '../../src/renderer/src/types'
-import { promptLabel, sidebarSessionLabel } from '../../src/renderer/src/lib/sidebar-session'
+import { promptLabel, sidebarForkGuides, sidebarSessionLabel } from '../../src/renderer/src/lib/sidebar-session'
 import { getTerminalStatusVisual, summarizeTerminalActivity, terminalStatusRingClass } from '../../src/renderer/src/lib/terminal-sidebar-visual'
 import { DEFAULT_APP_THEME } from '../../src/shared/ipc/theme'
 import { defineTheme, getThemeDefinition, removeTheme } from '../../src/shared/theme/registry'
@@ -19,6 +19,18 @@ function terminal(id: string, status: Terminal['status']): Terminal {
 }
 
 describe('terminal sidebar visuals', () => {
+  it('connects a resumed parent only when its original node, thread and directory match', () => {
+    const source = { id: 'resumed', forkNodeId: 'root', cwd: 'C:/Search', providerSessionId: 'thread' }
+    const fork = { parentId: 'root', parentThreadId: 'thread', parentCwd: 'c:/search/', parentLabel: 'Search',
+      name: 'Index', rootId: 'root', point: 'reply' as const, createdAt: '2026-12-26' }
+    const child = { id: 'child', cwd: source.cwd, fork }
+    expect(sidebarForkGuides([source, child])).toEqual([[], ['end']])
+    for (const changed of [{ forkNodeId: 'other' }, { providerSessionId: 'other' }, { cwd: 'C:/Other' }]) {
+      expect(sidebarForkGuides([{ ...source, ...changed }, child])).toEqual([[], []])
+    }
+    expect(sidebarForkGuides([child, source, undefined, child])).toEqual([[], [], [], []])
+  })
+
   it('prefers a named terminal, then a native title, then a local hint and finally the preset', () => {
     const base = { name: 'codex', preset: 'codex' as const }
     const session = { firstPrompt: '分析一个问题：\n请帮我看一下登录回调失败，先不改代码。', title: '授权窗口' }

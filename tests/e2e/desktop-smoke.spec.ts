@@ -1403,7 +1403,7 @@ test('Browser start page stays visible in an independent window', async () => {
   let application: ElectronApplication | undefined
   try {
     application = await electron.launch({
-      args: [resolve('out/main/index.js'), `--user-data-dir=${join(root, 'user-data')}`],
+      args: [resolve(process.env.JANUSX_E2E_ENTRY || 'out/main/index.js'), `--user-data-dir=${join(root, 'user-data')}`],
       env: createDesktopTestEnv(root),
     })
     const page = await application.firstWindow()
@@ -1427,6 +1427,31 @@ test('Browser start page stays visible in an independent window', async () => {
     await standalone.getByRole('button', { name: 'Enter a URL', exact: true }).click()
     await expect(standalone.getByRole('textbox', { name: 'Address bar', exact: true })).toBeFocused()
     await standalone.screenshot({ path: test.info().outputPath('browser-standalone-start.png') })
+    await standalone.getByRole('button', { name: 'Embed into main window' }).click()
+    await expect(page.locator('[data-browser-start-page]')).toBeVisible()
+    const filePath = join(root, 'saved.html')
+    await writeFile(filePath, '<title>Saved preview</title><input value="untouched">')
+    await page.evaluate(({ filePath, workspacePath }) =>
+      window.electron.window.openEditor({ filePath, workspacePath, intent: 'read' }), { filePath, workspacePath: root })
+    const tab = page.getByRole('tab', { name: 'Saved preview', exact: true })
+    await expect(tab).toBeVisible()
+    const preview = () => application!.evaluate(({ webContents }) =>
+      webContents.getAllWebContents().find(contents => contents.getTitle() === 'Saved preview')?.getURL())
+    const initialUrl = await preview()
+    await page.getByRole('button', { name: 'Bookmark this page' }).click()
+    await expect(page.getByRole('textbox', { name: 'HTML file' })).toHaveValue(filePath)
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(page.getByRole('dialog', { name: 'Bookmarks' })).toHaveCount(0)
+    await tab.locator('..').getByRole('button', { name: /Close tab/ }).click({ delay: 1100 })
+    await expect.poll(preview).toBeUndefined()
+    const [popup] = await Promise.all([
+      application.waitForEvent('window'),
+      page.getByRole('button', { name: 'Pop out to standalone window' }).click(),
+    ])
+    await popup.locator('[data-browser-start-page]').getByRole('button', { name: /Saved preview/ }).click()
+    await expect(popup.getByRole('tab', { name: 'Saved preview' })).toBeVisible()
+    await expect.poll(preview).not.toBe(initialUrl)
+    await expect(popup.getByRole('button', { name: 'Edit bookmark' })).toBeVisible()
   } finally {
     await closeApplication(application)
     await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
@@ -1445,7 +1470,7 @@ test('Browser load failure, retry, dialogs and close release native browser view
       return
     }
     response.writeHead(200, { 'Content-Type': 'text/html' })
-    response.end('<!doctype html><title>Browser fixture</title><h1>Workspace browser</h1>')
+    response.end('<!doctype html><title>Browser fixture</title><h1>Workspace browser</h1><input>')
   })
   try {
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
@@ -1519,6 +1544,33 @@ test('Browser load failure, retry, dialogs and close release native browser view
     await expect.poll(() => application!.evaluate(({ webContents }) =>
       webContents.getAllWebContents().some((contents) => contents.getTitle() === 'Browser fixture'),
     )).toBe(true)
+
+    const original = await nativeViews()
+    const guest = await application.evaluate(({ webContents }) =>
+      webContents.getAllWebContents().find(contents => contents.getTitle() === 'Browser fixture')!.id)
+    await application.evaluate(({ webContents }, id) =>
+      webContents.fromId(id)!.executeJavaScript('document.querySelector("input").value = "unsent draft"'), guest)
+    await page.getByRole('button', { name: 'Expand browser' }).click()
+    await expect.poll(async () => (await nativeViews())[0]?.bounds.width ?? 0).toBeGreaterThan(original[0].bounds.width)
+    await application.evaluate(({ webContents }, id) => {
+      const contents = webContents.fromId(id)!
+      contents.sendInputEvent({ type: 'keyDown', keyCode: 'D', modifiers: [process.platform === 'darwin' ? 'meta' : 'control'] })
+      contents.sendInputEvent({ type: 'keyUp', keyCode: 'D' })
+    }, guest)
+    const bookmarks = page.getByRole('dialog', { name: 'Bookmarks' })
+    await expect(bookmarks).toBeVisible()
+    await expect.poll(nativeViews).toHaveLength(0)
+    await bookmarks.getByRole('button', { name: 'Save' }).click()
+    await expect.poll(nativeViews).toHaveLength(1)
+    await application.evaluate(({ webContents }, id) => {
+      const contents = webContents.fromId(id)!
+      contents.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' })
+      contents.sendInputEvent({ type: 'keyUp', keyCode: 'Escape' })
+    }, guest)
+    await expect.poll(nativeViews).toEqual(original)
+    expect(await application.evaluate(({ webContents }, id) =>
+      webContents.fromId(id)!.executeJavaScript('document.querySelector("input").value'), guest)).toBe('unsent draft')
+    await expect(page.getByRole('button', { name: 'Edit bookmark' })).toBeVisible()
 
     // Blank tabs must detach the native page, then restore it on activation.
     await page.getByRole('button', { name: 'New tab', exact: true }).click()

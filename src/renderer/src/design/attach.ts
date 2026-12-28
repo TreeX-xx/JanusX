@@ -20,7 +20,7 @@ function pasteDesignContext(id: string, json: string, shell: boolean) {
 }
 
 export async function attachDesign(scope: DesignScope, terminal: Terminal | undefined, source: string, title: string, lease: string, element?: DesignElement, worker?: SuperAgentDesignTarget,
-  edit?: { request: string; mode: 'send' | 'draft'; valid: () => boolean }) {
+  edit?: { request: string; mode: 'send' | 'draft'; valid: () => boolean }, note?: string) {
   const { workspaceId, worktree } = scope
   const api = window.electron.design!
   const independent = isStandalone(source), routePreview = isProjectPage(source)
@@ -32,7 +32,7 @@ export async function attachDesign(scope: DesignScope, terminal: Terminal | unde
   }
   const file = independent ? standaloneEntry : isHtmlDesign(source) ? htmlDocumentSource(await currentRoute()) : source
   const path = independent ? await api.independentFile(source) : routePreview ? (await currentRoute()).href : worktree.replace(/[\\/]$/, '') + '/' + file
-  const quote = element && JSON.stringify({ tag: element.tag, label: element.label, selector: element.selector })
+  const quote = element && JSON.stringify({ tag: element.tag, label: element.label, selector: element.selector, note })
   const context = JSON.stringify(path) + (quote ? ' ' + quote : '')
   const kind = element ? 'element' : routePreview ? 'page' : 'file'
   const name = element ? element.label || element.tag : routePreview ? title : file.split('/').pop()!

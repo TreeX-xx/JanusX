@@ -119,6 +119,11 @@ export function registerSuperAgentHandlers(options: SuperAgentHandlerOptions, in
     }
     if (current instanceof DesktopSuperAgentService) {
       current.workerCatalog = modelCatalog
+      current.advice.attach(id => service === current && available(id) && !removal?.admission.signal.aborted,
+        workspaceId => publish(SUPERAGENT_CHANNELS.adviceChanged, { workspaceId }))
+      current.workspaceDirectory ??= directory
+      current.groups.subscribe(() => publish(SUPERAGENT_CHANNELS.workGroupsChanged, {}))
+      current.parallel.subscribe(workspaceId => publish(SUPERAGENT_CHANNELS.parallelChanged, { workspaceId }))
       current.projectWorkflows.subscribe(workspaceId => publish(SUPERAGENT_CHANNELS.projectWorkflowsChanged, { workspaceId }))
     }
     current.store.subscribe(change => publish(SUPERAGENT_CHANNELS.changed, change))
@@ -146,6 +151,17 @@ export function registerSuperAgentHandlers(options: SuperAgentHandlerOptions, in
     }
   }
   ipcMain.handle(SUPERAGENT_CHANNELS.available, (event, workspaceId?: string) => { authorize(event); return superAgentAvailable(event.sender.id, workspaceId) })
+  const continuity = (event: IpcMainInvokeEvent) => {
+    authorize(event)
+    const current = getService()
+    if (!(current instanceof DesktopSuperAgentService)) throw new Error('Work history is unavailable')
+    return current
+  }
+  ipcMain.handle(SUPERAGENT_CHANNELS.searchHistory, (event, value) => continuity(event).history.search(value))
+  ipcMain.handle(SUPERAGENT_CHANNELS.inspectHistory, (event, value) => continuity(event).history.inspect(value, true))
+  ipcMain.handle(SUPERAGENT_CHANNELS.planHistory, (event, value) => continuity(event).groups.forHistory(value))
+  ipcMain.handle(SUPERAGENT_CHANNELS.workGroups, event => continuity(event).groups.list())
+  ipcMain.handle(SUPERAGENT_CHANNELS.controlWorkGroup, (event, value) => continuity(event).groups.control(value))
   ipcMain.handle(SUPERAGENT_CHANNELS.routeWorkspace, (event, request: unknown) => {
     authorize(event)
     if (!available()) throw new Error('SuperAgent is unavailable')
@@ -161,9 +177,17 @@ export function registerSuperAgentHandlers(options: SuperAgentHandlerOptions, in
     if (value && typeof value === 'object' && 'weave' in value && value.weave === true && !options.weaveEnabled?.()) {
       throw new Error('Enable the Weave plugin first.')
     }
-    return store.updatePolicy(value)
+    return store.updatePolicy(value).then(policy => {
+      if (service instanceof DesktopSuperAgentService) service.advice.configure(policy.proactive === true)
+      return policy
+    })
   }
   const modelCatalog = new WorkerModelCatalog()
+  ipcMain.handle(SUPERAGENT_CHANNELS.codexModels, async event => {
+    authorize(event)
+    if (!available()) throw new Error('SuperAgent is unavailable')
+    return (await import('../janus/superagent/codex-engine')).codexModels()
+  })
   ipcMain.handle(SUPERAGENT_CHANNELS.workerModels, async (event, backend: unknown) => { authorize(event); return modelCatalog.get(backend) })
   const executionSettings = (value: unknown) => {
     if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid Worker identity')
@@ -233,6 +257,10 @@ export function registerSuperAgentHandlers(options: SuperAgentHandlerOptions, in
     if (!(current instanceof DesktopSuperAgentService) || !await options.resolveWorkspaceRoot(workspaceId)) throw new Error('Project workflows are unavailable for this workspace')
     return current
   }
+  ipcMain.handle(SUPERAGENT_CHANNELS.advice, async (event, scope) => (await projectService(event, scope)).advice.list(scope))
+  ipcMain.handle(SUPERAGENT_CHANNELS.parallel, async (event, scope) => (await projectService(event, scope)).parallel.list(scope))
+  ipcMain.handle(SUPERAGENT_CHANNELS.controlParallel, async (event, value) =>
+    (await projectService(event, value?.workspaceId)).parallel.control(value))
   ipcMain.handle(SUPERAGENT_CHANNELS.projectWorkflows, async (event, workspaceId) => (await projectService(event, workspaceId)).projectWorkflows.list(workspaceId))
   ipcMain.handle(SUPERAGENT_CHANNELS.projectWorkflow, async (event, workspaceId, id, version) => (await projectService(event, workspaceId)).projectWorkflows.read(workspaceId, id, version))
   ipcMain.handle(SUPERAGENT_CHANNELS.saveProjectWorkflow, async (event, value) => (await projectService(event, value?.workspaceId)).editProjectWorkflow('save', value))
@@ -264,7 +292,7 @@ export function registerSuperAgentHandlers(options: SuperAgentHandlerOptions, in
       if (method === 'superagent.settings.read') {
         const [policy, codex, claude, idle, ledger] = await Promise.all([defaults().policy(), defaults().get('codex'), defaults().get('claude'),
           defaults().getIdleMinutes(), getService(workspace).scheduler?.ledger.snapshot()])
-        return { ...policy, weave: policy.weave ?? false, profiles: { codex: { ...codex }, claude: { ...claude } }, idle, capacity: ledger?.maxConcurrentWorkers ?? null }
+        return { ...policy, weave: policy.weave ?? false, proactive: policy.proactive ?? false, profiles: { codex: { ...codex }, claude: { ...claude } }, idle, capacity: ledger?.maxConcurrentWorkers ?? null }
       }
       if (method === 'superagent.settings.save') return { ...await updatePolicy(value.input) }
       if (method === 'superagent.settings.model') return { ...await configureDefaults().update(value.input) }

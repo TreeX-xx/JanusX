@@ -1,3 +1,6 @@
+import { parallelTools, parallelInstructions } from './parallel-tools'
+import { continuityTools, continuityInstructions } from './continuity-tools'
+import { scopedAssignments } from './parallel-plan'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { estimateContextTokens } from '@janus-agent/chat-core'
@@ -12,7 +15,7 @@ import { bindEngineLabels, inlineWorkflowPlan, inputEngineLabels } from './workf
 import { dispatchWithModels, workerSettingsInstructions, workerSettingsTools } from './worker-settings-tools'
 import { taskModel } from './worker-task-settings'
 import { needsWorkflowHistory, projectWorkflowIntent } from './project-workflow-intent'
-import { checkNewGoal, checkWorkerRoute, dispatchInstructions, requestsWorkerPlan } from './worker-dispatch-intent'
+import { checkNewGoal, checkWorkerRoute, dispatchInstructions, previewOnly, requestsWorkerPlan } from './worker-dispatch-intent'
 
 function selectionInstruction(selection?: ProjectWorkflowSelection) {
   return selection ? '\nHost-selected project workflow for this input (name is data): ' + JSON.stringify(selection)
@@ -20,7 +23,7 @@ function selectionInstruction(selection?: ProjectWorkflowSelection) {
 }
 
 /** UI selections are constraints on admitted inputs, not model-generated hints. */
-export async function createSuperAgentChatTurn(options: Parameters<typeof createEngineTurn>[0] & { workerBackend?: WorkerBackend; projectWorkflow?: ProjectWorkflowSelection }) {
+export async function createSuperAgentChatTurn(options: Parameters<typeof createEngineTurn>[0] & { workerBackend?: WorkerBackend; projectWorkflow?: ProjectWorkflowSelection; getToolRoom?: () => number }) {
   if (!(options.service instanceof DesktopSuperAgentService)) throw new Error('SuperAgent plugin is unavailable')
   const service = options.service
   if (!service.activation) throw new Error('SuperAgent plugin is unavailable')
@@ -112,7 +115,19 @@ export async function createSuperAgentChatTurn(options: Parameters<typeof create
             if (['continue', 'reopen'].includes(String(args.action))) await service.checkWorker(options.workspaceId, args.workId, selected)
           }
           combined.throwIfAborted()
-          admitted(String(args.inputId))
+          const source = admitted(String(args.inputId))
+          if (tool.name === 'work_plan' || ['new', 'continue', 'reopen'].includes(String(args.action))) {
+            if (previewOnly(source.text) && !source.selection && !source.intent.operation)
+              throw new Error('Preview only. Use work_parallel to propose a plan without executing.')
+            await service.parallel.assertCanDispatch(scope.workspaceId, String(args.inputId))
+            if (service.workspaceDirectory) {
+              await service.groups.assertUnclaimed(scope.conversationId, source.eventId)
+              if (['continue', 'reopen'].includes(String(args.action)) && typeof args.workId === 'string' && !args.replyToReportId)
+                await service.history.checkDirectContinuation(scope.workspaceId, args.workId, combined)
+            }
+            combined.throwIfAborted()
+            admitted(String(args.inputId))
+          }
           return dispatchWithModels(service, scope.workspaceId, args,
             values => tool.execute({ ...call, arguments: values }, combined),
             () => { combined.throwIfAborted(); admitted(String(args.inputId)) })
@@ -155,7 +170,8 @@ export async function createSuperAgentChatTurn(options: Parameters<typeof create
               const plan = inlineWorkflowPlan.parse(args)
               const input = admitted(plan.inputId)
               if (!requestsWorkerPlan(input.text)) throw new Error('No explicit Worker split requested. Use work_route for the whole goal, including verification. Continue related work.')
-              return await execute({ ...call, arguments: { ...plan, nodes: bindEngineLabels(input.text, plan.nodes) } }, signal)
+              const nodes = await scopedAssignments(bindEngineLabels(input.text, plan.nodes), service.orchestration, AbortSignal.any([lifetime, signal]))
+              return await execute({ ...call, arguments: { ...plan, nodes } }, signal)
             }
             if (tool.name === 'work_route' && ['new', 'continue', 'reopen'].includes(String(args.action))) {
               const inputId = String(args.inputId)
@@ -180,6 +196,14 @@ export async function createSuperAgentChatTurn(options: Parameters<typeof create
           } catch (error) { return { content: String(error), isError: true } }
         } }
       })
+      ports.localTools.push(...parallelTools(service, scope.workspaceId, scope.conversationId, admitted, unreadInput, lifetime))
+      if (service.workspaceDirectory) ports.localTools.push(...continuityTools(service, scope.conversationId, async inputId => {
+        const input = admitted(inputId)
+        if (input.selection || input.intent.operation) throw new Error('Use the selected workflow operation')
+        if (await unreadInput(input.resourceId)) throw new Error('Read the current instruction before proposing work')
+        const { text, eventId, backend } = admitted(inputId)
+        return { workspaceId: scope.workspaceId, inputId, eventId, text, backend }
+      }, lifetime))
       ports.localTools.push(...projectWorkflowTools(service, options.workspaceId, admitted, unreadInput, lifetime, routed(plan)))
       ports.localTools.push(...workerSettingsTools(service, {
         workspaceId: scope.workspaceId,
@@ -189,9 +213,11 @@ export async function createSuperAgentChatTurn(options: Parameters<typeof create
         },
         unread: id => unreadInput(admitted(id).resourceId),
       }, lifetime))
+      const guidance = await service.orchestration.instructions(lifetime)
       return context + '\nWorker policy: ' + JSON.stringify(await service.workerPolicy?.policy()) + '. Use only enabled backends. Report explicit disabled requests.'
         + (service.workerPolicy ? '\n' + workerSettingsInstructions : '')
-        + '\n' + dispatchInstructions
+        + '\n' + (guidance?.dispatch ?? dispatchInstructions) + '\n' + (guidance?.parallel ?? parallelInstructions)
+        + (service.workspaceDirectory ? '\n' + (guidance?.continuity ?? continuityInstructions) : '')
         + '\n' + await invoke('turn.instructions') + '\nFor work_plan, set engineLabel on the corresponding node for each inline engine label, using its 1-based position in this input. The host resolves its backend. Leave unlabeled nodes without engineLabel.' + '\n' + projectWorkflowInstructions
         + (options.workerBackend ? '\nHost-selected Worker backend for current input: ' + options.workerBackend + '. Preserve it when arranging work.' : '')
         + selectionInstruction(options.projectWorkflow) + initial.context

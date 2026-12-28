@@ -69,7 +69,7 @@ export class StandaloneLibrary {
     } finally { await rm(temp, { force: true }) }
     return entry
   }
-  async create(parent: string, title: string) {
+  async create(parent: string, title: string, starter?: string) {
     const name = title.trim()
     if (!name || name.length > 100) throw new Error('Invalid design name')
     const root = await realpath(parent)
@@ -78,7 +78,9 @@ export class StandaloneLibrary {
     const written: string[] = []
     try {
       await mkdir(join(folder,'assets'))
-      for (const [file, content] of Object.entries(template(id, name))) {
+      const files = template(id, name)
+      if (starter) files[standaloneEntry] = starter
+      for (const [file, content] of Object.entries(files)) {
         const path = join(folder, file)
         await writeFile(path, content, { flag: 'wx' })
         written.push(path)

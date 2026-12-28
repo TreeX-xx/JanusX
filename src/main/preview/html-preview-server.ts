@@ -1,12 +1,14 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { randomBytes } from 'node:crypto'
 import { readFile, realpath, stat } from 'node:fs/promises'
-import { dirname, extname, isAbsolute, relative, resolve, sep, posix } from 'node:path'
-import type { FilePreviewLease, HtmlPreviewRequest, HtmlPreviewLease } from '../../shared/ipc/workspace'
+import { basename, dirname, extname, isAbsolute, relative, resolve, sep, posix } from 'node:path'
+import type { FilePreviewLease, HtmlPreviewRequest, HtmlPreviewLease, VideoConversionResult } from '../../shared/ipc/workspace'
 import { resolveRuntimeResource, runtimeRequest } from '../workspace/runtime'
 import type { ExternalWorkspaceRuntime } from '../../shared/workspace-runtime'
 import { MAX_HTML_PREVIEW_BYTES as MAX_BYTES } from '../../shared/editor'
-import { openLocalWebm, openWebm, serveWebm, type WebmSource } from './webm'
+import { isVideoExtension, VIDEO_MIME } from '../../shared/video'
+import { openLocalVideo, openVideo, serveVideo, type VideoSource } from './video'
+import { convertForPlayback } from './video-conversion'
 
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8', '.htm': 'text/html; charset=utf-8',
@@ -14,7 +16,7 @@ const MIME: Record<string, string> = {
   '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
   '.gif': 'image/gif', '.webp': 'image/webp', '.avif': 'image/avif', '.ico': 'image/x-icon', '.bmp': 'image/bmp',
   '.woff': 'font/woff', '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.otf': 'font/otf',
-  '.mp4': 'video/mp4', '.webm': 'video/webm', '.mp3': 'audio/mpeg', '.wav': 'audio/wav',
+  ...VIDEO_MIME, '.mp3': 'audio/mpeg', '.wav': 'audio/wav',
   '.wasm': 'application/wasm', '.txt': 'text/plain; charset=utf-8', '.xml': 'application/xml', '.map': 'application/json',
 }
 
@@ -24,11 +26,37 @@ export type LocalModuleReader = (root: string, parts: string[], observe: (file: 
 const CHAT_HTML_LIMIT = 5 * 1024 * 1024
 
 interface Entry { conversation?: boolean; modules?: LocalModuleReader; owner: number; root: string; document: string; content?: string; onRead?: (file: string) => void; runtime?: ExternalWorkspaceRuntime }
-interface VideoEntry { owner: number; video: WebmSource; controller: AbortController }
+interface VideoEntry {
+  owner: number
+  video: VideoSource
+  controller: AbortController
+  conversion?: ReturnType<typeof convertForPlayback>
+}
 
 function isInside(root: string, file: string): boolean {
   const path = relative(root, file)
   return path !== '..' && !path.startsWith(`..${sep}`) && !isAbsolute(path)
+}
+
+// Local files have already gone through realpath. Ask the runtime to resolve a
+// remote sibling before allowing it, including aliases into nested directories.
+async function isSiblingPage(entry: Entry, file: string) {
+  if (entry.runtime) {
+    const resolved = await runtimeRequest<{ root: string; path: string }>(entry.runtime, 'scope.resolve', { root: entry.root, path: file })
+    return posix.dirname(resolved.path) === resolved.root && !posix.basename(resolved.path).startsWith('.') && /\.html?$/i.test(resolved.path)
+  }
+  return dirname(file) === entry.root && !basename(file).startsWith('.') && /\.html?$/i.test(file)
+}
+
+// A sandboxed iframe fires "load" even on HTTP errors. Report only the status
+// to its wrapper, never the requested path or the underlying filesystem error.
+function navigationError(response: ServerResponse, status: number) {
+  response.writeHead(status, {
+    'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store',
+    'Content-Security-Policy': "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'",
+    'X-Content-Type-Options': 'nosniff',
+  })
+  response.end(`<!doctype html>HTTP ${status}<script>parent.postMessage({previewError:${status}}, '*')</script>`)
 }
 
 export class PreviewServiceUnavailable extends Error {}
@@ -40,6 +68,7 @@ export class OutsidePreviewWorkspace extends Error {
 /** A lease authorizes one HTML resource root or one video, never both. */
 export class HtmlPreviewServer {
   private entries = new Map<string, Entry | VideoEntry>()
+  private closing = new Set<Promise<void>>()
   private server: Server | null = null
   private starting: Promise<string> | null = null
   private origin = ''
@@ -73,14 +102,25 @@ export class HtmlPreviewServer {
 
   async openVideo(owner: number, path: string): Promise<FilePreviewLease> {
     const origin = await this.start()
-    const video = await openWebm(path)
+    const video = await openVideo(path)
     if ([...this.entries.values()].filter(entry => entry.owner === owner).length >= 32) {
       if (!Buffer.isBuffer(video.data)) await video.data.close()
       throw new Error('Too many previews')
     }
     const id = randomBytes(24).toString('hex')
     this.entries.set(id, { owner, video, controller: new AbortController() })
-    return { id, url: `${origin}/${id}/video.webm` }
+    return { id, url: `${origin}/${id}/video${video.extension}` }
+  }
+
+  async convertVideo(owner: number, id: string): Promise<VideoConversionResult> {
+    const entry = this.entries.get(id)
+    if (!entry || entry.owner !== owner || !('video' in entry)) throw new Error('Video preview is unavailable')
+    const base = `${this.origin}/${id}`
+    const { extension } = entry.video
+    entry.conversion ??= convertForPlayback(`${base}/video${extension}`, extension, entry.controller.signal)
+    const result = await entry.conversion
+    entry.controller.signal.throwIfAborted()
+    return 'error' in result ? result : { url: `${base}/preview.mp4` }
   }
 
   /** A browser tab reads the file again on navigation and reload. */
@@ -134,6 +174,12 @@ export class HtmlPreviewServer {
     if ('video' in entry) {
       entry.controller.abort()
       if (!Buffer.isBuffer(entry.video.data)) void entry.video.data.close().catch(() => {})
+      if (entry.conversion) {
+        const cleanup = entry.conversion.then(result => 'video' in result ? result.dispose() : undefined)
+          .catch(() => {})
+        this.closing.add(cleanup)
+        void cleanup.finally(() => this.closing.delete(cleanup))
+      }
     }
   }
 
@@ -150,9 +196,16 @@ export class HtmlPreviewServer {
       server.closeAllConnections()
       await new Promise<void>(done => server.close(() => done()))
     }
+    await Promise.all(this.closing)
   }
 
   private async serve(request: IncomingMessage, response: ServerResponse): Promise<void> {
+    const iframe = request.headers['sec-fetch-dest'] === 'iframe' && request.headers['sec-fetch-mode'] === 'navigate'
+    let conversationNavigation = false
+    const fail = (status: number) => {
+      if (conversationNavigation) navigationError(response, status)
+      else response.writeHead(status).end()
+    }
     try {
       if (request.headers.host !== new URL(this.origin).host) { response.writeHead(403).end(); return }
       if (request.method !== 'GET' && request.method !== 'HEAD') { response.writeHead(405, { Allow: 'GET, HEAD' }).end(); return }
@@ -167,15 +220,25 @@ export class HtmlPreviewServer {
           response.writeHead(302, { Location: `/${referrerId}${url.pathname}${url.search}` }).end()
           return
         }
-        response.writeHead(404).end(); return
-      }
-      if ('video' in entry) {
-        if (segments.length !== 1 || segments[0] !== 'video.webm') { response.writeHead(403).end(); return }
-        await serveWebm(request, response, entry.video, entry.controller.signal)
+        if (iframe) navigationError(response, 404)
+        else response.writeHead(404).end()
         return
       }
+      if ('video' in entry) {
+        if (segments.length !== 1) return fail(403)
+        if (segments[0] === 'preview.mp4' && entry.conversion) {
+          const result = await entry.conversion
+          if ('error' in result || entry.controller.signal.aborted) return fail(404)
+          await serveVideo(request, response, result.video, entry.controller.signal)
+        } else if (segments[0] === `video${entry.video.extension}`) {
+          await serveVideo(request, response, entry.video, entry.controller.signal)
+        } else return fail(403)
+        return
+      }
+      conversationNavigation = !!entry.conversation && iframe
       const parts = segments.map(segment => decodeURIComponent(segment))
-      if (parts.some(part => part.startsWith('.') || /[\\/\0:]/.test(part))) { response.writeHead(403).end(); return }
+      if (parts.some(part => part.startsWith('.') || /[\\/\0:]/.test(part))) return fail(403)
+      if (conversationNavigation && (parts.length !== 1 || !/\.html?$/i.test(parts[0]))) return fail(403)
       if (url.pathname.endsWith('/')) parts.push('index.html')
       if (entry.modules && !entry.runtime && request.headers['sec-fetch-dest'] === 'script') {
         let body: Awaited<ReturnType<LocalModuleReader>>
@@ -187,19 +250,22 @@ export class HtmlPreviewServer {
         return
       }
       const file = entry.runtime ? posix.join(entry.root, ...parts) : await realpath(resolve(entry.root, ...parts))
-      if (!entry.runtime && !isInside(entry.root, file)) { response.writeHead(403).end(); return }
-      const mime = MIME[extname(file).toLowerCase()]
-      if (!mime) { response.writeHead(415).end(); return }
-      if (entry.conversation && file !== entry.document && !/^(?:image\/|font\/|text\/(?:css|javascript))/.test(mime)) {
-        response.writeHead(403).end(); return
+      if (!entry.runtime && !isInside(entry.root, file)) return fail(403)
+      const extension = extname(file).toLowerCase()
+      const mime = MIME[extension]
+      if (!mime) return fail(415)
+      if (entry.conversation && file !== entry.document) {
+        if (conversationNavigation) {
+          if (!await isSiblingPage(entry, file)) return fail(403)
+        } else if (!/^(?:image\/|font\/|text\/(?:css|javascript))/.test(mime)) return fail(403)
       }
       const limit = entry.conversation ? CHAT_HTML_LIMIT : MAX_BYTES
-      if (!entry.runtime && mime === 'video/webm') {
-        const video = await openLocalWebm(file)
+      if (!entry.runtime && isVideoExtension(extension)) {
+        const video = await openLocalVideo(file)
         try {
           if (video.size > MAX_BYTES) { response.writeHead(413).end(); return }
           if (this.entries.get(id) === entry) entry.onRead?.(file)
-          await serveWebm(request, response, video)
+          await serveVideo(request, response, video)
         } finally {
           await video.data.close()
         }
@@ -209,17 +275,19 @@ export class HtmlPreviewServer {
       if (entry.runtime) {
         const path = posix.relative(entry.root, file)
         const info = await runtimeRequest<{ isFile: boolean; size: number }>(entry.runtime, 'fs.stat', { root: entry.root, path })
-        if (!info.isFile || info.size > limit) { response.writeHead(413).end(); return }
+        if (!info.isFile) return fail(404)
+        if (info.size > limit) return fail(413)
         body = file === entry.document && entry.content !== undefined ? Buffer.from(entry.content) : Buffer.from((await runtimeRequest<{ base64: string }>(entry.runtime, 'fs.binary', { root: entry.root, path })).base64, 'base64')
       } else {
         const info = await stat(file)
-        if (!info.isFile() || info.size > limit) { response.writeHead(413).end(); return }
+        if (!info.isFile()) return fail(404)
+        if (info.size > limit) return fail(413)
         body = file === entry.document && entry.content !== undefined ? Buffer.from(entry.content) : await readFile(file)
       }
-      if (body.length > limit) { response.writeHead(413).end(); return }
+      if (body.length > limit) return fail(413)
       if (!entry.runtime && this.entries.get(id) === entry) entry.onRead?.(file)
-      if (mime === 'video/webm') {
-        await serveWebm(request, response, { data: body, size: body.length })
+      if (isVideoExtension(extension)) {
+        await serveVideo(request, response, { extension, data: body, size: body.length })
         return
       }
       // Restrict scripts and assets to this lease. The outer chat frame also confines navigation.
@@ -239,7 +307,7 @@ export class HtmlPreviewServer {
       })
       response.end(request.method === 'HEAD' ? undefined : body)
     } catch {
-      if (!response.headersSent) response.writeHead(404)
+      if (!response.headersSent) return fail(404)
       response.end()
     }
   }

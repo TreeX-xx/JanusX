@@ -1,5 +1,6 @@
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
+import { CODEX_ENGINE, CODEX_DEFAULT } from '../../../src/shared/superagent-engine'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('electron', () => ({ app: { getPath: () => tmpdir() } }))
@@ -15,6 +16,39 @@ beforeEach(async () => { root = await mkdtemp(join(tmpdir(), 'janus-shared-')); 
 afterEach(async () => { await rm(root, { recursive: true, force: true }) })
 
 describe('shared channels and independent Agent selections', () => {
+  it('separates SuperAgent from Janus and CLI profiles and restores follow mode across reloads', async () => {
+    const selected = { providerId: CODEX_ENGINE, modelId: CODEX_DEFAULT }
+    expect(await store.getSuperAgentDefault()).toBeNull()
+    await store.setSuperAgentDefault(selected)
+    const reloaded = new LlmConfigStore(root)
+    expect(await reloaded.getSuperAgentDefault()).toEqual(selected)
+    expect((await reloaded.get()).bindings).toMatchObject({ janus: { mode: 'unconfigured' }, codex: { mode: 'native' } })
+    await reloaded.saveProvider(provider())
+    await reloaded.setSuperAgentDefault({ providerId: 'relay', modelId: 'private-model' })
+    await expect(reloaded.removeTerminalProvider('janus', 'relay')).rejects.toThrow(/SuperAgent/)
+    expect(await new LlmConfigStore(root).getSuperAgentDefault()).toEqual({ providerId: 'relay', modelId: 'private-model' })
+    await reloaded.setSuperAgentDefault(null)
+    await reloaded.removeTerminalProvider('janus', 'relay')
+    expect(await new LlmConfigStore(root).getSuperAgentDefault()).toBeNull()
+  })
+  it('fails closed on a malformed or disabled SuperAgent selection without losing the other bindings', async () => {
+    await store.saveTerminalProvider('janus', provider('ordinary'))
+    await store.saveProvider(provider())
+    await store.setSuperAgentDefault({ providerId: 'relay', modelId: 'other' })
+    await store.saveProvider({ ...provider(), enabled: false })
+    await expect(store.getSuperAgentDefault()).rejects.toThrow(/unavailable/)
+    await expect(store.setSuperAgentDefault({ providerId: CODEX_ENGINE, modelId: 'bad model' })).rejects.toThrow(/Invalid/)
+    await expect(store.saveProvider(provider(CODEX_ENGINE))).rejects.toThrow(/Invalid/)
+    const snapshot = await store.get()
+    await writeFile(join(root, 'janusx', 'llm-config.json'), JSON.stringify({
+      ...snapshot, bindings: { ...snapshot.bindings, superagent: { providerId: CODEX_ENGINE } },
+    }))
+    const reloaded = new LlmConfigStore(root)
+    await expect(reloaded.getSuperAgentDefault()).rejects.toThrow(/Invalid/)
+    expect(await reloaded.getTerminalDefaultSettings('janus')).toMatchObject({ id: 'ordinary' })
+    await reloaded.setSuperAgentDefault(null)
+    expect(await reloaded.getSuperAgentDefault()).toBeNull()
+  })
   it('saves once without selecting any Agent, and resolves a model independently', async () => {
     await store.saveProvider(provider())
     for (const consumer of ['janus', 'claude', 'codex', 'opencode', 'pi'] as const) {

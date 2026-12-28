@@ -1,6 +1,6 @@
 import { DictationButton } from '../DictationButton'
 import { appendPickedElement, useElementPickerTarget } from '../../hooks/useElementPickerTarget'
-import { ScrollArea } from '@janusx/ui'
+import { Button, ScrollArea } from '@janusx/ui'
 import { ComputerControlActivity } from '../ComputerControlActivity'
 /**
  * @file JanusChat �?虚幻模糊风格的对话组�?
@@ -100,6 +100,7 @@ export interface ComposerFormDraft {
 interface JanusChatProps {
   automationShortcuts?: boolean
   workerShortcuts?: ReadonlyArray<{ id: string; label: string }>
+  projectScenarios?: boolean
   superAgentTranscript?: boolean
   latestReplyId?: string
   composerAction?: (draft: string) => React.ReactNode
@@ -173,17 +174,20 @@ interface JanusChatProps {
   showModelSelector?: boolean
   showPermissionSelector?: boolean
   activeModel?: ChatModelOption | null
+  modelContext?: UseJanusChatReturn['contextStatus']
   modelNotice?: string | null
   resourceController?: JanusResourceController
   toolTraces?: ChatToolTraceEntry[]
   conversationController?: UseJanusChatReturn | null
   onSelectModel?: (providerId: string, modelId: string) => void
+  onResetModel?: () => void
   /** 发送一条用户消息 */
   onSend: (text: string, context?: MessageContext) => void | Promise<void>
   /** 重写历史用户消息并从该轮重新生成 */
   onRewrite: (messageId: string, text: string) => void
   /** 停止当前流式输出 */
   onStop: () => void
+  stopLabel?: string
   /** 重试最后一条用户消�?*/
   onRetry: () => void
   /** 清空对话 */
@@ -324,6 +328,35 @@ function QuestionGate({ gate, onAnswer }: { gate: JanusPendingQuestion; onAnswer
     return gate.allowCustom && (custom[index] ?? '').trim().length > 0
   })
 
+  // weave:workbench-conversation-fork — model-authored questions never receive these controls.
+  const approval = gate.forkApproval
+  if (approval) {
+    const refs = approval.refs
+    const directory = refs && refs.directory.length > 64
+      ? refs.directory.replace(/^.+([/\\][^/\\]+[/\\][^/\\]+)$/, '…$1')
+      : refs?.directory
+    return <ScrollArea axis="layout" className="janus-question-gate janus-fork-approval" role="region" aria-label={approval.header}>
+      <div className="janus-question-gate-heading">
+        <strong>{approval.header}</strong>
+        <Button variant="ghost" size="small" onClick={() => setDeferred(!deferred)}>{t(deferred ? 'janus:topics.answerNow' : 'janus:topics.defer')}</Button>
+      </div>
+      {!deferred && <>
+        <p>{approval.question}</p>
+        {refs && <div className="janus-fork-refs">
+          <span>{t('terminal:fork.branch')}</span><code dir="ltr">{refs.source}</code><code title={refs.head}>{refs.head.slice(0, 12)}</code>
+          <span>{t('terminal:fork.destination')}</span><code dir="ltr">{refs.target}</code><code title={refs.targetHead}>{refs.targetHead.slice(0, 12)}</code>
+          <small title={refs.directory}><bdi dir="ltr" aria-label={refs.directory}>{directory}</bdi></small>
+        </div>}
+        <div className="janus-question-gate-actions">
+          <Button variant="ghost" disabled={sending} onClick={() => void deliver({ status: 'cancelled' })}>{approval.cancel}</Button>
+          <Button variant="primary" disabled={sending} onClick={() => void deliver({ status: 'answered',
+            answers: [{ header: approval.header, selected: [approval.accept] }] })}>{approval.accept}</Button>
+        </div>
+      </>}
+      {answerError && <p role="alert">{answerError}</p>}
+    </ScrollArea>
+  }
+
   const submit = () => {
     if (!submittable || sending || composing) return
     void deliver({
@@ -456,7 +489,7 @@ export function JanusChat({
   discussionFooter,
   transcriptOnly = false,
   transcriptContent,
-  workerShortcuts, automationShortcuts,
+  workerShortcuts, automationShortcuts, projectScenarios,
   emptyState,
   renderTurnFooter,
   renderToolDetails = block => <NoteTimelineDetails block={block} />,
@@ -476,15 +509,17 @@ export function JanusChat({
   showModelSelector = true,
   showPermissionSelector = true,
   activeModel = null,
+  modelContext,
   modelNotice = null,
   inputPlaceholderOverride,
   resourceController,
   toolTraces = [],
   conversationController: controllerOverride = null,
   onSelectModel = () => {},
+  onResetModel,
   onSend,
   onRewrite,
-  onStop,
+  onStop, stopLabel,
   onRetry,
   onClear,
   approvalMode,
@@ -558,7 +593,9 @@ export function JanusChat({
   const revealCaretAfterResize = useRef(false)
   const richInputRef = useRef<ConversationInputHandle>(null)
   const [sendingShortcut, setSendingShortcut] = useState(false)
-  const shortcuts = useWorkerShortcuts(workerShortcuts, input, setInput, automationShortcuts ? inputRef : richInputRef, Boolean((workerShortcuts || automationShortcuts) && visible && !transcriptOnly && !selectionMenu && !sendingShortcut), automationShortcuts)
+  const shortcuts = useWorkerShortcuts(workerShortcuts, input, setInput, automationShortcuts ? inputRef : richInputRef,
+    Boolean((workerShortcuts || automationShortcuts) && visible && !transcriptOnly && !selectionMenu && !sendingShortcut),
+    automationShortcuts, [], projectScenarios)
   const shortcutSendRef = useRef(false)
   const contextConversations = useOptionalJanusChatController()
   const conversations = controllerOverride ?? contextConversations
@@ -1104,7 +1141,7 @@ export function JanusChat({
   }, [cancelMessageEdit, editingMessageId, messages])
 
   const handleChatKeyDownCapture = useCallback((event: React.KeyboardEvent<HTMLDivElement>) => {
-    if (event.key === 'Tab' && (event.target as Element).closest('.janus-island .janus-chat-sidebar')) return
+    if (event.key === 'Tab' && (activePendingQuestions.length || (event.target as Element).closest('.janus-island .janus-chat-sidebar'))) return
     if ((event.target as Element).closest('[data-island-companion], [data-question-answer-input], [data-roundtable-control]')) return
     if ((event.target as Element).closest('[data-composer-options]') || event.nativeEvent.isComposing || event.keyCode === 229) return
     if ((event.target === richInputRef.current?.element || event.target === inputRef.current) && shortcuts.keyDown(event)) return
@@ -1128,7 +1165,7 @@ export function JanusChat({
       event.preventDefault()
       event.stopPropagation()
     }
-  }, [handleMenuKey, openSelectionMenu, selectionMenu, showModelSelector, showPermissionSelector, contextComposer, shortcuts])
+  }, [handleMenuKey, openSelectionMenu, selectionMenu, showModelSelector, showPermissionSelector, contextComposer, shortcuts, activePendingQuestions.length])
 
   const handleChatPointerDownCapture = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
     if ((e.target as Element).closest('[data-island-companion]')) return
@@ -1140,7 +1177,7 @@ export function JanusChat({
       focusTimerRef.current = null
     }
     const target = e.target as HTMLElement
-    if (target.closest('button, summary, input, textarea, select, a, [contenteditable="true"]')) return
+    if (target.closest('button, summary, label, input, textarea, select, a, [contenteditable="true"]')) return
     chatRootRef.current?.focus({ preventScroll: true })
   }, [])
 
@@ -1231,7 +1268,7 @@ export function JanusChat({
       if (!chatRoot) return
 
       const activeElement = document.activeElement
-      if (event.key === 'Tab' && activeElement?.closest('.janus-island .janus-chat-sidebar')) return
+      if (event.key === 'Tab' && (activePendingQuestions.length || activeElement?.closest('.janus-island .janus-chat-sidebar'))) return
       if (activeElement?.closest('[data-island-companion], [data-question-answer-input], [data-roundtable-control]')) return
       if (activeElement?.closest('[data-composer-options]') || event.isComposing || event.keyCode === 229) return
       const activeChat = activeElement instanceof Element
@@ -1276,7 +1313,7 @@ export function JanusChat({
       document.removeEventListener('keydown', handleDocumentKeyDown, true)
       window.removeEventListener('keydown', handleGlobalKeyDown, true)
     }
-  }, [discussionOnly, transcriptOnly, focused, handleMenuKey, openSelectionMenu, selectionMenu, showModelSelector, showPermissionSelector, visible, contextComposer])
+  }, [discussionOnly, transcriptOnly, focused, handleMenuKey, openSelectionMenu, selectionMenu, showModelSelector, showPermissionSelector, visible, contextComposer, activePendingQuestions.length])
 
   useOutsidePress(visible && threadMenuOpen, target => Boolean(threadSelectorRef.current?.contains(target)), () => setThreadMenuOpen(false))
   useOutsidePress(visible && selectionMenu !== null, target => {
@@ -1332,7 +1369,7 @@ export function JanusChat({
       className="janus-chat-stop" onClick={handleStop} disabled={!!composerForm}
       data-secondary={compactComposerActions && hasComposerDraft || undefined}
       style={{ '--accent-color': modeColor } as React.CSSProperties}
-      title={t('janus:chat.stop.title')} aria-label={t('janus:chat.stop.aria')} type="button"
+      title={stopLabel ?? t('janus:chat.stop.title')} aria-label={stopLabel ?? t('janus:chat.stop.aria')} type="button"
     ><StopIcon /></button>}
     {(!compactComposerActions || !isStreaming || hasComposerDraft) && <button ref={submitButton} className="janus-chat-send" onClick={composerForm ? undefined : () => handleSend()} disabled={!hasComposerDraft || sendDisabled}
       title={composerForm?.submitLabel ?? t(isStreaming ? 'janus:chat.queue.sendTitle' : 'janus:chat.send.title')}
@@ -1693,8 +1730,9 @@ export function JanusChat({
                     : activity.status === 'completed'
                       ? <CircleCheck size={11} aria-hidden="true" />
                       : <CircleX size={11} aria-hidden="true" />}
-                  <span className="janus-runtime-tool-name">{activity.toolName}</span>
-                  <span className="janus-runtime-tool-state">{activity.status}</span>
+                  <span className="janus-runtime-tool-name">{activity.toolName === 'conversation_fork_inspect' ? t('terminal:fork.review')
+                    : activity.toolName === 'conversation_fork_request' ? t('terminal:fork.operation') : activity.toolName}</span>
+                  <span className="janus-runtime-tool-state">{t(`janus:chat.tool.status.${activity.status}`)}</span>
                 </>
               )
             })()}
@@ -1984,7 +2022,7 @@ export function JanusChat({
             onClick={() => selectionMenu === 'model' ? closeSelectionMenu() : openSelectionMenu('model')}
             title={t('janus:chat.model.menuShortcutTitle')}
           >
-            {activeModel?.providerName && <small title={activeModel.providerName}>{activeModel.providerName}</small>}
+            {activeModel?.providerName && activeModel.providerName !== activeModelLabel && <small title={activeModel.providerName}>{activeModel.providerName}</small>}
             <span>{activeModelLabel}</span><ChevronDown size={12} aria-hidden="true" />
           </ComposerOptionTrigger>}
           {!contextComposer && <div className="janus-chat-status-actions">
@@ -2047,7 +2085,19 @@ export function JanusChat({
               ? t(unfilteredMenuOptions.length ? 'janus:chat.model.noMatchingProviders' : 'janus:chat.model.noProviders')
               : t(unfilteredMenuOptions.length ? 'model:empty.noResultsTitle' : 'model:empty.emptyTitle')}
             hint={{label:t('terminal:conversation.compactCommandKeys'),title:t('terminal:conversation.commandKeys')}}
-            footer={selectionMenu!=='permission'&&<span title={t('terminal:conversation.nextTurnSettings')}>{t('terminal:conversation.nextTurnShort')}</span>} />}
+            footer={selectionMenu !== 'permission' && <>
+              {selectionMenu === 'model' && modelContext && modelContext.windowTokens > 0 && Number.isFinite(modelContext.usedTokens) &&
+                <span title={t('llm:configuration.hostContextHint')} data-host-context="">
+                  {t('janus:chat.context.usage', { used: Math.round(modelContext.usedTokens).toLocaleString(), limit: modelContext.windowTokens.toLocaleString() })}
+                  {modelContext.phase !== 'ready' ? ' · ' + t(`janus:chat.context.${modelContext.phase}`) :
+                    modelContext.checkpoint && ' · ' + t('janus:chat.context.compacted')}
+                  {modelContext.nativeCompacted && ' · ' + t('llm:configuration.nativeCompacted')}
+                </span>}
+              {selectionMenu === 'model' && onResetModel ?
+                <Button type="button" variant="ghost" onClick={() => { onResetModel(); closeSelectionMenu() }}>
+                  <RotateCcw size={12} />{t('llm:configuration.followSettings')}
+                </Button> : <span title={t('terminal:conversation.nextTurnSettings')}>{t('terminal:conversation.nextTurnShort')}</span>}
+            </>} />}
           </div>
         }
       </div>

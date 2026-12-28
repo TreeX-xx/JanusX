@@ -8,7 +8,7 @@ export interface WorkerModelSettings {
 }
 
 export const DEFAULT_WORKER_MODEL_SETTINGS: WorkerModelSettings = { terminal: 'codex', model: null, effort: null }
-export interface WorkerPolicy { defaultBackend: WorkerBackend; enabled: WorkerBackend[]; weave?: boolean }
+export interface WorkerPolicy { defaultBackend: WorkerBackend; enabled: WorkerBackend[]; weave?: boolean; proactive?: boolean }
 export const DEFAULT_WORKER_POLICY: WorkerPolicy = { defaultBackend: 'codex', enabled: ['codex', 'claude'] }
 export function resolveWorkerBackend(policy: WorkerPolicy, requested?: WorkerBackend) {
   const selected = requested ?? policy.defaultBackend
@@ -18,12 +18,14 @@ export function resolveWorkerBackend(policy: WorkerPolicy, requested?: WorkerBac
 export function parseWorkerPolicy(value: unknown): WorkerPolicy {
   if (!value || typeof value !== 'object') throw new Error('Invalid Worker policy')
   const row = value as WorkerPolicy
-  if (Object.keys(row).some(key => !['defaultBackend', 'enabled', 'weave'].includes(key))
-    || row.weave !== undefined && typeof row.weave !== 'boolean'
-    || !['codex', 'claude'].includes(row.defaultBackend) || !Array.isArray(row.enabled)
+  if (Object.keys(row).some(key => !['defaultBackend', 'enabled', 'weave', 'proactive'].includes(key))
+    || row.proactive !== undefined && typeof row.proactive !== 'boolean'
+    || row.weave !== undefined && typeof row.weave !== 'boolean') throw new Error('Invalid Worker policy')
+  if (!['codex', 'claude'].includes(row.defaultBackend) || !Array.isArray(row.enabled)
     || !row.enabled.length || row.enabled.some(backend => !['codex', 'claude'].includes(backend))
     || new Set(row.enabled).size !== row.enabled.length || !row.enabled.includes(row.defaultBackend)) throw new Error('Default Worker must be enabled')
-  return { defaultBackend: row.defaultBackend, enabled: [...row.enabled], ...(row.weave !== undefined ? { weave: row.weave } : {}) }
+  return { defaultBackend: row.defaultBackend, enabled: [...row.enabled], ...(row.weave !== undefined ? { weave: row.weave } : {}),
+    ...(row.proactive !== undefined ? { proactive: row.proactive } : {}) }
 }
 export function parseWorkerModelSettings(value: unknown): WorkerModelSettings {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid Worker settings')

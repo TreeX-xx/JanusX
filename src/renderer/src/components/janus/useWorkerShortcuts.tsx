@@ -16,6 +16,7 @@ export function useWorkerShortcuts(config: ReadonlyArray<{ id: string; label: st
   const listId = useId()
   const [selected, select] = useState<WorkerShortcut>()
   const [choices, setChoices] = useState<Choice[]>([])
+  const [projectKnowledge, setProjectKnowledge] = useState(false)
   const [error, setError] = useState(''), [loading, setLoading] = useState(false)
   const [dismissed, dismiss] = useState<string>(), [index, setIndex] = useState(0)
   const [caret, setCaret] = useState(0)
@@ -34,7 +35,7 @@ export function useWorkerShortcuts(config: ReadonlyArray<{ id: string; label: st
   const tagged = selectedConversationCapabilities(draft)
   const tools: Choice[] = trigger === '#' ? conversationCapabilities.filter(id => {
     if (automationOnly) return id === 'automations' && /^#[^\s#]*$/.test(draft) && end === draft.length
-    if (id === 'scenario') return scenarios && !selected && !tagged.length
+    if (id === 'scenario') return scenarios && (!config || projectKnowledge) && !selected && !tagged.length
     if (tagged.includes('scenario')) return false
     if (id === 'automations') return !selected && !tagged.length
     return !tagged.includes('automations') && !tagged.includes(id)
@@ -45,7 +46,7 @@ export function useWorkerShortcuts(config: ReadonlyArray<{ id: string; label: st
   if (trigger === '#' && !tagged.includes('automations') && !tagged.includes('scenario')) for (const target of plugins) {
     tools.push({ target, label: target.label, detail: t(`terminal:conversation.capabilities.${target.id}Hint`), disabled: false })
   }
-  const visible = [...(config && !selected && !tagged.includes('automations') ? choices.filter(choice => trigger === '@' ? choice.target.kind === 'worker' : choice.target.kind === 'backend') : []), ...tools]
+  const visible = [...(config && !selected && !tagged.includes('automations') && !tagged.includes('scenario') ? choices.filter(choice => trigger === '@' ? choice.target.kind === 'worker' : choice.target.kind === 'backend') : []), ...tools]
     .filter(choice => (choice.label + ' ' + (choice.aliases ?? '')).toLowerCase().includes(query))
   const open = Boolean(trigger && draft !== dismissed && (visible.length || config && (loading || trigger === '@')))
   const activeIndex = Math.max(0, Math.min(index, visible.length - 1))
@@ -55,6 +56,7 @@ export function useWorkerShortcuts(config: ReadonlyArray<{ id: string; label: st
   useEffect(() => { dismiss(undefined) }, [draft])
   useEffect(() => { setIndex(0) }, [query, trigger])
   useEffect(() => {
+    setProjectKnowledge(false)
     if (!enabled || !trigger || isDismissed || selected) return
     let cancelled = false
     setLoading(true); setChoices([]); setError('')
@@ -62,6 +64,7 @@ export function useWorkerShortcuts(config: ReadonlyArray<{ id: string; label: st
     void (async () => {
       if (!api) throw new Error('Worker settings are unavailable')
       const policy = await api.workerPolicy()
+      if (!cancelled) setProjectKnowledge(policy.weave === true)
       if (trigger === '#') return (['codex', 'claude'] as const).map(backend => ({ target: { kind: 'backend' as const, backend },
         label: backend === 'claude' ? 'Claude Code' : 'Codex', disabled: !policy.enabled.includes(backend),
         detail: !policy.enabled.includes(backend) ? t('shortcuts.disabled') : backend === policy.defaultBackend ? t('shortcuts.default') : t('shortcuts.enabled') }))

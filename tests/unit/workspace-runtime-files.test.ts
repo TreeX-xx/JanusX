@@ -58,10 +58,12 @@ describe('remote resource paths and previews', () => {
     expect(send).toHaveBeenCalledWith(FILE_TREE_CHANNELS.changed, { workspacePath: runtimeResource('one', '/project') })
   })
 
-  it('downloads a remote WebM once across seeks and rejects oversized videos before transfer', async () => {
+  it.each(['webm', 'mp4', 'MOV', 'mkv', 'avi', 'm4v'])('downloads a remote %s once across seeks and rejects oversized videos before transfer', async extension => {
     const server = new HtmlPreviewServer()
-    const filePath = runtimeResource('one', '/project/demo.webm')
-    mock.resolve.mockResolvedValue({ runtime: { kind: 'wsl', distro: 'test' }, root: '/project', path: '/project/demo.webm', relative: 'demo.webm' })
+    const relative = `demo.${extension}`
+    const path = '/project/' + relative
+    const filePath = runtimeResource('one', path)
+    mock.resolve.mockResolvedValue({ runtime: { kind: 'wsl', distro: 'test' }, root: '/project', path, relative })
     try {
       mock.request.mockResolvedValueOnce({ isFile: true, size: 6 })
         .mockResolvedValueOnce({ base64: Buffer.from('abcdef').toString('base64') })

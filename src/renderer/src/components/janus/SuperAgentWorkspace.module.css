@@ -136,8 +136,9 @@
   .workspace .body .chat[data-superagent-design] > :global(.janus-chat[data-conversation-style] .janus-chat-input-wrapper) { width: calc(100% - 24px); margin: 0 auto 22px; padding: 13px 13px 9px; }
 }
 
-.workspace .body .chat[data-superagent-design] > :global(.janus-chat[data-conversation-style] .janus-chat-status-bar button:not(.janus-chat-send):not(.janus-chat-stop)) { border: 0; background: transparent; color: var(--shell-muted); font: inherit; cursor: pointer; }
-.workspace .body .chat[data-superagent-design] > :global(.janus-chat[data-conversation-style] .janus-chat-status-bar button:not(.janus-chat-send):not(.janus-chat-stop):hover:not(:disabled)) { background: var(--shell-hover); color: var(--shell-text); }
+.workspace .body .chat[data-superagent-design] > :global(.janus-chat[data-conversation-style] .janus-chat-status-bar button:not(.janus-chat-send, .janus-chat-stop, [data-composer-options] *, [data-composer-option-trigger])) { border: 0; background: transparent; color: var(--shell-muted); font: inherit; cursor: pointer; }
+.workspace .body .chat[data-superagent-design] > :global(.janus-chat[data-conversation-style] .janus-chat-status-bar button:not(.janus-chat-send, .janus-chat-stop, [data-composer-options] *, [data-composer-option-trigger]):hover:enabled) { background: var(--shell-hover); color: var(--shell-text); }
+.chat :global(.janus-chat-status-bar [data-composer-option-trigger]) { font: inherit; }
 .workspace .body .chat[data-superagent-design] > :global(.janus-chat[data-conversation-style] .janus-chat-input-wrapper) { transition: border-color 160ms, box-shadow 160ms; }
 
 /* The same editor stays anchored while the transcript gives way to working cards. */

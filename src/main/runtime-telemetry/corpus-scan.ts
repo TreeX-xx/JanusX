@@ -17,7 +17,7 @@ import { agyTranscript, listAgySessions } from '../sessions/agy-sessions'
 import { readAgyUsage } from './agy-usage'
 import { isDshLog, latestDshLogs, readDshUsage } from './dsh-usage'
 import { sourceVersion } from './source-version'
-import { isCodexAccountingRecord, readProjectedJsonl } from './projected-jsonl'
+import { CODEX_HISTORY_BYTES, isCodexAccountingRecord, readProjectedJsonl } from './projected-jsonl'
 import { OpenCodeUsageSource } from './opencode-source'
 import { resolveHistorySources } from '../sessions/history-sources'
 import { providerPathContext } from '../external-cli/provider-paths'
@@ -225,7 +225,7 @@ export async function scanNativeSessionCorpus(options: {
           identity = readString((value.payload as Record<string, unknown> | undefined)?.id) ?? readString(value.session_id) ?? identity
         }
         return isCodexAccountingRecord(value)
-      }, signal)
+      }, signal, CODEX_HISTORY_BYTES)
       const meta = read.values.find(value => value.type === 'session_meta')
       const sessionId = readString((meta?.payload as Record<string, unknown> | undefined)?.id) ?? pathId
       if (!rows || !read.completeBytes || !sessionId) {

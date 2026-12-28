@@ -49,6 +49,28 @@ for (const theme of ['dark', 'white', 'planche']) test(`effort and branch match 
   expect(await triggerAppearance(effort)).toEqual({ ...hover, color: effortColor })
 })
 
+for (const theme of ['dark', 'white', 'planche']) test(`composer distinguishes hover, selection and keyboard navigation in ${theme}`, async ({ page }) => {
+  await page.goto(`/codex-conversation.html?initialView=conversation&ultrafast&theme=${theme}`)
+  await page.getByRole('button', { name: 'Choose model', exact: true }).click()
+  const filters = page.locator('[data-panel=model] button[aria-pressed]:visible')
+  await filters.nth(1).hover()
+  expect((await triggerAppearance(filters.first())).background).not.toBe((await triggerAppearance(filters.nth(1))).background)
+  await page.getByRole('option', { name: /Fixture Deep/ }).click()
+  await page.locator('[data-speed-active]').click()
+  const options = page.getByRole('option')
+  const row = (i: number) => options.nth(i).locator('..')
+  const transparent = 'rgba(0, 0, 0, 0)'
+  await options.nth(1).hover()
+  await expect(options.first()).toHaveAttribute('aria-selected', 'true')
+  await expect(row(0)).toHaveCSS('background-color', transparent)
+  await expect(row(1)).not.toHaveCSS('background-color', transparent)
+  await page.mouse.move(0, 0)
+  await expect(row(1)).toHaveCSS('background-color', transparent)
+  await page.keyboard.press('ArrowDown')
+  await expect(row(2)).not.toHaveCSS('background-color', transparent)
+  await expect(options.first()).toHaveAttribute('aria-selected', 'true')
+})
+
 for (const engine of ['codex', 'claude', 'opencode']) test(`${engine} keeps one primary composer action and preserves a draft when stopping`, async ({ page }) => {
   await page.goto(`/codex-conversation.html?engine=${engine}&initialView=conversation`)
   const input = page.locator('form [contenteditable=true]')

@@ -14,6 +14,25 @@ const request = { text: 'Fix Beta', focusedId: 'a', recent: [], providerId: 'fix
 afterEach(() => vi.clearAllMocks())
 
 describe('SuperAgent workspace directory', () => {
+  it('keeps targets intact and asks for a scope if the auxiliary request cannot fit', async () => {
+    const result = await routeWorkspace({ ...request, text: '调研'.repeat(10000) }, async () => projects)
+    expect(result).toEqual({kind:'clarify'})
+    expect(generate).not.toHaveBeenCalled()
+  })
+  it('routes a multi-project change to global planning only after checking all distinct project identities', async () => {
+    const directory = vi.fn(async () => projects)
+    const plan = (ids: string[]) => generate.mockResolvedValueOnce({ text: JSON.stringify({ kind: 'projects', workspaceIds: ids }) })
+    plan(['a', 'b'])
+    expect(await routeWorkspace({ ...request, text: 'Build Alpha then integrate in Beta' }, directory)).toEqual({ kind: 'global' })
+    for (const ids of [['a', 'a'], ['a', 'unknown']]) {
+      plan(ids)
+      expect(await routeWorkspace(request, directory)).toEqual({ kind: 'clarify' })
+    }
+    plan(['a', 'b'])
+    directory.mockResolvedValueOnce(projects).mockResolvedValueOnce(projects.slice(0, 1))
+    expect(await routeWorkspace(request, directory)).toEqual({ kind: 'clarify' })
+  })
+
   it('uses the current catalog and scoped history and validates the returned identity again before admission', async () => {
     const directory = vi.fn(async () => projects)
     generate.mockResolvedValue({ text: '{"kind":"workspace","workspaceId":"b"}' })
@@ -49,4 +68,16 @@ describe('SuperAgent workspace directory', () => {
       expect((await read({ workspaceId: workspace.workspaceId })).isError).toBe(true)
     } finally { await fixture.dispose() }
   })
+})
+
+it('uses only the selected Codex model for project selection even on quota errors', async () => {
+  const codexText = vi.fn().mockResolvedValueOnce({text:'{"kind":"workspace","workspaceId":"b"}'}).mockRejectedValueOnce(Error('quota'))
+  vi.doMock('../../src/main/janus/superagent/codex-engine', () => ({ codexText }))
+  try {
+    const native = { ...request, providerId:'janusx:codex-chatgpt', modelId:'selected' }
+    expect(await routeWorkspace(native,async () => projects)).toMatchObject({ kind:'workspace',workspaceId:'b' })
+    expect(codexText.mock.calls[0][0]).toBe('selected')
+    await expect(routeWorkspace(native,async () => projects)).rejects.toThrow('quota')
+    expect(generate).not.toHaveBeenCalled()
+  } finally { vi.doUnmock('../../src/main/janus/superagent/codex-engine') }
 })

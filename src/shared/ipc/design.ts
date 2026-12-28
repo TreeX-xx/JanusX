@@ -4,6 +4,7 @@ import type { CanvasQuery, CanvasSnapshot } from '../design/panel'
 import type { FigmaCapabilityContext } from '../codex-figma'
 
 export const DESIGN_CHANNELS = {
+  studio: 'design:studio',
   services: 'design:services', location: 'design:location', inspect: 'design:inspect', changed: 'design:changed',
   independentList: 'design:independent-list', independentParent: 'design:independent-parent', independentCreate: 'design:independent-create',
   independentFolder: 'design:independent-folder', independentFile: 'design:independent-file',
@@ -48,6 +49,7 @@ export interface DesignRevisions {
 export type RevisionAction = { save: string; thumbnail?: string } | { restore: string; expected: string } | { board: string }
   | { preview: string[]; viewport?: { width: number; height: number }; theme?: 'dark' | 'light'; locale?: 'zh-CN' | 'en' }
 export interface DesignAPI extends DesignLibraryAPI {
+  studio(scope: DesignScope, action: import('../design/studio').StudioAction): Promise<unknown>
   pages(scope: DesignScope, source: string, change: PageChange): Promise<DesignEntry>
   figmaContext(workspaceId: string, worktree: string | undefined, text: string, read: boolean): Promise<FigmaCapabilityContext>
   independentList(): Promise<DesignEntry[]>

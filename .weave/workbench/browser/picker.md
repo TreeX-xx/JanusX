@@ -20,8 +20,8 @@ checks:
     expect: 内置浏览器页内可进入选取模式：悬停高亮、点击选中、Esc 退出。退出后页面无脚本残留，选取模式外无注入。
   ac-2:
     proof:
-      basis: e5215e76241130ee180e3f0d2c5704e4f220cff55cd8f3d96ed320cd1f8baca2
-      method: "Windows 上运行 tests/e2e/element-picker-desktop.spec.ts 首项桌面用例。浏览器和禁用脚本的 HTML 分栏预览均测试选取，校验元素引用、Esc 和缩放坐标。含中文、表情和 CRLF 的文件中，核对源码选区精确等于第二个 Buy 按钮的完整标签。"
+      basis: a3e89e1d1086d60ac7a1fa43f408667d8305ecf6edeeabfbf546e8ab0c9c9e04
+      method: "在 macOS 运行 element-picker-desktop.spec.ts 的浏览器与 HTML 预览用例。点选第二个 Buy 按钮，核对元素引用和编辑器选区，验证禁用脚本、50% 缩放、Esc 及外部 HTML 的 srcDoc 预览。"
       result: pass
     expect: HTML 预览提供同一交互与同一 payload 格式。选中后，内置编辑器可在同一文件中高亮元素所在的源码段。
   ac-3:

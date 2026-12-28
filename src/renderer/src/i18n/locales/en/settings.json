@@ -164,6 +164,8 @@
       "saveError": "Could not save mobile remote settings. Please try again."
     },
     "session": {
+      "outputSpeed": "Show output speed",
+      "outputSpeedHelp": "Show the estimated speed of visible Codex and Claude replies in the footer. It hides when idle. Hover over Context to see the previous turn’s average.",
       "predictions": "Codex input predictions",
       "predictionsHelp": "Preview a suggested next message in the empty composer after a reply. Press Tab to accept or Esc to dismiss. Each prediction makes an extra request to the current model and may count toward your usage.",
       "section": "Session startup",
@@ -660,6 +662,10 @@
     }
   },
   "usageStats": {
+    "costFastShare": "Fast usage is {{tokens}} tokens ({{percent}}% of Codex GPT tokens)",
+    "costFastBreakdown": "Base cost {{base}} · Fast surcharge {{extra}}",
+    "costFastEstimate": "Priced tokens only. Fast is typically estimated at 2×. Actual charges depend on your plan and the tier served.",
+    "costTierUnknown": "{{tokens}} tokens with unknown speed use base rates.",
     "costTitle": "Estimated cost",
     "costCoverage": "{{percent}}% of tokens priced",
     "costEligibleCoverage": "{{percent}}% of eligible tokens priced",

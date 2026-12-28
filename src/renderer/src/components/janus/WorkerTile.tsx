@@ -1,3 +1,4 @@
+import { adviceFor, AdvicePanel } from './WorkerAdvice'
 import { reviewUnavailable } from './deliveryStatus'
 import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { AtSign, Check, ChevronRight, CircleAlert, CirclePause, ClipboardList, Clock3, Maximize2, Minimize2, Terminal } from 'lucide-react'
@@ -279,6 +280,7 @@ export function WorkerTile({ placement, item, items, rootId, followUp, hidden, e
         </div>}
       </> : (!decision || (state === 'blocked' && !view?.schedule?.diagnostic && !worker?.diagnostic)) &&
           <TileOutput item={item} items={items} locate={locate} />}
+      {view && <AdvicePanel advice={adviceFor(view, 'issue')} />}
       {reportOpen && view && doc && <RecoveryReport doc={doc} view={view} id={disclosureId} />}
       {view && <WorkerAnswerDetails view={view} />}
       {followUp && <SupplementReceipt message={followUp} item={item} />}

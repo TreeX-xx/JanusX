@@ -118,7 +118,7 @@ test('the workspace hint stays below the titlebar and yields to Island controls'
   await page.goto('/?titlebar=1&runOrbs=1')
   const face = page.locator('.janus-island')
   const hint = page.locator('.janus-workspace-hint')
-  const dockToggle = page.locator('.workbench-dock-trigger')
+  const dockToggle = page.locator('[data-tools-toggle]')
   await dockToggle.focus()
   const anchor = (await face.boundingBox())!
   await page.evaluate(() => {
@@ -183,7 +183,7 @@ test('approaching the right-hand companion wakes it without moving focus or open
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/?titlebar=1')
   const island = page.locator('.janus-island')
-  const dockToggle = page.locator('.workbench-dock-trigger')
+  const dockToggle = page.locator('[data-tools-toggle]')
   await dockToggle.focus()
   const box = (await island.boundingBox())!
   const x = box.x + box.width / 2
@@ -1071,11 +1071,15 @@ test.describe('run-orb budding', () => {
     await expect(run).toBeVisible()
     await run.click()
     expect(await page.evaluate(() => (window as any).__runOrbFixture.startCalls)).toEqual([])
-    const dock = page.locator('.workbench-dock-trigger')
+    const dock = page.locator('[data-tools-toggle]')
     const dockState = () => dock.evaluate(element => element.getAttribute('aria-expanded') ?? element.getAttribute('aria-pressed'))
     const before = await dockState()
     await dock.click()
     await expect.poll(dockState).not.toBe(before)
+    await expect.poll(async () => {
+      const [face, dockBox] = await Promise.all([page.locator('.janus-island').boundingBox(), dock.boundingBox()])
+      return !!face && !!dockBox && face.x + face.width <= dockBox.x
+    }).toBe(true)
     await dock.click()
     await remote.click()
     await expect(page.getByRole('dialog', { name: /mobile remote/i })).toBeVisible()

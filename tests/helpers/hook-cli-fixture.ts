@@ -5,8 +5,15 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG_PIXEL } from './image-fixture'
 
+interface SubagentProbe {
+  tasks: string[]
+  gate: Promise<void>
+  steps?: string[]
+  reply?(input: string): string
+}
+
 /** Local-only models: no credentials or provider network access in CLI acceptance. */
-export async function hookCliFixture(options: { codexElementEditProbe?: boolean; codexStatusProbe?: boolean; codexRetryProbe?: boolean; codexAsyncQuestionProbe?: boolean; codexQuestionProbe?: boolean; codexImageProbe?: boolean; codexCommandProbe?: boolean; codexToolApprovalProbe?: boolean; codexPlanProbe?: boolean; codexLiveProbe?: boolean } = {}) {
+export async function hookCliFixture(options: { codexSubagentProbe?: SubagentProbe; codexElementEditProbe?: boolean; codexStatusProbe?: boolean; codexRetryProbe?: boolean; codexAsyncQuestionProbe?: boolean; codexQuestionProbe?: boolean; codexImageProbe?: boolean; codexCommandProbe?: boolean; codexToolApprovalProbe?: boolean; codexPlanProbe?: boolean; codexLiveProbe?: boolean } = {}) {
   const root = await mkdtemp(join(tmpdir(), 'janusx-hook-cli-'))
   const home = join(root, "home space's 中文")
   const cwd = join(root, "workspace space's 中文")
@@ -41,7 +48,7 @@ export async function hookCliFixture(options: { codexElementEditProbe?: boolean;
         event('message_stop', {}); res.end()
       } else { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(msg)) }
     } else if (req.url?.includes('responses')) {
-      responseRequests.push({ model: body.model, effort: body.reasoning?.effort, input: JSON.stringify(body.input) })
+      const sequence = responseRequests.push({ model: body.model, effort: body.reasoning?.effort, input: JSON.stringify(body.input) })
       if (options.codexRetryProbe && responseRequests.length === 1) {
         res.writeHead(503, { 'Content-Type': 'application/json' })
         res.end(JSON.stringify({ error: { message: 'Temporary fixture outage', type: 'server_error' } }))
@@ -61,6 +68,29 @@ export async function hookCliFixture(options: { codexElementEditProbe?: boolean;
         }
       }
       res.writeHead(200, { 'Content-Type': 'text/event-stream' })
+      if (options.codexSubagentProbe) {
+        const { tasks, gate, steps } = options.codexSubagentProbe
+        if (responseRequests.length === 1) {
+          const output = tasks.map((message, i) => ({ id: 'fixture_spawn_' + i, type: 'function_call', name: 'spawn_agent', status: 'completed',
+            namespace: body.tools?.find((t: { name: string }) => t.name === 'multi_agent_v1')?.name,
+            call_id: 'call_spawn_' + i, arguments: JSON.stringify({ message, agent_type: 'default' }) }))
+          if (steps) output.unshift({ id: 'fixture_plan', type: 'function_call', name: 'update_plan', status: 'completed',
+            namespace: undefined, call_id: 'call_plan', arguments: JSON.stringify({
+              plan: steps.map((step, i) => ({ step, status: ['completed', 'in_progress'][i] ?? 'pending' })),
+            }) })
+          const response = { id: 'spawn_response', object: 'response', status: 'completed', model: body.model, output }
+          event('response.created', { response: { ...response, status: 'in_progress', output: [] } })
+          output.forEach((item, index) => {
+            event('response.output_item.added', { output_index: index, item })
+            event('response.output_item.done', { output_index: index, item })
+          })
+          event('response.completed', { response }); res.end(); return
+        }
+        if (tasks.some(task => JSON.stringify(lastUser ?? '').includes(task))) {
+          res.flushHeaders()
+          await gate
+        }
+      }
       if (options.codexElementEditProbe && !body.input?.some((item: any) => item.call_id === 'call_pick_edit' && item.type.endsWith('_output'))) {
         const prompt = lastUser?.content?.map((part: any) => part.text ?? '').join('') ?? ''
         const target = /section#(basic|pro)\b/.exec(prompt)?.[1]
@@ -113,9 +143,12 @@ export async function hookCliFixture(options: { codexElementEditProbe?: boolean;
         event('response.completed', { response }); res.end(); return
       }
       if (options.codexImageProbe) await writeFile(join(cwd, 'generated.png'), Buffer.from(PNG_PIXEL, 'base64'))
-      const outputText = options.codexImageProbe ? '![Fixture image](generated.png)' : 'OK'
-      const item = { id: 'msg_probe', type: 'message', status: 'completed', role: 'assistant', content: [{ type: 'output_text', text: outputText, annotations: [] }] }
-      const response = { id: 'resp_probe', object: 'response', created_at: 1, status: 'completed', model: 'probe', output: [item], usage: { input_tokens: 8, output_tokens: 1, total_tokens: 9, input_tokens_details: { cached_tokens: 0 }, output_tokens_details: { reasoning_tokens: 0 } } }
+      const outputText = options.codexSubagentProbe?.reply?.(JSON.stringify(lastUser ?? '')) ??
+        (options.codexImageProbe ? '![Fixture image](generated.png)' : 'OK')
+      // A steer may produce a second answer in the same native turn.
+      const suffix = options.codexSubagentProbe ? '_' + sequence : ''
+      const item = { id: 'msg_probe' + suffix, type: 'message', status: 'completed', role: 'assistant', content: [{ type: 'output_text', text: outputText, annotations: [] }] }
+      const response = { id: 'resp_probe' + suffix, object: 'response', created_at: 1, status: 'completed', model: 'probe', output: [item], usage: { input_tokens: 8, output_tokens: 1, total_tokens: 9, input_tokens_details: { cached_tokens: 0 }, output_tokens_details: { reasoning_tokens: 0 } } }
       event('response.created', { response: { ...response, status: 'in_progress', output: [] } })
       event('response.output_item.added', { output_index: 0, item: { ...item, status: 'in_progress', content: [] } })
       event('response.content_part.added', { item_id: item.id, output_index: 0, content_index: 0, part: { type: 'output_text', text: '', annotations: [] } })

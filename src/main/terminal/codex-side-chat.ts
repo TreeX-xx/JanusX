@@ -3,6 +3,8 @@ import { selectNativeConversationImages } from '../lib/conversation-attachment'
 import { codexLoopbackEnv, resolveCodexServerBinary } from './codex-conversation'
 import { CodexManagedTransport, type CodexRpc } from './codex-managed-transport'
 import type { NativeLaunch } from './native-conversation'
+import { persistCodexFork } from './codex-fork'
+import type { ForkExchange } from '../../shared/conversation-fork'
 import { NativeSideTurnError, sideChatPolicy, type NativeSideSession } from './native-side-chat'
 
 // Each side thread owns its app-server connection. The TUI connection can switch threads independently.
@@ -19,6 +21,8 @@ export async function openCodexSideChat(launch: NativeLaunch, parent: Conversati
   const stop = () => { void transport.stop().catch(() => {}) }
   signal.addEventListener('abort', stop, { once: true })
   let threadId: string
+  let boundary: string | undefined
+  const exchanges: ForkExchange[] = []
   try {
     signal.throwIfAborted()
     await transport.start({ ...launch, command: resolveCodexServerBinary(launch.command),
@@ -40,6 +44,7 @@ export async function openCodexSideChat(launch: NativeLaunch, parent: Conversati
       cursor = typeof page.nextCursor === 'string' ? page.nextCursor : null
       signal.throwIfAborted()
     } while (!last && cursor)
+    boundary = last?.id
     const result = last
       ? await transport.call('thread/fork', { ...options, threadId: parent.threadId, lastTurnId: last.id, excludeTurns: true })
       : await transport.call('thread/start', options)
@@ -56,6 +61,7 @@ export async function openCodexSideChat(launch: NativeLaunch, parent: Conversati
   }
   return {
     dispose: () => transport.stop(),
+    promote: target => persistCodexFork(transport, parent.threadId!, boundary, target, exchanges),
     async ask(text, publish, turnSignal, { settings, imagePaths = [] } = {}) {
       const images = await selectNativeConversationImages(imagePaths)
       const { model, effort } = settings ?? parent
@@ -100,6 +106,7 @@ export async function openCodexSideChat(launch: NativeLaunch, parent: Conversati
         if (turnSignal.aborted) interrupt()
         await completed
         await interrupting
+        if (!turnSignal.aborted && answer.trim()) exchanges.push({ question: text, answer })
         return answer
       } finally {
         receive = undefined; fail = undefined

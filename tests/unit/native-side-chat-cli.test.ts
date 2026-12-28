@@ -263,3 +263,178 @@ export function apply(ctx) {
     await c.dispose(); f.close(); await rm(f.root, { recursive: true, force: true })
   }
 }, 35000)
+
+it.skipIf(!binary)('persists Codex forks at the selected turn, preserving only completed side exchanges after restart', async () => {
+  const { forkCodexReply } = await import('../../src/main/terminal/codex-fork')
+  const { prepareSessionRecovery } = await import('../../src/main/sessions/session-recovery')
+  const f = await hookCliFixture()
+  const launch = { command: binary!, args: [], cwd: f.cwd, env: f.env, assetsDir: f.root }
+  const done = new Set<string>()
+  const transport = () => new CodexManagedTransport(({ method, params }) => {
+    if (method === 'turn/completed' && params.turn.status === 'completed') done.add(params.turn.id)
+  }, () => {})
+  let client = transport()
+  async function send(threadId: string, text: string) {
+    const { turn } = await client.call('turn/start', { threadId, input: [{ type: 'text', text, text_elements: [] }] })
+    await vi.waitFor(() => expect(done.has(turn.id)).toBe(true), { timeout: 4000 })
+    return turn.id as string
+  }
+  try {
+    await writeFile(join(f.env.CODEX_HOME!, 'config.toml'), [
+      'model="gpt-5.4"', 'model_provider="local"', 'check_for_update_on_startup=false',
+      '[model_providers.local]', 'name="Local fixture"', 'base_url="' + f.url + '/v1"', 'wire_api="responses"', 'requires_openai_auth=false',
+    ].join('\n'))
+    await client.start(launch)
+    const options = { cwd: f.cwd, sandbox: 'read-only', approvalPolicy: 'never' }
+    const { thread } = await client.call('thread/start', options)
+    const snapshot = { threadId: thread.id, turnId: null, items: [], model: 'gpt-5.4', effort: 'medium' } as ConversationSnapshot
+    const signal = new AbortController().signal
+    const empty = await openCodexSideChat(launch, snapshot, signal)
+    const standalone = await (async () => {
+      try {
+        await empty.ask('SIDE_BEFORE_PARENT', () => {}, signal)
+        return await empty.promote!({ cwd: f.cwd, name: 'Initial question' })
+      } finally { await empty.dispose() }
+    })()
+    const turnId = await send(thread.id, 'ORIGINAL_FIRST')
+    const side = await openCodexSideChat(launch, snapshot, signal)
+    try {
+      await side.ask('SIDE_ONE', () => {}, signal)
+      await send(thread.id, 'LATER_PRIVATE')
+      await side.ask('SIDE_TWO', () => {}, signal)
+      const count = f.responseRequests.length
+      const turns = await client.call('thread/turns/list', { threadId: thread.id })
+      const itemId = turns.data.find((row: { id: string }) => row.id === turnId).items.find((item: { type: string }) => item.type === 'agentMessage').id
+      const fromReply = await forkCodexReply(launch, thread.id, turnId, { cwd: f.cwd, name: 'Route A' }, turnId + ':' + itemId)
+      const promoted = await side.promote!({ cwd: f.cwd, name: 'Route B' })
+      expect(f.responseRequests).toHaveLength(count)
+      const { readForkQuotes } = await import('../../src/main/terminal/fork-quotes')
+      await side.dispose()
+      await client.stop()
+      client = transport()
+      await client.start(launch)
+      for (const child of [standalone, fromReply, promoted]) {
+        expect(child.threadId).not.toBe(thread.id)
+        await prepareSessionRecovery({ engine: 'codex', cwd: f.cwd, providerSessionId: child.threadId, transcriptPath: child.transcriptPath }, { env: f.env })
+        const quotes = await readForkQuotes(child.transcriptPath!, child.threadId)
+        expect(quotes.map(q => q.question)).toEqual(child === standalone ? ['SIDE_BEFORE_PARENT'] :
+          child === promoted ? ['SIDE_ONE', 'SIDE_TWO'] : [])
+        await client.call('thread/resume', { ...options, threadId: child.threadId, excludeTurns: true })
+        await send(child.threadId, 'AFTER_RESTART')
+        const input = f.responseRequests.at(-1)!.input
+        expect(input.includes('SIDE_BEFORE_PARENT')).toBe(child === standalone)
+        expect(input.includes('ORIGINAL_FIRST')).toBe(child !== standalone)
+        expect(input).not.toContain('LATER_PRIVATE')
+        expect(input.includes('SIDE_ONE')).toBe(child === promoted)
+        expect(input.includes('SIDE_TWO')).toBe(child === promoted)
+      }
+    } finally { await side.dispose() }
+  } finally { await client.stop(); await f.close(); await rm(f.root, { recursive: true, force: true }) }
+}, 30000)
+
+it.skipIf(!process.env.JANUSX_TEST_CLAUDE_BIN)('forks a Claude reply offline and promotes the original side ID without replaying the prompt', async () => {
+  const { randomUUID } = await import('node:crypto')
+  const { mkdir } = await import('node:fs/promises')
+  const { claudeConversationFixture } = await import('../helpers/claude-conversation-fixture')
+  const { openClaudeSideChat } = await import('../../src/main/terminal/claude-side-chat')
+  const { forkClaudeReply } = await import('../../src/main/terminal/claude-fork')
+  const { runSideChatProcess } = await import('../../src/main/terminal/side-chat-process')
+  const f = await claudeConversationFixture()
+  const options = { binary: process.env.JANUSX_TEST_CLAUDE_BIN!, cwd: f.cwd, env: f.env, configDir: f.config, settings: join(f.config, 'settings.json') }
+  const threadId = randomUUID()
+  const signal = new AbortController().signal
+  const turn = (args: string[], text: string, cwd = f.cwd) => runSideChatProcess(options.binary,
+    ['--print', '--output-format', 'stream-json', '--verbose', '--tools', '', '--model', 'claude-sonnet-4-6', ...args, text],
+    cwd, f.env, signal, () => {})
+  try {
+    await turn(['--session-id', threadId], 'CC_ORIGINAL')
+    const snapshot = { threadId, turnId: null, model: 'claude-sonnet-4-6' } as ConversationSnapshot
+    const side = await openClaudeSideChat(options, snapshot, signal)
+    try {
+      await side.ask('CC_SIDE_FIRST', () => {}, signal)
+      await turn(['--resume', threadId], 'CC_LATER')
+      const count = f.requests.length
+      const promoted = await side.promote!({ cwd: f.cwd, name: 'Proposed route' })
+      const cwd = join(f.root, 'other checkout')
+      await mkdir(cwd)
+      const { readTranscriptSnapshot } = await import('../../src/main/sessions/transcript-snapshot')
+      const { prepareSessionRecovery } = await import('../../src/main/sessions/session-recovery')
+      const original = await prepareSessionRecovery({ engine: 'claude', cwd: f.cwd, providerSessionId: threadId }, { env: f.env })
+      const history = await readTranscriptSnapshot(original.transcriptPath, 'claude')
+      const answer = history!.turns[0].excerpt!
+      const child = await forkClaudeReply(options, threadId, { id: 'history:0:agentMessage', type: 'agentMessage',
+        turnId: 'history:0', status: 'completed', text: answer }, { cwd, name: 'First reply' })
+      const moved = await side.promote!({ cwd, name: 'Review alternative' })
+      expect(f.requests).toHaveLength(count)
+      expect(new Set([promoted.threadId, child.threadId, moved.threadId, threadId]).size).toBe(4)
+      await side.dispose()
+      for (const copy of [promoted, child, moved]) {
+        await turn(['--resume', copy.threadId], 'CC_RESUMED', copy === promoted ? f.cwd : cwd)
+        const input = JSON.stringify(f.requests.findLast(row => row.marker === 'CC_RESUMED')?.messages)
+        expect(input).toContain('CC_ORIGINAL')
+        expect(input).not.toContain('CC_LATER')
+        expect(input.includes('CC_SIDE_FIRST')).toBe(copy !== child)
+      }
+    } finally { await side.dispose() }
+  } finally { await f.close(); await rm(f.root, { recursive: true, force: true }) }
+}, 60000)
+
+it.skipIf(!process.env.JANUSX_TEST_OPENCODE_BIN)('opens independent OpenCode forks after moving a reply and disposing the temporary side session', async () => {
+  const { mkdir, realpath } = await import('node:fs/promises')
+  const { OpenCodeConversation } = await import('../../src/main/terminal/opencode-conversation')
+  const { nativeConversationFixture } = await import('../helpers/native-conversation-fixture')
+  const { prepareSessionRecovery } = await import('../../src/main/sessions/session-recovery')
+  const f = await nativeConversationFixture()
+  const cwd = await realpath(f.cwd)
+  const target = join(cwd, 'worktree')
+  await mkdir(target)
+  Object.assign(f.env, { OPENCODE_TEST_HOME: f.root, OPENCODE_DISABLE_AUTOUPDATE: '1', OPENCODE_DISABLE_MODELS_FETCH: '1',
+    OPENCODE_CONFIG_CONTENT: JSON.stringify({ model: 'fixture/fixture', update: 'disable', share: 'disabled', snapshots: false,
+      providers: { fixture: { package: '@ai-sdk/openai-compatible', settings: { baseURL: f.url, apiKey: 'fixture' }, models: {
+        fixture: { limit: { context: 32000, output: 1000 }, capabilities: { input: ['text'], output: ['text'], tools: false } },
+      } } } }) })
+  const launch = { command: process.env.JANUSX_TEST_OPENCODE_BIN!, args: [], cwd, env: f.env, assetsDir: join(f.root, 'assets') }
+  const parent = new OpenCodeConversation('parent', () => {})
+  const active = [parent]
+  try {
+    await parent.start(launch)
+    const { controlEpoch, threadId } = await parent.command({ type: 'mode', mode: 'conversation' })
+    const send = async (text: string) => {
+      await parent.command({ type: 'send', commandId: text, text, controlEpoch })
+      await vi.waitFor(() => {
+        expect(parent.state.turnId).toBeNull()
+        expect(parent.state.items.some(item => item.text === 'First ' + text + ' final')).toBe(true)
+      }, { timeout: 8000 })
+    }
+    await send('NATIVE_FIRST')
+    const reply = parent.state.items.find(item => item.type === 'agentMessage' && item.text.includes('NATIVE_FIRST'))!
+    const signal = new AbortController().signal
+    const side = await parent.openSideChat(threadId!, signal)
+    await side.ask('NATIVE_SIDE', () => {}, signal)
+    await send('NATIVE_LATER')
+    const direct = await parent.forkReply(threadId!, reply, { name: 'Alternative', cwd: target })
+    const converted = await side.promote!({ name: 'Side', cwd })
+    await side.dispose()
+    for (const copy of [direct, converted]) {
+      const dir = copy === direct ? target : cwd
+      await prepareSessionRecovery({ engine: 'opencode', cwd: dir, providerSessionId: copy.threadId }, { env: f.env, home: f.root })
+      const c = new OpenCodeConversation(copy.threadId, () => {})
+      active.push(c)
+      await c.start({ ...launch, cwd: dir, resumeSessionId: copy.threadId })
+      await c.command({ type: 'mode', mode: 'conversation' })
+      await vi.waitFor(() => expect(c.state.items.some(item => item.turnId === copy.boundary && item.type === 'agentMessage')).toBe(true), { timeout: 5000 })
+      const texts = c.state.items.map(item => item.text).join()
+      expect(texts).toContain('NATIVE_FIRST')
+      expect(texts.includes('NATIVE_SIDE')).toBe(copy === converted)
+      expect(texts).not.toContain('NATIVE_LATER')
+    }
+    expect(parent.state.items.some(item => item.text.includes('NATIVE_SIDE'))).toBe(false)
+  } finally {
+    await Promise.all(active.map(async c => {
+      await closeFixtureProcess((c as unknown as { child?: ChildProcess }).child)
+      await c.dispose()
+    }))
+    f.close()
+    await rm(f.root, { recursive: true, force: true })
+  }
+}, 45_000)

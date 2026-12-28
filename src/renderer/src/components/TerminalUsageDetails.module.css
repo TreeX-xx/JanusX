@@ -1,4 +1,8 @@
 .ring { flex-shrink: 0; }
+.speed { margin-inline-end: 5px; min-width: 10ch; text-align: right; color: var(--shell-text); font-variant-numeric: tabular-nums; }
+.speed[data-idle='true'] { animation: fadeSpeed 160ms ease-out forwards; }
+@keyframes fadeSpeed { to { opacity: 0; } }
+@container terminal-project (max-width: 680px) { .speed { display: none; } }
 .percent { min-width: 6ch; text-align: left; font-weight: 500; color: var(--shell-text); }
 @container terminal-project (max-width: 480px) { .contextLabel { display: none; } }
 @media (prefers-reduced-motion: no-preference) {

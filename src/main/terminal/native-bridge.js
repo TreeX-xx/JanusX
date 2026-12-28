@@ -7,6 +7,9 @@ export function bridge(execute, setMode = () => {}) {
   const instanceId = randomUUID()
   let sequence = 0, stopped = false, sessionId, timer, busy = false, overflow = false, lastSeen = Date.now()
   const events = [], acks = new Map(), executed = new Set()
+  // A visible DSH child can be read thousands of times in a long run. Hold
+  // reads only until acknowledged. Retain mutation IDs to prevent redelivery.
+  const reading = new Set()
   let sideCommands = Promise.resolve()
   function emit(event) {
     if (stopped) return
@@ -26,10 +29,11 @@ export function bridge(execute, setMode = () => {}) {
       lastSeen = Date.now()
       if (reply.mode === 'terminal' || reply.mode === 'conversation') setMode(reply.mode)
       while (events[0]?.seq <= reply.seq) events.shift()
-      for (const id of reply.acks ?? []) acks.delete(id)
+      for (const id of reply.acks ?? []) { acks.delete(id); reading.delete(id) }
       for (const command of reply.commands ?? []) {
-        if (executed.has(command.id)) continue
-        executed.add(command.id)
+        if (executed.has(command.id) || reading.has(command.id)) continue
+        if (command.type === 'child-read') reading.add(command.id)
+        else executed.add(command.id)
         const dispatch = async () => {
           try {
             if (command.sessionId !== sessionId) throw new Error('Native session changed')
@@ -38,6 +42,7 @@ export function bridge(execute, setMode = () => {}) {
           } catch (error) { acks.set(command.id, { id: command.id, ok: false, error: String(error) }) }
         }
         if (String(command.type).startsWith('side-')) sideCommands = sideCommands.then(dispatch)
+        else if (command.type === 'child-read' || command.type === 'child-send') void dispatch()
         else await dispatch()
         if (executed.size > 2500) { overflow = true; break }
       }

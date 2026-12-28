@@ -1,5 +1,7 @@
 // Engine-owned implementation. See weave:agent-superagent-recovery
 import { CodexFigmaConnection } from './codex-figma'
+import { CodexSubagents } from './codex-subagents'
+import { OutputSpeed } from './output-speed'
 import { CodexPredictions } from './codex-prediction'
 import { codexLive } from '../computer/codex-preview'
 import { randomUUID } from 'node:crypto'
@@ -26,8 +28,24 @@ const RESUME_PAGES = 16
 
 /** Give the native adapter's live projection and its paged history the same final plans. */
 export class DesktopCodexConversation extends NativeCodexConversation {
+  readonly subagents = new CodexSubagents(this.state, (method, params) => this.call(method, params), () => {
+    this.state.revision++
+    this.publishSnapshot(this.snapshot())
+  })
+
+  // Observe native history before the generic reader flattens collaboration items.
+  protected override async call(method: string, params: CodexRpc): Promise<CodexRpc> {
+    const epoch = this.state.controlEpoch
+    const result = await super.call(method, params)
+    if (method === 'thread/items/list' && params.threadId === this.state.threadId &&
+        epoch === this.state.controlEpoch && Array.isArray(result.data)) {
+      for (const row of result.data) this.subagents.record(row.turnId, row.item, true)
+    }
+    return result
+  }
   protected override readonly desktopToolApproval = codexToolApproval
   protected override readonly desktopCommandChoices = codexCommandChoices
+  readonly outputSpeed = new OutputSpeed()
   readonly predictions = new CodexPredictions(this.state, (method, params) => this.call(method, params))
   readonly figma = new CodexFigmaConnection((method, params) => this.call(method, params), async url => {
     const { shell } = await import('electron')
@@ -122,6 +140,7 @@ export class DesktopCodexConversation extends NativeCodexConversation {
   }
 
   protected override receive(message: CodexRpc, requestThreadId?: string): void {
+    this.subagents.observe(message)
     this.predictions.observe(message)
     this.figma.receive(message)
     // The proxy has already forwarded these account callbacks to the TUI. Tracking their
@@ -179,10 +198,25 @@ export class DesktopCodexConversation extends NativeCodexConversation {
         for (const key of this.liveReplies.keys()) if (key !== id && !visible.has(key)) this.liveReplies.delete(key)
       } else this.liveReplies.delete(id)
     }
+    const active = this.state.threadId && params?.threadId === this.state.threadId && this.state.turnId
+    if (active && message.method === 'turn/completed' && turn?.id === active) {
+      this.outputSpeed.finish(turn.status === 'completed')
+    }
     super.receive(message, requestThreadId)
+    this.outputSpeed.sync(this.state)
+    if (active && params.turnId === active && this.state.turnId === active) {
+      if (message.method === 'item/agentMessage/delta' && typeof params.delta === 'string') {
+        this.outputSpeed.text(params.delta)
+      } else if ((message.method === 'item/started' && !['agentMessage', 'userMessage'].includes(params.item?.type)) ||
+        message.method === 'error' || message.method === 'item/tool/requestUserInput') {
+        this.outputSpeed.pause()
+      }
+    }
   }
 
   override dispose(): Promise<void> {
+    this.outputSpeed.watch()
+    this.subagents.dispose()
     this.predictions.reset()
     codexLive?.end(this.id)
     this.figma.dispose()
@@ -232,9 +266,12 @@ export class DesktopCodexConversation extends NativeCodexConversation {
           if (!first.done) observed.delete(first.value)
         }
       }
-      return { ...snapshot, plans: plansFor(snapshot.threadId, visible) }
+      return { ...snapshot, plans: plansFor(snapshot.threadId, visible), subagents: this.subagents.rows(visible) }
     }
-    super(id, snapshot => publishSnapshot(project(snapshot)), (threadId, transcriptPath) => {
+    super(id, snapshot => {
+      this.outputSpeed.sync(snapshot)
+      publishSnapshot(project(snapshot))
+    }, (threadId, transcriptPath) => {
       if (this.resumeSessionId && this.resumeSessionId !== threadId) throw new Error('Codex did not open the selected thread')
       this.settingsProvider = undefined
       this.transcriptPath = transcriptPath ?? (threadId === scope ? this.transcriptPath : undefined)
@@ -248,6 +285,7 @@ export class DesktopCodexConversation extends NativeCodexConversation {
         })
       }
       if (scope !== threadId) {
+        this.subagents.reset()
         this.predictions.reset()
         codexLive?.end(id)
         this.liveReplies.clear()
@@ -314,6 +352,7 @@ export class DesktopCodexConversation extends NativeCodexConversation {
     if (result.type !== 'page') return result
     await this.restoring
     if (this.state.threadId !== request.threadId || this.state.controlEpoch !== epoch) throw new Error('Native history session changed')
-    return { ...result, plans: this.plansFor(result.threadId, result.items.map(item => item.turnId)) }
+    const turns = new Set(result.items.map(item => item.turnId))
+    return { ...result, plans: this.plansFor(result.threadId, turns), subagents: this.subagents.rows(turns) }
   }
 }

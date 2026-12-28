@@ -11,6 +11,14 @@ export function inspectDesign(port, previous, signal) {
   }
   const selectedBox = marker(false)
   const hoverBox = marker(true)
+  const selection = document.createElement('div')
+  selection.style.cssText = 'display:none;position:absolute;inset:0;border:1.8px solid #277afa;box-shadow:0 0 0 .5px #fff9,inset 0 0 0 .5px #fff9'
+  for (const x of ['left','right']) for (const y of ['top','bottom']) {
+    const handle = document.createElement('i')
+    handle.style.cssText = 'position:absolute;box-sizing:border-box;background:#fff;width:7px;height:7px;border:1.4px solid #277afa;border-radius:1px;' + x + ':-4px;' + y + ':-4px'
+    selection.append(handle)
+  }
+  selectedBox.append(selection)
   const embedded = document.createElement('style')
   const embeddedRules = 'iframe, object, embed { pointer-events: none !important; interactivity: inert !important; }'
   const iconRules = 'body :is(svg, img) { pointer-events: auto !important; } body svg * { pointer-events: visiblePainted !important; }'
@@ -31,7 +39,7 @@ export function inspectDesign(port, previous, signal) {
     if (!target?.selector) return null
     let node
     try { node = document.querySelector(target.selector) } catch { return null }
-    return node && node.localName === target.tag && describe(node).label === target.label ? node : null
+    return node && node.localName === target.tag && (describe(node).label === target.label || node.matches('.jx-page [data-part][id^="jx-"]')) ? node : null
   }
   function anchor(node) {
     if (!node?.isConnected || !node.getClientRects().length) return null
@@ -44,6 +52,13 @@ export function inspectDesign(port, previous, signal) {
   function paint(box, node) {
     if (!node?.isConnected) { box.style.display = 'none'; return }
     const rect = node.getBoundingClientRect()
+    if (box === selectedBox) {
+      const part = node.closest('.jx-page [data-part]')
+      box.style.outlineStyle = part ? 'none' : 'solid'
+      box.style.backgroundColor = part ? 'transparent' : 'color-mix(in srgb,var(--interaction-accent,GrayText) 7%,transparent)'
+      selection.style.display = part ? 'block' : 'none'
+      selection.style.inset = part?.dataset.part === 'photo' ? '3px' : '-4px'
+    }
     // Horizontal and vertical SVG strokes can have a zero-height or zero-width DOM rect.
     const width = Math.max(4, rect.width), height = Math.max(4, rect.height)
     Object.assign(box.style, { display: 'block', left: (rect.x - (width - rect.width) / 2) + 'px',
@@ -120,7 +135,7 @@ export function inspectDesign(port, previous, signal) {
   function target(event) {
     const el = event.target
     if (!(el instanceof Element) || el === document.body || el === document.documentElement) return null
-    return el.closest('button,a[href],label,input,select,textarea,[role="button"],[role="radio"]') ?? el
+    return el.closest('.jx-page [data-part],button,a[href],label,input,select,textarea,[role="button"],[role="radio"]') ?? el
   }
   function* layersAt(x, y) {
     for (const hit of document.elementsFromPoint(x, y)) {
@@ -182,7 +197,59 @@ export function inspectDesign(port, previous, signal) {
   }, options)
   window.addEventListener('keyup', e => { if (e.key !== 'Tab') block(e) }, options)
   function viewportChanged() { pickPoint = null; hovered = null; schedule() }
+  // A candidate is temporary. Restore the document on cancellation or exit.
+  let restorePhoto
+  let restoreText
+  function previewText(field, value) {
+    restoreText?.()
+    restoreText = null
+    if (typeof value !== 'string' || !value.trim() || value.length > 500) return
+    const node = document.getElementById('jx-' + field)
+    if (!node && field === 'heading') {
+      const copy = document.querySelector('.jx-page .ds-site-copy')
+      if (!copy) return
+      const heading = document.createElement('h1')
+      heading.dataset.part = field
+      heading.textContent = value
+      copy.append(heading)
+      restoreText = () => heading.remove()
+    } else if (node?.matches('.jx-page [data-part]')) {
+      const container = field.startsWith('fact') ? node.querySelector('b') : node
+      const text = Array.from(container?.childNodes || []).find(n => n.nodeType === Node.TEXT_NODE && n.textContent.trim())
+      if (!text) return
+      const saved = text.textContent
+      text.textContent = value
+      restoreText = () => { if (text.textContent === value) text.textContent = saved }
+    }
+  }
+  function previewPhoto(url) {
+    restorePhoto?.()
+    restorePhoto = null
+    const hero = document.querySelector('.jx-page .ds-hero')
+    if (!hero || typeof url !== 'string' || !/^data:image\/(png|jpeg|webp);base64,/.test(url)) return
+    let img = hero.querySelector('#jx-photo img')
+    if (img) {
+      const old = img.src
+      restorePhoto = () => { img.src = old }
+    } else {
+      const container = document.createElement('div')
+      container.dataset.part = 'photo'
+      img = document.createElement('img')
+      container.append(img)
+      hero.prepend(container)
+      restorePhoto = () => container.remove()
+    }
+    img.src = url
+  }
   port.addEventListener('message', ({ data }) => {
+    if (data?.type === 'studio-text') { previewText(data.field, data.text); return }
+    if (data?.type === 'studio-photo') { previewPhoto(data.url); return }
+    if (data?.type === 'studio-select') {
+      if (data.field === null) { hovered = null; select(null); return }
+      const part = document.getElementById('jx-' + data.field)
+      if (part?.matches('.jx-page [data-part]')) select(part)
+      return
+    }
     if (data?.type === 'watch' && Array.isArray(data.targets)) {
       targets = data.targets.slice(0, 20)
       lastLayout = ''
@@ -203,6 +270,8 @@ export function inspectDesign(port, previous, signal) {
   window.addEventListener('scroll', viewportChanged, options)
   window.addEventListener('resize', viewportChanged, options)
   signal.addEventListener('abort', () => {
+    restoreText?.()
+    restorePhoto?.()
     changes.disconnect()
     resize.disconnect()
     pinResize.disconnect()

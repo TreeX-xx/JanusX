@@ -1,5 +1,6 @@
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { PNG_PIXEL } from './image-fixture'
 import {
   boundedConversationPrompt,
   referenceToken,
@@ -9,7 +10,7 @@ import {
 /** Exercise the native CLI transport with an actual readable image and its inline element description. */
 export async function pickedButtonPrompt(directory: string, instruction: string) {
   const screenshotPath = join(directory, 'element.png')
-  const image = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j5c0AAAAASUVORK5CYII='
+  const image = PNG_PIXEL
   const path = join(directory, 'element.json')
   const selector = 'section#pro > button'
   const quote = JSON.stringify({ selector, text: 'Buy', screenshot: screenshotPath })

@@ -1,0 +1,209 @@
+diff --git a/janus-agent/dist/superagent/contracts/superagent-workflow.d.ts b/janus-agent/dist/superagent/contracts/superagent-workflow.d.ts
+index 78af7b0..e4989d0 100644
+--- a/janus-agent/dist/superagent/contracts/superagent-workflow.d.ts
++++ b/janus-agent/dist/superagent/contracts/superagent-workflow.d.ts
+@@ -73,7 +73,18 @@ export interface SuperAgentWorkflowNode extends SuperAgentWorkflowNodePlan {
+         sha256: string;
+     };
+ }
++export interface WorkflowAmendment {
++    workspaceId: string;
++    workflowId: string;
++    expectedRevision: number;
++    eventId: string;
++    inputId: string;
++    reason: string;
++    add: SuperAgentWorkflowNodePlan[];
++    links: { target: string; requires: string }[];
++}
+ export interface SuperAgentWorkflow extends WorkflowRules {
++    amendments?: WorkflowAmendment[];
+     /** Read-only projection of a record with decision rules this engine cannot safely interpret. */
+     unsupportedDecision?: true;
+     choices?: WorkflowChoice[];
+diff --git a/janus-agent/dist/superagent/environments.js b/janus-agent/dist/superagent/environments.js
+index edc120e..83f11c7 100644
+--- a/janus-agent/dist/superagent/environments.js
++++ b/janus-agent/dist/superagent/environments.js
+@@ -68,6 +68,12 @@ export class SuperAgentEnvironments {
+         }
+         return work;
+     }
++    async guardedPaths() {
++        const paths = await this.executionGuard?.() ?? [];
++        // Old receipts can use a symlink spelling. Keep both locations protected.
++        const resolved = await Promise.all(paths.map(path => canonicalDirectory(path).catch(() => path)));
++        return [...paths, ...resolved];
++    }
+     async idle(path) {
+         const occupiedPaths = await Promise.all(this.occupiedPaths().map(async (occupied) => {
+             try {
+@@ -77,7 +83,7 @@ export class SuperAgentEnvironments {
+                 return occupied;
+             }
+         }));
+-        const guarded = await this.executionGuard?.() ?? [];
++        const guarded = await this.guardedPaths();
+         if (guarded.some(occupied => overlaps(occupied, path)))
+             throw new SuperAgentEnvironmentUnavailable('A previous managed execution has no confirmed stop; this environment remains occupied');
+         if ([...this.leases.values()].some(lease => overlaps(lease.checkout.path, path))
+@@ -101,7 +107,7 @@ export class SuperAgentEnvironments {
+         if (data.environments.some(row => row.removedAt === null && row.releasedAt === undefined && row.workId !== workId && !released.includes(row.id) && overlaps(row.checkout.path, path) && !sameLocation(row.checkout.path, path))) {
+             throw new SuperAgentEnvironmentUnavailable('Environment is already assigned to another work');
+         }
+-        const guarded = await this.executionGuard?.() ?? [];
++        const guarded = await this.guardedPaths();
+         if (guarded.some(occupied => overlaps(occupied, path)))
+             throw new SuperAgentEnvironmentUnavailable('A previous managed execution has no confirmed stop; this environment remains occupied');
+         if ([...this.leases.values()].some(lease => overlaps(lease.checkout.path, path)
+diff --git a/janus-agent/dist/superagent/workflow-store.d.ts b/janus-agent/dist/superagent/workflow-store.d.ts
+index 2b4004b..cf40fb3 100644
+--- a/janus-agent/dist/superagent/workflow-store.d.ts
++++ b/janus-agent/dist/superagent/workflow-store.d.ts
+@@ -1,6 +1,7 @@
+ import { z } from 'zod';
+ import { type AtomicWriter } from './persistence.js';
+ import type { SuperAgentWorkflow, WorkflowDecision, WorkflowRules, WorkflowSelection } from './contracts/superagent-workflow.js';
++export declare const amendmentSchema: z.ZodType<import('./contracts/superagent-workflow.js').WorkflowAmendment>;
+ export declare const workflowSelectionSchema: z.ZodType<WorkflowSelection>;
+ export declare const workflowPlanSchema: z.ZodObject<{
+     description: z.ZodOptional<z.ZodString>;
+diff --git a/janus-agent/dist/superagent/workflow-store.js b/janus-agent/dist/superagent/workflow-store.js
+index 5f71ce3..e084d6d 100644
+--- a/janus-agent/dist/superagent/workflow-store.js
++++ b/janus-agent/dist/superagent/workflow-store.js
+@@ -54,6 +54,10 @@ export function validateWorkflowGraph(nodes, rules = {}) {
+ }
+ export const workflowControlSchema = z.object({ workspaceId: identity, workflowId: z.string().uuid(),
+     expectedRevision: z.number().int().nonnegative().safe(), action: z.enum(['pause', 'resume', 'stop']) }).strict();
++export const amendmentSchema = workflowControlSchema.omit({ action: true }).extend({
++    eventId: z.string().uuid(), inputId: z.string().uuid(), reason: z.string().trim().min(1).max(1000),
++    add: z.array(nodePlan).max(6), links: z.array(z.object({ target: key, requires: key }).strict()).max(32),
++}).strict();
+ const node = nodePlan.extend({ workId: z.string().uuid().optional(), state: z.enum(['waiting', 'admitting', 'queued', 'running', 'done', 'blocked', 'stopped']),
+     round: z.number().int().nonnegative(), inputId: z.string().uuid().optional(), reportId: z.string().uuid().optional(), executionId: z.string().uuid().optional(),
+     diagnostic: z.string().optional(), pausedByWorkflow: z.boolean().optional(), checkpoint: z.object({ path: z.string(), sha256: z.string().regex(/^[a-f0-9]{64}$/) }).strict().optional() }).strict();
+@@ -61,7 +65,7 @@ const choice = z.object({ eventId: z.string().uuid(), decisionKey: key, optionKe
+     expectedRevision: z.number().int().nonnegative().safe(), round: z.number().int().positive(), selectedAt: z.number().int().nonnegative().safe() }).strict();
+ export const workflowSelectionSchema = workflowControlSchema.omit({ action: true }).extend(choice.omit({ round: true, selectedAt: true }).shape).strict();
+ const knowledge = z.object({ workspacePath: z.string().min(1), ref: weaveRef, version: z.string().min(1).max(256), text: z.string().min(1) }).strict();
+-const workflow = z.object({ ...rules, choices: z.array(choice).optional(), knowledge: z.array(knowledge).max(12).optional(),
++const workflow = z.object({ ...rules, amendments: z.array(amendmentSchema).max(64).optional(), choices: z.array(choice).optional(), knowledge: z.array(knowledge).max(12).optional(),
+     id: z.string().uuid(), workspaceId: identity, conversationId: identity, sourceInputId: z.string().uuid(), authorizationInputId: z.string().uuid(),
+     key, title: z.string(), goal: z.string(), fingerprint: z.string(), environmentSelection: environmentSelectionSchema.optional(),
+     state: z.enum(['creating', 'running', 'paused', 'blocked', 'completed', 'stopping', 'stopped', 'interrupted']), nodes: z.array(node).min(2).max(8),
+diff --git a/janus-agent/dist/superagent/workflows.d.ts b/janus-agent/dist/superagent/workflows.d.ts
+index 7e665a5..ae70e1e 100644
+--- a/janus-agent/dist/superagent/workflows.d.ts
++++ b/janus-agent/dist/superagent/workflows.d.ts
+@@ -37,6 +37,7 @@ export declare class SuperAgentWorkflows {
+     validateSupplement(workspaceId: string, workId: string): Promise<void>;
+     /** An explicit child stop revokes future workflow admission before native cancellation. */
+     stopChild(workspaceId: string, workId: string): Promise<void>;
++    amend(value: import('./contracts/superagent-workflow.js').WorkflowAmendment, signal?: AbortSignal): Promise<SuperAgentWorkflow>;
+     control(value: unknown): Promise<SuperAgentWorkflow>;
+     decide(value: WorkflowSelection): Promise<SuperAgentWorkflow>;
+     stopScope(workspaceId?: string): Promise<void>;
+diff --git a/janus-agent/dist/superagent/workflows.js b/janus-agent/dist/superagent/workflows.js
+index 01414d7..3aeadec 100644
+--- a/janus-agent/dist/superagent/workflows.js
++++ b/janus-agent/dist/superagent/workflows.js
+@@ -1,5 +1,5 @@
+ import { randomUUID } from 'node:crypto';
+-import { SuperAgentWorkflowStore, workflowPlanSchema, validateWorkflowGraph, workflowControlSchema, workflowSelectionSchema } from './workflow-store.js';
++import { SuperAgentWorkflowStore, workflowPlanSchema, validateWorkflowGraph, workflowControlSchema, amendmentSchema, workflowSelectionSchema } from './workflow-store.js';
+ import { SerialQueue } from './storage.js';
+ import { sameLocation } from './git/controlled-worktree.js';
+ import { verificationTargets, workflowDecisionsFor, workflowDecisionState } from './contracts/superagent-workflow.js';
+@@ -214,6 +214,63 @@ export class SuperAgentWorkflows {
+             await this.save(flow);
+         });
+     }
++    // Approved additive edits share the controller queue with advancement, stop and decisions.
++    amend(value, signal) {
++        return this.queue.run(async () => {
++            this.available();
++            const change = amendmentSchema.parse(value);
++            const { workspaceId, inputId, eventId } = change;
++            const flow = (await this.snapshot(workspaceId)).workflows.find(row => row.id === change.workflowId);
++            if (!flow || flow.unsupportedDecision) throw new Error('Workflow unavailable');
++            const previous = flow.amendments?.find(item => item.eventId === eventId);
++            if (previous) {
++                if (JSON.stringify(previous) !== JSON.stringify(change)) throw new Error('Conflicting amendment');
++                return flow;
++            }
++            if (!['running', 'paused'].includes(flow.state) || flow.revision !== change.expectedRevision ||
++                flow.repairRound || flow.nodes.some(node => !node.workId) || (flow.amendments?.length ?? 0) >= 64)
++                throw new Error('Workflow changed. Review the current plan before editing.');
++            const records = await this.store.snapshot(workspaceId);
++            const input = records.inputs.find(item => item.id === inputId && item.conversationId === flow.conversationId);
++            const source = records.inputs.find(item => item.id === flow.sourceInputId);
++            if (!source || !input || input.eventId !== eventId || input.sequence <= source.sequence ||
++                flow.amendments?.some(item => item.inputId === inputId))
++                throw new Error('A new approval in the original workflow conversation is required');
++            if (flow.nodes.length + change.add.length > 8 || !(change.add.length || change.links.length))
++                throw new Error('Invalid workflow size');
++            const added = change.add.map(item => ({ ...item, dependencies: [...item.dependencies], state: 'waiting', round: 0 }));
++            flow.nodes.push(...added);
++            for (const link of change.links) {
++                const target = flow.nodes.find(node => node.key === link.target);
++                if (!target || target.state !== 'waiting' || target.inputId)
++                    throw new Error('Only unstarted steps can acquire new dependencies');
++                target.dependencies.push(link.requires);
++            }
++            validateWorkflowGraph(flow.nodes, flow);
++            await this.checkKnowledge(flow);
++            signal?.throwIfAborted();
++            // Persist membership first so no partial work can escape the admission guard.
++            (flow.amendments ??= []).push(change);
++            await this.save(flow);
++            try {
++                for (const node of added) {
++                    signal?.throwIfAborted();
++                    const work = await this.store.createWork(workspaceId, { creationId: flow.id + ':' + node.key,
++                        sourceInputId: input.id, title: node.title, goal: node.goal, workerBackend: node.workerBackend,
++                        environmentSelection: flow.environmentSelection });
++                    node.workId = work.id;
++                    await this.save(flow);
++                }
++                signal?.throwIfAborted();
++                if (flow.state === 'running') await this.advance(flow);
++            } catch (error) {
++                flow.state = 'blocked';
++                flow.diagnostic = String(error);
++                await this.save(flow);
++            }
++            return flow;
++        });
++    }
+     // Only the trusted UI supplies choices. A coordinator, Worker report or permission response cannot release a gate.
+     decide(value) {
+         const selection = workflowSelectionSchema.parse(value);
+@@ -462,7 +519,7 @@ export class SuperAgentWorkflows {
+         await this.store.prepareDispatch(flow.workspaceId, node.workId, receipt.input.id, { goal: detail.work.assignment?.goal ?? node.goal,
+             constraints: [...new Set([...(detail.work.assignment?.constraints ?? []), 'Work within your assigned role and preserve other Workers’ changes.',
+                     ...(node.role === 'test' ? ['Verify the handed-off code. Do not modify source files; report failure with reproducible evidence when verification fails.'] : [])])],
+-            backgroundInputIds: [flow.sourceInputId, ...(flow.authorizationInputId !== flow.sourceInputId ? [flow.authorizationInputId] : [])] }, undefined, required);
++            backgroundInputIds: [...new Set([flow.sourceInputId, flow.authorizationInputId, detail.work.sourceInputId])] }, undefined, required);
+         await this.dispatch((await this.store.workDetail(flow.workspaceId, node.workId)).work, receipt.input.id);
+         node.state = 'queued';
+         await this.save(flow);
+diff --git a/janus-agent/package.json b/janus-agent/package.json
+index ac6f8ce..93c1476 100644
+--- a/janus-agent/package.json
++++ b/janus-agent/package.json
+@@ -1,6 +1,6 @@
+ {
+   "name": "@janus-agent/janus-agent",
+-  "version": "0.1.0-engine.1506ed2ab3da931b",
++  "version": "0.1.0-engine.feb5b8649b00ef2c",
+   "type": "module",
+   "description": "Janus agent facade - framework-agnostic chat-turn orchestration over agent-core and chat-core. No Electron dependency.",
+   "main": "./dist/index.js",
+@@ -52,5 +52,5 @@
+   "files": [
+     "dist"
+   ],
+-  "janusEngineBuild": "c2e45cb61572d78d8fc70a06c93ec52570b9ce4ed8df81d503bb075599fd88f2"
++  "janusEngineBuild": "feb5b8649b00ef2c2bb93989357d611bd7063bee29c492f7200ac100b622158f"
+ }

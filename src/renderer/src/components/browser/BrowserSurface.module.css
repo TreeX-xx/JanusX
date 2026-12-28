@@ -205,3 +205,20 @@
 
 .editPreview { flex-shrink: 0; white-space: nowrap; }
 @container (max-width: 560px) { .editPreview span { display: none; } }
+
+.mount { height: 100%; min-width: 0; min-height: 0; }
+.fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 11000;
+  -webkit-app-region: no-drag;
+  background: var(--shell-canvas);
+}
+.shell { position: relative; }
+.actions { display: flex; margin-left: auto; padding-left: 4px; border-left: 1px solid var(--shell-border-soft); }
+.empty { justify-content: safe center; }
+@container (max-width: 460px) {
+  .addressIcon { display: none; }
+  .addressField { flex: 1 0 94px; gap: 1px; padding-inline: 5px 1px; }
+  .tabItem { flex-basis: 130px; width: 130px; }
+}

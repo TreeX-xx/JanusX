@@ -23,6 +23,8 @@ export function GeneralSettingsPanel({ view = 'general' }: { view?: 'general' | 
   const [languageError, setLanguageError] = useState(false)
   const initialView = useConversationPreferences(s => s.initialView)
   const setInitialView = useConversationPreferences(s => s.setInitialView)
+  const outputSpeed = useConversationPreferences(s => s.showOutputSpeed)
+  const setOutputSpeed = useConversationPreferences(s => s.setShowOutputSpeed)
   const predictions = useConversationPreferences(s => s.codexPredictions)
   const setPredictions = useConversationPreferences(s => s.setCodexPredictions)
   // Opt-in exposes both entry points; pairing starts from the panel.
@@ -107,6 +109,14 @@ export function GeneralSettingsPanel({ view = 'general' }: { view?: 'general' | 
           </div>
           <SettingsCheckbox role="switch" aria-label={t('settings:general.session.predictions')} aria-describedby="codex-predictions-help"
             checked={predictions} onChange={() => setPredictions(!predictions)} />
+        </SettingsRow>
+        <SettingsRow className={`${styles.generalRow} ${styles.generalToggleRow}`}>
+          <div className={styles.generalLabelCol}>
+            <div className={styles.generalLabel}>{t('settings:general.session.outputSpeed')}</div>
+            <div id="output-speed-help" className={styles.generalHelp}>{t('settings:general.session.outputSpeedHelp')}</div>
+          </div>
+          <SettingsCheckbox role="switch" aria-label={t('settings:general.session.outputSpeed')} aria-describedby="output-speed-help"
+            checked={outputSpeed} onChange={() => setOutputSpeed(!outputSpeed)} />
         </SettingsRow>
         {window.electron?.dictation?.component && <WindowsDictationSettings component={window.electron.dictation.component} />}
       </SettingsSection>

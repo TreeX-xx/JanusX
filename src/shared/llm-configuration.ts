@@ -1,4 +1,5 @@
 import type { ProviderSettings } from '@janusx/llm-core'
+import type { SuperAgentSelection } from './superagent-engine'
 
 export const LLM_CONSUMERS = ['janus', 'claude', 'codex', 'opencode', 'pi'] as const
 export type LlmConsumer = typeof LLM_CONSUMERS[number]
@@ -17,7 +18,8 @@ export interface AgentModelBinding {
 export interface LlmConfiguration {
   version: string
   providers: Record<string, ProviderSettings>
-  bindings: Record<LlmConsumer, AgentModelBinding>
+  // SuperAgent owns no CLI profile and must never project this choice into a terminal.
+  bindings: Record<LlmConsumer, AgentModelBinding> & { superagent?: SuperAgentSelection | { invalid: true } }
 }
 export function channelProtocol(provider: ProviderSettings): ChannelProtocol {
   if (provider.authType === 'anthropic') return 'anthropic'

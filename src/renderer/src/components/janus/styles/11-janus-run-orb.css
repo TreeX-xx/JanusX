@@ -17,9 +17,11 @@
 .janus-island-cluster:where(:not([data-tool-companion], [data-auxiliary-layout])) {
   right: anchor(--janus-dock right, 12px);
   top: anchor(--janus-dock top, 8px);
-  position-try-fallbacks: --janus-window-edge;
 }
 .janus-island-cluster:has(> [data-stage]:not([data-stage="collapsed"])):where(:not([data-tool-companion], [data-auxiliary-layout])) {
+  /* An expanded chat can fall back to the window edge. Clear that sticky
+     fallback on collapse so the face never sits on top of the tool toggle. */
+  position-try-fallbacks: --janus-window-edge;
   top: 52px;
 }
 @position-try --janus-window-edge {

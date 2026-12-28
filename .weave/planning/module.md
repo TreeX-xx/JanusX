@@ -9,6 +9,8 @@ inputs:
 
 在这里保留跨模块的构想和需要再次评估的条件。
 
+[Kettu 调研与 JanusX 功能设想](kettu.md)记录了会话分叉、单会话并发和项目 Skills 的讨论。
+
 ## 方案如何落地
 <!-- weave: architecture id=structure -->
 

@@ -99,7 +99,9 @@ export function SuperAgentTopics({ id, rootId, topics, onSupplement }: { id: str
     const showState = (state !== 'done' || !!topic.fork) && (state !== 'running' || !!topic.afterGroup)
     const canStop = chat.isStreaming || topic.inputs.some(i => ['running', 'queued', 'steering', 'accepted'].includes(i.state))
     return <article key={c.id} id={'topic-' + c.id} aria-label={topic.fork?c.title:undefined} data-topic-id={c.id} data-topic-state={state} data-parallel={!!topic.fork} className={styles.card}>
-      {(topic.fork || showState || canStop) && <header className={styles.header}>
+      {(topic.inspect || topic.waitFor || topic.fork || showState || canStop) && <header className={styles.header}>
+        {topic.inspect && <strong className={styles.branchTitle}>{t('topics.inspect', { title: topics.find(row => row.id === topic.inspect)?.title })}</strong>}
+        {topic.waitFor && <span className={styles.branchTitle}>{topics.filter(row => topic.waitFor?.includes(row.id)).map(row => row.title).join(' + ')}</span>}
         {topic.fork && <strong className={styles.branchTitle} title={c.title}>{c.title}</strong>}
         {showState && <span role="status" className={styles.state}>{t(topic.afterGroup ? 'topics.waitParallel' : `topics.${state}`)}</span>}
         {canStop && <button type="button" className={styles.iconButton}
@@ -115,10 +117,11 @@ export function SuperAgentTopics({ id, rootId, topics, onSupplement }: { id: str
       {topic.direct && (c.messages[0]?.context?.delivery !== 'sent' || topic.diagnostic) && <div className={styles.resume}>
         <button type="button" onClick={() => void registry.topics.retryDirect(c.id)}>{t('shortcuts.retryDirect')}</button>
       </div>}
-      {topic.state === 'choice' && <div className={styles.choice}>
+      {topic.state === 'choice' && topic.resolvingWorkspace && <Button variant="plain" onClick={() => void registry.topics.retryWorkspace(c.id)}>{t('topics.retryScope')}</Button>}
+      {topic.state === 'choice' && !topic.resolvingWorkspace && <div className={styles.choice}>
         {!topic.diagnostic && <p>{t('topics.chooseHint')}</p>}
         <button onClick={() => void registry.topics.resolve(c.id, { kind: 'new' })}>{t('topics.new')}</button>
-        {topics.filter(other => other.id !== c.id && other.topic?.workspaceId === topic.workspaceId && other.topic?.state === 'ready' && other.topic.inputs.length > 0).map(other => <button key={other.id}
+        {topics.filter(other => other.id !== c.id && other.topic?.workspaceId === topic.workspaceId && other.topic?.state === 'ready' && !other.topic.inspect && other.topic.inputs.length > 0).map(other => <button key={other.id}
           onClick={() => void registry.topics.resolve(c.id, { kind: 'continue', targetId: other.id })}>{t('topics.join', { title: other.title })}</button>)}
       </div>}
       {topic.state === 'ready' && paused && <div className={styles.resume}><span>{t('topics.resumeHint')}</span><button onClick={() => void registry.topics.resume(c.id)}>{t('topics.resume')}</button></div>}
@@ -137,7 +140,7 @@ export function SuperAgentTopics({ id, rootId, topics, onSupplement }: { id: str
       if (!visibleIds.has(c.id)) return null
       const fork = c.topic!.fork
       if (!fork) {
-        const pending = needsAttention(c)
+        const pending = needsAttention(c) || !!c.topic?.inspect || !!c.topic?.waitFor
         return <ScrollArea axis="layout" key={c.id} className={view==='panes'&&pending?styles.pending:undefined}
           hidden={!!latestGroup&&!!hiddenEntry(index)&&!(view==='panes'&&pending)}>{renderTopic(c)}</ScrollArea>
       }

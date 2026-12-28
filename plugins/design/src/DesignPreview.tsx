@@ -1,9 +1,13 @@
-import { Button } from '@janusx/ui'
-import { captureCover, designApi } from './client'
+import { useCanvasNotes, partLabel } from './studio/CanvasNotes'
+import { CanvasActions } from './studio/CanvasActions'
+import type { Canvas } from './studio/useCanvas'
+import type { Media } from './studio/media'
+import type { Picture } from './studio/ImageLibrary'
+import { captureCover, designApi, usePanel } from './client'
 import type { DesignEntry } from '../../../src/shared/ipc/design'
 import { CommentList, DesignComments } from './DesignComments'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ArrowUpRight, Scan, ScanSearch } from 'lucide-react'
+import { ArrowUpRight, Scan, ScanSearch, MousePointer2, PanelTop, MessageSquare } from 'lucide-react'
 import { useThemeStore } from './client'
 import { useI18n } from './client'
 import { setDesignSession, useDesignSessions, type DesignElement } from './client'
@@ -19,7 +23,8 @@ function isDesignElement(value: unknown): value is DesignElement {
     && typeof item.selector === 'string' && item.selector.length > 0 && item.selector.length <= 4096
 }
 
-export function DesignPreview({ url, owner, source, lease, saved, designing, visible, disconnected, retry, attach, attachLabel }: {
+export function DesignPreview({ url, owner, source, lease, saved, designing, visible, disconnected, retry, attach, attachLabel, canvas,media,placing,placed,quotePage }: {
+  canvas:Canvas;media:Media;placing?:Picture;placed:()=>void;quotePage?:()=>void
   url: string; owner: string; source: string; lease: string; designing: boolean; visible: boolean; disconnected: boolean
   saved?: DesignEntry
   retry: () => void; attach: (target: DesignElement) => void; attachLabel?: string
@@ -42,6 +47,9 @@ export function DesignPreview({ url, owner, source, lease, saved, designing, vis
   const [exports, setExports] = useState<{ names: string[]; chosen: string }>({ names: [], chosen: '' })
   const frame = useRef<HTMLIFrameElement>(null)
   const surface = useRef<HTMLDivElement>(null)
+  const notes = useCanvasNotes(owner,source,lease,media,canvas.data?.image)
+  const hasTerminal = usePanel(state=>!!state.context?.terminal)
+  const noteCount = useDesignSessions(state=>state.sessions[owner]?.comments?.length)
   const viewport = useDesignSessions(state => state.sessions[owner]?.viewport)
   const [scale, setScale] = useState(1)
   const inspector = useRef<MessagePort | null>(null)
@@ -50,6 +58,7 @@ export function DesignPreview({ url, owner, source, lease, saved, designing, vis
   const [selection, setSelection] = useState<DesignElement | null>(null)
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
   const [attempt, setAttempt] = useState(0)
+  const [openRequest, setOpenRequest] = useState(0)
   const [precise, setPrecise] = useState(false)
   const [size, setSize] = useState({ width: 0, height: 0 })
   const active = visible && designing && !disconnected
@@ -124,13 +133,13 @@ export function DesignPreview({ url, owner, source, lease, saved, designing, vis
 
   useEffect(() => {
     const element = frame.current
-    if (!active || !element) return
+    if (!visible || !element) return
     const observer = new ResizeObserver(([entry]) => setSize({
       width: Math.round(entry.contentRect.width), height: Math.round(entry.contentRect.height),
     }))
     observer.observe(element)
     return () => observer.disconnect()
-  }, [active, reload])
+  }, [visible, reload, viewport])
 
   useEffect(() => {
     const target = frame.current?.contentWindow
@@ -179,16 +188,14 @@ export function DesignPreview({ url, owner, source, lease, saved, designing, vis
       }}>
         {exports.names.map(name => <option key={name}>{name}</option>)}
       </select></label>}
-    <div className={styles.stage} data-designing={designing || !!viewport || undefined}>
-      {viewport && <div className={styles.artboardCaption}>
-        <small>{viewport.width} × {viewport.height} · {Math.round(scale * 100)}%</small>
-        <Button variant="plain" className={styles.precisePick} type="button" onClick={() => setDesignSession(owner, { viewport: undefined })}>
-          {t('common:design.fitPanel')}
-        </Button>
-      </div>}
+    <div className="ds-mat" data-mode={designing?'design':'interaction'}>
+      <div className="ds-ruler">
+        <span>{viewport?.width??size.width} × {viewport?.height??size.height}</span><span>·</span><span>{viewport?Math.round(scale*100):100}%</span>
+        {viewport&&<button className="il-quiet" type="button" onClick={()=>setDesignSession(owner,{viewport:undefined})}>{t('common:design.fitPanel')}</button>}
+      </div>
       {documentFailed && <div data-preview-error="" role="alert" className={styles.status}>{t('common:design.pageUnavailable')}
         <button onClick={retry}>{t('common:design.retry')}</button></div>}
-      <div className={styles.surface} ref={surface}>
+      <div className={styles.surface+" ds-area"} ref={surface}>
         <iframe key={reload} name={'janusx-design-' + lease} ref={frame} data-design-owner={owner} data-design-lease={lease} title={t('common:design.preview')}
           data-ready={ready}
           data-inspecting={active && status === 'ready'}
@@ -196,25 +203,37 @@ export function DesignPreview({ url, owner, source, lease, saved, designing, vis
           src={initialUrl} sandbox="allow-scripts allow-same-origin allow-forms"
           onLoad={() => { restoreExport.current = true; setStatus('loading'); setSelection(null); setDocumentId(id => id + 1) }} />
         {active && status === 'ready' && frame.current && inspector.current && <DesignComments
-          owner={owner} source={source} lease={lease} selection={selection} port={inspector.current} frame={frame.current} />}
+          owner={owner} source={source} lease={lease} managed={canvas.data?notes.comment:undefined} openRequest={openRequest} selection={selection} port={inspector.current} frame={frame.current} />}
+      </div>
+      <div className="ds-edit-band">
+        {active&&status==='ready'&&inspector.current&&media.canUse&&<CanvasActions media={media} canvas={canvas} source={source}
+          port={inspector.current} frame={frame} selection={selection} placing={placing} placed={placed}
+          comment={()=>canvas.data&&selection?notes.comment(selection):setOpenRequest(n=>n+1)} attach={()=>{if(selection)attach(selection);else quotePage?.()}}/>}
+        {!designing&&<span className="ds-hint"><MousePointer2/>{currentLanguage==='zh-CN'?'可直接操作页面，切换到「设计」选取元素':'Interact with the page or switch to Design to select elements'}</span>}
       </div>
     </div>
-    {designing && <div className={styles.inspectBar}>
-      <button className={styles.precisePick} type="button" aria-pressed={precise} disabled={disconnected || status !== 'ready'}
+    {designing?<footer className="ds-footer">
+      <button className="il-icon" type="button" aria-pressed={precise} disabled={disconnected || status !== 'ready'}
         aria-label={t('common:design.precisePick')} title={t('common:design.preciseHint')} onClick={() => setPrecise(value => !value)}>
-        {precise ? <ScanSearch aria-hidden="true" /> : <Scan aria-hidden="true" />}<span>{t('common:design.precisePick')}</span>
+        {precise?<ScanSearch/>:<Scan/>}
       </button>
-      <span className={styles.inspectTarget} role="status" title={selection?.selector}>
+      <span className="ds-current" role="status" title={selection?.selector}>
         {status === 'error' ? t('common:design.inspectError') : selection
-          ? <><code>{selection.tag}</code> {selection.label || selection.selector}</>
-          : precise ? t('common:design.preciseHint') : t('common:design.inspectHint')}
+          ? <span className="ds-target"><code>{selection.selector==='#jx-photo'?'img':selection.tag}</code><span className="il-cut">{canvas.data?partLabel(selection,currentLanguage==='zh-CN'):selection.label||selection.selector}</span></span>
+          : <span className="il-cut">{precise?t('common:design.preciseHint'):t('common:design.inspectHint')}</span>}
       </span>
-      {!viewport && size.width > 0 && <small className={styles.dimensions}>{size.width} × {size.height}</small>}
-      {active && status === 'ready' && inspector.current && <CommentList owner={owner} source={source} port={inspector.current} />}
-      {status === 'error'
-        ? <button className={styles.secondary} onClick={() => setAttempt(n => n + 1)}>{t('common:design.retry')}</button>
-        : attachLabel && <button className={styles.secondary} disabled={!selection || status !== 'ready'}
-          onClick={() => { if (selection) attach(selection) }}>{attachLabel}<ArrowUpRight /></button>}
-    </div>}
+      {active && status === 'ready' && inspector.current && (canvas.data?notes.buttons:<CommentList owner={owner} source={source} port={inspector.current} />)}
+      {active&&!canvas.data&&status==='ready'&&!noteCount&&
+        <button className="il-quiet ds-comment-total" aria-label={currentLanguage==='zh-CN'?'添加批注':'Add comment'} disabled={!selection} onClick={()=>setOpenRequest(n=>n+1)}><MessageSquare/>0</button>}
+      {status==='error'
+        ? <button className="il-button" onClick={()=>setAttempt(n=>n+1)}>{t('common:design.retry')}</button>
+        :attachLabel&&<button className="il-solid ds-quote" disabled={!selection||status!=='ready'}
+          onClick={()=>{if(selection){if(canvas.data&&hasTerminal)notes.draft(selection);else attach(selection)}}}>{attachLabel}<ArrowUpRight/></button>}
+      {canvas.data&&notes.clipboard}
+      {canvas.data&&active&&notes.dialog(frame.current?.closest<HTMLElement>('.ds-editor')??null,saved?.name||source,hasTerminal)}
+    </footer>:<footer className="ds-footer"><PanelTop/><span className="ds-page-path il-cut" title={source}>{source}</span>
+      {quotePage&&!canvas.data&&<button className="il-quiet" title={attachLabel} aria-label={attachLabel} onClick={quotePage}><ArrowUpRight/></button>}
+      <button className="il-button" aria-label={currentLanguage==='zh-CN'?'切换到设计模式':'Switch to design mode'} onClick={()=>setDesignSession(owner,{mode:'design'})}><Scan/>{t('common:design.continue')}</button>
+    </footer>}
   </>
 }

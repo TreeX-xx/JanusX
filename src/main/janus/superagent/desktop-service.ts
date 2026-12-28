@@ -1,4 +1,9 @@
-import type { NativePluginService } from '../../plugins/native-service'
+import { WorkerAdviceService } from './worker-advice'
+import { ParallelActivities } from './parallel-activities'
+import { WorkHistory } from './work-history'
+import { WorkGroups } from './work-groups'
+import { SuperAgentStore } from './store'
+import { PluginOrchestration, type SuperAgentActivation } from './plugin-orchestration'
 import { SuperAgentService } from './service'
 import type { WorkerSettingsEngines, WorkerSettingsStore } from './worker-settings'
 import type { WorkerModelCatalog } from './worker-model-catalog'
@@ -17,10 +22,30 @@ export const COORDINATOR_PAGE_TOKENS = 9_800
 
 /** Desktop preference enforcement; scheduling and native delivery remain engine-owned. */
 export class DesktopSuperAgentService extends SuperAgentService {
+  readonly orchestration = new PluginOrchestration(() => this.activation)
+  readonly advice = new WorkerAdviceService(this)
+  readonly parallel = new ParallelActivities(this)
+  readonly history = new WorkHistory(this)
+  readonly groups = new WorkGroups(this)
+  private readonly lookup: ConstructorParameters<typeof SuperAgentService>[1]
+  constructor(...args: ConstructorParameters<typeof SuperAgentService>) {
+    super(...args)
+    this.lookup = args[1]
+    if (this.store instanceof SuperAgentStore) {
+      this.store.beforeExecution = (scope, entry) => this.groups.beforeLaunch(scope, entry.workId, entry.cwd, entry.backend)
+      this.store.groupInput = (scope, id) => !!this.groups.inputGoal(scope, id)
+      this.store.reportPublished = report => this.history.published(report)
+    }
+  }
+  async projectRoot(scope: string) {
+    const path = await this.lookup(scope)
+    if (!path) throw new Error('Project is unavailable')
+    return path
+  }
   readonly projectWorkflows = new ProjectWorkflowLibrary(this.store.directory)
   readonly projectWorkflowStarts = new SerialQueue()
   workspaceDirectory?: import('./workspace-directory').WorkspaceDirectory
-  activation?: Pick<NativePluginService, 'signal' | 'call' | 'active'>
+  activation?: SuperAgentActivation
   removal?: import('./removal').SuperAgentRemoval
   workerPolicy?: WorkerSettingsStore
   workerSettings?: WorkerSettingsEngines
@@ -52,16 +77,17 @@ export class DesktopSuperAgentService extends SuperAgentService {
     })
   }
   override async close() {
-    try { await super.close() }
+    this.advice.close()
+    try { await this.groups.close(); await this.parallel.close(); await this.history.close(); await super.close() }
     finally { await this.workerPreviews?.close() }
   }
-  private async select(backend?: WorkerBackend) {
+  async parallelBackend(backend?: WorkerBackend) {
     const selected = this.workerPolicy ? await this.workerPolicy.resolveBackend(backend) : backend
     if (selected) await this.requireBackend?.(selected)
     return selected
   }
   override async prepareWorker(...args: Parameters<SuperAgentService['prepareWorker']>) {
-    await this.select()
+    await this.parallelBackend()
     return super.prepareWorker(...args)
   }
   override async continueWorker(...args: Parameters<SuperAgentService['continueWorker']>) {
@@ -99,7 +125,7 @@ export class DesktopSuperAgentService extends SuperAgentService {
   async checkWorker(workspaceId: unknown, workId: unknown, requested?: WorkerBackend) {
     const detail = await this.workDetail(workspaceId, workId)
     const backend = detail.executions[0] ? detail.executions[0].backend ?? 'codex' : detail.work.workerBackend
-    const resolved = await this.select(backend)
+    const resolved = await this.parallelBackend(backend)
     if (requested && resolved !== requested) throw new Error('Worker backend is fixed for this work')
     return resolved
   }
@@ -110,16 +136,24 @@ export class DesktopSuperAgentService extends SuperAgentService {
       const route = value as { action: string; workId?: string; workerBackend?: WorkerBackend; inputId?: string; key?: string }
       if (['continue', 'new', 'reopen'].includes(route.action)) this.removal?.assertAccepting()
       if (value.action === 'new' && this.workerPolicy) {
-        const workerBackend = await this.select(route.workerBackend)
+        const workerBackend = await this.parallelBackend(route.workerBackend)
         const selected = { ...value, workerBackend }
         const result = await super.routeDecision(workspaceId, selected, signal)
         const dispatch = route.inputId && currentTaskDispatch(workspaceId, route.inputId)
         if (!dispatch || !route.key || !('workId' in result)) return result
         return { ...result, workerSettings: await taskReceipts(dispatch, [{ key: route.key, workId: result.workId }]) }
       }
-      if (['continue', 'reopen'].includes(route.action) && route.workId) await this.checkWorker(workspaceId, route.workId, route.workerBackend)
+      if (['continue', 'reopen'].includes(route.action) && route.workId) {
+        this.groups.assertTransferFree(workspaceId, route.workId)
+        await this.checkWorker(workspaceId, route.workId, route.workerBackend)
+      }
     }
-    return super.routeDecision(...args)
+    const result = await super.routeDecision(...args)
+    if ('action' in result && result.action === 'stop-all' && value && typeof value === 'object' && 'inputId' in value) {
+      const receipt = (await this.store.snapshot(workspaceId)).inputs.find(i => i.id === value.inputId)
+      if (receipt) await this.groups.stopScope(receipt.receivedAt, result.scope === 'all-workspaces' ? undefined : workspaceId)
+    }
+    return result
   }
   override async startWorker(...args: Parameters<SuperAgentService['startWorker']>) {
     await this.checkWorker(args[0], args[1])

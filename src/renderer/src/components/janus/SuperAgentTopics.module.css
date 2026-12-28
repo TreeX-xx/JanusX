@@ -103,7 +103,7 @@
 .transcript :global(.janus-chat-steering-status) { order: 2; display: flex; align-items: center; justify-content: flex-end; gap: 6px; margin-top: 6px; }
 :global([data-superagent-workspace]) .topics[data-single] .transcript :global(.janus-chat[data-conversation-style] .janus-chat-message-content p) { font-size: inherit; line-height: inherit; }
 :global([data-superagent-workspace]) .topics[data-single] .transcript :global(.janus-chat[data-conversation-style] .janus-question-gate) { width: auto; max-width: none; margin: 20px 7% 14px 0; padding: 14px; border-radius: 9px; }
-:global([data-superagent-workspace]) .topics[data-single] .transcript :global(.janus-chat[data-conversation-style] .janus-question-option) { padding: 12px; border-radius: 6px; background: var(--bg-deep); }
+:global([data-superagent-workspace]) .topics[data-single] .transcript :global(.janus-chat[data-conversation-style] .janus-question-option) { padding: 12px; border-radius: 6px; }
 :global([data-superagent-workspace]) .topics[data-single] .transcript :global(.janus-chat[data-conversation-style] .janus-question-custom) { padding: 11px 12px; border-radius: 6px; min-height: 80px; }
 :global([data-superagent-workspace]) .topics[data-single] .transcript :global(.janus-chat[data-conversation-style] .janus-question-submit) { border-radius: 5px; }
 :global([data-superagent-workspace]) .topics[data-single] .transcript :global(.janus-chat[data-conversation-style] .janus-chat-error-card) { margin: 15px 7% 10px 0; border: 1px solid color-mix(in srgb, var(--status-danger) 24%, var(--shell-border)); border-radius: 7px; padding: 13px; background: color-mix(in srgb, var(--status-danger) 5%, var(--bg-deep)); }

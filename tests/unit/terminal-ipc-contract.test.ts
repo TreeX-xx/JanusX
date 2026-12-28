@@ -1,4 +1,5 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { EventEmitter } from 'node:events'
 import {
   TERMINAL_EVENT_CHANNELS,
   TERMINAL_INVOKE_CHANNELS,
@@ -23,6 +24,7 @@ const mocks = vi.hoisted(() => ({
 }))
 
 let terminalApi: TerminalAPI
+let host: Electron.BrowserWindow | null = null
 
 vi.mock('electron', () => ({
   BrowserWindow: class {},
@@ -64,7 +66,7 @@ vi.mock('../../src/main/office/office-agent-policy', () => ({ buildOfficeAgentSe
 beforeAll(async () => {
   await import('../../src/preload/index')
   const { registerTerminalHandlers } = await import('../../src/main/ipc/terminal-handlers')
-  registerTerminalHandlers(() => null, async () => undefined)
+  registerTerminalHandlers(() => host, async () => undefined)
 })
 
 describe('overlapping launch preparation', () => {
@@ -137,6 +139,47 @@ describe('overlapping launch preparation', () => {
 })
 
 describe('Terminal IPC contract', () => {
+  it('sends speed only for the current controller and releases interest on renderer exit', async () => {
+    const { conversations } = await import('../../src/main/terminal/conversations')
+    const { DesktopCodexConversation } = await import('../../src/main/terminal/codex-conversation')
+    const owner = new DesktopCodexConversation('speed', () => {})
+    const sender = Object.assign(new EventEmitter(), { mainFrame: {}, isDestroyed: () => false, send: vi.fn() })
+    host = { webContents: sender, isDestroyed: () => false } as unknown as Electron.BrowserWindow
+    const subscribe = mocks.onMain.mock.calls.find(([channel]) => channel === TERMINAL_SEND_CHANNELS.outputSpeedInterest)![1]
+    const watch = vi.spyOn(owner.outputSpeed, 'watch')
+    conversations.set('speed', owner)
+    try {
+      subscribe({ sender, senderFrame: {} }, ['speed'])
+      expect(watch).not.toHaveBeenCalled()
+      subscribe({ sender, senderFrame: sender.mainFrame }, ['speed'])
+      expect(sender.send).toHaveBeenCalledWith(TERMINAL_EVENT_CHANNELS.outputSpeed, { id: 'speed', speed: {} })
+      const push = watch.mock.calls.at(-1)![0]!
+      sender.emit('render-process-gone')
+      expect(watch).toHaveBeenLastCalledWith(undefined)
+      push({ live: 100 })
+      expect(sender.send).toHaveBeenCalledTimes(1)
+    } finally {
+      host = null
+      conversations.delete('speed')
+      await owner.dispose()
+    }
+  })
+
+  it('subscribes only the visible terminal to output speed and releases it on unmount', () => {
+    const listener = vi.fn()
+    const off = terminalApi.onOutputSpeed!(listener, 'one')
+    const [channel, handler] = mocks.onRenderer.mock.calls.at(-1)!
+    expect(channel).toBe(TERMINAL_EVENT_CHANNELS.outputSpeed)
+    expect(mocks.send).toHaveBeenLastCalledWith(TERMINAL_SEND_CHANNELS.outputSpeedInterest, ['one'])
+    handler({}, { id: 'two', speed: { live: 90 } })
+    expect(listener).not.toHaveBeenCalled()
+    handler({}, { id: 'one', speed: { live: 30 } })
+    expect(listener).toHaveBeenCalledWith({ id: 'one', speed: { live: 30 } })
+    off()
+    expect(mocks.send).toHaveBeenLastCalledWith(TERMINAL_SEND_CHANNELS.outputSpeedInterest, [])
+    expect(mocks.removeListener).toHaveBeenCalledWith(channel, handler)
+  })
+
   it('routes quota reads and scoped updates through the preload bridge', async () => {
     await terminalApi.readCodexQuota!('terminal-1', 'manual')
     expect(mocks.invoke).toHaveBeenCalledWith(TERMINAL_INVOKE_CHANNELS.readCodexQuota, { id: 'terminal-1', reason: 'manual' })

@@ -552,6 +552,8 @@ beforeAll(async () => {
     usePluginSnapshot.setState({plugins:[{manifest:{id:'official.superagent'},source:{kind:'official'},enabled:true,state:'active',projectScope:'all'}]})
     import {WorkerReportMessage} from './src/renderer/src/components/janus/WorkerReportCard'
     import {WorkerQuestionCard} from './src/renderer/src/components/janus/WorkerQuestionCard'
+    import {adviceEvents} from './src/shared/worker-advice'
+    window.adviceEvents=adviceEvents
     window.mountQuestion=(workflow,priorAnswers)=>{
       document.getElementById('root').style.display='none'
       const target=document.createElement('div')
@@ -622,6 +624,8 @@ beforeAll(async () => {
       configureCapacity:async value=>{window.calls.push(['capacity',value]);window.capacity=value;phases[2]='starting';window.listeners.schedule?.({workspaceId:'workspace'});return value},
       controlWork:async value=>{window.calls.push(['work-control',value]);if(value.action==='close'){works.find(row=>row.id===value.workId).closedAt=10;window.listeners.record?.({workspaceId:'workspace'})}},
       readResource:async(_scope,id)=>({text:id==='input-body'?'Original user instruction':'Persisted Worker result'}),
+      advice:async()=>window.advice??[],
+      onAdviceChanged:fn=>{window.listeners.advice=fn;return()=>{delete window.listeners.advice}},
       onChanged:fn=>{window.listeners.record=fn;return()=>{delete window.listeners.record}},
       onWorkerChanged:fn=>{window.listeners.worker=fn;return()=>{delete window.listeners.worker}},
       onEnvironmentsChanged:fn=>{window.listeners.environment=fn;return()=>{delete window.listeners.environment}},
@@ -1787,7 +1791,7 @@ it('selects Claude and Codex defaults independently without changing live Worker
     await page.getByRole('option', { name: 'opus', exact: true }).click()
     await codex.getByRole('combobox', { name: 'Default model', exact: true }).click()
     await page.getByRole('option', { name: 'codex-model', exact: true }).click()
-    const workflow = panel.getByRole('checkbox', { name: 'Use Weave by default for Workers' })
+    const workflow = panel.getByRole('checkbox', { name: 'Connect project knowledge' })
     expect(await workflow.isChecked()).toBe(false)
     await workflow.check()
     await page.waitForFunction(() => (window as any).workerPolicy?.weave === true)
@@ -1853,3 +1857,131 @@ it('opens the exact report from each workflow round and the current upstream han
     await report.getByText('Full report for second-body').waitFor()
   } finally { await page.close() }
 }, 30000)
+
+// weave:agent-superagent-advice
+for (const native of [false, true]) it('keeps proactive advice separate from the ' + (native ? 'native' : 'report') + ' answer until manual submission', async () => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 800 } })
+  page.setDefaultTimeout(5000)
+  try {
+    await page.route('http://127.0.0.1/', route => route.fulfill({ contentType: 'text/html', body: '<div id="root"></div>' }))
+    await page.goto('http://127.0.0.1/'); await page.addStyleTag({ content: css }); await page.addScriptTag({ content: script })
+    await page.locator('[data-work-id="work-1"]').first().waitFor()
+    await page.evaluate(async native => {
+      const w = window as any, api = w.electron.superAgent, scope = { workspaceId: 'workspace' }
+      const work = (await api.snapshot('workspace')).works[1], worker = w.residents[1]
+      work.latestExecutionId = worker.executionId
+      worker.phase = 'waiting'
+      const text = 'Which viewport should I test?'
+      const report = { ...scope, workId: work.id, id: 'question', resourceId: 'question-body', executionId: worker.executionId, kind: 'question', summary: text }
+      if (native) worker.conversation.questions = [{ id: 17, version: 1, status: 'pending', questions: [{ id: 'width', text, options: [], allowText: true }] }]
+      else {
+        work.latestReportId = report.id
+        const old = api.workDetail
+        api.workDetail = async (id: string, key: string) => ({ ...await old(id, key), reports: key === work.id ? [report] : [] })
+      }
+      const [event] = w.adviceEvents({ work, worker, report: native ? undefined : report })
+      w.advice = [{ ...event, status: 'thinking' }]
+      const read = api.advice
+      api.advice = () => new Promise(resolve => { w.releaseAdvice = () => { api.advice = read; resolve(w.advice) } })
+      w.listeners.record(scope)
+      w.listeners.advice(scope)
+    }, native)
+    const card = page.locator('[data-work-id="work-1"][data-presentation="decisions"]')
+    const input = card.getByRole('textbox')
+    // A stalled advice read must not delay or replace a manual answer.
+    await input.fill('I already started typing')
+    await page.evaluate(() => (window as any).releaseAdvice())
+    await card.locator('[data-advice="thinking"]').waitFor()
+    await page.evaluate(() => {
+      const w = window as any
+      w.advice[0] = { ...w.advice[0], status: 'ready', result: {
+        reason: 'The request names the mobile width.', suggestion: 'Check the mobile layout at 390px.',
+        draft: 'Use 390px.', sources: [{ kind: 'request', text: 'Please check at 390px.' }],
+      } }
+      w.listeners.advice({ workspaceId: 'workspace' })
+    })
+    const panel = card.locator('[data-advice="question"]')
+    await panel.waitFor()
+    expect(await input.inputValue()).toBe('I already started typing')
+    expect(await panel.getByRole('button', { name: 'Insert draft' }).count()).toBe(0)
+    await panel.getByText('View sources').click()
+    await panel.getByText('Please check at 390px.').waitFor()
+    await input.fill('')
+    await mkdir(reportArtifacts, { recursive: true })
+    await card.screenshot({ path: `${reportArtifacts}/proactive-${native ? 'native' : 'report'}.png` })
+    expect(await panel.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true)
+    await panel.getByRole('button', { name: 'Insert draft' }).click()
+    expect(await input.inputValue()).toBe('Use 390px.')
+    const calls = () => page.evaluate(() => (window as any).calls.filter((row: any) => ['continue', 'control'].includes(row[0])))
+    expect(await calls()).toEqual([])
+    await input.fill('Use 480px instead.')
+    await panel.getByRole('button', { name: 'Dismiss' }).click()
+    expect(await input.inputValue()).toBe('Use 480px instead.')
+    expect(await calls()).toEqual([])
+    await card.locator('button[type=submit]').click()
+    const sent = await calls()
+    expect(sent).toHaveLength(1)
+    expect(sent[0][1]).toMatchObject(native ? { type: 'answer', requestId: 17, version: 1, answer: { answers: [{ id: 'width', text: 'Use 480px instead.' }] } }
+      : { workId: 'work-1', replyToReportId: 'question', text: 'Use 480px instead.' })
+    expect(JSON.stringify(sent)).not.toContain('390px')
+  } finally { await page.close() }
+})
+
+it('shows proactive advice for failures and missing evidence without retrying or changing the review', async () => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 890 } })
+  page.setDefaultTimeout(5000)
+  try {
+    await page.route('http://127.0.0.1/', route => route.fulfill({ contentType: 'text/html', body: '<div id="root"></div>' }))
+    await page.goto('http://127.0.0.1/'); await page.addStyleTag({ content: css }); await page.addScriptTag({ content: script })
+    await page.locator('[data-work-id="work-4"]').first().waitFor()
+    await page.evaluate(async () => {
+      const w = window as any, api = w.electron.superAgent, scope = { workspaceId: 'workspace' }
+      const { works } = await api.snapshot('workspace')
+      const failure = works[3], delivery = works[4]
+      const report = { ...scope, id: 'report', workId: delivery.id, executionId: w.residents[3].executionId,
+        assignmentRevision: 1, kind: 'ready', resourceId: 'report-body', summary: '已完成页面布局。' }
+      failure.latestExecutionId = w.residents[2].executionId
+      delivery.latestExecutionId = report.executionId
+      delivery.assignment = { revision: 1, inputId: delivery.sourceInputId, goal: 'Check the layout', constraints: [], backgroundInputIds: [] }
+      Object.assign(report, { availableInputIds: [delivery.sourceInputId] })
+      delivery.review = { reportId: report.id, assignmentRevision: 1, state: 'needs_supplement', summary: '缺少窄屏验收记录。', findings: [], updatedAt: Date.now() }
+      const old = api.workDetail
+      api.workDetail = async (id: string, key: string) => ({ ...await old(id, key), reports: key === delivery.id ? [report] : [] })
+      const [failed] = w.adviceEvents({ work: failure, worker: w.residents[2] })
+      const [missing] = w.adviceEvents({ work: delivery, worker: w.residents[3], report })
+      w.advice = [
+        { ...failed, status: 'ready', result: { reason: '浏览器启动失败，页面检查尚未运行。', suggestion: '先检查浏览器的启动权限。',
+          sources: [{ kind: 'diagnostic', text: 'Permission denied' }] } },
+        { ...missing, status: 'ready', result: { reason: '交付报告只记录了桌面宽度的检查。', suggestion: '请补充 390px 下的验收结果。',
+          sources: [{ kind: 'review', text: delivery.review.summary }] } },
+      ]
+      w.listeners.record(scope)
+      w.listeners.advice(scope)
+    })
+    await page.evaluate(() => (window as any).changeLanguage('zh-CN'))
+    const failed = page.locator('[data-work-id="work-3"][data-presentation="decisions"] [data-advice="failure"]')
+    const missing = page.locator('[data-work-id="work-4"][data-presentation="status"] [data-advice="gap"]')
+    await failed.getByText('先检查浏览器的启动权限。').waitFor()
+    await missing.getByText('请补充 390px 下的验收结果。').waitFor()
+    await mkdir(reportArtifacts, { recursive: true })
+    for (const panel of [failed, missing]) {
+      expect(await panel.getByRole('button').count()).toBe(1)
+      expect(await panel.getByRole('textbox').count()).toBe(0)
+      await panel.locator('summary').click()
+      expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
+      await panel.screenshot({ path: reportArtifacts + '/proactive-' + await panel.getAttribute('data-advice') + '.png' })
+    }
+    await failed.getByRole('button').click()
+    await failed.waitFor({ state: 'hidden' })
+    await missing.getByText('缺少窄屏验收记录。').waitFor()
+    await page.evaluate(async () => {
+      const w = window as any, api = w.electron.superAgent
+      const { works } = await api.snapshot('workspace')
+      works[4].review.state = 'report_passed'
+      w.listeners.record({ workspaceId: 'workspace' })
+    })
+    await missing.waitFor({ state: 'hidden' })
+    expect(await page.evaluate(() => (window as any).calls.filter((row: any) =>
+      ['continue', 'control', 'work-control'].includes(row[0])))).toEqual([])
+  } finally { await page.close() }
+})

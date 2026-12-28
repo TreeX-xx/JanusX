@@ -29,6 +29,7 @@ export const FILE_CHANNELS = {
   readBinary: 'file:readBinary',
   readStl: 'file:readStl',
   openVideoPreview: 'file:video-preview:open', closeVideoPreview: 'file:video-preview:close',
+  convertVideoPreview: 'file:video-preview:convert',
   stat: 'file:stat',
   openHtmlPreview: 'file:html-preview:open', updateHtmlPreview: 'file:html-preview:update', closeHtmlPreview: 'file:html-preview:close',
   openPreviewLink: 'file:preview:open-link',
@@ -176,6 +177,7 @@ export type HtmlPreviewRequest = { workspacePath: string; documentPath: string }
   | { conversation: true; content?: never }
 )
 export interface FilePreviewLease { id: string; url: string }
+export type VideoConversionResult = { url: string } | { error: 'ffmpegMissing' | 'conversionLimit' | 'invalid' }
 export type HtmlPreviewLease = FilePreviewLease
 
 export const CONVERSATION_ATTACHMENT_CHUNK_BYTES = 1024 * 1024
@@ -194,6 +196,7 @@ export interface FileAPI {
   updateHtmlPreview(id: string, content: string): Promise<void>
   closeHtmlPreview(id: string): Promise<void>
   openVideoPreview(filePath: string): Promise<FilePreviewLease>
+  convertVideoPreview(id: string): Promise<VideoConversionResult>
   closeVideoPreview(id: string): Promise<void>
   read(filePath: string): Promise<FileReadResult>
   save(filePath: string, content: string, expectedVersion?: string): Promise<FileSaveResult>

@@ -1,4 +1,5 @@
 import type { ProviderSettings } from '@janusx/llm-core'
+import { superAgentSelection } from '../../shared/superagent-engine'
 import { LLM_CONSUMERS, channelModel, channelModels, type AgentModelBinding, type LlmConfiguration } from '../../shared/llm-configuration'
 export type { LlmConsumer as LlmTerminalConsumer } from '../../shared/llm-configuration'
 export const LLM_TERMINAL_CONSUMERS = LLM_CONSUMERS
@@ -39,6 +40,9 @@ export function normalizeLlmConfigDocument(value: unknown): { config: LlmConfig;
           ...(typeof binding.modelId === 'string' ? { modelId: binding.modelId } : {}),
           ...(typeof binding.appliedFingerprint === 'string' ? { appliedFingerprint: binding.appliedFingerprint } : {}) }
       } else if (binding.mode === 'native' && consumer !== 'janus') config.bindings[consumer] = { mode: 'native' }
+    }
+    if (Object.hasOwn(value.bindings, 'superagent')) {
+      config.bindings.superagent = superAgentSelection(value.bindings.superagent) ?? { invalid: true }
     }
     return { config, migrated: JSON.stringify(config) !== JSON.stringify(value) }
   }

@@ -28,10 +28,20 @@ inputs:
   - src/main/preview/html-preview-server.ts
   - tests/e2e/conversation-inline-previews.spec.ts
   - tests/e2e/conversation-html.spec.ts
+  - tests/unit/html-preview-server.test.ts
   - tests/e2e/workbench-performance.spec.ts
   - tests/e2e/conversation-file-citations.spec.ts
   - tests/e2e/unified-file-window.spec.ts
   - src/renderer/src/components/viewers/VideoViewer.tsx
+  - src/shared/video.ts
+  - src/renderer/src/lib/file-classification.ts
+  - src/main/preview/video.ts
+  - src/main/preview/video-conversion.ts
+  - src/main/ipc/file-handlers.ts
+  - tests/unit/file-classification.test.ts
+  - tests/unit/workspace-runtime-files.test.ts
+  - tests/unit/video-conversion.test.ts
+  - tests/e2e/video-preview-desktop.spec.ts
 ---
 # 文件预览、编辑和外部刷新
 
@@ -48,7 +58,16 @@ inputs:
 
 HTML 代码块先显示静态预览，选择“运行交互”后才启用脚本，支持切回源码。Markdown 和 PDF 保留点击卡片后在右侧打开的行为。
 
-消息中的交互页面使用独立沙箱，限制外部导航、网络请求和宿主访问。文件须位于对应工作树内，宿主核验路径后将资源限制在文档目录内，单个文件至多 5 MiB。预览不可用时保留重试和原文件入口。
+消息中的交互页面使用独立沙箱，限制外部导航、网络请求和宿主访问。文件须位于对应工作树内，宿主核验路径后将资源限制在文档目录内，单个文件至多 5 MiB。预览框可以跳转到同目录下的 HTML 页面，宿主核对请求路径和实际文件位置。普通资源请求不能读取其他 HTML 文件。
+
+点击对话链接时打开原文件并保留链接锚点。同一文件切换锚点时保留输入，单纯展开和收回则保留当前子页面。目标不存在、超出预览范围或文件过大时，面板和对话都显示原因，保留原文件入口。重试或再次点击对话链接时重新加载入口页面。
+
+## 视频预览
+<!-- weave: decision id=video -->
+
+文件树、终端路径和会话引用中的 WebM、MP4、M4V、MOV、MKV 和 AVI 复用只读播放器。内嵌面板和独立浮窗之间切换时保留进度。本地文件按需分段读取。远程文件上限为 32 MiB，同一次预览中跳转和转换复用已下载的内容。
+
+优先由桌面播放器直接播放。解码失败或只能读取音轨时，调用用户电脑上的 FFmpeg 生成临时 H.264 MP4 预览，保留第一条可用音轨并转为 AAC。安装包不附带 FFmpeg。未找到时提示安装、加入 PATH 并重试。预览仅使用当前窗口已打开的视频，原文件保持不变。转换限时 10 分钟，临时文件达到 1 GiB 时停止提供预览。关闭预览或退出应用会取消正在进行的转换并清理临时文件。
 
 ## 编辑器加载和文档会话
 

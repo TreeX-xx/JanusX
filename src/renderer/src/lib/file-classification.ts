@@ -1,5 +1,6 @@
 export type { FileViewType } from '../../../shared/editor'
 import type { FileViewType } from '../../../shared/editor'
+import { isVideoExtension } from '../../../shared/video'
 
 export type FileSemanticKind =
   | 'folder'
@@ -54,7 +55,6 @@ const EXTENSION_RULES: Record<string, FileRule> = {
   '.gif': ['image', 'image', null],
   '.svg': ['image', 'image', null],
   '.webp': ['image', 'image', null],
-  '.webm': ['video', 'video', null],
   '.ico': ['image', 'image', null],
   '.bmp': ['image', 'image', null],
   '.db': ['database', 'binary', null],
@@ -128,6 +128,7 @@ export function classifyFile(
   if (specialRule) return fromRule(specialRule)
 
   const extension = getExtension(filePath)
+  if (isVideoExtension(extension)) return { semanticKind: 'video', viewerType: 'video', editorLanguage: null }
   const extensionRule = EXTENSION_RULES[extension]
   if (extensionRule) return fromRule(extensionRule)
 

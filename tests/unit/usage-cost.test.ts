@@ -30,7 +30,32 @@ describe('reference usage costs', () => {
     expect(cost.pricedTokens).toBe(4000)
     expect(cost).toMatchObject({ cacheWriteUnpriced: 400, outputUnpriced: 200 })
   })
-  it.each(['openai/gpt-6.2-astra', 'openai/gpt-6.2-sol'])('prices %s at the short rate through exactly 272K inputs', id => {
+  it('weights only Fast GPT requests in the same booked interval and preserves actual coverage', () => {
+    const gpt = { ...model, id: 'openai/gpt-6.3-astra' }
+    const standard = { ...record, model: gpt.id, engine: 'codex' as const, serviceTier: 'default' as const }
+    const fast = { ...standard, serviceTier: 'fast' as const }
+    const booked = { ...standard, timeBasis: 'sample' as const, pricingRequests: [standard, fast, { ...fast, model: 'codex-auto-review' }] }
+    const cost = aggregateUsageCosts([booked, booked], [gpt], 0, 2000)
+    expect(cost).toMatchObject({ totalTokens: 9200, pricedTokens: 9200, gptTokens: 9200, fastTokens: 4600, fastPricedTokens: 4600, excludedTokens: 4600 })
+    expect(cost.usd).toBeCloseTo(0.0168, 8)
+    expect(cost.fastExtraUsd).toBeCloseTo(0.0056, 8)
+    expect(cost.rows[0].cacheWriteUsd).toBeCloseTo(0.003, 8)
+    expect(estimateUsageCost({ ...fast, fastAtStandardRate: true }, gpt).usd).toBeCloseTo(0.0056, 8)
+    expect(estimateUsageCost({ ...fast, engine: 'janus' }, gpt).usd).toBeCloseTo(0.0056, 8)
+    expect(estimateUsageCost({ ...fast, model: model.id }, model).usd).toBeCloseTo(0.0056, 8)
+    expect(estimateUsageCost({ ...fast, serviceTier: undefined }, gpt)).toMatchObject({ unknownTierTokens: 4600, fastTokens: 0 })
+    expect(estimateUsageCost(fast)).toMatchObject({ pricedTokens: 0, fastTokens: 4600, fastPricedTokens: 0, fastExtraUsd: 0 })
+  })
+  it('applies the Fast premium after the context tier and never fills missing prices', () => {
+    const gpt = { ...model, id: 'openai/gpt-6.3-astra', pricing: { ...model.pricing, input_cache_read: undefined, overrides: [{ min_prompt_tokens: 4000, completion: '0.00002' }] } }
+    const fast = { ...record, model: gpt.id, engine: 'codex' as const, serviceTier: 'fast' as const }
+    const cost = aggregateUsageCosts([fast], [gpt], 0, 2000)
+    expect(cost).toMatchObject({ fastPricedTokens: 1600, cacheReadUnpriced: 3000 })
+    expect(cost.usd).toBeCloseTo(0.014, 8)
+    expect(cost.fastExtraUsd).toBeCloseTo(0.007, 8)
+    expect(aggregateUsageCosts([{ ...fast, timeBasis: 'sample' }], [gpt], 0, 2000).pricedTokens).toBe(0)
+  })
+  it.each(['openai/gpt-6.3-astra', 'openai/gpt-6.2-astra', 'openai/gpt-6.2-sol'])('prices %s at the short rate through exactly 272K inputs', id => {
     const tiered = { ...model, id, pricing: { ...model.pricing, overrides: [{ min_prompt_tokens: 272000, completion: '0.000015' }] } }
     const boundary = { ...record, inputTokens: 268600, totalTokens: 272200 }
     const above = { ...boundary, cacheReadTokens: 3001, totalTokens: 272201 }

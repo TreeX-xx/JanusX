@@ -24,6 +24,8 @@ export const browserTestFiles = [
 // The list uses observed cost, not a filename rule that would hide new tests.
 export const integrationTestFiles = [
   'tests/unit/superagent-workflows.test.ts',
+  'tests/unit/superagent-parallel.test.ts',
+  'tests/unit/superagent-continuity.test.ts',
   'tests/unit/worker-shortcut-routing.test.ts',
   'tests/unit/claude-worker-native.test.ts',
   'tests/unit/superagent-context-environment.test.ts',
@@ -41,6 +43,7 @@ export const integrationTestFiles = [
   'tests/unit/pi-conversation-cli.test.ts',
   'tests/unit/codex-conversation-cli.test.ts',
   'tests/unit/native-side-chat-cli.test.ts',
+  'tests/unit/native-subagents-cli.test.ts',
   'tests/unit/codex-context-cli.test.ts',
   'tests/unit/claude-conversation-cli.test.ts',
   'tests/unit/agent-hook-shell.test.ts',

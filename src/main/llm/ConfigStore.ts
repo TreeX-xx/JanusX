@@ -5,6 +5,7 @@ import { SerialQueue, writeFileAtomic } from '../lib/atomic-file'
 import type { ProviderSettings } from '@janusx/llm-core'
 import { emptyLlmConfig, LLM_TERMINAL_CONSUMERS, normalizeLlmConfigDocument, type LlmConfig, type LlmTerminalConsumer, type AgentModelBinding } from './config-document'
 import { channelModel } from '../../shared/llm-configuration'
+import { CODEX_ENGINE, superAgentSelection, type SuperAgentSelection } from '../../shared/superagent-engine'
 export type { LlmTerminalConsumer } from './config-document'
 export { LLM_TERMINAL_CONSUMERS } from './config-document'
 // shared channels and independent Agent bindings — weave:terminal-cli-providers
@@ -65,8 +66,35 @@ export class LlmConfigStore {
     })
   }
   async saveProvider(settings: ProviderSettings): Promise<void> {
-    if (!settings.id || ['__proto__', 'constructor', 'prototype'].includes(settings.id)) throw new Error('Invalid channel ID')
+    if (!settings.id || [CODEX_ENGINE, '__proto__', 'constructor', 'prototype'].includes(settings.id)) throw new Error('Invalid channel ID')
     await this.update(config => { config.providers[settings.id] = structuredClone(settings) })
+  }
+  // Read only the two public IDs on the dispatch path. Do not clone credentials or probe other CLIs.
+  async getSuperAgentDefault(): Promise<SuperAgentSelection | null> {
+    const config = this.config ?? await this.get()
+    const saved = config.bindings.superagent
+    if (!saved) return null
+    if ('invalid' in saved) throw new Error('Invalid SuperAgent engine. Check SuperAgent settings.')
+    this.assertSuperAgentChannel(config, saved)
+    return { ...saved }
+  }
+  private assertSuperAgentChannel(config: LlmConfig, { providerId }: SuperAgentSelection): void {
+    if (providerId === CODEX_ENGINE) return
+    if (!Object.hasOwn(config.providers, providerId) || config.providers[providerId]?.enabled === false) {
+      throw new Error('SuperAgent channel is unavailable. Check SuperAgent settings.')
+    }
+  }
+  async setSuperAgentDefault(input: SuperAgentSelection | null): Promise<void> {
+    await this.update(config => {
+      if (input === null) {
+        delete config.bindings.superagent
+        return
+      }
+      const selection = superAgentSelection(input)
+      if (!selection) throw new Error('Invalid SuperAgent engine')
+      this.assertSuperAgentChannel(config, selection)
+      config.bindings.superagent = selection
+    })
   }
   async setBinding(consumer: LlmTerminalConsumer, binding: AgentModelBinding): Promise<void> {
     this.assertConsumer(consumer)
@@ -96,7 +124,9 @@ export class LlmConfigStore {
   async removeTerminalProvider(consumer: LlmTerminalConsumer, providerId: string): Promise<void> {
     this.assertConsumer(consumer)
     await this.update(config => {
-      const usedBy = LLM_TERMINAL_CONSUMERS.filter(id => config.bindings[id].providerId === providerId)
+      const usedBy: string[] = LLM_TERMINAL_CONSUMERS.filter(id => config.bindings[id].providerId === providerId)
+      const selected = config.bindings.superagent
+      if (selected && 'providerId' in selected && selected.providerId === providerId) usedBy.push('SuperAgent')
       if (usedBy.length) throw new Error(`Channel is used by: ${usedBy.join(', ')}`)
       delete config.providers[providerId]
     })

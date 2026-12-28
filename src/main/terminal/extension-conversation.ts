@@ -9,6 +9,9 @@ import bridgeSource from './native-bridge.js?raw'
 import piSource from './pi-extension.js?raw'
 import imageSource from './conversation-images.js?raw'
 import dshSource from './dsh-extension.js?raw'
+import dshSubagentsSource from './dsh-subagent-host.js?raw'
+import subagentHistorySource from './subagent-history.js?raw'
+import { DshSubagents } from './dsh-subagents'
 import questionSource from './native-questions.js?raw'
 import { pathToFileURL } from 'node:url'
 import { NativeSideTurnError, sideChatPolicy, type NativeSideSession } from './native-side-chat'
@@ -20,6 +23,7 @@ import { cliPackageFile, requiredCliPackageFile } from '../external-cli/package-
 type DshSideUpdate = { sideId: string; requestId: string; text: string; status: 'streaming' | 'done' | 'failed' | 'stopped'; error?: string }
 
 class ExtensionConversation extends NativeConversation {
+  readonly subagents?: DshSubagents
   private server?: Server
   private directory?: string
   private token = randomBytes(32).toString('hex')
@@ -33,7 +37,12 @@ class ExtensionConversation extends NativeConversation {
   private launchOptions?: NativeLaunch
   private sideListeners = new Map<string, (event: DshSideUpdate) => void>()
   private pending = new Map<string, { command: unknown; resolve(value: unknown): void; reject(error: Error): void; timer: ReturnType<typeof setTimeout> }>()
-  constructor(id: string, engine: 'pi' | 'dsh', publish: (value: ConversationSnapshot) => void, bind?: (id: string, path?: string) => void) { super(id, engine, publish, bind); this.state.capabilities.commands = true; this.state.capabilities.questions = true }
+  constructor(id: string, engine: 'pi' | 'dsh', publish: (value: ConversationSnapshot) => void, bind?: (id: string, path?: string) => void) {
+    super(id, engine, publish, bind)
+    this.state.capabilities.commands = true
+    this.state.capabilities.questions = true
+    if (engine === 'dsh') this.subagents = new DshSubagents(this.state, () => this.changed(false), () => !this.disposed, cmd => this.request(cmd))
+  }
   start(options: NativeLaunch & { resumeSessionId?: string }): Promise<{ command: string; args: string[] }> {
     if (this.startup || this.disposed) throw new Error('Native session already started')
     this.launchOptions = options
@@ -68,6 +77,7 @@ class ExtensionConversation extends NativeConversation {
         if (this.instanceId && this.instanceId !== body.instanceId) {
           if (this.state.mode !== 'terminal' || !body.events?.some((entry: any) => entry.seq === 1 && entry.event?.type === 'session')) throw new Error('Native extension reloaded outside terminal control')
           this.seq = 0
+          this.subagents?.reset()
           this.retiredInstances.add(this.instanceId)
           for (const pending of this.pending.values()) { clearTimeout(pending.timer); pending.reject(new Error('Native session reloaded; command will not be replayed')) }
           this.pending.clear()
@@ -82,7 +92,11 @@ class ExtensionConversation extends NativeConversation {
           if (entry.seq <= this.seq) continue
           if (entry.seq !== this.seq + 1) throw new Error('Native event sequence gap')
           if (entry.event?.type === 'side-update' && dsh) this.sideListeners.get(entry.event.sideId)?.(entry.event as DshSideUpdate)
-          else this.receive(entry.event as NativeEvent)
+          else if (entry.event?.type === 'child') this.subagents?.observe(entry.event)
+          else {
+            if (entry.event?.type === 'session' && entry.event.sessionId !== this.state.threadId) this.subagents?.reset()
+            this.receive(entry.event as NativeEvent)
+          }
           this.seq = entry.seq
         }
         if (this.snapshot().connection === 'disconnected') { reply(409, {}); return }
@@ -103,6 +117,10 @@ class ExtensionConversation extends NativeConversation {
     await writeFile(join(this.directory, 'native-questions.mjs'), questionSource)
     await writeFile(join(this.directory, 'conversation-images.mjs'), imageSource)
     const extension = join(this.directory, 'extension.mjs')
+    if (dsh) {
+      await writeFile(join(this.directory, 'dsh-subagents.mjs'), dshSubagentsSource)
+      await writeFile(join(this.directory, 'subagent-history.mjs'), subagentHistorySource)
+    }
     await writeFile(extension, dsh ? dshSource
       .replace('__DSH_LLM_URL__', pathToFileURL(dshLlm!).href)
       .replace('__DSH_COMMANDS_URL__', pathToFileURL(cliPackageFile(options.command, '@deepseek-harness-tui/dsh-tui', 'lib/types/commands.js')).href)
@@ -132,6 +150,7 @@ class ExtensionConversation extends NativeConversation {
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(command.id)
+        if (command.type === 'child-read' || command.type === 'child-send') { reject(new Error('DSH subagent timed out')); return }
         // A read-only catalog can fail independently of the live session.
         if (command.type === 'catalog' || String(command.type).startsWith('side-')) {
           reject(new Error(command.type === 'catalog' ? 'Native command catalog timed out. Retry loading the commands.' : 'Native side session did not respond.'))
@@ -250,6 +269,7 @@ class ExtensionConversation extends NativeConversation {
   }
   dispose(): Promise<void> {
     if (this.stopping) return this.stopping
+    this.subagents?.reset()
     this.close()
     this.stopping = (async () => {
       await this.startup?.catch(() => {})

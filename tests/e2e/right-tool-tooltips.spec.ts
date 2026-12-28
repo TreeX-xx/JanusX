@@ -2,9 +2,9 @@ import { expect, test } from '@playwright/test'
 
 for (const theme of ['planche', 'dark']) {
   test(`right tooltips do not obstruct controls in ${theme}`, async ({ page }) => {
-    await page.goto(`/tool-palette.html?theme=${theme}&panel=360`)
+    await page.goto(`/tool-palette.html?rail&theme=${theme}&panel=360`)
     const rail = page.getByRole('toolbar')
-    const files = rail.getByRole('button', { name: /文件/ })
+    const files = rail.getByRole('button', { name: /Files/ })
     const git = rail.getByRole('button', { name: /Git/ })
     const tooltip = page.getByRole('tooltip')
     await files.hover()
@@ -15,7 +15,7 @@ for (const theme of ['planche', 'dark']) {
     expect(tipBox.y).toBeGreaterThanOrEqual(buttonBox.y + buttonBox.height + 6)
     expect(Math.abs(tipBox.x + tipBox.width / 2 - buttonBox.x - buttonBox.width / 2)).toBeLessThan(3)
     await git.click()
-    await expect(page.locator('#right-tool-rail-git')).toHaveAttribute('aria-pressed', 'true')
+    await expect(git).toHaveAttribute('aria-pressed', 'true')
     await expect(tooltip).toHaveCount(0)
     await page.waitForTimeout(500)
     await expect(tooltip).toHaveCount(0)
@@ -70,7 +70,7 @@ for (const theme of ['planche', 'dark']) {
     await page.mouse.move(400, 50)
     await commit.hover()
     await expect(tooltip).toBeVisible()
-    await page.locator('#right-tool-rail-files').click()
+    await files.click()
     await expect(tooltip).toHaveCount(0)
   })
 }

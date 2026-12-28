@@ -1,12 +1,18 @@
 import { copyFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { basename, join, resolve } from 'node:path'
+import { basename, extname, join, resolve } from 'node:path'
 import { chromium } from '@playwright/test'
 import { createDesktopTestEnv, seedIntroducedLearning } from './desktop-test-env'
 import { electron, expect, test, type ElectronApplication, type Locator } from './fixtures/desktop-test'
 
+// Supply a real clip (>1s) to exercise other containers on the installed desktop runtime.
+const input = process.env.JANUS_VIDEO_TEST_FILE ?? process.env.JANUS_WEBM_TEST_VIDEO
+const name = basename(input ?? '录屏 #1.WEBM')
+const extension = extname(name).toLowerCase()
+const expected = process.env.JANUS_VIDEO_TEST_EXPECT ?? (input ? undefined : 'direct')
+
 async function createClip(root: string, target: string) {
-  if (process.env.JANUS_WEBM_TEST_VIDEO) return copyFile(process.env.JANUS_WEBM_TEST_VIDEO, target)
+  if (input) return copyFile(input, target)
   // Playwright finalizes the WebM duration and seek index when the recording closes.
   const browser = await chromium.launch()
   try {
@@ -28,14 +34,14 @@ async function expectPosition(player: Locator, seconds: number) {
     video.paused && !video.seeking && video.readyState >= 2 ? video.currentTime : -1)).toBeCloseTo(seconds, 1)
 }
 
-test('WebM plays, seeks and keeps its position between the embedded and standalone editors', async ({}, testInfo) => {
-  const root = await mkdtemp(join(tmpdir(), 'janusx-webm-'))
+test(`Video preview ${extension} (${expected ?? 'playback'}) in embedded and standalone editors`, async ({}, testInfo) => {
+  const root = await mkdtemp(join(tmpdir(), 'janusx-video-test-'))
   let app: ElectronApplication | undefined
   try {
     const workspacePath = join(root, 'project')
     await mkdir(workspacePath)
-    const videoPath = join(workspacePath, basename(process.env.JANUS_WEBM_TEST_VIDEO ?? '录屏 #1.WEBM'))
-    const invalid = join(workspacePath, 'invalid.webm')
+    const videoPath = join(workspacePath, name)
+    const invalid = join(workspacePath, 'invalid' + extension)
     await createClip(root, videoPath)
     await writeFile(invalid, 'invalid container')
     app = await electron.launch({
@@ -48,11 +54,18 @@ test('WebM plays, seeks and keeps its position between the embedded and standalo
     await seedIntroducedLearning(main)
     await main.reload()
     await expect(main.locator('button[data-id="tool-menu"]')).toBeVisible({ timeout: 40_000 })
-    await main.evaluate(path => window.electron.workspace.create({ path, name: 'WebM' }), workspacePath)
+    await main.evaluate(path => window.electron.workspace.create({ path, name: 'Video' }), workspacePath)
     const open = (filePath: string) => main.evaluate(payload => window.electron.window.openEditor(payload), { filePath, workspacePath })
     await open(videoPath)
     const embedded = main.locator('[data-editor-host="embedded"]')
     const player = embedded.locator('video[controls]')
+    if (expected === 'missing') {
+      await expect(embedded.getByRole('alert')).toContainText('未找到本机 FFmpeg')
+      await expect(player).toBeHidden()
+      await embedded.getByRole('button', { name: '重试' }).click()
+      await expect(embedded.getByRole('alert')).toContainText('未找到本机 FFmpeg')
+      return
+    }
     await expect(player).toBeVisible()
     await expect(embedded.getByRole('button', { name: '保存', exact: true })).toHaveCount(0)
     await expectPosition(player, 0)
@@ -62,6 +75,8 @@ test('WebM plays, seeks and keeps its position between the embedded and standalo
     expect(duration).toBeGreaterThan(1)
     expect(Number.isFinite(duration)).toBe(true)
     expect(width * height).toBeGreaterThan(0)
+    if (expected === 'direct') expect(url.endsWith('/video' + extension)).toBe(true)
+    if (expected === 'converted') expect(url.endsWith('/preview.mp4')).toBe(true)
     await player.evaluate((video: HTMLVideoElement) => video.play())
     await expect.poll(() => player.evaluate((video: HTMLVideoElement) => video.currentTime)).toBeGreaterThan(0.1)
     const target = duration * 0.6
@@ -69,7 +84,7 @@ test('WebM plays, seeks and keeps its position between the embedded and standalo
     await expectPosition(player, target)
     await embedded.screenshot({ path: testInfo.outputPath('embedded.png') })
     await open(invalid)
-    await expect(embedded.getByRole('alert')).toContainText('无法播放此 WebM 视频')
+    await expect(embedded.getByRole('alert')).toContainText('无法播放此视频')
     await expect.poll(async () => (await fetch(url)).status).toBe(404)
     await open(videoPath)
     await expectPosition(player, target)

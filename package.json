@@ -111,6 +111,8 @@
     "release:tag": "node scripts/release-tag.mjs",
     "plugins:blueprint:verify": "npm run build:plugin-sdk && npm run build:llm-core && node scripts/plugins/verify-blueprint-build.mjs",
     "plugins:blueprint:check": "npm run plugins:blueprint:verify -- --test-runtime",
+    "plugins:superagent:verify": "npm run build:plugin-sdk && node scripts/plugins/verify-superagent-build.mjs",
+    "plugins:superagent:check": "npm run build:plugin-sdk && npm run build:llm-core && node scripts/plugins/check-superagent-desktop.mjs",
     "test:blueprint:desktop": "playwright test --config tests/playwright/blueprint.config.ts --workers=1",
     "test:blueprint:local": "npm run build:plugin-sdk && npm run build:llm-core && playwright test --config tests/playwright/blueprint-local.config.ts --workers=1",
     "build:note-tools": "npm run build --workspace=@janusx/note-tools",
@@ -129,11 +131,11 @@
   "dependencies": {
     "@electron-toolkit/utils": "^4.0.0",
     "@janus-agent/agent-core": "file:vendor/janus-agent/janus-agent-agent-core-0.1.0-engine.a63496c7d7acc14b.tgz",
-    "@janus-agent/chat-core": "file:vendor/janus-agent/janus-agent-chat-core-0.1.0-engine.aa1a098c40f047dc.tgz",
+    "@janus-agent/chat-core": "file:vendor/janus-agent/janus-agent-chat-core-0.1.0-engine.355a432dcce00951.tgz",
     "@janus-agent/harness-core": "file:vendor/janus-agent/janus-agent-harness-core-0.2.0-engine.d61fe00183e9ffdb.tgz",
     "@janus-agent/harness-node": "file:vendor/janus-agent/janus-agent-harness-node-0.2.0-engine.a63496c7d7acc14b.tgz",
-    "@janus-agent/janus-agent": "file:vendor/janus-agent/janus-agent-janus-agent-0.1.0-engine.aa1a098c40f047dc.tgz",
-    "@janus-agent/node-hosts": "file:vendor/janus-agent/janus-agent-node-hosts-0.1.0-engine.aa1a098c40f047dc.tgz",
+    "@janus-agent/janus-agent": "file:vendor/janus-agent/janus-agent-janus-agent-0.1.0-engine.355a432dcce00951.tgz",
+    "@janus-agent/node-hosts": "file:vendor/janus-agent/janus-agent-node-hosts-0.1.0-engine.355a432dcce00951.tgz",
     "@janusx/llm-core": "file:packages/llm-core",
     "@janusx/note-tools": "file:packages/note-tools",
     "@janusx/plugin-sdk": "file:packages/plugin-sdk",
@@ -153,7 +155,8 @@
     "undici": "^7.30.1",
     "ws": "^8.22.0",
     "yaml": "^2.9.1",
-    "zod": "^3.25.76"
+    "zod": "^3.25.76",
+    "zod-to-json-schema": "^3.25.2"
   },
   "devDependencies": {
     "@codemirror/autocomplete": "6.20.4",
@@ -193,6 +196,7 @@
     "electron-builder": "^26.18.0",
     "electron-vite": "^3.0.0",
     "eslint-plugin-react-hooks": "^7.1.1",
+    "gpt-tokenizer": "4.1.2",
     "i18next-parser": "^9.0.2",
     "mermaid": "12.4.1",
     "node-gyp": "^12.4.0",

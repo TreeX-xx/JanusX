@@ -58,7 +58,8 @@ export function CommentList({ owner, source, port }: { owner: string; source: st
 
 // Coordinates are fractions of the preview's viewport. Only DOM targets cross
 // into the preview. Comments and pending prompts stay in the panel.
-export function DesignComments({ owner, source, lease, selection, port, frame }: {
+export function DesignComments({ owner, source, lease, selection, port, frame, managed, openRequest }: {
+  managed?:(element:DesignElement)=>void; openRequest:number
   owner: string; source: string; lease: string; selection: DesignElement | null
   port: MessagePort; frame: HTMLIFrameElement
 }) {
@@ -67,7 +68,7 @@ export function DesignComments({ owner, source, lease, selection, port, frame }:
   const all = useDesignSessions(s => s.sessions[owner]?.comments)
   const notes = useMemo(() => all?.filter(note => note.source === source) ?? [], [all, source])
   const [layout, setLayout] = useState<Layout>({ selected: null, pins: [] })
-  const [expanded, setExpanded] = useState(editable)
+  const [expanded, setExpanded] = useState(editable&&!managed)
   const [bounds, setBounds] = useState({ left: 0, top: 0, width: 0, height: 0 })
   const saved = selection && notes.find(note => same(note.target, selection))
   useEffect(() => {
@@ -97,8 +98,13 @@ export function DesignComments({ owner, source, lease, selection, port, frame }:
     return () => { observer.disconnect(); style.disconnect() }
   }, [frame])
   useEffect(() => {
-    if (selection) setExpanded(editable || !!saved)
-  }, [selection, editable])
+    if (selection) setExpanded(!managed && (!!saved || editable))
+  }, [selection, editable, managed])
+  const previousRequest = useRef(openRequest)
+  useEffect(()=>{
+    if (previousRequest.current!==openRequest) setExpanded(true)
+    previousRequest.current=openRequest
+  },[openRequest])
 
   function save(text: string) {
     if (!selection) return
@@ -116,18 +122,19 @@ export function DesignComments({ owner, source, lease, selection, port, frame }:
   return <>
     {notes.map((note, index) => {
       const pin = layout.pins[index]
-      if (!pin || (note === saved && expanded)) return null
+      if (!pin || (note === saved && expanded && !managed)) return null
       return <Button variant="plain" key={index} className={styles.commentPin}
         style={pinPosition(pin)} aria-label={t('common:design.openComment', { number: index + 1 })}
         title={note.text} onClick={() => {
-          if (note === saved) setExpanded(true)
+          if (managed) managed(note.target)
+          else if (note === saved) setExpanded(true)
           else port.postMessage({ type: 'reveal', index })
         }}>{index + 1}</Button>
     })}
-    {selection && point && !saved && !expanded && <Button variant="plain" className={styles.commentPin}
+    {selection && point && !managed && !saved && !expanded && <Button variant="plain" className={styles.commentPin}
       aria-label={t('common:design.comment')} title={t('common:design.comment')}
       style={pinPosition(point)} onClick={() => setExpanded(true)}><MessageSquare /></Button>}
-    {selection && point && expanded && <CommentEditor key={JSON.stringify(selection)} target={selection} lease={lease}
+    {!managed && selection && point && expanded && <CommentEditor key={JSON.stringify(selection)} target={selection} lease={lease}
       editable={editable} text={saved?.text ?? ''} full={!saved && (all?.length ?? 0) >= 20}
       left={x(point)} top={y(point)} bottom={bounds.top + point.bottom * bounds.height}
       close={() => setExpanded(false)} save={save} />}

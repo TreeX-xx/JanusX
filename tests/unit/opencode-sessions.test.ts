@@ -187,6 +187,21 @@ describe('opencode sessions', async () => {
     expect(probeOpencodeSessionPresence(path, 'gone')).toBe('absent')
   })
 
+  it('keeps older histories and new native forks resumable in a mixed OpenCode store', async () => {
+    const path = await fixtureDb()
+    insertSession(path, { id: 'original' })
+    const db = new DatabaseSync(path)
+    try {
+      db.exec("CREATE TABLE session_v2(id TEXT PRIMARY KEY); INSERT INTO session_v2 VALUES('fork')")
+      expect(probeOpencodeSessionPresence(path, 'original')).toBe('present')
+      expect(probeOpencodeSessionPresence(path, 'fork')).toBe('present')
+      expect(probeOpencodeSessionPresence(path, 'gone')).toBe('absent')
+      db.exec('DROP TABLE session')
+      expect(probeOpencodeSessionPresence(path, 'fork')).toBe('present')
+      expect(probeOpencodeSessionPresence(path, 'original')).toBe('absent')
+    } finally { db.close() }
+  })
+
   it('reports unknown for missing stores and blank ids', async () => {
     expect(probeOpencodeSessionPresence(join(tmpdir(), 'opencode-absent.db'), 's')).toBe('unknown')
     const path = await fixtureDb()

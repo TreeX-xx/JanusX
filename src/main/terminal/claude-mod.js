@@ -13,6 +13,10 @@ const blocked = new Set()
 const executions = new Map()
 const finishedTasks = new Map()
 const activeTools = new Map()
+// weave:workbench-conversation-agent-monitor. Only direct Agent tool calls
+// are eligible. Team members, internal loops and plugin tasks stay separate.
+const children = new Map()
+let childTick = 0
 const metaPrompts = new Set()
 let userPrompts = []
 let settings = null
@@ -163,10 +167,55 @@ function taskMissing(error, taskId) {
   return text === message || text === `<tool_use_error>${message}</tool_use_error>`
 }
 
+async function childState($, id, agents) {
+  const child = children.get(id)
+  if (!child) return null
+  const agent = (agents ?? await $.agent.list()).find(row => row.id === id)
+  if (!agent || agent.kind !== 'local_agent' || agent.parentId || agent.spawnedBy) return null
+  const status = agent.status === 'killed' ? 'interrupted' : agent.status === 'idle' ? 'completed' : agent.status
+  if (child.status !== status) {
+    child.status = status
+    record('child.status', { agentId: id, status })
+  }
+  const mode = status === 'running' ? 'steer' : ['completed', 'failed', 'interrupted'].includes(status) ? 'start' : null
+  return { status, target: mode ? { mode, turnId: child.turnId } : null }
+}
+
+async function observeChildren($) {
+  if (!children.size || ++childTick % 10) return
+  const live = [...children].filter(([, child]) => ['pending', 'running', 'waiting'].includes(child.status))
+  if (!live.length) return
+  const agents = await $.agent.list()
+  for (const [id] of live) await childState($, id, agents)
+}
+
+async function childCommand($, command) {
+  if (sessionId !== command.sessionId || displayMode !== 'conversation') return { blocked: true }
+  const agentId = command.agentId
+  const state = await childState($, agentId)
+  if (command.type === 'child-state') return state ? { ...state, partial: children.get(agentId)?.partial } : { readOnly: true }
+  if (!state?.target || state.target.mode !== command.target.mode || state.target.turnId !== command.target.turnId ||
+      sessionId !== command.sessionId || displayMode !== 'conversation' || await $.session.id() !== command.sessionId) return { blocked: true }
+  // Do not use prompt.submit here: that would send the message to the parent.
+  const receipt = await $.session.send({ to: { agentId }, text: command.text })
+  if (receipt?.isDelivered === true) {
+    const child = children.get(agentId)
+    if (child && state.target.mode === 'start' && child.turnId === state.target.turnId) {
+      child.status = 'pending'
+      child.turnId = command.id
+      record('child.status', { agentId, status: 'pending' })
+    }
+    return { delivered: true }
+  }
+  return { blocked: receipt?.isDelivered === false }
+}
+
 async function execute($, command) {
   try {
     let result
-    if (command.type === 'send') {
+    if (command.type === 'child-state' || command.type === 'child-send') {
+      result = await childCommand($, command)
+    } else if (command.type === 'send') {
       result = await $.prompt.submit({ text: command.text, asUser: true })
       if (result?.drop === 'the session was stopped and nobody has sent input since') {
         throw new Error('Claude paused plugin input after a stop. Send the next message in the terminal to continue.')
@@ -305,7 +354,7 @@ async function flush($) {
       if (!changed.ok) { displayMode = 'terminal'; releaseQuestions(undefined, true); return }
       sessionId = nativeSessionId
       events = []; eventBytes = 0; overflow = false; currentTurn = null
-      releaseQuestions(); activeTools.clear(); finishedTasks.clear(); blocked.clear()
+      releaseQuestions(); activeTools.clear(); finishedTasks.clear(); blocked.clear(); children.clear()
       userPrompts = []; metaPrompts.clear(); planSource = null; lastTodos = null
       ultracodeDirty = true
       record('session.start', { model: await $.session.model() })
@@ -328,6 +377,7 @@ async function flush($) {
       executions.set(command.id, null)
       void execute($, command)
     }
+    await observeChildren($).catch(() => {})
     if (ultracodeDirty && !currentTurn && !settingsBusy && displayMode === 'conversation') {
       ultracodeDirty = false
       settingsBusy = true
@@ -344,6 +394,17 @@ async function flush($) {
 }
 
 export function register(on) {
+  on('agent.spawn', async ($, e, next) => {
+    const owner = sessionId
+    const tool = activeTools.get(e.tool_use_id)
+    const result = await next(e)
+    if (!tool || !['Agent', 'Task'].includes(tool.name) || e.parentAgentId || e.fork || e.resume || result?.teammateId ||
+      owner !== sessionId || !result?.agentId || children.has(result.agentId)) return result
+    const agentId = result.agentId
+    children.set(agentId, { status: 'pending', turnId: e.tool_use_id })
+    record('child.start', { toolUseId: e.tool_use_id, turnId: tool.turnId, agentId, description: e.description?.slice(0, 160) })
+    return result
+  })
   on('command.run', async ($, e, next) => {
     if (e.command === 'effort' && e.args === internalEffortArgs) return next(e)
     if (!['model', 'effort', 'config'].includes(e.command)) return next(e)
@@ -424,6 +485,12 @@ export function register(on) {
     return next(e)
   })
   on('turn.start', async ($, e, next) => {
+    const child = children.get(e.agentId)
+    if (child) {
+      child.turnId = e.turnId
+      child.status = 'running'
+      record('child.status', { agentId: e.agentId, status: 'running' })
+    }
     if (!e.agentId) {
       blocked.clear(); currentTurn = e.turnId
       const inputs = userPrompts.map(value => value.text); userPrompts = []
@@ -441,6 +508,8 @@ export function register(on) {
     const input = selected ? { ...e, model: selected.model, ...(selected.effort !== null ? { effort: selected.effort } : {}) } : e
     if (!e.agentId && !settings) record('settings', { model: e.model, effort: e.effort ?? null, override: false })
     const stream = next(input)
+    const child = children.get(e.agentId)
+    if (child) child.partial = ''
     let done = false
     try {
       while (true) {
@@ -454,10 +523,15 @@ export function register(on) {
         }
         if (!e.agentId && ['text', 'tool'].includes(item.value.kind)) {
           record('chunk', { turnId: e.turnId, step: e.index, chunk: item.value })
+        } else if (child && item.value.kind === 'text') {
+          child.partial = (child.partial + item.value.text).slice(0, 32000)
         }
         yield item.value
       }
-    } finally { if (!done) await stream.return() }
+    } finally {
+      if (child) child.partial = ''
+      if (!done) await stream.return()
+    }
   })
   on('turn.complete', ($, e, next) => {
     if (!e.agentId) {
@@ -472,7 +546,7 @@ export function register(on) {
     if (e.agentId || e.tool === 'TaskStop') return next(e)
     if (blocked.has(currentTurn)) return { deny: 'The user stopped this turn.' }
     const turnId = currentTurn
-    activeTools.set(e.tool_use_id, { turnId })
+    activeTools.set(e.tool_use_id, { turnId, name: e.tool })
     // Only display known descriptive fields, never whole tool inputs or child prompts.
     const target = [e.command, e.file_path ?? e.path, e.pattern ?? e.query, e.description, e.subject]
       .find(value => typeof value === 'string' && value.trim())

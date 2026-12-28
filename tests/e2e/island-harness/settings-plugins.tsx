@@ -85,7 +85,7 @@ if (!params.has('frame')) {
       else if (kind === 'personal-profile' && method === 'settings.read') result = { ok: true, value: { episodeTtlDays: 30 } }
       else if (method === 'context.subscribe') result = { subscriptionId: 'fixture-context' }
       else if (kind === 'superagent' && method === 'settings.read') result = {
-        weave: false, defaultBackend: 'codex', enabled: ['codex', 'claude'], capacity: 3, idle: 30,
+        proactive: false, weave: false, defaultBackend: 'codex', enabled: ['codex', 'claude'], capacity: 3, idle: 30,
         profiles: { codex: { model: null, effort: null }, claude: { model: null, effort: null } },
       }
       else if (kind === 'superagent' && method === 'settings.models') result = []

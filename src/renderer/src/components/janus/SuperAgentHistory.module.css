@@ -31,3 +31,8 @@
 .resource[aria-expanded=true] > svg:last-child { transform: rotate(90deg); }
 .text { margin: 6px 0 10px; padding: 14px 16px; border: 1px solid var(--shell-border); border-radius: 8px; background: var(--shell-chrome-raised); font: inherit; line-height: 1.75; white-space: pre-wrap; }
 .archive { margin: 24px 8px 8px; font-size: 13px; font-weight: 550; color: var(--shell-muted); }
+
+.pages { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.phase { display: block; color: var(--shell-muted); font-weight: 400; margin-top: 4px; }
+.description { min-width: 0; flex: 1; }
+.snippet { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 4px; font-size: 12px; font-weight: 400; color: var(--shell-muted); }

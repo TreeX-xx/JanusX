@@ -1,12 +1,102 @@
 import { electron, expect, test, type ElectronApplication } from './fixtures/desktop-test'
-import { dirname, join, resolve } from 'node:path'
-import { writeFile } from 'node:fs/promises'
+import { delimiter, dirname, join, resolve } from 'node:path'
+import { appendFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { hookCliFixture } from '../helpers/hook-cli-fixture'
 import { seedIntroducedLearning } from './desktop-test-env'
 
-test.skip(!process.env.JANUSX_TEST_CODEX_BIN || process.platform !== 'win32', 'Requires the explicitly selected local Codex binary')
+test.skip(!process.env.JANUSX_TEST_CODEX_BIN, 'Requires the explicitly selected local Codex binary')
+
+// weave:workbench-conversation-native-chat
+test('Codex input prediction preserves the sidebar thread and emits no extra turn', async () => {
+  const fixture = await hookCliFixture()
+  const cwd = await realpath(fixture.cwd)
+  const id = 'sidebar-prediction'
+  let application: ElectronApplication | undefined
+  try {
+    await writeFile(join(fixture.env.CODEX_HOME!, 'config.toml'), [
+      'model="probe"', 'model_provider="local"', 'check_for_update_on_startup=false',
+      '[features]', 'plugins=false',
+      '[model_providers.local]', 'name="Local fixture"', `base_url="${fixture.url}/v1"`, 'wire_api="responses"', 'requires_openai_auth=false',
+      `[projects.${JSON.stringify(cwd)}]`, 'trust_level="trusted"', '[analytics]', 'enabled=false', '[feedback]', 'enabled=false',
+    ].join('\n'))
+    const env = { ...fixture.env, NODE_ENV: 'production', ELECTRON_RENDERER_URL: '', JANUSX_KNOWLEDGE_ROOT: join(fixture.root, 'knowledge'),
+      GIT_ALLOW_PROTOCOL: 'file', GIT_TERMINAL_PROMPT: '0',
+      PATH: dirname(process.env.JANUSX_TEST_CODEX_BIN!) + delimiter + fixture.env.PATH }
+    application = await electron.launch({ args: [resolve(process.env.JANUS_DESKTOP_ENTRY ?? 'out/main/index.js'),
+      '--user-data-dir=' + join(fixture.root, 'profile')], env })
+    // macOS Crashpad can inherit the test pipes after Electron has exited.
+    const child = application.process()
+    child.once('exit', () => { child.stdout?.destroy(); child.stderr?.destroy() })
+    const page = await application.firstWindow()
+    await seedIntroducedLearning(page)
+    await page.waitForLoadState('domcontentloaded')
+    const workspaceId = await page.evaluate(async path => {
+      const ws = await window.electron.workspace.create({ name: 'Prediction fixture', path })
+      await window.electron.workspace.load(ws.id)
+      return ws.id
+    }, cwd)
+    await page.reload()
+    await expect(page.locator('.ws').filter({ hasText: 'Prediction fixture' }).first()).toBeVisible()
+    await page.evaluate(async config => {
+      const statuses: string[] = []
+      Object.assign(window, { probeStatuses: statuses })
+      window.electron.terminal.onStatus(event => { if (event.id === config.id) statuses.push(event.status) })
+      await window.electron.terminal.create({ ...config, preset: 'codex', conversationEnabled: true,
+        initialView: 'conversation', cols: 120, rows: 38 })
+    }, { id, workspaceId, cwd, shell: process.platform === 'win32' ? 'powershell.exe' : process.platform === 'darwin' ? '/bin/zsh' : '/bin/bash' })
+    const state = () => page.evaluate(id => window.electron.terminal.conversation(id), id)
+    await expect.poll(async () => {
+      const snapshot = await state()
+      const startup = snapshot?.startup
+      if (snapshot && startup?.status === 'pending' && (startup.kind === 'hooks' || startup.kind === 'trust')) {
+        // Only the isolated fixture and its generated hooks are in scope.
+        await page.evaluate(({ id, startupId, controlEpoch }) => window.electron.terminal.conversationCommand(id,
+          { type: 'startup', startupId, action: 'trust', controlEpoch }), { id, startupId: startup.id, controlEpoch: snapshot.controlEpoch })
+      }
+      return snapshot?.connection
+    }, { timeout: 25000 }).toBe('ready')
+    const { threadId, controlEpoch } = (await state())!
+    const text = 'Check sidebar labels'
+    await page.evaluate(({ id, text, controlEpoch }) => window.electron.terminal.conversationCommand(id,
+      { type: 'send', commandId: 'one', text, controlEpoch }), { id, text, controlEpoch })
+    await expect.poll(async () => (await state())?.codexPredictionTurnId, { timeout: 15000 }).toBeTruthy()
+    const turnId = (await state())!.codexPredictionTurnId!
+    const title = 'Review session titles'
+    await appendFile(join(fixture.env.CODEX_HOME!, 'session_index.jsonl'), JSON.stringify({ id: threadId, thread_name: title }) + '\n')
+    await page.evaluate(id => window.electron.session.refreshLiveTitles([id]), id)
+    const recent = page.locator('[data-recent-session]').filter({ hasText: title })
+    await expect(recent).toBeVisible()
+    const prediction = await page.evaluate(({ id, threadId, turnId, controlEpoch }) =>
+      window.electron.terminal.codexPrediction!(id, { action: 'predict', threadId, turnId, controlEpoch }),
+    { id, threadId: threadId!, turnId, controlEpoch })
+    expect(prediction).toBe('OK')
+    const summary = () => page.evaluate(async ({ workspaceId, id }) => {
+      const { sessions, bindings } = await window.electron.session.recent({ workspaceIds: [workspaceId],
+        terminalIds: [id], sessionIds: [], historicalTerminalIds: [], hiddenSessionIds: [] })
+      return sessions.find(s => s.id === bindings[id])
+    }, { workspaceId, id })
+    const statuses = () => page.evaluate(() => (window as unknown as { probeStatuses: string[] }).probeStatuses)
+    const expected = { providerSessionId: threadId, title, firstPrompt: text, status: 'done' }
+    expect(await summary()).toMatchObject({ ...expected, conversationPreview: text, turnCount: 1 })
+    await expect(recent).toBeVisible()
+    expect(await statuses()).toEqual(['running', 'wait'])
+    await page.evaluate(({ id, controlEpoch }) => window.electron.terminal.conversationCommand(id,
+      { type: 'send', commandId: 'two', text: '继续', controlEpoch }), { id, controlEpoch })
+    await expect.poll(summary, { timeout: 15000 }).toMatchObject({ ...expected, conversationPreview: '继续', turnCount: 2 })
+    await expect(recent).toBeVisible()
+    expect(await statuses()).toEqual(['running', 'wait', 'running', 'wait'])
+    await page.evaluate(id => window.electron.terminal.kill(id), id)
+    await expect.poll(state).toBeNull()
+  } finally {
+    await application?.close()
+    await fixture.close()
+    await rm(fixture.root, { recursive: true, force: true, maxRetries: 3 })
+  }
+})
+
 test('conversation-first startup completes folder and hook authorization in dialogs with real IPC', async () => {
+  test.skip(process.platform !== 'win32', 'Windows startup fixture')
   const fixture = await hookCliFixture()
   let application: ElectronApplication | undefined
   try {
@@ -64,6 +154,7 @@ test('conversation-first startup completes folder and hook authorization in dial
 })
 
 test('new dual-mode entry uses real preload, IPC, native TUI and one thread through view switches', async () => {
+  test.skip(process.platform !== 'win32', 'Windows terminal fixture')
   const fixture = await hookCliFixture()
   const proxyRequests: string[] = []
   const proxy = createServer((req, res) => { proxyRequests.push(req.url ?? ''); res.writeHead(502).end() })
@@ -179,6 +270,7 @@ test('new dual-mode entry uses real preload, IPC, native TUI and one thread thro
 
 for (const control of ['Escape', 'Control+C', 'Stop response'] as const) {
   test(`Codex terminal status recovers after ${control}`, async () => {
+    test.skip(process.platform !== 'win32', 'Windows terminal fixture')
     test.setTimeout(150_000)
     const dual = control === 'Stop response'
     const fixture = await hookCliFixture({ codexStatusProbe: true })

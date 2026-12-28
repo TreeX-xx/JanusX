@@ -14,6 +14,7 @@ const h = vi.hoisted(() => {
     handlers: Record<string, Handler[]> = {}
     loadURL = vi.fn(() => Promise.resolve())
     reload = vi.fn()
+    send = vi.fn()
     close = vi.fn()
     setWindowOpenHandler = vi.fn()
     capturePage = vi.fn(async () => ({
@@ -161,6 +162,56 @@ describe('BrowserSurfaceManager', () => {
     expect(state.tabs).toHaveLength(1)
     expect(state.activeTabId).toBe(state.tabs[0].tabId)
     expect(state.tabs[0]).toMatchObject({ url: 'https://example.com/', title: 'Example', isLoading: false })
+  })
+
+  it('routes guest shortcuts to the current host only for visible user tabs', () => {
+    manager.createSurface({ surfaceId: 's', carrier: 'pane' })
+    const guest = h.MockWebContentsView.instances[0].webContents
+    const event = { preventDefault: vi.fn() }
+    const key = { type: 'keyDown', key: 'd', meta: process.platform === 'darwin', control: process.platform !== 'darwin' }
+    const bounds = { x: 0, y: 20, width: 800, height: 500 }
+    guest.emit('before-input-event', event, key)
+    expect(mainWindow.webContents.send).not.toHaveBeenCalled()
+    manager.setBounds('s', bounds)
+    guest.emit('before-input-event', event, key)
+    expect(mainWindow.webContents.send).toHaveBeenCalledWith('browser:event:shortcut', { action: 'bookmark', surfaceId: 's', tabId: lastState().activeTabId })
+    const project = { id: 'project', name: 'Demo' }
+    manager.popOut('s', project)
+    expect(lastState().bookmarkProject).toEqual(project)
+    manager.setBounds('s', bounds)
+    guest.emit('before-input-event', event, { type: 'keyDown', key: 'Escape' })
+    expect(h.MockBrowserWindow.instances[1].webContents.send).toHaveBeenCalledWith('browser:event:shortcut', expect.objectContaining({ action: 'escape' }))
+    manager.embed('s')
+    expect(lastState().bookmarkProject).toBeUndefined()
+    manager.createSurface({ surfaceId: 'service', carrier: 'pane', url: 'https://service.test' }, { partition: 'persist:service' })
+    manager.setBounds('service', bounds)
+    h.MockWebContentsView.instances[1].webContents.emit('before-input-event', event, key)
+    expect(event.preventDefault).toHaveBeenCalledTimes(1)
+    expect(mainWindow.webContents.send).toHaveBeenCalledTimes(1)
+  })
+
+  it('reopens a saved HTML file under a fresh lease and keeps browser history in the current tab', async () => {
+    const target = { filePath: resolve('src/renderer/index.html'), workspacePath: resolve('.') }
+    const open = vi.spyOn(htmlPreviewServer, 'openFile')
+      .mockResolvedValueOnce({ url: 'http://localhost/first', id: 'one' })
+      .mockResolvedValueOnce({ url: 'http://localhost/second', id: 'two' })
+    const release = vi.spyOn(htmlPreviewServer, 'release')
+    try {
+      manager.createSurface({ surfaceId: 's', carrier: 'pane' })
+      const id = lastState().activeTabId!
+      await manager.openBookmark('s', target, id)
+      expect(lastState().tabs).toHaveLength(1)
+      const guest = h.MockWebContentsView.instances[0].webContents
+      guest.getURL.mockReturnValue('http://localhost/first')
+      expect(manager.getState('s')?.tabs[0].htmlFile).toMatchObject(target)
+      manager.closeTab('s', id)
+      expect(release).toHaveBeenCalledWith(guest.id, 'one')
+      await manager.openBookmark('s', target)
+      expect(h.MockWebContentsView.instances[1].webContents.loadURL).toHaveBeenCalledWith('http://localhost/second')
+      expect(open).toHaveBeenCalledTimes(2)
+      expect(lastState().activeTabId).not.toBe(id)
+      await expect(manager.openBookmark('s', target, id)).rejects.toThrow('Tab closed')
+    } finally { open.mockRestore(); release.mockRestore() }
   })
 
   it('rejects duplicate surface ids', () => {

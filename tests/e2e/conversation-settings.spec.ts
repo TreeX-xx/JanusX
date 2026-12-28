@@ -230,17 +230,24 @@ for (const theme of ['dark', 'planche', 'white']) test(`Codex speed feedback fol
   const composer = input.locator('xpath=ancestor::form')
   const button = composer.locator('[data-speed-active]')
   const trace = composer.locator('[data-speed-trace]')
-  await page.getByRole('button', { name: 'Choose model', exact: true }).click()
+  const model = page.getByRole('button', { name: 'Choose model', exact: true })
+  await model.hover()
+  const highlight = await model.evaluate(el => {
+    el.getAnimations().forEach(animation => animation.finish())
+    return getComputedStyle(el).backgroundColor
+  })
+  await model.click()
   await page.getByRole('option', { name: /Fixture Deep/ }).click()
   await input.fill('Preserve this draft')
   const frame = await composer.boundingBox()
   const transparent = 'rgba(0, 0, 0, 0)'
+  expect(highlight).not.toBe(transparent)
   await expect(button).toHaveCSS('background-color', transparent)
   for (const [tier, name] of [['fast', /^Fast\b/i], ['ultrafast', /^Ultrafast\b/i]] as const) {
     await page.evaluate(() => (window as any).codexFixture.holdSpeed())
     await button.click()
     await input.hover()
-    await expect(button).toHaveCSS('background-color', transparent)
+    await expect(button).toHaveCSS('background-color', highlight)
     await page.getByRole('option', { name }).click()
     await expect(trace).toHaveAttribute('data-phase', 'pending')
     await expect(trace).toHaveAttribute('data-speed-trace', tier)
@@ -282,7 +289,7 @@ for (const theme of ['dark', 'planche', 'white']) test(`Codex speed feedback fol
     expect(await composer.boundingBox()).toEqual(frame)
     await composer.screenshot({ path: `artifacts/codex-speed-feedback/composer-${theme}-${tier}.png` })
     await button.hover()
-    await expect(button).toHaveCSS('background-color', transparent)
+    await expect(button).toHaveCSS('background-color', highlight)
   }
 })
 

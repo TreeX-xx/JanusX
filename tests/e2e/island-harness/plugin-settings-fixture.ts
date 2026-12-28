@@ -20,7 +20,10 @@ export function installPluginSettingsFixture() {
   const gallery = [blueprint, superagent, profile, roundtable, weave, docker, cpa, figma, automations, repository, mermaid, notion]
   const manifests = (params.has('plugin-gallery') ? gallery : [blueprint]).map(raw => parsePluginManifest(JSON.stringify(raw)))
   const snapshot: PluginHostSnapshot = {
-    developmentMode: false, plugins: [], logs: [],
+    developmentMode: false, plugins: params.has('coordinator') ? [{
+      manifest: parsePluginManifest(JSON.stringify(superagent)), enabled: true, state: 'ready', digest: 'synthetic-fixture',
+      projectScope: 'all', projects: [], failures: 0, source: { kind: 'official', directory: 'synthetic-fixture', publisher },
+    }] : [], logs: [],
     distribution: { configured: true, entries: manifests.map(manifest => ({
       id: manifest.id, name: manifest.name, description: manifest.description ?? '', version: manifest.version,
       publisher, bytes: 1024, compatible: true,

@@ -4,6 +4,8 @@ import { join } from 'node:path'
 import type { ConversationSnapshot } from '../../shared/conversation-display'
 import { claudeTrustDirectory } from './claude-trust'
 import { NativeSideTurnError, sideChatPolicy, type NativeSideSession } from './native-side-chat'
+import { claudeHistoryBoundary, claudeTranscript, forkClaudeAt, type ClaudeForkLaunch } from './claude-fork'
+import { sameRuntimePath } from '../../shared/runtime/path-identity'
 import { runSideChatProcess } from './side-chat-process'
 
 async function lastCompletedMessage(path: string, before: number): Promise<string | undefined> {
@@ -30,7 +32,7 @@ async function lastCompletedMessage(path: string, before: number): Promise<strin
 }
 
 export async function openClaudeSideChat(
-  options: { binary: string; cwd: string; env: NodeJS.ProcessEnv; configDir: string; settings: string },
+  options: ClaudeForkLaunch,
   parent: ConversationSnapshot, signal: AbortSignal,
 ): Promise<NativeSideSession> {
   if (!parent.threadId || !/^[0-9a-f-]{36}$/i.test(parent.threadId)) throw new Error('Invalid Claude parent session.')
@@ -58,6 +60,15 @@ export async function openClaudeSideChat(
   let childId: string | undefined
   return {
     async dispose() {},
+    async promote(target) {
+      if (!childId) throw new Error('Claude has not completed a side turn.')
+      const path = await claudeTranscript(options, childId)
+      const completed = await lastCompletedMessage(path, Date.now() + 1)
+      if (!completed) throw new Error('Claude did not save the side conversation.')
+      if (sameRuntimePath(cwd, target.cwd)) return { threadId: childId, transcriptPath: path, boundary: await claudeHistoryBoundary(path, completed) }
+      // A different worktree needs its own native transcript in that directory.
+      return forkClaudeAt(options, childId, completed, target)
+    },
     async ask(text, publish, turnSignal, options) {
       const { model, effort } = options?.settings ?? parent
       const id = childId ?? randomUUID()

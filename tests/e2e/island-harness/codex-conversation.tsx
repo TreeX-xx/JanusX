@@ -1,4 +1,9 @@
 import { useRightToolStore } from '../../../src/renderer/src/stores/right-tools'
+import { useGlobalToolsStore } from '../../../src/renderer/src/stores/global-tools'
+import { currentForkContext } from '../../../src/renderer/src/stores/conversation-fork'
+import { GlobalToolsLayout } from '../../../src/renderer/src/components/GlobalToolsLayout'
+import { ExtensionViewHost } from '../../../src/renderer/src/extensions/ExtensionViewHost'
+import { FORK_REVIEW_VIEW, hasSelectedExtension } from '../../../src/renderer/src/lib/workspace-pane'
 import React, { useState } from 'react'
 import ReactDOM from 'react-dom/client'
 import { PNG_PIXEL } from '../../helpers/image-fixture'
@@ -22,6 +27,7 @@ const claude = new URLSearchParams(location.search).get('engine') === 'claude'
 const extraEngine = new URLSearchParams(location.search).get('engine')
 const initialView = new URLSearchParams(location.search).get('initialView') === 'conversation' ? 'conversation' : 'terminal'
 const split = new URLSearchParams(location.search).get('split')
+const forkTools = new URLSearchParams(location.search).has('forkTools')
 const FileDragSource = new URLSearchParams(location.search).has('fileTreeDrag')
   ? (await import('../../../src/renderer/src/components/file-tree/FileTreeItem')).FileTreeItem
   : undefined
@@ -128,7 +134,9 @@ const measuredSnapshot = () => {
 }
 const publish = () => { state.revision++; for (const listener of listeners) {
   listener(measuredSnapshot())
-  if (split) listener({ ...measuredSnapshot(), id: 'codex-second', threadId: 'secondary-thread' })
+  // Switching the original back to chat must not invalidate the other native controller.
+  if (split) listener({ ...measuredSnapshot(), id: 'codex-second', threadId: 'secondary-thread',
+    ...(forkTools ? { controlEpoch: 0 } : {}) })
 } }
 Object.assign(window.electron.terminal, {
   saveConversationImage: async (_id: string, itemId: string, imageId: string) => { calls.opens.push(`image:${itemId}:${imageId}`); return { canceled: false } },
@@ -340,6 +348,10 @@ export const codexWindow = Object.assign(window, { codexFixture: {
     ]; publish()
   },
   reviewProject: (path: string) => useWorkspaceStore.setState({ workspaces: [{ id: 'ws', name: 'Fixture', path, clis: [], layout: { mode: 'tabs', positions: [] }, createdAt: '', updatedAt: '' }] }),
+  forkTool: () => useRightToolStore.getState().openTool('fork-review'),
+  forkContext: (workspace = 'ws') => currentForkContext(workspace),
+  collapseTools: () => useGlobalToolsStore.getState().setCollapsed(true),
+  selectForkTarget: (id: string | null) => useWorkspaceStore.setState({ activeTerminalId: id }),
   reviewTool: () => useRightToolStore.getState().activeToolId,
   calls,
   holdCatalog: () => {
@@ -461,7 +473,8 @@ export const codexWindow = Object.assign(window, { codexFixture: {
   workApproval: () => {
     state.approvals = [{ id: 42, itemId: 'work-read', kind: 'command', description: 'Allow workspace inspection' }]; publish()
   },
-  progressSnapshot: (snapshot: Pick<ConversationSnapshot, 'items' | 'turnId' | 'turnStartedAt' | 'retry' | 'needsTerminal'> & Partial<Pick<ConversationSnapshot, 'approvals' | 'questions'>>) => {
+  progressSnapshot: (snapshot: Pick<ConversationSnapshot, 'items' | 'turnId' | 'turnStartedAt' | 'retry' | 'needsTerminal' | 'subagents'> & Partial<Pick<ConversationSnapshot, 'approvals' | 'questions'>>) => {
+    state.subagents = structuredClone(snapshot.subagents)
     state.items = structuredClone(snapshot.items); state.turnId = snapshot.turnId; state.turnStartedAt = snapshot.turnStartedAt
     state.retry = snapshot.retry; state.needsTerminal = snapshot.needsTerminal
     state.questions = structuredClone(snapshot.questions ?? [])
@@ -540,6 +553,11 @@ if (handoffFixture) {
 function Harness() {
   const [visible, setVisible] = useState(true)
   const [generation, setGeneration] = useState(0)
+  const selected = useGlobalToolsStore(state => forkTools && hasSelectedExtension(state.paneTree, FORK_REVIEW_VIEW))
+  const project = (visible: boolean) => <div style={{ height: 'calc(100vh - 34px)', visibility: visible ? 'visible' : 'hidden', ...(split ? { display: 'flex', flexDirection: split === 'stacked' ? 'column' as const : 'row' as const } : {}) }}>
+    <div data-fixture-pane="first" style={{ flex: 1, minWidth: 0, minHeight: 0, height: split ? undefined : '100%' }}><AgentSessionPane key={generation} terminalId="codex" visible={visible} focused={visible} workspaceVisible={visible} /></div>
+    {split && <div data-fixture-pane="second" style={{ flex: 1, minWidth: 0, minHeight: 0 }}><AgentSessionPane terminalId="codex-second" visible={visible} focused={false} workspaceVisible={visible} /></div>}
+  </div>
   return <><div style={{ height: 34, display: 'flex', gap: 20 }}><button onClick={() => setVisible(value => !value)}>Other workspace</button><button onClick={() => setGeneration(value => value + 1)}>Remount</button></div>
     {Handoff && <Handoff />}
     {Picker && <Picker source={{kind:'browser',surfaceId:'surface',tabId:'tab'}}/>}
@@ -549,10 +567,11 @@ function Harness() {
         fileChange={null} fileChangeMap={new Map()} changedDirs={new Map()} onSelect={fixtureNoop}
         onToggleDirectory={fixtureNoop} onOpenFile={fixtureNoop} onMoveFile={fixtureNoop} onOpenContextMenu={fixtureNoop} />
     </aside>}
-    <div style={{ height: 'calc(100vh - 34px)', visibility: visible ? 'visible' : 'hidden', ...(split ? { display: 'flex', flexDirection: split === 'stacked' ? 'column' as const : 'row' as const } : {}) }}>
-      <div data-fixture-pane="first" style={{ flex: 1, minWidth: 0, minHeight: 0, height: split ? undefined : '100%' }}><AgentSessionPane key={generation} terminalId="codex" visible={visible} focused={visible} workspaceVisible={visible} /></div>
-      {split && <div data-fixture-pane="second" style={{ flex: 1, minWidth: 0, minHeight: 0 }}><AgentSessionPane terminalId="codex-second" visible={visible} focused={false} workspaceVisible={visible} /></div>}
-    </div></>
+    {forkTools ? <div style={{ display: 'flex', height: 'calc(100vh - 34px)' }}>
+      <GlobalToolsLayout hasProject projectTree={null} project={shown => project(visible && shown)}
+        tools={shown => selected && <ExtensionViewHost viewId={FORK_REVIEW_VIEW} location="workspace" active={shown}
+          workspaceId="ws" workspacePath="C:/fixture" />} />
+    </div> : project(visible)}</>
 }
 await initI18n(); await changeLanguage(new URLSearchParams(location.search).get('lang') === 'zh-CN' ? 'zh-CN' : 'en')
 ReactDOM.createRoot(document.getElementById('root')!).render(<React.StrictMode><Harness /></React.StrictMode>)

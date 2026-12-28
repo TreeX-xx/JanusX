@@ -25,10 +25,15 @@ export class SuperAgentRemoval {
         const { work: record } = await service.store.workDetail(workspace, work)
         preparing = flows.some(row => record.creationId?.startsWith(row.id + ':'))
       }
+      const live = !!service.workers?.snapshots(workspace).some(row => row.workId === work && !row.stopConfirmed)
+      const state = flow && node ? { flow: flow.state, state: node.state,
+        dependencies: node.dependencies.map(key => flow.nodes.find(child => child.key === key)?.state ?? null) } : null
+      // A plugin may defer a permitted launch. It cannot grant a launch across a host barrier.
+      const steering = !launching && live && state?.flow === 'paused' && state.state === 'running'
+      if (preparing || (state && !steering && (state.flow !== 'running' ||
+          !['admitting', 'queued', 'running'].includes(state.state) || state.dependencies.some(dep => dep !== 'done')))) return false
       const allowed = await activation.call('scheduler.admit', { version: 1, workspaceId: workspace, workId: work,
-        launching: !!launching, live: !!service.workers?.snapshots(workspace).some(row => row.workId === work && !row.stopConfirmed),
-        preparing, node: flow && node ? { flow: flow.state, state: node.state,
-          dependencies: node.dependencies.map(key => flow.nodes.find(child => child.key === key)?.state ?? null) } : null })
+        launching: !!launching, live, preparing, node: state })
       if (allowed !== true || this.frozen || !activation.active) return false
       // The scheduler verifies this checkout outside the global queue and asks for a fresh permit before launch.
       return launching && node?.checkpoint ? node.checkpoint : true

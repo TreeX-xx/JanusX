@@ -17,6 +17,7 @@ import { AgyAcp, AgyAcpError, object, objects, type AgyObject } from './agy-acp'
 import { AgyTerminalBridge } from './agy-terminal-bridge'
 import { agyOffice } from './agy-office'
 import { readAgyHistory } from './agy-history'
+import { AgySubagents } from './agy-subagents'
 import type { ConversationHistoryRequest } from '../../shared/conversation-history'
 
 const owners = new Map<string, AgyConversation>()
@@ -25,6 +26,7 @@ const str = (value: unknown): string => typeof value === 'string' ? value : ''
 const number = (value: unknown): number | undefined => typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined
 
 export class AgyConversation extends NativeConversation {
+  readonly subagents: AgySubagents
   onEvent?: (event: string, sessionId?: string, message?: string, prompt?: string) => void
   onTelemetry?: (value: RuntimeTelemetrySnapshot) => void
   private office?: Awaited<ReturnType<typeof agyOffice>>
@@ -60,6 +62,14 @@ export class AgyConversation extends NativeConversation {
 
   constructor(id: string, publish: (snapshot: ConversationSnapshot) => void, bind?: (id: string, path?: string) => void) {
     super(id, 'agy', publish, bind)
+    const key = (id: string) => this.root + '\0' + id
+    this.subagents = new AgySubagents(this.state, () => this.changed(false), () => {
+      if (!this.acp || !this.options || this.disposed || this.switching) return
+      return { root: this.root, acp: this.acp, launch: { cwd: this.options.cwd, mcpServers: this.office ? [this.office.server] : [] },
+        available: id => !owners.has(key(id)) || owners.get(key(id)) === this,
+        claim: id => owners.set(key(id), this),
+        release: id => { if (owners.get(key(id)) === this && this.owned !== key(id)) owners.delete(key(id)) } }
+    })
     Object.assign(this.state.capabilities, { approvals: true, commands: true })
   }
   async start(options: NativeLaunch) {
@@ -91,6 +101,7 @@ export class AgyConversation extends NativeConversation {
   }
   private connectionError(message: string): void {
     if (this.disposed) return
+    this.subagents.reset()
     this.state.connection = 'disconnected'; this.state.error = message
     this.state.agyAuth = undefined
     const login = /authenticat|sign in|log in/i.test(message)
@@ -113,12 +124,14 @@ export class AgyConversation extends NativeConversation {
       this.onEvent?.('Interrupt', this.state.threadId ?? undefined)
       this.activity = 'idle'
     } else this.event(outcome === 'completed' ? 'idle' : 'failed', detail)
-    this.state.approvals = []; this.pendingQuestion = undefined; this.session.questions.clear()
+    this.state.approvals = this.state.approvals.filter(row => this.subagents.pending(row.id))
+    this.pendingQuestion = undefined; this.session.questions.clear()
     this.stoppingTurn = false; this.state.agyStopping = false; this.agentItem = undefined
     this.receive({ type: 'end', outcome, error: detail })
   }
   private async activate(signIn?: AgyOAuthMethod): Promise<void> {
     if (this.disposed || !this.options) return
+    this.subagents.reset()
     const generation = this.activation
     const previousAuth = this.state.agyAuth
     this.state.agyAuth = signIn && previousAuth ? { status: 'signing-in', methods: previousAuth.methods } : undefined
@@ -316,12 +329,15 @@ export class AgyConversation extends NativeConversation {
     if (id !== undefined) {
       if (method !== 'session/request_permission') { acp.unsupported(id); return }
       const choices = objects(params.options).filter(choice => typeof choice.optionId === 'string').map(choice => ({ id: str(choice.optionId), label: str(choice.name) || str(choice.optionId) }))
-      if (!this.state.turnId || sessionId !== this.state.threadId || !choices.length || this.stoppingTurn) {
+      const child = sessionId !== this.state.threadId && choices.length ? this.subagents.permission(id, sessionId) : undefined
+      if (!child && (!this.state.turnId || sessionId !== this.state.threadId || !choices.length || this.stoppingTurn)) {
         acp.reply(id, { outcome: { outcome: 'cancelled' } }); return
       }
       const tool = object(params.toolCall)
-      this.state.approvals.push({ id, itemId: str(tool.toolCallId), kind: tool.kind === 'edit' ? 'file' : 'command', description: str(tool.title), choices })
-      this.event('approval', str(tool.title)); this.changed(true); return
+      this.state.approvals.push({ id, itemId: child ? 'child:' + sessionId + ':' + id : str(tool.toolCallId), kind: tool.kind === 'edit' ? 'file' : 'command',
+        description: child ? child + ' · ' + str(tool.title) : str(tool.title), choices })
+      if (!child) this.event('approval', str(tool.title))
+      this.changed(true); return
     }
     if (method !== 'session/update' || sessionId !== (this.replay?.id ?? this.state.threadId)) return
     const update = object(params.update), kind = update.sessionUpdate
@@ -353,6 +369,7 @@ export class AgyConversation extends NativeConversation {
       const prior = this.state.items.find(item => item.id === this.agentItem)
       this.receive({ type: 'item', item: { id: this.agentItem, type, turnId, text: (prior?.text ?? '') + content.text, status: replay ? 'completed' : 'inProgress' } })
     } else if (kind === 'tool_call' || kind === 'tool_call_update') {
+      this.subagents.observe(turnId, update)
       this.agentItem = undefined
       if (replay) replay.role = 'tool'
       const id = str(update.toolCallId)
@@ -428,8 +445,8 @@ export class AgyConversation extends NativeConversation {
     if (command.type === 'interrupt' && this.acp && this.state.turnId && !this.stoppingTurn) {
       this.stoppingTurn = true; this.state.agyStopping = true
       this.acp.notify('session/cancel', { sessionId: this.state.threadId })
-      for (const approval of this.state.approvals) this.acp.reply(approval.id, { outcome: { outcome: 'cancelled' } })
-      this.state.approvals = []; this.changed(true)
+      for (const approval of this.state.approvals) if (!this.subagents.pending(approval.id)) this.acp.reply(approval.id, { outcome: { outcome: 'cancelled' } })
+      this.state.approvals = this.state.approvals.filter(row => this.subagents.pending(row.id)); this.changed(true)
     }
   }
   async setModeOption(command: AgyModeCommand): Promise<ConversationSnapshot> {
@@ -447,7 +464,7 @@ export class AgyConversation extends NativeConversation {
     if (this.switching || this.disposed) throw new Error('Antigravity control is changing')
     if (command.type === 'mode') {
       if (!this.options || command.mode === this.state.mode) return super.command(command)
-      if (this.state.turnId || this.state.submitting || this.state.settingsUpdating || this.state.approvals.length || this.state.backgroundTasks || this.nativeActive && !this.nativeIdle)
+      if (this.state.turnId || this.subagents.busy || this.state.submitting || this.state.settingsUpdating || this.state.approvals.length || this.state.backgroundTasks || this.nativeActive && !this.nativeIdle)
         throw new Error('Wait for Antigravity to become idle before switching views')
       this.switching = true; this.activation++
       try {
@@ -467,7 +484,7 @@ export class AgyConversation extends NativeConversation {
       if (!approval?.choices?.some(choice => choice.id === command.decision)) throw new Error('Antigravity permission request expired')
       this.acp.reply(approval.id, { outcome: { outcome: 'selected', optionId: command.decision } })
       this.state.approvals.splice(index, 1)
-      if (!this.state.approvals.length) this.event('running')
+      if (!this.subagents.answered(approval.id) && !this.state.approvals.some(row => !this.subagents.pending(row.id))) this.event('running')
       this.changed(true); return this.snapshot()
     }
     if (command.type === 'models') return this.snapshot()
@@ -502,6 +519,7 @@ export class AgyConversation extends NativeConversation {
   }
   dispose(): Promise<void> {
     if (!this.disposal) {
+      this.subagents.reset()
       this.activation++; this.close(); clearInterval(this.backgroundCheck)
       const acp = this.acp; this.acp = undefined
       this.disposal = Promise.all([this.bridge.dispose(), acp?.close()]).then(() => {

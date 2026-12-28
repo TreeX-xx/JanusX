@@ -2,6 +2,10 @@
 id: workbench-conversation-native-chat
 state: confirmed
 inputs:
+  - src/main/notifications/agent-hook-coordinator.ts
+  - src/main/ipc/terminal-handlers.ts
+  - tests/unit/agent-hook-coordinator.test.ts
+  - tests/e2e/desktop-codex-conversation.spec.ts
   - src/renderer/src/components/AgentSessionPane.tsx
   - src/renderer/src/components/ConversationRequest.tsx
   - src/renderer/src/components/ConversationQuestions.tsx
@@ -59,3 +63,5 @@ Codex 异步提问期间继续显示运行状态。允许当前输出完成，�
 在「设置 → 通用」中开启「Codex 输入预测」后，当前可见的 Codex 对话在成功结束一轮且没有草稿、排队消息或待处理请求时，可调用一次 `thread/sample` 生成下一条消息。默认关闭。采样会额外请求当前模型，第三方调用可能消耗额度。旧版协议不支持时跳过，不发起普通回合。
 
 灰字仅供预览，不写入草稿或历史。Tab 将建议填入输入框供编辑，Enter 仍需用户主动发送。Esc、开始输入、切换会话或下一轮开始时丢弃建议。主进程按终端、会话、回合和控制权版本核对归属。拿到采样请求标识后可用 `thread/sample/cancel` 尝试停止生成。
+
+受管 Codex 以原生连接确认的当前线程为准。输入预测和子线程可能沿用同一终端的钩子，只有当前线程的事件能更新会话名称、预览、回合和运行状态。通过 `/new` 或 `/resume` 切换线程后，旧线程迟到的事件也会被忽略。

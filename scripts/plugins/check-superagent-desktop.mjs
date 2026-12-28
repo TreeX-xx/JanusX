@@ -1,11 +1,14 @@
 // weave:agent-superagent-entry — isolated test trust and real Electron activation.
 import { generateKeyPairSync, randomUUID } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { appendFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { _electron, expect } from '@playwright/test'
+import { SuperAgentStore } from '@janus-agent/janus-agent/superagent/store'
+import { SuperAgentPersistence } from '@janus-agent/janus-agent/superagent/persistence'
 import { packagePlugin } from './package-plugin.mjs'
+import { buildStandaloneSuperAgent } from './verify-superagent-build.mjs'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const cache = join(root, '.cache')
@@ -20,22 +23,30 @@ try {
   const manifest = JSON.parse(await readFile(join(root, 'plugins/superagent/manifest.json'), 'utf8'))
   const { id, version } = manifest
   const source = join(stage, 'source')
-  await mkdir(source)
-  run('plugins/superagent/build.mjs', [], { JANUSX_PLUGIN_BUILD_ROOT: source })
-  await cp(join(root, 'plugins/superagent/manifest.json'), join(source, 'manifest.json'))
+  const baseline = await buildStandaloneSuperAgent(source)
   const { publicKey, privateKey } = generateKeyPairSync('ed25519')
   const keys = { fixture: publicKey.export({ type: 'spki', format: 'pem' }) }
   const sign = () => packagePlugin({ directory: source, output: stage, url: 'https://local.invalid/superagent.jxp', publisher: 'Desktop test',
     host: '>=0.9.9 <1', platforms: [process.platform + '-' + process.arch], keyId: 'fixture', privateKey: privateKey.export({ type: 'pkcs8', format: 'pem' }), keys })
   const result = await sign()
   const upgradeVersion = manifest.version.split('.').map((n, i) => i === 2 ? Number(n) + 1 : n).join('.')
-  await writeFile(join(source, 'manifest.json'), JSON.stringify({ ...manifest, version: upgradeVersion }))
-  const upgrade = await sign()
   const build = { profile: join(stage, 'profile'), appDirectory: join(stage, 'app'), id, version,
     archive: join(stage, result.basename + '.jxp'), release: join(stage, result.basename + '.release.json') }
   await writeFile(join(stage, 'build.json'), JSON.stringify(build))
   await writeFile(join(stage, 'trust.json'), JSON.stringify({ catalogUrl: '', keys, nativePlugins: { [id]: ['fixture'] } }))
   run('node_modules/electron-vite/bin/electron-vite.js', ['build', '--config', 'scripts/plugins/blueprint-dev.config.ts', '--outDir', build.appDirectory])
+  // weave:agent-superagent-independence. Change package behavior only after building the host.
+  const candidate = await buildStandaloneSuperAgent(source, { prepare: async project => {
+    for (const filename of ['manifest.json', 'package.json']) {
+      const path = join(project, filename)
+      const data = JSON.parse(await readFile(path, 'utf8'))
+      await writeFile(path, JSON.stringify({ ...data, version: upgradeVersion }))
+    }
+    await appendFile(join(project, 'src/history.ts'), "\nequivalents.push(['登录', '登入'])\n")
+    await appendFile(join(project, 'src/recipes.ts'), "\nrecipes[0].label.en = 'Fixture review'\nrecipes[0].followups[0].goal.en = 'Recheck fixture evidence.'\n")
+  } })
+  expect(candidate.service).not.toBe(baseline.service)
+  const upgrade = await sign()
   const entry = resolve(root, 'scripts/plugins/blueprint-dev-entry.mjs')
   const launch = async () => {
     app = await _electron.launch({ args: [entry, '--user-data-dir=' + build.profile], env, timeout: 60000 })
@@ -52,6 +63,9 @@ try {
   expect((await request({ type: 'list' })).data.plugins).toMatchObject([{ enabled: false, manifest: { id } }])
   const workspace = join(stage, 'project 中文')
   await mkdir(workspace)
+  execFileSync('git', ['init', '-b', 'main'], { cwd: workspace })
+  execFileSync('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+    'commit', '--no-gpg-sign', '--allow-empty', '-m', 'Initial fixture'], { cwd: workspace })
   const workspaceId = await page.evaluate(async path => (await window.electron.workspace.create({ name: 'Signed SuperAgent test', path })).id, workspace)
   const available = () => page.evaluate(id => window.electron.superAgent.available(id), workspaceId)
   expect(await available()).toBe(false)
@@ -119,11 +133,53 @@ try {
   const read = () => page.evaluate(([workspace, resource]) => window.electron.superAgent.readResource(workspace, resource), [workspaceId, first.input.resourceId])
   expect((await read()).text).toBe(input.text)
   await app.close(); app = undefined
+  // Only seed durable evidence while the host owning this profile is closed.
+  const store = new SuperAgentStore(new SuperAgentPersistence(join(build.profile, 'janusx/superagent')))
+  const work = await store.createWork(workspaceId, { sourceInputId: first.input.id, creationId: first.input.id,
+    title: '登录页面', goal: 'Add a login form' }).finally(() => store.close())
   page = await launch()
   expect(await available()).toBe(false)
   expect((await read()).text).toBe(input.text)
   expect(await request({ type: 'enable', id, projects: [] })).toMatchObject({ ok: true })
   expect((await submit()).duplicate).toBe(true)
+  const ref = { workspaceId, workId: work.id }
+  const inspect = () => page.evaluate(async ref => (await window.electron.superAgent.inspectHistory(ref)).recipes[0], ref)
+  const search = query => page.evaluate(async query => (await window.electron.superAgent.searchHistory(query)).works.map(row => row.workId), { workspaceId, query })
+  const preview = recipe => page.evaluate(action => window.electron.superAgent.planHistory(action), {
+    ...ref, revision: work.revision, eventId: randomUUID(), conversationId: 'upgrade', action: 'fix', target: 'current',
+    instruction: 'Repair the login form', recipe: { id: recipe.id, version: recipe.version, language: 'en' },
+  })
+  const processId = app.process().pid
+  const original = await inspect()
+  expect(original.label.en).toBe('Fix and review')
+  expect(await search('登陆')).toEqual([work.id])
+  expect(await search('登入')).toEqual([])
+  expect(await request({ type: 'disable', id })).toMatchObject({ ok: true })
+  await app.evaluate(({ dialog }, path) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] }) }, join(stage, upgrade.basename + '.jxp'))
+  await request({ type: 'development', enabled: true })
+  expect(await request({ type: 'importPackage' })).toMatchObject({ ok: true })
+  expect((await request({ type: 'list' })).data.plugins[0]).toMatchObject({ previousVersion: version, enabled: false, manifest: { version: upgradeVersion } })
+  await request({ type: 'enable', id, projects: [] })
+  expect(await search('登入')).toEqual([work.id])
+  const changed = await inspect()
+  expect(changed.label.en).toBe('Fixture review')
+  expect(changed.version).not.toBe(original.version)
+  await expect(preview(original)).rejects.toThrow(/Historical action changed/)
+  const draft = await preview(changed)
+  expect(draft.state).toBe('proposed')
+  expect(draft.steps[1].goal).toContain('Recheck fixture evidence.')
+  await page.evaluate(row => window.electron.superAgent.controlWorkGroup(row), { id: draft.id, revision: draft.revision, action: 'cancel' })
+  await request({ type: 'disable', id })
+  expect(await request({ type: 'rollback', id })).toMatchObject({ ok: true })
+  expect((await request({ type: 'list' })).data.plugins[0].manifest.version).toBe(version)
+  await request({ type: 'enable', id, projects: [] })
+  expect(await inspect()).toEqual(original)
+  await expect(preview(changed)).rejects.toThrow(/Historical action changed/)
+  expect(await search('登入')).toEqual([])
+  expect(await search('登陆')).toEqual([work.id])
+  expect((await read()).text).toBe(input.text)
+  expect(app.process().pid).toBe(processId)
+  console.log('Verified standalone signed upgrade and rollback in one Electron process', baseline, candidate)
   await app.evaluate(({ app }, pluginId) => {
     const child = app.getAppMetrics().find(row => row.name === 'JanusX plugin: ' + pluginId)
     if (!child || child.type !== 'Utility') throw new Error('Test-owned plugin process missing')
@@ -131,19 +187,18 @@ try {
   }, id)
   await expect.poll(available).toBe(false)
   expect((await read()).text).toBe(input.text)
-  await app.evaluate(({ dialog }, path) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] }) }, join(stage, upgrade.basename + '.jxp'))
-  await request({ type: 'development', enabled: true })
-  expect(await request({ type: 'importPackage' })).toMatchObject({ ok: true })
-  expect((await request({ type: 'list' })).data.plugins[0]).toMatchObject({ previousVersion: version, enabled: false, manifest: { version: upgradeVersion } })
-  expect(await request({ type: 'rollback', id })).toMatchObject({ ok: true })
-  expect((await request({ type: 'list' })).data.plugins[0].manifest.version).toBe(version)
   expect(await request({ type: 'uninstall', id })).toMatchObject({ ok: true })
   expect((await read()).text).toBe(input.text)
   if (process.argv.includes('--with-worker')) {
     if (!process.env.JANUS_SUPERAGENT_CODEX_BINARY) throw new Error('Set JANUS_SUPERAGENT_CODEX_BINARY to the absolute Codex executable.')
     await app.close(); app = undefined
-    run('node_modules/@playwright/test/cli.js', ['test', 'tests/e2e/desktop-superagent.spec.ts', '--grep', 'context budget routes', '--workers=1'],
-      { JANUS_DESKTOP_ENTRY: entry })
+    for (const scenario of ['failure advice', 'gap advice', 'Island starts', 'one global request', 'reviewed split', 'ordinary chat recalls', 'context budget routes',
+      'native board runs', 'native board resumes', 'native named workflow', 'chat changes shared capacity']) {
+      await rm(build.profile, { recursive: true, force: true, maxRetries: 4, retryDelay: 200 })
+      run('node_modules/@playwright/test/cli.js', ['test', 'tests/e2e/desktop-superagent.spec.ts', '--grep', scenario, '--workers=1',
+        '--output=' + join(stage, 'results')], { JANUS_DESKTOP_ENTRY: entry, JANUSX_SUPERAGENT_DECISIONS: '1',
+        JANUSX_EXPECT_SUPERAGENT_VERSION: version })
+    }
   }
   console.log('Verified signed install, opt-in, deactivation, restart, idempotent replay, uninstall and historical text on ' + process.platform + '-' + process.arch)
 } finally {

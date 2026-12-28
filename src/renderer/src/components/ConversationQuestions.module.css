@@ -21,11 +21,10 @@
   padding: 0;
   font-size: 12px;
   text-align: start;
-  color: var(--shell-muted);
   background: transparent;
 }
 .heading svg, .command svg, .actions svg { flex: none; }
-.heading:hover { color: var(--shell-text); }
+.request button.heading:not(:hover) { color: var(--shell-muted); }
 .shield { color: var(--status-warning); }
 .meta { margin-left: auto; font-variant-numeric: tabular-nums; }
 .chevron { margin-left: 6px; }
@@ -48,8 +47,12 @@
 .patch [data-change=delete] { color: var(--shell-diff-del); }
 .options { display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px; margin-inline: -4px; }
 .option { display: flex; align-items: center; gap: 11px; min-height: 40px; padding: 8px 11px; border-radius: 10px; cursor: pointer; }
-.option:hover { background: var(--shell-hover); }
-.option:has(:checked) { background: color-mix(in srgb, var(--shell-text) 7%, transparent); }
+.option:hover:has(:enabled) { background: var(--shell-hover); }
+.option:has(:checked) {
+  background: color-mix(in srgb, var(--shell-text) 5%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--shell-text) 28%, transparent);
+}
+.option:hover:has(:checked:enabled) { background: color-mix(in srgb, var(--shell-text) 14%, transparent); }
 .option:has(:disabled) { cursor: default; opacity: .65; }
 .option input { flex: none; width: 15px; height: 15px; margin: 0; accent-color: var(--shell-text); }
 .option strong { font-size: 13.5px; font-weight: 500; }
@@ -64,14 +67,11 @@
 .custom input, .custom textarea { display: block; box-sizing: border-box; width: 100%; min-width: 0; border: 1px solid var(--shell-border); border-radius: 10px; padding: 9px 11px; color: var(--shell-text); background: transparent; }
 .request .custom :is(input, textarea):focus-visible { border-color: var(--conversation-focus-border); outline: 1px solid var(--conversation-focus-ring); outline-offset: 1px; }
 .actions { display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 6px; margin: 12px 0 3px; }
-.actions button { display: inline-flex; align-items: center; justify-content: center; gap: 4px; max-width: 100%; min-height: 34px; border-radius: 18px; padding: 6px 10px; background: transparent; color: var(--shell-muted); font-size: 12.5px; overflow-wrap: anywhere; }
+.actions button { max-width: 100%; overflow-wrap: anywhere; }
+.actions button:not([data-jx-control]) { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-height: 34px; border-radius: 18px; padding: 6px 10px; background: transparent; color: var(--shell-muted); font-size: 12.5px; }
 .actions .cancel { margin-right: auto; }
-.actions button:hover:enabled { background: var(--shell-hover); color: var(--shell-text); }
-.actions .submit, .actions .submit:enabled:hover { background: var(--shell-text); color: var(--shell-canvas); padding-inline: 15px; font-weight: 500; }
-.actions .submit { transition: opacity 120ms; }
-.actions .submit:hover:enabled { opacity: .88; }
-.actions button:disabled { cursor: default; opacity: .6; }
-.actions .submit:disabled { background: var(--shell-hover); color: var(--shell-muted); opacity: 1; }
+.actions button:not([data-jx-control]):hover:enabled { background: var(--shell-hover); color: var(--shell-text); }
+.actions button:not([data-jx-control]):disabled { cursor: default; opacity: .6; }
 .request p, .receipt { color: var(--shell-muted); font-size: 12px; line-height: 1.5; }
 .receipt { display: flex; gap: 7px; align-items: center; margin: 10px 0; min-width: 0; }
 .receipts summary { cursor: pointer; list-style: none; }
@@ -81,4 +81,4 @@
 .receipts ol { margin: 0 0 12px; padding-inline-start: 38px; color: var(--shell-muted); font-size: 12px; line-height: 1.8; overflow-wrap: anywhere; }
 .receipt svg { flex: none; }
 .receipt span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-@media (pointer: coarse) { .request button, .option { min-height: 44px; } }
+@media (pointer: coarse) { .request .actions button[data-jx-control][data-jx-variant], .request .actions button, .request .heading, .option { min-height: 44px; } }

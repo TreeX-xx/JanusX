@@ -708,3 +708,71 @@ describe.skipIf(!bin || process.platform !== 'win32')('managed Codex native TUI 
     }
   }, 90000)
 })
+
+it.skipIf(!bin)('opens a native child and directs both steer and idle follow-up to it without changing the TUI root', async () => {
+  let release!: () => void
+  const f = await hookCliFixture({ codexSubagentProbe: {
+    tasks: ['CHILD_TASK'], gate: new Promise<void>(resolve => { release = resolve }),
+    reply: raw => raw.includes('CHILD_STEER') ? 'ANSWER_STEER' : raw.includes('CHILD_TASK') ? 'ANSWER_TASK' : 'ANSWER_FOLLOWUP',
+  } })
+  const controller = new DesktopCodexConversation('child-chat', () => {})
+  const resumed = new DesktopCodexConversation('resumed-chat', () => {})
+  let terminal: pty.IPty | undefined
+  try {
+    await writeFile(join(f.env.CODEX_HOME!, 'config.toml'), [
+      'model="probe"', 'model_provider="local"', 'check_for_update_on_startup=false',
+      '[model_providers.local]', 'name="Local fixture"', 'base_url=' + JSON.stringify(f.url + '/v1'),
+      'wire_api="responses"', 'requires_openai_auth=false',
+      '[projects.' + JSON.stringify(f.cwd) + ']', 'trust_level="trusted"',
+    ].join('\n'))
+    const launch = await controller.start({ command: bin!, args: [], cwd: f.cwd, env: f.env })
+    terminal = pty.spawn(launch.command, launch.args, { cwd: f.cwd, env: { ...f.env, ...launch.env }, cols: 120, rows: 35 })
+    terminal.onData(data => { if (data.includes('\x1b[6n')) terminal?.write('\x1b[1;1R') })
+    await expect.poll(() => controller.state.connection, { timeout: 15000 }).toBe('ready')
+    const { controlEpoch, threadId } = await controller.command({ type: 'mode', mode: 'conversation' })
+    await controller.command({ type: 'send', commandId: 'first', text: 'ROOT_TASK', controlEpoch })
+    await expect.poll(() => controller.snapshot().subagents?.[0]?.status, { timeout: 8000 }).toBe('running')
+    const child = controller.snapshot().subagents![0]
+    const owner = { rootThreadId: threadId!, parentTurnId: child.parentTurnId, threadId: child.threadId, controlEpoch }
+    const read = async () => {
+      const result = await controller.subagents.request({ ...owner, type: 'read', history: { type: 'page', threadId: child.threadId } }, () => true)
+      if (result.type !== 'history' || result.history.type !== 'page') throw new Error('Missing child history')
+      return { target: result.target, text: result.history.items.map(item => item.text) }
+    }
+    await expect.poll(async () => (await read()).target?.mode).toBe('steer')
+    const active = await read()
+    expect(active.text).toContain('CHILD_TASK')
+    expect((await controller.subagents.request({ ...owner, type: 'send', target: active.target!, text: 'CHILD_STEER' }, () => true)).type).toBe('sent')
+    release()
+    await expect.poll(async () => (await read()).target?.mode, { timeout: 8000 }).toBe('start')
+    const idle = await read()
+    expect(idle.text).toContain('CHILD_STEER')
+    expect((await controller.subagents.request({ ...owner, type: 'send', target: idle.target!, text: 'CHILD_FOLLOWUP' }, () => true)).type).toBe('sent')
+    await expect.poll(async () => (await read()).text).toContain('CHILD_FOLLOWUP')
+    await expect.poll(async () => (await read()).target?.mode).toBe('start')
+    expect((await read()).text).toEqual(['CHILD_TASK', 'ANSWER_TASK', 'CHILD_STEER', 'ANSWER_STEER', 'CHILD_FOLLOWUP', 'ANSWER_FOLLOWUP'])
+    expect(controller.snapshot().threadId).toBe(threadId)
+    expect(controller.snapshot().items.filter(item => item.type === 'userMessage').map(item => item.text)).toEqual(['ROOT_TASK'])
+    const rootPage = await controller.readHistory({ type: 'page', threadId: threadId! })
+    expect(rootPage).toMatchObject({ type: 'page', subagents: [{ threadId: child.threadId, parentTurnId: child.parentTurnId }] })
+    terminal.kill()
+    await controller.dispose()
+    const restart = await resumed.start({ command: bin!, args: [], cwd: f.cwd, env: f.env, resumeSessionId: threadId! })
+    terminal = pty.spawn(restart.command, restart.args, { cwd: f.cwd, env: { ...f.env, ...restart.env }, cols: 120, rows: 35 })
+    terminal.onData(data => { if (data.includes('\x1b[6n')) terminal?.write('\x1b[1;1R') })
+    await expect.poll(() => resumed.state.connection, { timeout: 15000 }).toBe('ready')
+    const reopened = await resumed.command({ type: 'mode', mode: 'conversation' })
+    await expect.poll(() => resumed.snapshot().subagents?.[0]?.threadId).toBe(child.threadId)
+    const restored = await resumed.subagents.request({ ...owner, controlEpoch: reopened.controlEpoch,
+      type: 'read', history: { type: 'page', threadId: child.threadId } }, () => true)
+    expect(restored).toMatchObject({ type: 'history', target: null })
+    expect(JSON.stringify(restored)).toContain('CHILD_FOLLOWUP')
+  } finally {
+    release()
+    terminal?.kill()
+    await controller.dispose()
+    await resumed.dispose()
+    await f.close()
+    await rm(f.root, { recursive: true, force: true, maxRetries: 3 })
+  }
+}, 45000)

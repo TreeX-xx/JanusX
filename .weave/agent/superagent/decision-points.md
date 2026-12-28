@@ -44,20 +44,20 @@ inputs:
 checks:
   inline:
     proof:
-      basis: 7414742dce49d21ab08f945999a743691e6513ebe23a4749c298517f4fa3075f
-      method: "conversation-topics-ui 核对总览只显示来源匹配的两版提案，预选在原卡与总览一致，暂缓、确认、交接与回看在画布内完成。桌面模拟模型验证重启后仍能完成选择和答复。"
+      basis: b1cd347f5b7f4562faf58560b0a8ec8b1aa3288e585c82aefd83bb2643ed73b7
+      method: "conversation-topics-ui 实测依赖线上的人工决策、候选报告、预选、稍后处理、提交和回看。desktop-superagent 验证命名流程重启后沿用本次选择。"
       result: pass
     expect: 人工决策显示在编排图中对应的依赖线上。用户能在原位置看到待决定事项、依据、受影响的后续步骤，完成选择并回看决定。处理决策无需跳转到独立页面或打开弹窗。
   wait:
     proof:
-      basis: 49c0a223ab9f7ada7192e17f17ae7a2703b0a0d329ba88df5e12e08462684c0b
-      method: "superagent-workflows 实测待决策时独立分支继续，只有依赖步骤等待，报告更新后重新确认。隔离桌面核对重启后仍需明确选择。"
+      basis: 0d65edd97361cd6b8bc187613a57b87fad87dc4185b4988d42217c74eab82238
+      method: "superagent-workflows 覆盖等待人工选择时的并行分支、冲突与返修换版。desktop-superagent 用本机 Codex 和本地模拟模型核对命名流程的选择、提问、接续与验收。"
       result: pass
     expect: 制定流程时可以约定等待本人决策。上游完成后，需要这项决定的步骤等用户明确回答再接收决定并继续。其他独立分支可以推进。每次调用单独作决定，旧决定不能代替新一轮的判断。
   route:
     proof:
-      basis: 3ae5d3a987c537109b3dd468958fa095f79214d03df1d4c1075e92b32b13036f
-      method: "总览实测分辨选方案、等你答复与等你批准，打开批准行只定位到原工作卡，不提交操作。四卡联动与 conversation-questions 核对授权范围、答复版本与补充互不替代。桌面实测选择后仍等待独立答复。"
+      basis: e60591d245537ad4163bc98bd3d6e57e55bf329683ae3756c4d9091ebf59cdf3
+      method: "conversation-topics-ui 实测总览和四卡的流程决策、原生审批、问题与定向补充。conversation-questions 和 superagent-work-ui 核对答复与审批分离，desktop-superagent 核对填入建议不提交。"
       result: pass
     expect: 预设的流程决策、Worker 临时提问和原生审批可区分。提交选择不会代替权限批准，回答 Worker 也不会替用户放行流程决策。
 ---
@@ -74,4 +74,4 @@ checks:
 
 ## 当前边界
 
-Worker 临时提问直接移交用户回答，见[多事项输入与 Worker 协作](work-items.md)。暂缓由事件唤醒 SuperAgent 主动思考的方案。当前由用户判断和回答，待用户明确需要自动处理时再评估。
+Worker 临时提问直接移交用户回答，见[多事项输入与 Worker 协作](work-items.md)。开启[主动思考](advice.md)后，SuperAgent 可提前分析问题并给用户建议。只有用户提交的答复会发给 Worker。预设决策、原生审批和执行权限沿用原流程。
