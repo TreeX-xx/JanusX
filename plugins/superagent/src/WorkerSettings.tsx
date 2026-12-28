@@ -9,7 +9,7 @@ export type Backend = 'codex' | 'claude'
 export type SettingsCall = (method: string, input?: JsonValue) => Promise<JsonValue>
 const backends: Backend[] = ['codex', 'claude']
 type Policy = { defaultBackend: Backend; enabled: Backend[]; weave?: boolean; proactive?: boolean }
-type Settings = Policy & { profiles: Record<Backend, Profile>; idle: number; capacity: number | null }
+type Settings = Policy & { modelEfforts?: boolean; profiles: Record<Backend, Profile>; idle: number; capacity: number | null }
 type Props = { call: SettingsCall; zh: boolean }
 
 export function WorkerSettings({ call, zh }: Props) {
@@ -107,7 +107,7 @@ function Editor({ initial, call, zh }: Props & { initial: Settings }) {
 
   return <>
     <SettingsSection heading={text('Worker engines', 'Worker 引擎')}>
-      {backends.map(id => <WorkerProfile key={id} backend={id} profile={profiles[id]} enabled={policy.enabled.includes(id)}
+      {backends.map(id => <WorkerProfile key={id} backend={id} detailed={initial.modelEfforts} profile={profiles[id]} enabled={policy.enabled.includes(id)}
         isDefault={policy.defaultBackend === id} call={call} zh={zh} resetKey={resetKey}
         onProfile={profile => { setProfiles(current => ({ ...current, [id]: profile })); edited() }}
         onDefault={() => {

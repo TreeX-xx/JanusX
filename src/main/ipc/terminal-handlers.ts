@@ -1081,9 +1081,10 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
             if (engine === 'codex') hookCoordinator.bindCodexThread(id, threadId)
             remoteAccess?.bind(threadId)
             agentSessionRegistry.noteProviderSession(id, threadId, transcriptPath)
-            // The owned Codex connection identifies its visible thread exactly;
-            // hooks remain outside telemetry. See usage-telemetry-hook-decoupling.md.
-            if (engine === 'codex' || engine === 'agy') terminalContextCoordinator.bindNativeSession(id, threadId)
+            // Only the owned adapter can confirm the visible thread, never a hook.
+            if (conversations.get(id) === managed && (engine === 'codex' || engine === 'agy' || engine === 'claude')) {
+              terminalContextCoordinator.bindNativeSession(id, threadId)
+            }
           })
         if (managed instanceof AgyConversation) {
           managed.onEvent = (event, sessionId, message, prompt) => {
@@ -1406,13 +1407,19 @@ export function registerTerminalHandlers(getMainWindow: () => BrowserWindow | nu
     })
 
 
+    const claude = conversation instanceof ClaudeConversation ? conversation : undefined
+    const ownsIdentity = Boolean(conversation && (engine === 'codex' || engine === 'agy' || claude))
     terminalContextCoordinator.trackTerminal(id, engine, cwd, telemetry => {
+      if (claude && telemetry.sessionBinding === 'exact' && telemetry.filePath && telemetry.sessionId &&
+        conversations.get(id) === claude && claude.telemetryIdentity().sessionId === telemetry.sessionId) {
+        agentSessionRegistry.noteProviderSession(id, telemetry.sessionId, telemetry.filePath)
+      }
       sendToRenderer(getMainWindow(), TERMINAL_EVENT_CHANNELS.telemetry, { id, telemetry })
-    }, recoveryEnv?.codexHome, (engine === 'codex' || engine === 'agy') && Boolean(conversation))
+    }, recoveryEnv?.codexHome, ownsIdentity, claude && (() => claude.telemetryIdentity()))
     // Native selection may finish before PTY registration. Reconcile it once
     // tracking exists; subsequent /new and /resume selections use the callback.
     const nativeThreadId = conversation?.snapshot().threadId
-    if (nativeThreadId && (engine === 'codex' || engine === 'agy')) {
+    if (nativeThreadId && ownsIdentity) {
       terminalContextCoordinator.bindNativeSession(id, nativeThreadId)
       if (conversation instanceof AgyConversation) agentSessionRegistry.noteProviderSession(id, nativeThreadId, conversation.transcriptPath(nativeThreadId))
     }

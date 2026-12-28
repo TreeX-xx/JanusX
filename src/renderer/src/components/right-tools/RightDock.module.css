@@ -118,37 +118,7 @@
   bottom: 0;
   left: 0;
   width: 7px;
-  cursor: col-resize;
-  touch-action: none;
-  outline: none;
-}
-
-.resizeHandle::after {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 50%;
-  width: 2px;
-  background: var(--interaction-accent);
-  opacity: 0;
-  transform: translateX(-50%);
-  transition: opacity 150ms ease;
-  content: '';
-}
-
-.resizeHandle:hover::after {
-  opacity: 0.5;
-  transition-delay: 100ms;
-}
-
-.resizeHandle:focus-visible::after {
-  opacity: 0.5;
-  transition-delay: 0ms;
-}
-
-.resizeHandle[data-resizing='true']::after {
-  opacity: 1;
-  transition-delay: 0ms;
+  --divider-idle: 0;
 }
 
 .railIndicator {

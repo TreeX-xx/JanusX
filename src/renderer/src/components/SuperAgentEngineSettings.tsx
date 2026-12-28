@@ -7,6 +7,10 @@ import { channelModel, channelModels, type LlmConfiguration } from '../../../sha
 import {
   CODEX_DEFAULT,
   CODEX_ENGINE,
+  codexDefaultEffort,
+  codexEfforts,
+  codexSelection,
+  isCodexEffort,
   superAgentSelection,
   type CodexStatus,
   type CodexUsageWindow,
@@ -15,17 +19,52 @@ import {
 import { Select } from './ui/Select'
 import styles from './LlmConfiguration.module.css'
 
-interface Props {
-  config: LlmConfiguration
-  busy: boolean
-  act: (operation: () => Promise<void>) => Promise<void>
-  onApplied: () => Promise<void>
-  clearFeedback: () => void
+export function SuperAgentEngineSettings() {
+  const { t } = useI18n('llm')
+  const [config, setConfig] = useState<LlmConfiguration>()
+  const [error, setError] = useState('')
+  const load = useCallback(async () => {
+    setError('')
+    try {
+      setConfig(await window.electron.llm.getConfiguration())
+    } catch (err) {
+      setError(String(err))
+    }
+  }, [])
+  useEffect(() => { void load() }, [load])
+  return (
+    <section className={styles.root} data-jx-settings-layout="form" aria-busy={!config && !error}>
+      {config ? <EngineForm config={config} /> : error ? (
+        <>
+          <p className={styles.error} role="alert">{error}</p>
+          <Button onClick={() => void load()}>{t('llm:configuration.retry')}</Button>
+        </>
+      ) : <p>{t('llm:configuration.loading')}</p>}
+    </section>
+  )
 }
 
-export function SuperAgentEngineSettings({ config, busy, act, onApplied, clearFeedback }: Props) {
+function EngineForm({ config }: { config: LlmConfiguration }) {
   const { t } = useI18n('llm')
   const c = (key: string, values?: Record<string, unknown>) => t('llm:configuration.' + key, values)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [applied, setApplied] = useState(false)
+  const clearFeedback = () => {
+    setError('')
+    setApplied(false)
+  }
+  const act = async (operation: () => Promise<void>) => {
+    clearFeedback()
+    setBusy(true)
+    try {
+      await operation()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
+    } finally {
+      setBusy(false)
+    }
+  }
   const saved = config.bindings.superagent
   const [draft, setDraft] = useState<SuperAgentSelection | null | undefined>(() =>
     saved ? superAgentSelection(saved) : null,
@@ -55,6 +94,10 @@ export function SuperAgentEngineSettings({ config, busy, act, onApplied, clearFe
   const provider = draft && !native ? config.providers[draft.providerId] : undefined
   const missingProvider = !!draft && !native && (!provider || provider.enabled === false)
   const missingModel = native && !!catalog && draft.modelId !== CODEX_DEFAULT && !catalog.models.includes(draft.modelId)
+  const levels = native ? codexEfforts(catalog, draft.modelId) : []
+  const cliEffort = native ? codexDefaultEffort(catalog, draft.modelId) : undefined
+  const missingEffort = native && !!catalog && !!draft.reasoningEffort && !levels.includes(draft.reasoningEffort)
+  const effortLabel = (value: string) => t('terminal:conversation.efforts.' + value)
   const janus = config.bindings.janus
   const inherited = janus.providerId && config.providers[janus.providerId]
   const check = useCallback(async (refresh: boolean) => {
@@ -120,23 +163,20 @@ export function SuperAgentEngineSettings({ config, busy, act, onApplied, clearFe
         if (result.status) setStatus(result.status)
         throw new Error(result.error || c('engineUnchanged'))
       }
-      await onApplied()
+      window.dispatchEvent(new CustomEvent('janus:llm-config-changed', { detail: { superAgent: true } }))
+      setApplied(true)
     })
   const blocked =
     draft === undefined ||
     missingProvider ||
     (draft !== null && !superAgentSelection(draft)) ||
-    (native && (checking || !catalog || missingModel))
+    (native && (checking || !catalog || missingModel || missingEffort))
   const account = catalog?.plan ? 'ChatGPT ' + catalog.plan[0]!.toUpperCase() + catalog.plan.slice(1) : 'ChatGPT'
   const state = status?.state || 'unavailable'
   const defaultOption = c('cliDefault') + (catalog?.defaultModel ? ' · ' + catalog.defaultModel : '')
   return (
     <div className={`${styles.bindingPanel} ${styles.superAgentPanel}`} ref={panel}>
-      <div className={styles.panelHeading}>
-        <h4>SuperAgent</h4>
-        <span>{c('internal')}</span>
-      </div>
-      <div className={styles.fields}>
+      <div className={`${styles.fields} ${native && catalog ? styles.codexFields : ''}`}>
         <label className={styles.field}>
           <span>{c('mainEngine')}</span>
           <Select
@@ -185,7 +225,25 @@ export function SuperAgentEngineSettings({ config, busy, act, onApplied, clearFe
                   : []),
                 ...(catalog?.models || []).map((value) => ({ value, label: value })),
               ]}
-              onChange={(modelId) => change({ ...draft, modelId })}
+              onChange={(modelId) => change(codexSelection(catalog, modelId, draft.reasoningEffort))}
+            />
+          </label>
+        )}
+        {native && catalog && (
+          <label className={styles.field}>
+            <span>{t('terminal:conversation.picker.effort')}</span>
+            <Select
+              ariaLabel={t('terminal:conversation.picker.effort')}
+              disabled={busy || checking || (!levels.length && !missingEffort)}
+              value={draft.reasoningEffort ?? 'cli'}
+              options={[
+                { value: 'cli', label: c('followCli') + (cliEffort ? ' · ' + effortLabel(cliEffort) : '') },
+                ...(missingEffort && draft.reasoningEffort
+                  ? [{ value: draft.reasoningEffort, label: effortLabel(draft.reasoningEffort), disabled: true }]
+                  : []),
+                ...levels.map(value => ({ value, label: effortLabel(value) })),
+              ]}
+              onChange={value => change(codexSelection(catalog, draft.modelId, isCodexEffort(value) ? value : undefined))}
             />
           </label>
         )}
@@ -221,9 +279,6 @@ export function SuperAgentEngineSettings({ config, busy, act, onApplied, clearFe
                   ? account + ' · ' + c('nativeLoggedIn')
                   : c('codexStatus.' + state)}
             </span>
-            {catalog?.reasoningEffort && (
-              <span className={styles.badge}>{c('cliReasoning', { effort: catalog.reasoningEffort })}</span>
-            )}
             {state === 'login-required' && (
               <Button type="button" className={styles.button} onClick={() => void login()} disabled={busy || checking}>
                 <LogIn size={13} />
@@ -247,6 +302,9 @@ export function SuperAgentEngineSettings({ config, busy, act, onApplied, clearFe
             </Button>
           </div>
           {catalog && !checking && <CodexUsage />}
+          {!missingEffort && ['ultra', 'persistent'].includes(draft.reasoningEffort ?? cliEffort ?? '') &&
+            <p className={styles.hint}>{c('nativeEffortMode')}</p>}
+          {missingEffort && <p role="alert" className={styles.loginFailure}>{c('effortUnavailable')}</p>}
           {loginUntil > 0 && <p className={styles.hint}>{c('nativeLoginOpened')}</p>}
           {missingModel && (
             <p role="alert" className={styles.loginFailure}>
@@ -268,8 +326,10 @@ export function SuperAgentEngineSettings({ config, busy, act, onApplied, clearFe
             : c('noJanusDefault')}
         </p>
       )}
+      <p className={styles.footnote}>{c('engineScope')}</p>
+      {error && <div className={styles.error} role="alert">{error}</div>}
       <SettingsFooter sticky={false} className={styles.footer}>
-        <span>{c('engineTiming')}</span>
+        <span aria-live="polite">{c(applied ? 'engineApplied' : 'engineTiming')}</span>
         <Button
           variant="primary"
           type="button"

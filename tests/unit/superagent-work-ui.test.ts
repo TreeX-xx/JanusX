@@ -573,10 +573,10 @@ beforeAll(async () => {
       switch (method) {
         case 'settings.read': {
           const [policy,codex,claude,idle,queue] = await Promise.all([api.workerPolicy(),api.workerDefaults('codex'),api.workerDefaults('claude'),api.workerIdleTimeoutMinutes(),api.schedule('workspace')])
-          return {...policy, profiles:{codex,claude}, idle, capacity:queue.maxConcurrentWorkers}
+          return {...policy, modelEfforts: !!window.modelEfforts, profiles:{codex,claude}, idle, capacity:queue.maxConcurrentWorkers}
         }
         case 'weave.status': return 'enabled'
-        case 'settings.models': return (await api.workerModels(value)).map(row => row.model)
+        case 'settings.models': return value.details ? window.modelEfforts[value.backend] : (await api.workerModels(value)).map(row => row.model)
         case 'settings.model': return api.updateWorkerDefaults(value)
         case 'settings.save': return api.updateWorkerPolicy(value)
         case 'settings.idle': return api.updateWorkerIdleTimeoutMinutes(value)
@@ -896,6 +896,32 @@ it('edits a single Worker for the next turn, preserves current native readback a
       const w = window as any, worker = w.residents[0]; worker.phase = 'stopping'; w.listeners.worker(worker)
     })
     expect(await controls.getByRole('button', { name: '使用默认设置', exact: true }).isDisabled()).toBe(true)
+  } finally { await page.close() }
+})
+
+it('limits Worker defaults to the advertised levels, including persistent, and resets effort when switching models', async () => {
+  const page = await browser.newPage({ viewport: { width: 1000, height: 900 } })
+  try {
+    await page.route('http://127.0.0.1/', route => route.fulfill({ contentType: 'text/html', body: '<div id="root"></div>' }))
+    await page.goto('http://127.0.0.1/'); await page.addStyleTag({ content: css }); await page.addScriptTag({ content: script })
+    await page.evaluate(() => {
+      const w = window as any
+      w.modelEfforts = { codex: [
+        { model: 'astra', isDefault: true, defaultEffort: 'medium', efforts: ['medium', 'persistent'] },
+        { model: 'other', defaultEffort: 'low', efforts: ['low'] },
+      ], claude: [] }
+      w.mountWorkerDefaults()
+    })
+    const panel = page.locator('#worker-defaults')
+    const effort = panel.locator('#worker-effort-codex')
+    await effort.click()
+    await page.getByRole('option', { name: 'Persistent', exact: true }).click()
+    await page.waitForFunction(() => (window as any).defaultSettings?.effort === 'persistent')
+    await panel.locator('#worker-model-codex').click()
+    await page.getByRole('option', { name: 'other', exact: true }).click()
+    await page.waitForFunction(() => (window as any).defaultSettings?.effort === null)
+    await effort.click()
+    expect(await page.getByRole('option').allTextContents()).toEqual(['Native default', 'Low'])
   } finally { await page.close() }
 })
 
@@ -1632,6 +1658,33 @@ it('shows an environment block without a native execution in both status and dec
     await page.evaluate(() => (window as any).blockBeforeLaunch())
     await page.getByRole('group', { name: 'Feature 2', exact: true }).getByText('Environment blocked', { exact: true }).waitFor()
     await page.getByRole('article', { name: 'Feature 2', exact: true }).getByText('Environment blocked', { exact: true }).waitFor()
+  } finally { await page.close() }
+})
+
+it('recovers an unsent dirty checkout analysis without showing an unknown delivery warning', async () => {
+  const page = await browser.newPage({ viewport: { width: 360, height: 950 } })
+  try {
+    await page.route('http://127.0.0.1/', route => route.fulfill({ contentType: 'text/html', body: '<div id="root"></div>' }))
+    await page.goto('http://127.0.0.1/'); await page.addStyleTag({ content: css }); await page.addScriptTag({ content: script }); await expandWorkerDetails(page)
+    const card = page.getByRole('article', { name: 'Feature 2', exact: true })
+    await card.waitFor()
+    await page.evaluate(() => {
+      const w = window as any, api = w.electron.superAgent
+      const schedule = api.schedule, read = api.workDetail
+      api.workDetail = async (...args: any[]) => ({ ...await read(...args), deliveries: [{ status: 'pending' }] })
+      api.schedule = async (...args: any[]) => {
+        const result = await schedule(...args)
+        const item = result.entries.find((row: any) => row.workId === 'work-2')
+        if (item) item.diagnostic = 'Environment preparation blocked before worker launch: Error: Existing changes in C:/repo; specify includeChanges for work on those changes.'
+        return result
+      }
+      w.blockBeforeLaunch()
+    })
+    await card.getByText('Uncommitted changes prevented Worker startup').waitFor()
+    expect(await card.innerText()).not.toContain('unconfirmed')
+    await card.getByRole('button', { name: /Analyze current files/ }).click()
+    expect(await page.evaluate(() => (window as any).calls.find((row: any) => row[0] === 'continue')[1]))
+      .toMatchObject({ workId: 'work-2', accessMode: 'read-only' })
   } finally { await page.close() }
 })
 

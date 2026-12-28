@@ -82,6 +82,13 @@ export function superAgentDesignViewRequest(text: string): { source?: string; na
   return { name }
 }
 
+// A bare deliverable request cannot identify one of several active tasks.
+export function unspecifiedPreview(text: string) {
+  const value = capabilityPromptParts(text).text.trim().replace(/[。.!！?？]+$/, '')
+  return /^(?:请|麻烦)?(?:记得|别忘了|顺便|也)?(?:给我|帮我)?(?:提供|发|生成|附上|补|看|展示|给)?(?:一张|一下|个|下)?(?:预览图?|截图|效果图)(?:给我|发给我|看看)?$/u.test(value.replace(/\s+/g, ''))
+    || /^(?:please )?(?:remember to )?(?:send|show|include|provide|attach)(?: me)? (?:a |the )?(?:preview|screenshot)$/i.test(value)
+}
+
 // weave:agent-superagent-tool-preview
 // A request to discuss Design, or an edit alone, never asks to move focus.
 export function designPreviewIntent(text: string) {

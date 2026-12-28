@@ -9,12 +9,13 @@ import type { SuperAgentWorkerSnapshot } from '../../../../shared/superagent-wor
 import type { SuperAgentWorkflow, SuperAgentWorkflowNode } from '../../../../shared/superagent-workflow'
 import { useSuperAgentWorkspaceIds, useSuperAgentWorkspaces } from '@/lib/superagent-plugin'
 import { useSuperAgentUIStore } from '../../stores/superagent-ui'
-import { indexWorkDetails } from './workDetailSnapshot'
+import { implementationHistory, indexWorkDetails } from './workDetailSnapshot'
 import { workerHeadline } from './workerPresentation'
 import { useSuperAgentAvailability } from './useSuperAgentAvailability'
 
 export interface WorkView {
   detail: SuperAgentWorkDetail
+  analysis?: { work: SuperAgentWorkDetail['work']; report: SuperAgentWorkDetail['reports'][number] }
   report?: string
   environment?: SuperAgentEnvironment
   operation?: SuperAgentGitOperation
@@ -47,8 +48,14 @@ async function readProjectWork(api: SuperAgentAPI, workspaceId: string, limit: n
   if (!current()) return
   const flows = plans?.workflows ?? []
   const workflowWorkIds = new Set(flows.flatMap(flow => flow.nodes.flatMap(node => node.workId ? [node.workId] : [])))
+  const { folded, history } = implementationHistory(snapshot, new Set([
+    ...workflowWorkIds, ...live.filter(row => !row.stopConfirmed).map(row => row.workId),
+    ...scheduled.entries.filter(row => !['ready', 'idle', 'stopped', 'closed', 'failed'].includes(row.status)).map(row => row.workId),
+    ...environments.operations.filter(row => row.status === 'pending').map(row => row.workId),
+  ]))
   const focus = useSuperAgentUIStore.getState().workFocus
   const resident = snapshot.works.filter(work => {
+    if (folded.has(work.id)) return false
     if (work.closedAt === null && work.id === focus?.workId && workspaceId === focus.workspaceId) return true
     if (workflowWorkIds.has(work.id)) return true
     if (pendingReportQuestion(work, snapshot.reports)) return true
@@ -73,7 +80,7 @@ async function readProjectWork(api: SuperAgentAPI, workspaceId: string, limit: n
     const detail = project ? project(work) : await api.workDetail(workspaceId, work.id)
     const report = detail.reports.find(row => row.id === work.latestReportId)
     const workflow = flows.find(flow => flow.nodes.some(node => node.workId === work.id))
-    return { detail, report: report?.summary,
+    return { detail, report: report?.summary, analysis: history.get(work.id),
       workflow, node: workflow?.nodes.find(node => node.workId === work.id),
       environment: environments.environments?.find(row => row.workId === work.id && row.removedAt === null && row.releasedAt === undefined),
       operation: environments.operations.find(row => row.workId === work.id && row.status === 'pending'),

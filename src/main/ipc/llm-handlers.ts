@@ -6,7 +6,7 @@
  */
 
 import { ipcMain, BrowserWindow, net, type IpcMainInvokeEvent } from 'electron'
-import { CODEX_DEFAULT, CODEX_ENGINE, superAgentSelection } from '../../shared/superagent-engine'
+import { CODEX_DEFAULT, CODEX_ENGINE, codexEfforts, superAgentSelection } from '../../shared/superagent-engine'
 import { llmConfigStore } from '../llm/ConfigStore'
 import { randomUUID } from 'node:crypto'
 import type { UserMemoryDelivery } from '../../shared/memory-strength'
@@ -44,6 +44,7 @@ export { abortAllChatStreams } from '../llm/chat-orchestrator'
 
 /** 对话请求参数 */
 interface ChatRequest {
+  reasoningEffort?: import('../../shared/superagent-engine').CodexEffort
   messages: ChatMessage[]
   providerId: string
   modelId?: string
@@ -118,6 +119,7 @@ export function registerLlmHandlers(): void {
             const { codexStatus } = await import('../janus/superagent/codex-engine')
             const status = await codexStatus(true)
             if (status.state !== 'ready' ||
+                (selection.reasoningEffort && !codexEfforts(status, selection.modelId).includes(selection.reasoningEffort)) ||
                 (selection.modelId !== CODEX_DEFAULT && !status.models.includes(selection.modelId))) {
               return { success: false, status }
             }
@@ -262,7 +264,7 @@ export function registerLlmHandlers(): void {
       if (providerId === CODEX_ENGINE) {
         if (!modelId || !event.senderFrame || event.senderFrame !== event.sender.mainFrame ||
           !(await import('../janus/superagent/host')).superAgentAvailable(event.sender.id, workspaceId)) throw Error('SuperAgent is unavailable')
-        const engine = new (await import('../janus/superagent/codex-engine')).CodexEngine(modelId)
+        const engine = new (await import('../janus/superagent/codex-engine')).CodexEngine(modelId, undefined, request.reasoningEffort)
         try {
           const result = await engine.stream({ messages, abortSignal: AbortSignal.timeout(60_000) })
           let text = ''

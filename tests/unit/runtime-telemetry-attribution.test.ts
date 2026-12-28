@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { mkdir, mkdtemp, readFile, rm, utimes, writeFile } from 'fs/promises'
+import { mkdir, mkdtemp, readFile, rename, rm, utimes, writeFile } from 'fs/promises'
 import { join } from 'path'
 import { tmpdir } from 'os'
 
@@ -43,6 +43,40 @@ async function writeCodexSession(cwd: string, mtime: number, sessionId = SESSION
 }
 
 describe('terminal attribution without hooks', () => {
+  it('follows the exact managed Claude transcript across worktrees, parallel sessions and /clear', async () => {
+    const configHome = join(testContext.homeDir, 'isolated')
+    const project = join(configHome, 'projects', 'D--ZK-Workspace-SubUI')
+    const worktree = project + '--claude-worktrees-light-theme'
+    for (const path of [project, worktree]) await mkdir(path, { recursive: true })
+    await writeFile(join(configHome, 'settings.json'), JSON.stringify({ model: 'any/gemini' }))
+    const request = { terminalId: 'a', preset: 'claude' as const, cwd: 'D:\\ZK_Workspace\\SubUI', sessionId: 'b' }
+    const coordinator = createCoordinator()
+    const identity = { configHome, sessionId: 'a', model: 'selected' }
+    coordinator.trackTerminal('a', 'claude', request.cwd, undefined, undefined, true, () => identity)
+    expect((await coordinator.getSnapshot(request))?.detectedModel).toBeUndefined()
+    expect(coordinator.bindNativeSession('a', 'a')).toBe(true)
+    expect(await coordinator.getSnapshot(request)).toMatchObject({ detectedModel: 'selected', sessionBinding: 'exact' })
+    const row = (sessionId: string, input: number) => JSON.stringify({
+      timestamp: new Date(NOW).toISOString(), sessionId, message: { role: 'assistant', id: sessionId, stop_reason: 'end_turn',
+        model: 'zicus-llm/deepseek-flash', usage: { input_tokens: input, cache_read_input_tokens: 177024, output_tokens: 255 } },
+    })
+    await writeFile(join(project, 'a.jsonl'), row('a', 196))
+    await writeFile(join(project, 'b.jsonl'), row('b', 1))
+    coordinator.trackTerminal('b', 'claude', request.cwd, undefined, undefined, true, () => ({ ...identity, sessionId: 'b' }))
+    expect(coordinator.bindNativeSession('b', 'b')).toBe(true)
+    expect(await coordinator.getSnapshot({ ...request, terminalId: 'b' })).toMatchObject({ sessionId: 'b', contextTokens: 177025 })
+    expect(await coordinator.getSnapshot(request)).toMatchObject({ sessionId: 'a', contextTokens: 177220, detectedModel: 'zicus-llm/deepseek-flash' })
+    await rename(join(project, 'a.jsonl'), join(worktree, 'a.jsonl'))
+    expect(await coordinator.getSnapshot(request)).toMatchObject({ filePath: join(worktree, 'a.jsonl'), contextTokens: 177220 })
+    await rename(join(worktree, 'a.jsonl'), join(project, 'a.jsonl'))
+    expect(await coordinator.getSnapshot(request)).toMatchObject({ filePath: join(project, 'a.jsonl') })
+    identity.sessionId = 'new'
+    expect(coordinator.bindNativeSession('a', 'new')).toBe(true)
+    const fresh = await coordinator.getSnapshot(request)
+    expect(fresh).toMatchObject({ sessionId: 'new', sessionBinding: 'exact', detectedModel: 'selected' })
+    expect(fresh?.contextTokens).toBeUndefined()
+  })
+
   it('binds the second fallback terminal while the first session remains active', async () => {
     await writeCodexSession(CWD, NOW)
     const coordinator = createCoordinator()

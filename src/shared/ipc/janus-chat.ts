@@ -1,4 +1,5 @@
 import type { ChatToolTraceEntry } from './llm'
+import { CODEX_ENGINE, isCodexEffort, type SuperAgentSelection } from '../superagent-engine'
 import { normalizeConversationTopic, type ConversationTopic, type TopicRouteRequest, type TopicRoute } from '../conversation-topics'
 import { normalizeChatTimeline, type ChatTimelineSnapshot } from '../chat-timeline'
 import { normalizeMessageContext, type MessageContext } from '../conversation-context'
@@ -44,7 +45,7 @@ export interface EngineeringContext {
 
 export interface PersistedJanusConversation {
   /** Explicit SuperAgent composer choice; absent means follow configured defaults. */
-  superAgentModel?: { providerId: string; modelId: string }
+  superAgentModel?: SuperAgentSelection
   topic?: ConversationTopic
   contextCheckpoint?: import('../chat-context').ChatContextCheckpoint
   contextEpoch?: number
@@ -284,7 +285,11 @@ function normalizeConversation(value: unknown): PersistedJanusConversation | nul
     messages,
     ...(providerId ? { providerId } : {}),
     ...(modelId ? { modelId } : {}),
-    ...(selectedProvider && selectedModel ? { superAgentModel: { providerId:selectedProvider, modelId:selectedModel } } : {}),
+    ...(selectedProvider && selectedModel ? { superAgentModel: {
+      providerId: selectedProvider, modelId: selectedModel,
+      ...(selectedProvider === CODEX_ENGINE && isCodexEffort(rawSuperAgentModel?.reasoningEffort)
+        ? { reasoningEffort: rawSuperAgentModel.reasoningEffort } : {}),
+    } } : {}),
     ...(memoId ? { memoId } : {}),
     attachedWorkspaceIds,
     toolTraces,

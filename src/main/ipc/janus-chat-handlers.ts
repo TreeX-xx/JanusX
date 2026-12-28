@@ -23,7 +23,7 @@ export function registerJanusChatHandlers(): void {
     if (!prompt) return { kind: 'choice' }
     const options = { system: TOPIC_ROUTE_SYSTEM, prompt,
       abortSignal: AbortSignal.timeout(30_000), maxTokens: 2048, maxRetries: 0 }
-    const result = providerId === CODEX_ENGINE ? await (await import('../janus/superagent/codex-engine')).codexText(modelId, options)
+    const result = providerId === CODEX_ENGINE ? await (await import('../janus/superagent/codex-engine')).codexText(modelId, { ...options, reasoningEffort: request.reasoningEffort })
       : await generateText({ model: await llmService.getLanguageModel('janus', providerId, modelId), ...options })
     const route = parseTopicRoute(result.text, request.candidates)
     if (!route) throw new Error(result.finishReason === 'length'

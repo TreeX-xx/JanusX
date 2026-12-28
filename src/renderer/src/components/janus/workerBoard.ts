@@ -1,5 +1,4 @@
 import { reviewUnavailable } from './deliveryStatus'
-import type { WorkerReportDocument } from '@janus-agent/janus-agent/superagent/contracts/worker-report'
 import { pendingReportQuestion } from '@janus-agent/janus-agent/superagent/contracts/superagent'
 import { workflowDecisionState, type SuperAgentWorkflow, type SuperAgentWorkflowNode } from '../../../../shared/superagent-workflow'
 import { projectWorkflowOrigin } from '../../../../shared/project-workflow'
@@ -67,8 +66,10 @@ export function workerRequest({ state, view }: BoardItem) {
 
 export function boardStateKey(item: BoardItem) {
   if (!item.node && item.view) {
+    const report = currentReport(item.view)
+    if (item.state === 'blocked' && report?.kind === 'failure') return 'superagent.reportFailure'
     const review = item.view.detail.work.review
-    if (review && review.reportId === currentReport(item.view)?.id) {
+    if (review && review.reportId === report?.id) {
       if (item.state === 'done' && reviewUnavailable(review)) return 'board.delivered'
       if (item.state === 'blocked' && review.state === 'needs_supplement') return 'superagent.review.needs_supplement'
     }
@@ -136,14 +137,6 @@ export function currentReport(view: WorkView) {
   if (work.assignment && (report.assignmentRevision !== work.assignment.revision ||
     !report.availableInputIds?.includes(work.assignment.inputId))) return
   return report
-}
-
-// A failed assertion is not a missing check. Older Workers also used "failed"
-// when the browser could not start, including the native macOS launch error.
-export function incompleteVerification(doc?: WorkerReportDocument) {
-  if (doc?.kind !== 'failure' || !doc.report.completed.length) return false
-  return doc.report.checks.some(check => check.status === 'not_run' ||
-    (check.status === 'failed' && /MachPortRendezvousServer.*Permission denied|browserType\.launch.*(?:EACCES|EPERM|permission denied)|未执行浏览器断言/i.test(check.result)))
 }
 
 export function boardState(view?: WorkView, node = view?.node, flow = view?.workflow): BoardState {
@@ -219,7 +212,7 @@ export function groupsForConversation(ids: Set<string>, views: WorkView[], flows
     if (![worker?.conversationId, schedule?.conversationId].some(value => value && ids.has(value))
       && !detail.inputs.some(row => related.has(row.id) && ids.has(row.conversationId))) continue
     const { workspaceId, sourceInputId, title, createdAt } = detail.work
-    const key = 'input:' + scopedWorkKey(workspaceId, sourceInputId || detail.work.id)
+    const key = 'input:' + scopedWorkKey(workspaceId, view.analysis?.work.sourceInputId || sourceInputId || detail.work.id)
     const group: BoardGroup = standalone.get(key) ?? { id: key, items: [], createdAt }
     group.items.push({ id, title, view, dependencies: [], state: boardState(view) })
     group.createdAt = Math.min(group.createdAt, createdAt)

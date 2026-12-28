@@ -143,7 +143,7 @@
   "src/renderer/src/components/janus/SuperAgentLaunch.tsx": {"button":1},
   "src/renderer/src/components/janus/SuperAgentParallel.tsx": {"button":4},
   "src/renderer/src/components/janus/SuperAgentTopics.tsx": {"button":6},
-  "src/renderer/src/components/janus/SuperAgentWork.tsx": {"button":20},
+  "src/renderer/src/components/janus/SuperAgentWork.tsx": {"button":18},
   "src/renderer/src/components/janus/SuperAgentWorkspace.tsx": {"button":7},
   "src/renderer/src/components/janus/ThinkingRegion.tsx": {"button":1},
   "src/renderer/src/components/janus/ToolCallCard.tsx": {"button":2},

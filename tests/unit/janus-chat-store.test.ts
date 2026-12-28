@@ -42,6 +42,23 @@ describe('JanusChatStore', () => {
     await fs.rm(root, { recursive: true, force: true })
   })
 
+  it('indexes only sibling topics of this project and refreshes membership on restart and deletion', async () => {
+    const { JanusChatStore } = await import('../../src/main/janus/chat-store')
+    const store = new JanusChatStore({ journalPath, legacyPath })
+    const state = snapshot('root')
+    state.conversations.push(...snapshot('other').conversations)
+    for (const [id, rootId, workspaceId] of [['a','root','one'], ['b','root','one'], ['c','root','two'], ['d','other','one']]) {
+      state.conversations.push({ ...snapshot(id).conversations[0], topic: { rootId, workspaceId, inputs: [], base: [], state: 'ready' } })
+    }
+    await store.save(state)
+    expect(store.relatedTopics('one', 'a')).toEqual(new Set(['a', 'b', 'root']))
+    const reopened = new JanusChatStore({ journalPath, legacyPath })
+    await reopened.load()
+    expect(reopened.relatedTopics('one', 'b')).toEqual(new Set(['a', 'b', 'root']))
+    await reopened.save(snapshot('root'))
+    expect(reopened.relatedTopics('one', 'b')).toEqual(new Set(['b']))
+  })
+
   it('reads the legacy snapshot when no journal exists', async () => {
     await fs.writeFile(legacyPath, JSON.stringify(snapshot('legacy')))
     const { JanusChatStore } = await import('../../src/main/janus/chat-store')

@@ -259,46 +259,70 @@ textarea::placeholder {
   initial-value: 0deg;
 }
 
-/* 底部运行时抽屉：顶边拖拽把手，悬浮/聚焦/拖动时显示强调色横线 */
+/* weave:workbench-splits — keep hit geometry independent of the painted line. */
+[data-resize-axis] {
+  touch-action: none;
+  user-select: none;
+  outline: none;
+  -webkit-app-region: no-drag;
+}
+[data-resize-axis='x'] {
+  cursor: col-resize;
+  --divider-radius: 2.5px 92px;
+  --divider-center: 50% clamp(0px, var(--divider-position, 50%), 100%);
+}
+[data-resize-axis='y'] {
+  cursor: row-resize;
+  --divider-radius: 92px 2.5px;
+  --divider-center: clamp(0px, var(--divider-position, 50%), 100%) 50%;
+}
+[data-resize-axis]::before,
+[data-resize-axis]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  margin: auto;
+}
+/* The hit area stays fixed. Only the local highlight fades, never the layout. */
+[data-resize-axis]::before {
+  background: radial-gradient(ellipse var(--divider-radius) at var(--divider-center),
+    var(--shell-accent) 0%, color-mix(in srgb, var(--shell-accent) 64%, transparent) 35%, transparent 100%);
+  opacity: 0;
+}
+[data-resize-axis]::after {
+  pointer-events: none;
+  background: var(--shell-muted);
+  opacity: var(--divider-idle, .18);
+}
+[data-resize-axis='x']::after { width: 1px; }
+[data-resize-axis='y']::after { height: 1px; }
+[data-resize-axis]:hover::before { opacity: .52; }
+[data-resize-axis]:focus-visible:not(:hover, [data-resizing='true']) {
+  --divider-center: center;
+}
+[data-resize-axis]:focus-visible::before { opacity: .68; }
+[data-resize-axis][data-resizing='true']::before { opacity: .84; }
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-memory-saver]) [data-resize-axis]::before {
+    transition: opacity 220ms ease-out;
+  }
+  html:not([data-memory-saver]) [data-resize-axis]:is(:hover, :focus-visible, [data-resizing='true'])::before {
+    transition-duration: 140ms;
+  }
+}
+
 .term-drawer-resize {
+  --divider-idle: 0;
   position: absolute;
   z-index: 20;
   top: -1px;
   left: 0;
   right: 0;
   height: 7px;
-  cursor: row-resize;
-  touch-action: none;
-  outline: none;
 }
 
-.term-drawer-resize::after {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 50%;
-  height: 2px;
-  background: var(--shell-accent);
-  opacity: 0;
-  transform: translateY(-50%);
-  transition: opacity 150ms ease;
-  content: '';
-}
-
-.term-drawer-resize:hover::after {
-  opacity: 0.5;
-  transition-delay: 100ms;
-}
-
-.term-drawer-resize:focus-visible::after {
-  opacity: 0.5;
-  transition-delay: 0ms;
-}
-
-.term-drawer-resize[data-resizing='true']::after {
-  opacity: 1;
-  transition-delay: 0ms;
-}
+.viewer-divider { position: relative; z-index: 1; width: 3px; }
+.viewer-divider[data-resize-axis]::before { inset-inline: -3px; }
 
 /* 终端状态圆环：颜色来自 getTerminalStatusVisual，形状/动效按状态区分，文字只在悬浮 title 里 */
 .term-status-ring {

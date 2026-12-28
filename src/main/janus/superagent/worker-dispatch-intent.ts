@@ -1,5 +1,6 @@
 // weave:agent-superagent-worker-dispatch
-import type { SuperAgentSnapshot } from '../../../shared/superagent'
+import { analysisPredecessor, implementationPrefix, type SuperAgentSnapshot } from '../../../shared/superagent'
+import { capabilityPromptParts } from '../../../shared/conversation-capabilities'
 import { inputEngineLabels } from './workflow-engine-labels'
 
 // Timing words such as “同时” and “先开发再测试” describe work, not assignees.
@@ -24,6 +25,8 @@ export function requestsWorkerPlan(text: string) {
   if (previewOnly(text) || requestsSingleWorker(text)) return false
   if (inputEngineLabels(text).length > 1) return true
   const compact = text.replace(/\s+/g, '')
+  if (/(?:安排|派|让|由|交给)(?:另一个|第二个)worker(?:来|负责)?(?:验收|复核|验证)/i.test(compact)
+    && !/(?:不要|无需|不用|别|不必|禁止)(?:再)?(?:安排|派|让|由|交给)/.test(compact)) return true
   if (split.test(compact) || assign.test(compact) || parallel.test(text)) return true
   // Mentioning both products (e.g. editing their icons) is not a handoff.
   return /codex/i.test(text) && /claude/i.test(text) && /负责|交给|先由|再由|强度|分别|then (?:let |use )?(?:claude|codex)/i.test(text)
@@ -51,13 +54,34 @@ export function checkWorkerRoute(text: string, action: string) {
 // The coordinator classifies goals using the conversation and work records.
 // A second creation must identify its own user request. Never guess a target
 // from a word match, the selected tile, or the most recently active Worker.
-export function checkNewGoal(records: SuperAgentSnapshot, conversationId: string, inputId: string,
-  text: string, key: unknown, independentGoal: unknown) {
-  if (records.works.some(work => work.creationId === inputId + ':' + key)) return
-  const sources = new Set(records.inputs.filter(input => input.conversationId === conversationId).map(input => input.id))
+export function relatedWork(records: SuperAgentSnapshot, topics: Set<string>) {
+  const sources = new Set(records.inputs.filter(input => topics.has(input.conversationId)).map(input => input.id))
   const deliveries = records.deliveries.filter(row => sources.has(row.inputId) && row.status !== 'cancelled')
   const delivered = new Set(deliveries.map(row => row.workId))
   const candidates = records.works.filter(work => work.closedAt === null && (sources.has(work.sourceInputId) || delivered.has(work.id)))
+  return { candidates, deliveries }
+}
+
+// A bare confirmation supplies no independent target. It must never be used
+// as its own proof that a second goal exists, even when quoted verbatim.
+function confirmation(text: string) {
+  const compact = capabilityPromptParts(text).text.replace(/[，,！!。.\s]/g, '')
+  return /^(?:好的?|可以|行|那|就|请|直接|现在|去|继续|按(?:这个|那个|上面|刚才的?|你说的)(?:方案|设计)?|照此|开始|帮我)*(?:调整|修改|改|统一|修复|优化|实施|实现|执行|做|处理|改成|改到)?(?:一下|它|这个问题|一致|统一|吧|了)*$/.test(compact)
+    || /^(?:yes)?(?:goahead|doit|implement(?:it|that)|proceed)$/i.test(compact)
+}
+
+export function implementationRequested(text: string, quote: unknown) {
+  const user = capabilityPromptParts(text).text.trim()
+  if (typeof quote !== 'string' || !quote.trim() || !user.includes(quote.trim())) return false
+  const clause = user.split(/[，,。！!\n]/).find(part => part.includes(quote.trim())) ?? quote
+  return !/^(?:请|这次|先|暂时|\s)*(?:只读|仅分析|只分析|(?:别|不要|不|暂不)(?:直接|实际)?(?:动|改|修改|实施|执行|写入)|(?:计划|打算)?(?:怎么|如何))|^\s*(?:read.only|analysis only|(?:do not|don't) (?:edit|modify|implement)|how (?:would|will|do) you)\b/i.test(clause)
+}
+
+export function checkNewGoal(records: SuperAgentSnapshot, topics: Set<string>, inputId: string,
+  text: string, key: unknown, independentGoal: unknown) {
+  if (String(key).startsWith(implementationPrefix)) throw new Error('Reserved implementation key. Continue the analysis with accessMode="write".')
+  if (records.works.some(work => work.creationId === inputId + ':' + key)) return
+  const { candidates, deliveries } = relatedWork(records, topics)
   if (!candidates.length) return
   const quote = typeof independentGoal === 'string' ? independentGoal.trim() : ''
   const assigned = candidates.some(work => work.sourceInputId === inputId) || deliveries.some(row => row.inputId === inputId)
@@ -65,9 +89,14 @@ export function checkNewGoal(records: SuperAgentSnapshot, conversationId: string
     if (assigned) throw new Error('A fresh Worker has already been assigned for this request. Reuse the same creation key.')
     return
   }
+  if (confirmation(text)) throw new Error('A confirmation is not an independentGoal. Read the related work and continue it. For implementation after read-only analysis, continue with accessMode="write" and implementationQuote.')
   if (!quote || !text.includes(quote) || (quote === text.trim() && assigned)) {
     throw new Error('Read the relevant work and continue it for the same goal, including fixes and tests. Only for a completely unrelated new goal, set independentGoal to the exact user text requesting that separate task. Do not ask the user to repeat it.')
   }
+}
+
+export function implementationFor(records: SuperAgentSnapshot, workId: string) {
+  return records.works.find(row => analysisPredecessor(row) === workId && row.closedAt === null)
 }
 
 export const dispatchInstructions = [

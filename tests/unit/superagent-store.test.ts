@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import * as platform from '../../src/main/platform/local-platform'
 import { createWork, otherWorkspace, recordExecution, submission, superAgentFixture, workspace } from '../helpers/superagent-fixture'
 
 describe('SuperAgent durable work records', () => {
@@ -8,6 +9,25 @@ describe('SuperAgent durable work records', () => {
   const scope = workspace.workspaceId
   beforeEach(async () => { fixture = await superAgentFixture() })
   afterEach(async () => { await fixture.dispose() })
+
+  it('retries only transient Windows index renames inside one save', async () => {
+    const os = vi.spyOn(platform, 'localPlatform').mockReturnValue('win32')
+    try {
+      const write = vi.fn(async (_path: string, _content: string) => {})
+      const { persistence } = fixture.createStore(write)
+      const data = await persistence.load()
+      const busy = { code: 'EPERM', syscall: 'rename', dest: persistence.indexPath }
+      write.mockRejectedValueOnce(busy)
+      await persistence.save(data)
+      expect(write.mock.calls).toEqual(Array(2).fill([persistence.indexPath, JSON.stringify(data)]))
+      write.mockClear().mockRejectedValue(busy)
+      await expect(persistence.save(data)).rejects.toBe(busy)
+      expect(write).toHaveBeenCalledTimes(4)
+      write.mockClear().mockRejectedValue({ ...busy, syscall: 'open' })
+      await expect(persistence.save(data)).rejects.toMatchObject({ syscall: 'open' })
+      expect(write).toHaveBeenCalledOnce()
+    } finally { os.mockRestore() }
+  })
 
   it('preserves the entire original text before a receipt without creating work', async () => {
     const text = `  Original requirement\r\n${'中文 🧪 full content\n'.repeat(5000)}  `

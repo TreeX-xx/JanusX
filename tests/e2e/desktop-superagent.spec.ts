@@ -537,7 +537,7 @@ const desktopCases = {
   release: 'native board runs two parallel Workers and waits for both before verification',
   handoff: 'native board resumes a finished question turn and shares its original answer with verification',
   adviceFailure: 'failure advice explains an explicit failure without retrying',
-  adviceGap: 'gap advice explains a missing deliverable without dispatching a repair',
+  adviceGap: 'ordinary ready reports do not trigger content review or gap advice',
   library: 'native named workflow keeps its decision and answer through deletion, repair and verification',
   settings: 'chat changes shared capacity and Worker defaults, then isolates a task and its next turn',
 }
@@ -546,6 +546,7 @@ for (const [scenario, title] of Object.entries(desktopCases)) test(title, async 
   const checkNavigation = scenario === 'navigation'
   const settings = scenario === 'settings'
   const adviceRequests: any[] = []
+  let reviewRequests = 0
   const issue = scenario === 'adviceFailure' ? 'failure' : scenario === 'adviceGap' ? 'gap' : undefined
   const explanation = issue === 'failure' ? 'The checksum tool could not start.' : 'The requested checksum is missing.'
   const suggestion = issue === 'failure' ? 'Check the checksum tool permissions.' : 'Ask for the checksum of worker-desktop.txt.'
@@ -602,11 +603,10 @@ for (const [scenario, title] of Object.entries(desktopCases)) test(title, async 
         const adviceCheck = JSON.stringify(body.instructions ?? body.messages ?? body.input ?? '').includes('Give private SuperAgent advice')
         if (adviceCheck) adviceRequests.push(body)
         if (adviceCheck || reportCheck || body.tools?.some((tool: any) => (tool.name ?? tool.function?.name) === 'submit_review')) {
+          if (!adviceCheck) reviewRequests++
           const message = adviceCheck ? JSON.stringify(issue
             ? { reason: explanation, suggestion, draft: 'Do not send this text.', citations: [0] }
             : { reason: '当前要求没有约定具体宽度。', suggestion: '确认窄屏验收宽度。', draft: adviceDraft, citations: [0] })
-            : reportCheck ? JSON.stringify(issue === 'gap' ? { state: 'needs_supplement', summary: explanation }
-              : { state: 'report_passed', summary: 'The fixture reported the requested change.' })
             : 'This local fixture has no independent review verdict.'
           res.writeHead(200, { 'content-type': 'text/event-stream' })
           const emit = (value: unknown) => res.write('data: ' + JSON.stringify(value) + '\n\n')
@@ -812,6 +812,9 @@ for (const [scenario, title] of Object.entries(desktopCases)) test(title, async 
       const args = release ? await release.reply(body.input, name) : name === 'exec_command' ? (process.platform === 'win32' ? { cmd: 'Set-Content -LiteralPath worker-desktop.txt -Value DESKTOP_WORKER_EDIT', shell: 'powershell.exe', login: false } : { cmd: 'echo DESKTOP_WORKER_EDIT > worker-desktop.txt', shell: '/bin/sh', login: false })
         : issue === 'failure' ? { reportId, kind: 'failure', summary: explanation, report: { ...fixtureWorkerReport(explanation),
           checks: [{ method: 'Check file checksum', status: 'failed', result: explanation, evidence: [] }] } }
+        : issue === 'gap' ? { reportId, kind: 'ready', summary: 'Desktop work ready', report: { ...fixtureWorkerReport('Created worker-desktop.txt.'),
+          checks: [{ method: 'Optional environment check', status: 'failed', result: 'Unavailable', evidence: [] },
+            { method: 'Extra platform', status: 'not_run', result: 'Only local checks', evidence: [] }] } }
         : { reportId: projects ? randomUUID() : reportId, kind: 'ready', summary: 'Desktop work ready', report: fixtureWorkerReport('Desktop Worker report: created worker-desktop.txt through the managed native process.') }
       const item = tool ? { id, call_id: id, type: 'function_call', name: tool.name, namespace: tool.namespace, status: 'completed', arguments: JSON.stringify(args) }
         : { id: 'desktop_message', type: 'message', status: 'completed', role: 'assistant', content: [{ type: 'output_text', text: 'Done', annotations: [] }] }
@@ -1076,6 +1079,16 @@ for (const [scenario, title] of Object.entries(desktopCases)) test(title, async 
       return await page.evaluate(async scope => (await window.electron.superAgent.snapshot(scope)).reports.length, workspaceId)
     }, { timeout: 90000 }).toBe(1)
     await expect(board.locator('[data-board-key]')).toBeVisible()
+    if (issue === 'gap') {
+      await expect.poll(async () => (await page.evaluate(scope => window.electron.superAgent.workers(scope), workspaceId))[0].stopConfirmed).toBe(true)
+      const state = await page.evaluate(id => window.electron.superAgent!.snapshot(id), workspaceId)
+      expect(state.reports[0].kind).toBe('ready')
+      expect(state.works[0].review).toBeUndefined()
+      expect(reviewRequests).toBe(0)
+      expect(adviceRequests).toHaveLength(0)
+      expect(errors).toEqual([])
+      return
+    }
     if (issue) {
       const advice = board.locator('[data-advice="' + issue + '"]')
       await expect(advice).toContainText(suggestion, { timeout: 20_000 })
@@ -1094,8 +1107,7 @@ for (const [scenario, title] of Object.entries(desktopCases)) test(title, async 
       expect(state.inputs).toHaveLength(1)
       expect(state.executions).toHaveLength(1)
       expect(state.reports).toHaveLength(1)
-      if (issue === 'gap') expect(state.works[0].review?.state).toBe('needs_supplement')
-      else expect(state.reports[0].kind).toBe('failure')
+      expect(state.reports[0].kind).toBe('failure')
       expect(JSON.stringify(nativeRequests)).not.toContain(suggestion)
       expect(errors).toEqual([])
       return
@@ -1107,8 +1119,8 @@ for (const [scenario, title] of Object.entries(desktopCases)) test(title, async 
     const checkout = (await page.evaluate(scope => window.electron.superAgent.environments(scope), workspaceId)).environments[0].checkout.path
     expect(await readFile(join(checkout, 'worker-desktop.txt'), 'utf8')).toContain('DESKTOP_WORKER_EDIT')
     await expect.poll(async () => (await page.evaluate(scope => window.electron.superAgent.workers(scope), workspaceId))[0].stopConfirmed).toBe(true)
-    await expect.poll(() => page.evaluate(async scope => (await window.electron.superAgent.snapshot(scope)).works[0].review, workspaceId))
-      .toMatchObject({ state: 'report_passed', criteria: [], findings: [] })
+    expect(await page.evaluate(async scope => (await window.electron.superAgent.snapshot(scope)).works[0].review, workspaceId)).toBeUndefined()
+    expect(reviewRequests).toBe(0)
     if (checkNavigation) {
     const requestsBeforeNotice = janusRequests.length
     await draft.fill('Draft survives reading and locating a result')

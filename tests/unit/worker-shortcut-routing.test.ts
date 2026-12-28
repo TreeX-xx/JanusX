@@ -7,7 +7,9 @@ import type { ChatTurnPorts } from '@janus-agent/janus-agent'
 import { SuperAgentWorkflowStore } from '@janus-agent/janus-agent/superagent/workflow-store'
 import type { JanusAgentMessage } from '@janus-agent/agent-core'
 import { DesktopSuperAgentService } from '../../src/main/janus/superagent/desktop-service'
-import { requestsFreshWorker } from '../../src/main/janus/superagent/worker-dispatch-intent'
+import { implementationRequested, requestsFreshWorker } from '../../src/main/janus/superagent/worker-dispatch-intent'
+import { analysisPredecessor } from '../../src/shared/superagent'
+import { isAnalysis } from '../../src/main/janus/superagent/worker-access'
 import { SuperAgentRemoval } from '../../src/main/janus/superagent/removal'
 import type { NativePluginService } from '../../src/main/plugins/native-service'
 import { createSuperAgentChatTurn } from '../../src/main/janus/superagent/desktop-chat-turn'
@@ -58,6 +60,62 @@ async function setup() {
   }
   return { ...f, scope, service, policy, engines, turn }
 }
+
+it('keeps questions, negative instructions and hidden capability prompts out of implementation authorization', () => {
+  expect(implementationRequested('计划如何调整呢？', '调整')).toBe(false)
+  expect(implementationRequested('先不改分割线，只改模型提示', '只改模型提示')).toBe(true)
+  expect(implementationRequested('先不改代码', '改代码')).toBe(false)
+  expect(implementationRequested('分析\n\n[Capabilities selected for this request: design]\n\nUse Design', 'Use Design')).toBe(false)
+  expect(implementationRequested('那就去调整一致', '调整一致')).toBe(true)
+})
+
+it.each(['failure', 'ready'] as const)('continues a %s analysis as one linked task without changing its access or replaying the handoff', async kind => {
+  const f = await setup()
+  await f.service.configureCapacity(1)
+  const first = await f.turn(undefined, '分析切换模型时左下角提示突兀的问题')
+  const analysis = await first.call('work_route', { action: 'new', key: 'feedback', inputId: first.inputId,
+    title: '模型切换反馈', goal: '分析模型切换反馈', accessMode: 'read-only', context: { constraints: ['只读分析，不改代码'] } })
+  const workId = analysis.workId
+  await vi.waitFor(async () => expect((await f.service.workDetail(f.scope, workId)).deliveries[0]?.status).toBe('delivered'), { timeout: 10000 })
+  const reportId = randomUUID()
+  await f.engines[0].tool('report_work', { reportId, kind, summary: '左下角独立提示', text: '左下角独立提示' })
+  f.engines[0].end()
+  await vi.waitFor(async () => {
+    const entry = (await f.service.scheduleSnapshot(f.scope)).entries.find(row => row.workId === workId)
+    expect(entry?.status).toBe(kind === 'ready' ? 'ready' : 'idle')
+    if (kind === 'ready') expect(entry?.occupiesSlot).toBe(false)
+  }, { timeout: 10000 })
+  const topic = kind === 'failure' ? 'other-topic' : 'chat'
+  f.service.relatedTopics = (_, id) => id === 'outside' ? new Set([id]) : new Set(['chat', 'other-topic'])
+  const text = '那就去调整一致'
+  const follow = await f.turn(undefined, text, undefined, topic)
+  await expect(follow.create('duplicate', undefined, text)).rejects.toThrow('continue')
+  const card = await follow.call('work_read', { workId, view: 'dispatch' })
+  expect(card.accessMode).toBe('read-only')
+  const route = { action: 'continue', inputId: follow.inputId, workId, expectedRevision: card.work.revision,
+    accessMode: 'write', implementationQuote: text, context: { goal: '使用现成会话界面的设计统一切换反馈' } }
+  await expect(follow.call('work_route', { ...route, implementationQuote: '请修改别的项目' })).rejects.toThrow('implementationQuote')
+  const outside = await f.turn(undefined, text, undefined, 'outside')
+  await expect(outside.call('work_route', { ...route, inputId: outside.inputId })).rejects.toThrow('outside this conversation')
+  const implementation = await follow.call('work_route', route)
+  expect(implementation).toHaveProperty('workId')
+  expect(implementation.workId).not.toBe(workId)
+  expect((await follow.call('work_route', route)).workId).toBe(implementation.workId)
+  const more = await f.turn(undefined, '再检查一下', undefined, topic)
+  await expect(more.call('work_route', { ...route, inputId: more.inputId })).rejects.toThrow(implementation.workId)
+  expect(await isAnalysis(f.store.directory, f.scope, workId)).toBe(true)
+  expect(await isAnalysis(f.store.directory, f.scope, implementation.workId)).toBe(false)
+  await vi.waitFor(async () => expect((await f.service.workDetail(f.scope, implementation.workId)).deliveries[0]?.status).toBe('delivered'), { timeout: 10000 })
+  const records = await f.service.snapshot(f.scope)
+  expect(records.works).toHaveLength(2)
+  const next = records.works.find(row => row.id === implementation.workId)!
+  expect(analysisPredecessor(next)).toBe(workId)
+  expect(next.assignment?.constraints).toEqual([])
+  expect(next.assignment?.goal).toContain('左下角独立提示')
+  expect(next.assignment?.backgroundInputIds.includes(first.inputId)).toBe(topic === 'chat')
+  expect(records.reports.find(row => row.id === reportId)?.kind).toBe(kind)
+  expect(records.deliveries.filter(row => row.inputId === follow.inputId).map(row => row.workId)).toEqual([next.id])
+}, 30_000)
 
 it('preserves separate engines and dependencies for inline orchestration', async () => {
   const f = await setup()

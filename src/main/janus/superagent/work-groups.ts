@@ -9,13 +9,14 @@ import { sameLocation } from '../../git/controlled-worktree'
 import { hashText, writeRecordAtomic } from './persistence'
 import { identity } from './schema'
 import { superAgentSignal } from './host'
-import { sameVersion, pinVersion } from './work-versions'
+import { changedFiles, sameVersion, pinVersion } from './work-versions'
+import { analysisRoute, isAnalysis } from './worker-access'
 import { assertIdle, groupControl, groupPlan, groupRecord, historyAction, prepareGroupSteps, validateSteps,
   type GroupRecord, type Member } from './work-group-plan'
-import { checkAccess, collectResult, dependencies, instruction, previousWriter, StaleResult, verifyHandoff, verifyResults } from './work-group-results'
+import { checkAccess, collectResult, dependencies, followsLocalFiles, instruction, previousWriter, StaleResult, verifyHandoff, verifyResults } from './work-group-results'
 import type { ReportReviewer } from '@janus-agent/janus-agent/superagent/reviews'
 import type { DesktopSuperAgentService } from './desktop-service'
-import type { WorkGroup } from '../../../shared/work-continuity'
+import { canRestrictGroup, type WorkGroup } from '../../../shared/work-continuity'
 
 const disk = z.object({ version: z.literal(1), groups: z.array(groupRecord) }).strict()
 const eventKey = (group: GroupRecord, step: Member) => 'work-group:' + group.id + ':' + step.key
@@ -23,7 +24,7 @@ type Origin = { conversationId: string; eventId: string; text: string; workspace
 
 function view(record: GroupRecord): WorkGroup {
   const { id, title, revision, conversationId, updatedAt, createdAt, state, parentId } = record
-  return { id, title, revision, conversationId, updatedAt, createdAt, state, parentId,
+  return { id, title, revision, conversationId, updatedAt, createdAt, state, parentId, review: structuredClone(record.review),
     steps: record.steps.map(({ inputId: _id, root: _root, sourceRoot: _source, ...step }) => structuredClone(step)) }
 }
 
@@ -245,6 +246,7 @@ export class WorkGroups {
     }
   }
   private async cancel(group: GroupRecord) {
+    delete group.review
     group.state = 'cancelled'
     for (const step of group.steps) if (step.state === 'waiting') step.state = 'cancelled'
     await this.save(group)
@@ -272,6 +274,52 @@ export class WorkGroups {
       if (detail.work.revision !== node.source.revision) throw new Error('Historical work changed. Prepare another proposal.')
     }
   }
+  // Review a proposed group as a unit. No routing, scheduler startup or new
+  // authority is allowed here. Refresh only changes the preview revision.
+  private async reviewProposal(group: GroupRecord, refresh: boolean, signal: AbortSignal) {
+    if (refresh !== !!group.review?.required) throw new Error('Work group changed. Refresh before acting.')
+    const changes: NonNullable<GroupRecord['review']>['changes'] = []
+    for (const node of group.steps) {
+      if (node.state !== 'waiting' || node.inputId || node.workId) throw new Error('Work group has already started')
+      if (node.source) this.assertTransferFree(node.source.workspaceId, node.source.workId, group.id)
+      await this.recheck(node)
+      await this.host.parallelBackend(node.workerBackend)
+      if (previousWriter(group, node)) continue
+      const before = node.target
+      const after = await pinVersion(before.path, signal)
+      if (sameVersion(before, after)) continue
+      const reason = !sameLocation(before.path, after.path) || before.directoryIdentity !== after.directoryIdentity ||
+        before.repositoryIdentity !== after.repositoryIdentity ? 'identity'
+        : before.branch !== after.branch ? 'branch' : before.head !== after.head ? 'head' : 'files'
+      if (reason === 'files' && followsLocalFiles(group, node)) {
+        for (const step of group.steps) if (sameLocation(step.target.path, before.path)) step.target = after
+        continue
+      }
+      // The original checkpoint is a digest, not a file snapshot. Explicitly
+      // show differences relative to the commit, never claim an exact time delta.
+      const files = reason === 'identity' ? [] : await changedFiles(after.path, before.head).catch(() => [])
+      changes.push({ key: node.key, reason, before, after, files })
+    }
+    const required = !refresh || changes.some(change => change.reason === 'identity')
+    if (!required) for (const { before, after } of changes) {
+      for (const step of group.steps) if (sameLocation(step.target.path, before.path)) {
+        step.target = after
+        if (step.background?.currentChanges) {
+          const base = step.background.version
+          step.background.currentChanges = base ? (await changedFiles(after.path, base)).slice(0, 20) : []
+        }
+      }
+    }
+    for (const node of group.steps) await checkAccess(this.host, node)
+    signal.throwIfAborted()
+    if (!refresh && !changes.length) {
+      delete group.review
+      return true
+    }
+    group.review = { required, changes }
+    await this.save(group)
+    return false
+  }
   async control(value: unknown) {
     const request = groupControl.parse(value)
     return this.queue.run(async () => {
@@ -295,19 +343,30 @@ export class WorkGroups {
         if (!['proposed','running','interrupted','blocked'].includes(group.state)) throw new Error('Work group has ended')
         return this.cancel(group)
       }
-      if (request.action === 'approve' ? group.state !== 'proposed' : group.state !== 'interrupted')
+      if (request.action === 'resume' ? group.state !== 'interrupted' : group.state !== 'proposed')
         throw new Error('Work group cannot be started in this state')
       const signal = this.signal(group)
       this.host.removal?.assertAccepting()
-      await this.host.scheduler?.initialize()
-      if (request.action === 'resume') await this.reconcile(group)
-      for (const node of group.steps.filter(n => n.state === 'waiting')) {
-        if (node.source) this.assertTransferFree(node.source.workspaceId, node.source.workId, group.id)
-        await this.recheck(node)
-        await this.host.parallelBackend(node.workerBackend)
-        if (!previousWriter(group, node) &&
-            !sameVersion(node.target, await pinVersion(node.target.path, signal)))
-          throw new Error('Checkout changed. Prepare a new plan for the current version.')
+      if (request.action === 'restrict') {
+        if (!canRestrictGroup(group) || group.steps.some(step => step.inputId))
+          throw new Error('Cannot change access on this plan')
+        for (const step of group.steps) step.accessMode = 'read-only'
+        signal.throwIfAborted()
+        return this.save(group)
+      }
+      if (request.action === 'resume') {
+        await this.host.scheduler?.initialize()
+        await this.reconcile(group)
+        for (const node of group.steps.filter(n => n.state === 'waiting')) {
+          if (node.source) this.assertTransferFree(node.source.workspaceId, node.source.workId, group.id)
+          await this.recheck(node)
+          await this.host.parallelBackend(node.workerBackend)
+          if (!previousWriter(group, node) && !sameVersion(node.target, await pinVersion(node.target.path, signal)))
+            throw new Error('Checkout changed. Prepare a new plan for the current version.')
+        }
+      } else {
+        if (!await this.reviewProposal(group, request.action === 'refresh', signal)) return
+        await this.host.scheduler?.initialize()
       }
       signal.throwIfAborted()
       group.state = 'running'
@@ -363,7 +422,10 @@ export class WorkGroups {
     node.inputId = receipt.input.id
     await this.save(group)
     const expected = previousWriter(group, node)?.result?.version ?? target
-    const environmentSelection = { mode: 'reuse' as const, path: target.path, branch: target.branch, includeChanges: expected.dirty }
+    const readOnly = node.accessMode === 'read-only'
+    // The desktop host grants access to live files only after resolving the
+    // persisted read-only restriction. Never store write consent for analysis.
+    const environmentSelection = { mode: 'reuse' as const, path: target.path, branch: target.branch, includeChanges: !readOnly && expected.dirty }
     const context = { goal: prior?.work.assignment?.goal ?? prior?.work.goal ?? node.goal, constraints: [], backgroundInputIds: [],
       outcome: { target: node.title, acceptance: [node.goal], assumptions: [], maxRepairRounds: 0 as const } }
     const bind = continuing
@@ -371,7 +433,9 @@ export class WorkGroups {
       : { action: 'new' as const, key: node.key, title: node.title, goal: node.goal, workerBackend }
     await this.recheck(node)
     signal.throwIfAborted()
-    const result = await this.host.routeDecision(workspaceId, { ...bind, inputId: node.inputId, context, environmentSelection }, signal)
+    const inputId = node.inputId
+    const route = () => this.host.routeDecision(workspaceId, { ...bind, inputId, context, environmentSelection }, signal)
+    const result = await (readOnly ? analysisRoute.run({ workspaceId, inputId }, route) : route())
     if (!('workId' in result) || !result.workId) throw new Error('Work identity missing from dispatch')
     node.workId = result.workId
     node.state = 'active'
@@ -399,6 +463,8 @@ export class WorkGroups {
       (node.workId && id !== node.workId) || eventKey(group, node) !== sent.eventId) throw new Error('Work group dispatch is no longer authorized')
     if (!sameLocation(node.target.path, cwd) || node.workerBackend && node.workerBackend !== backend)
       throw new Error('The actual Worker environment differs from the approved plan')
+    if (node.accessMode === 'read-only' && !await isAnalysis(this.host.store.directory, scope, id))
+      throw new Error('Read-only execution was not established')
     if (node.source && !['continue', 'reopen'].includes(node.action)) await this.recheck(node)
     const signal = this.signal(group)
     await verifyHandoff(this.host, group, node, signal, true)

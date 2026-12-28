@@ -4,11 +4,12 @@ import { isExternalWorkspaceRuntime } from '../../../shared/workspace-runtime'
 import { extensionRegistry } from '@/extensions/registry'
 import { openExtensionView } from '@/extensions/workbench'
 import { findTerminalInState, useWorkspaceStore } from '@/stores/workspace'
+import { isSuperAgentEnabled } from '@/lib/superagent-plugin'
 import { openBesideSuperAgent, revealSuperAgent } from '@/lib/superagent-navigation'
 import { designSessionKey, setDesignSession, useDesignSessions, useSuperAgentDesignTarget, superAgentDesignSessionKey, type SuperAgentDesignTarget } from './session-state'
 
 export function openSuperAgentDesign(target: SuperAgentDesignTarget, source: string): boolean {
-  if (useWorkspaceStore.getState().activeWorkspaceId !== target.workspaceId || !extensionRegistry.getView(DESIGN_VIEW)) return false
+  if (!isSuperAgentEnabled(target.workspaceId) || !useWorkspaceStore.getState().workspaces.some(row => row.id === target.workspaceId) || !extensionRegistry.getView(DESIGN_VIEW)) return false
   if (source && isProjectPage(source)) {
     try { if (!readManagedPage(source)) source = localPageUrl(source).href } catch { return false }
   }

@@ -17,6 +17,10 @@ inputs:
   - tests/unit/usage-heatmap.test.ts
 checks:
   ac-1:
+    proof:
+      basis: befcdce13fe72f3b1b6d1936039f9c7d897c03ae892d7b1638f2b41b6f13b25a
+      method: "用 runtime-telemetry-attribution、history、accounting 与 usage-stats 测试核对会话归属、上下文与累计消耗。Windows 原生 Claude 连接本地夹具，核对含标点目录中的模型与输入占用。用 terminal-usage.spec.ts 验证未知窗口展示已用量、收到上限后显示比例。核查 services/usage.ts 通过 listUsageLedger 读取账本。"
+      result: pass
     expect: 运行数值统一由 history 会话源适配层提供。统计不读终端 store 快照。上下文、容量和消耗各自保持语义及来源标记，不要求同数。
   ac-2:
     expect: 稳定累计与事件观测分别测试重复采集、首样本基线、恢复续算、计数回落、fork/重放、缺字段和换模型。Claude 超过头尾窗口、Pi 放弃分支均不漏算或重算真实消耗。

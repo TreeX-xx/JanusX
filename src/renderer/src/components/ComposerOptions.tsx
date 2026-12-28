@@ -120,6 +120,7 @@ export function ComposerOptions({ id, kind, trigger, title, options, active, onA
     const name = option.provider ? `${option.label} · ${option.provider.name}` : option.label
     const label = models && option.description ? `${name} · ${option.description}` : name
     if (horizontal) return <button key={option.id} id={`${id}-${row}`} type="button" role="option" aria-selected={Boolean(option.selected)} aria-disabled={option.disabled || undefined}
+      title={option.title} aria-description={option.title}
       className={`${styles.effortOption} ${effortToneClass(option.id)}`} data-active={row === index} tabIndex={-1} aria-label={option.label}
       onMouseMove={() => { if (!option.disabled && row !== index) onActiveChange(row) }} onMouseDown={event => event.preventDefault()} onClick={() => { if (!option.disabled) option.run() }}>
       <span className={styles.effortStep} aria-hidden="true"><span style={{ height: 6 + (effortVisualLevel(option.id) ?? 0) * 3 }} data-filled={row === index} /></span><span>{option.label}</span><i className={styles.effortSelected} aria-hidden="true" />

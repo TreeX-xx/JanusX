@@ -43,6 +43,7 @@ export interface ChatWorkspaceResource {
   agentSessionId: string
 }
 export interface ChatRequest {
+  reasoningEffort?: SuperAgentSelection['reasoningEffort']
   workerBackend?: 'codex' | 'claude'
   projectWorkflow?: import('../project-workflow').ProjectWorkflowSelection
   agentMode?: 'ordinary' | 'superagent'

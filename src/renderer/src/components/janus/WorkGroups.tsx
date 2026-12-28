@@ -2,11 +2,12 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button, ScrollArea } from '@janusx/ui'
-import { ArrowRight, Check, ChevronDown, GitBranch, Layers, TriangleAlert } from 'lucide-react'
-import type { WorkGroup, WorkGroupControl, WorkStep, WorkVersion, WorkMaterial } from '../../../../shared/work-continuity'
+import { ArrowRight, Check, ChevronDown, ChevronRight, Folder, GitBranch, History, Info, ListChecks, Pencil, RefreshCw, ShieldCheck, TriangleAlert } from 'lucide-react'
+import { canRestrictGroup, type WorkGroup, type WorkGroupControl, type WorkStep, type WorkVersion, type WorkMaterial } from '../../../../shared/work-continuity'
 import { useSuperAgentWorkspaceIds, useSuperAgentWorkspaces } from '@/lib/superagent-plugin'
 import { useSuperAgentPresentation } from './SuperAgentPresentation'
 import styles from './WorkContinuity.module.css'
+import card from './PlanCard.module.css'
 
 export function useWorkGroups() {
   const projects = useSuperAgentWorkspaceIds(useSuperAgentWorkspaces())
@@ -50,44 +51,108 @@ export function Version({ value }: { value: WorkVersion }) {
   </span>
 }
 
-function Step({ node, project, after }: { node: WorkStep; project: string; after: string[] }) {
+function Environment({ node, project }: { node: WorkStep; project: string }) {
+  const { t } = useTranslation('janus')
+  const version = node.result?.version ?? node.target
+  return <details className={styles.environment}>
+    <summary title={t('continuity.checkout')}>
+      <span className={card.leading}><Folder size={15} aria-hidden="true" /></span><b>{project}</b>
+      <GitBranch size={13} aria-hidden="true" /><span>{version.branch}</span>
+      {version.dirty && <span className={styles.dirty}>{t('continuity.uncommitted')}</span>}
+      <ChevronDown size={13} aria-hidden="true" />
+    </summary>
+    <div className={styles.path}>{version.path} · <code>{version.head.slice(0, 8)}</code></div>
+  </details>
+}
+
+function engine(node: WorkStep) {
+  return node.workerBackend === 'claude' ? 'Claude' : 'Codex'
+}
+
+function Step({ node, project, index, after, linked, proposal, shared, commonMode, commonEngine, commonReference, sequential }: {
+  node: WorkStep; project: string; index: number; after: number[]; linked: boolean
+  proposal: boolean; shared: boolean; commonMode: boolean; commonEngine: boolean; commonReference: boolean; sequential: boolean
+}) {
   const { t } = useTranslation('janus')
   const ui = useSuperAgentPresentation()
   const result = node.result
   const warning = ['unknown', 'blocked', 'stale'].includes(node.state)
-  return <li data-step-state={node.state}>
-    <div className={styles.row}>
-      <b>{project}</b>
-      <span>{t('continuity.action.' + node.action)} · {node.workerBackend === 'claude' ? 'Claude' : 'Codex'}</span>
-      <span className={styles.status} data-warning={warning}>
-        {node.state === 'done' && <Check size={13} aria-hidden="true" />}
-        {warning && <TriangleAlert size={13} aria-hidden="true" />}
-        {node.queuePosition ? t('superagent.queue.position', { position: node.queuePosition })
-          : node.schedule ? t('superagent.phase.' + node.schedule) : t('continuity.state.' + node.state)}
-      </span>
+  const locate = ui && (node.workId || node.source) && <Button variant="plain" className={styles.locate} onClick={() =>
+    node.workId ? ui.focusWork(node.workspaceId, node.workId) : ui.focusWork(node.source!.workspaceId, node.source!.workId)}>
+    {t('continuity.locate')}<ArrowRight size={13} aria-hidden="true" />
+  </Button>
+  const historical = node.action === 'reference'
+  const title = <>
+    <span className={styles.number}>{node.state === 'done' ? <Check size={14} /> : <span>{index + 1}</span>}</span>
+    <span className={styles.stepName}>{node.title}</span>
+    {!proposal && <span className={styles.status} data-warning={warning}>
+      {warning && <TriangleAlert size={13} aria-hidden="true" />}
+      {node.queuePosition ? t('superagent.queue.position', { position: node.queuePosition })
+        : node.schedule ? t('superagent.phase.' + node.schedule) : t('continuity.state.' + node.state)}
+    </span>}
+  </>
+  return <li className={styles.step} data-step-state={node.state} data-linked={linked}>
+    {node.goal !== node.title || node.source || node.background
+      ? <details className={styles.stepDetails}>
+        <summary className={styles.stepTitle} title={t('continuity.stepDetails')}>{title}<ChevronRight size={15} /></summary>
+        <div className={styles.detailPanel}>
+          {node.goal !== node.title && <p>{node.goal}</p>}
+          {node.source && <div className={styles.source}>
+            <span>{t(historical ? 'continuity.action.reference' : 'continuity.basedOn')} · {node.source.title}</span>
+            {proposal && locate}
+          </div>}
+          {node.background && <SharedHistory value={node.background} />}
+        </div>
+      </details>
+      : <div className={styles.stepTitle}>{title}</div>}
+    <div className={styles.stepInfo}>
+      {(!proposal || (!commonReference && node.action !== 'new')) && <span>{t('continuity.action.' + node.action)}</span>}
+      {!commonEngine && <span>{engine(node)}</span>}
+      {!commonMode && <span>{t(node.accessMode === 'read-only' ? 'continuity.readOnly' : 'continuity.writable')}</span>}
+      {!sequential && after.length > 0 && <span>{t('continuity.afterSteps', { steps: after.join(', ') })}</span>}
+      {!after.length && index > 0 && <span>{t('continuity.independent')}</span>}
+      {!proposal && locate}
     </div>
-    <strong>{node.title}</strong>
-    {node.goal !== node.title && <p>{node.goal}</p>}
-    {node.source && <div className={styles.meta}>{t('continuity.basedOn')} {node.source.title}</div>}
-    {after.length > 0 && <div className={styles.meta}>{t('continuity.requires')} {after.join(' · ')}</div>}
-    <Version value={result?.version ?? node.target} />
-    <div className={styles.path}>{node.target.path}</div>
-    {node.outputs.length > 0 && !result && <div>{t('continuity.outputs')} {node.outputs.join(', ')}</div>}
-    {node.background && <SharedHistory value={node.background} />}
-    {node.diagnostic && <p className={styles.issue}>{node.diagnostic}</p>}
-    {result && <>
-      <p>{result.summary}</p>
-      {result.checks.map((check, index) => <div key={index} className={styles.meta}>{check}</div>)}
-      {result.limitations.map((item, index) => <div key={index} className={styles.issue}>{item}</div>)}
-      {result.artifacts.map(file => <div key={file.path} className={styles.meta}>
-        <b>{file.path}</b> · {file.bytes} B<div>SHA-256 <code>{file.sha256}</code></div>
-      </div>)}
-    </>}
-    {ui && (node.workId || node.source) && <Button variant="plain" size="small" onClick={() =>
-      node.workId ? ui.focusWork(node.workspaceId, node.workId) : ui.focusWork(node.source!.workspaceId, node.source!.workId)}>
-      {t('continuity.locate')}<ArrowRight size={13} aria-hidden="true" />
-    </Button>}
+    <div className={styles.stepBody}>
+      {!shared && <Environment node={node} project={project} />}
+      {node.outputs.length > 0 && !result && <div>{t('continuity.outputs')} · {node.outputs.join(', ')}</div>}
+      {node.diagnostic && <p className={styles.issue}>{node.diagnostic}</p>}
+      {result && <>
+        <p>{result.summary}</p>
+        {result.checks.map((check, i) => <div key={i} className={styles.meta}>{check}</div>)}
+        {result.limitations.map((item, i) => <div key={i} className={styles.issue}>{item}</div>)}
+        {result.artifacts.map(file => <div key={file.path} className={styles.meta}>
+          <b>{file.path}</b> · {file.bytes} B<div>SHA-256 <code>{file.sha256}</code></div>
+        </div>)}
+      </>}
+    </div>
   </li>
+}
+
+function Review({ group }: { group: WorkGroup }) {
+  const { t } = useTranslation('janus')
+  const review = group.review
+  if (!review) return null
+  const replaced = review.changes.some(change => change.reason === 'identity')
+  return <div className={styles.notice} data-changed={review.required} role={review.required ? 'alert' : 'status'}>
+    {review.required ? <TriangleAlert size={17} /> : <Check size={17} />}
+    <div>
+      <strong>{t(replaced ? 'continuity.change.identity' : !review.required ? 'continuity.refreshed'
+        : review.changes.length === 1 ? 'continuity.change.' + review.changes[0].reason : 'continuity.multipleChanges')}</strong>
+      <p>{t(replaced ? 'continuity.replacedHint' : review.required ? 'continuity.changeHint' : 'continuity.refreshedHint')}</p>
+      {review.changes.map(({ key, before, after, files, reason }) => <details key={key} className={styles.changeDetails}>
+        <summary>{review.changes.length > 1 && before.path + ' · '}{t('continuity.compare')}</summary>
+        <div className={styles.path}>{before.path}</div>
+        {reason !== 'identity' && <>
+          {reason !== 'files' && <div>{before.branch} <code>{before.head.slice(0, 8)}</code> → {after.branch} <code>{after.head.slice(0, 8)}</code></div>}
+          {!!files.length && <>
+            <div>{t('continuity.fileBasis', { head: before.head.slice(0, 8) })}</div>
+            {files.map(file => <div className={styles.path} key={file}>{file}</div>)}
+          </>}
+        </>}
+      </details>)}
+    </div>
+  </div>
 }
 
 function SharedHistory({ value }: { value: WorkMaterial }) {
@@ -128,6 +193,27 @@ export function GroupCard({ group, parent, initialOpen = false }: { group: WorkG
   const [verified, setVerified] = useState<number>()
   const [error, setError] = useState('')
   const [expanded, setExpanded] = useState(initialOpen)
+  const proposal = group.state === 'proposed'
+  const canResume = group.state === 'interrupted'
+  const canCancel = proposal || canResume || group.state === 'running' || group.state === 'blocked'
+  const done = group.steps.filter(step => step.state === 'done').length
+  const needsReview = proposal && group.review?.required
+  const replaced = needsReview && group.review?.changes.some(change => change.reason === 'identity')
+  const alert = needsReview || ['blocked', 'stale', 'interrupted'].includes(group.state)
+  const first = group.steps[0]
+  const shared = proposal && group.steps.every(n => n.workspaceId === first.workspaceId && n.target.path === first.target.path
+    && n.target.branch === first.target.branch && n.target.head === first.target.head && n.target.fingerprint === first.target.fingerprint)
+  const readOnly = group.steps.every(n => n.accessMode === 'read-only')
+  const commonMode = readOnly || group.steps.every(n => n.accessMode !== 'read-only')
+  const commonEngine = proposal && group.steps.every(n => engine(n) === engine(first))
+  const commonReference = proposal && group.steps.every(n => n.action === 'reference')
+  const sequential = proposal && group.steps.length > 1 && group.steps.every((n, i) =>
+    !i || (n.dependencies.length === 1 && n.dependencies[0] === group.steps[i - 1].key))
+  const created = new Date(group.createdAt).toLocaleString(i18n.language)
+  const project = (node: WorkStep) => workspaces.find(p => p.id === node.workspaceId)?.label ?? node.workspaceId
+  const next = needsReview ? 'refresh' : proposal ? 'approve' : 'resume'
+  useEffect(() => { setError('') }, [group.revision])
+  useEffect(() => { if (group.state === 'running') setExpanded(false) }, [group.state])
   const act = async (action: WorkGroupControl['action']) => {
     setBusy(true)
     setError('')
@@ -135,50 +221,70 @@ export function GroupCard({ group, parent, initialOpen = false }: { group: WorkG
     try {
       await window.electron.superAgent!.controlWorkGroup({ action, id: group.id, revision: group.revision })
       if (action === 'verify') setVerified(group.revision)
-      if (action === 'approve' || action === 'resume') setExpanded(false)
-    } catch (e) { setError(String(e)) }
-    finally { setBusy(false) }
+    } catch (e) {
+      console.error('[superagent] Work group control failed', e)
+      setError(t(action === 'verify' ? 'continuity.verifyFailed' : action === 'refresh' ? 'continuity.refreshFailed' : 'continuity.controlFailed'))
+    } finally { setBusy(false) }
   }
-  const proposal = group.state === 'proposed'
-  const canResume = group.state === 'interrupted'
-  const canCancel = proposal || canResume || group.state === 'running' || group.state === 'blocked'
-  const done = group.steps.filter(step => step.state === 'done').length
-  const alert = ['blocked', 'stale', 'interrupted'].includes(group.state)
-  return <article className={styles.group} data-work-group={group.state}>
-    <Button variant="plain" className={styles.summary} aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>
-      <Layers size={15} aria-hidden="true" />
-      <span className={styles.title}>{group.title}</span>
-      <span className={styles.status} data-warning={alert}>{t('continuity.state.' + group.state)}</span>
-      <span className={styles.counter}>{done}/{group.steps.length}</span>
-      <ChevronDown size={14} aria-hidden="true" />
+  return <article className={card.frame + ' ' + styles.group} data-work-group={group.state}>
+    <Button variant="plain" className={card.heading + ' ' + styles.summary} aria-expanded={expanded} title={created} onClick={() => setExpanded(value => !value)}>
+      <span className={card.leading}><ListChecks size={17} aria-hidden="true" /></span>
+      <span className={card.title}>{group.title}</span>
+      <span className={card.state} data-warning={!!alert}>{t(needsReview ? 'continuity.reviewRequired' : 'continuity.state.' + group.state)}</span>
+      {!proposal && <span className={styles.counter}>{done}/{group.steps.length}</span>}
+      <ChevronDown size={15} aria-hidden="true" />
     </Button>
-    {expanded && <div className={styles.body}>
-      <p className={styles.meta}>
-        {new Date(group.createdAt).toLocaleString(i18n.language)}
-        {parent && ' · ' + t('continuity.basedOn') + ' ' + parent}
-      </p>
-      <ol>{group.steps.map(node => <Step key={node.key} node={node}
-        project={workspaces.find(p => p.id === node.workspaceId)?.label ?? node.workspaceId}
-        after={node.dependencies.map(dep => group.steps.find(item => item.key === dep)?.title ?? dep)} />)}</ol>
-      {proposal && <p className={styles.meta}>{t(group.steps.some(n => n.dependencies.length)
-        ? 'continuity.reviewHint' : 'continuity.singleHint')}</p>}
-      {group.state === 'completed' && <>
-        <p className={styles.meta}>{t('continuity.deliveredHint')}</p>
-        <div className={styles.actions}>
-          <Button size="small" disabled={busy} onClick={() => void act('verify')}>{t('continuity.verify')}</Button>
-          {verified === group.revision && <span role="status">{t('continuity.verified')}</span>}
+    {expanded && <>
+      <div className={styles.body}>
+        <div className={styles.overview} data-shared={shared}>
+          {shared && <Environment node={first} project={project(first)} />}
+          {commonEngine && <span>{engine(first)}</span>}
+          {commonReference && <span className={styles.reference}><History size={13} aria-hidden="true" />{t('continuity.action.reference')}</span>}
+          <span>{t(sequential ? 'continuity.inOrder' : group.steps.length === 1 ? 'continuity.singleStep' : 'continuity.planSteps',
+            { count: group.steps.length })}</span>
+          {!proposal && commonMode && <span>{t(readOnly ? 'continuity.readOnly' : 'continuity.writable')}</span>}
+          {!proposal && <span>{created}</span>}
         </div>
-      </>}
-      {group.state === 'running' && <p className={styles.meta}>{t('continuity.cancelHint')}</p>}
-      {canResume && <p className={styles.meta}>{t('continuity.restartHint')}</p>}
-      {error && <p className={styles.issue} role="alert">{error}</p>}
-      {canCancel && <div className={styles.actions}>
-        {(proposal || canResume) && <Button size="small" variant="primary" disabled={busy} onClick={() => void act(proposal ? 'approve' : 'resume')}>
-          {t(proposal ? 'continuity.approve' : 'continuity.resume')}
-        </Button>}
-        <Button size="small" disabled={busy} onClick={() => void act('cancel')}>{t(proposal ? 'continuity.dismiss' : 'continuity.cancel')}</Button>
-      </div>}
-    </div>}
+        {parent && <p className={styles.meta}>{t('continuity.basedOn')} {parent}</p>}
+        <ol className={styles.steps}>{group.steps.map((node, index) => <Step key={node.key} node={node} index={index}
+          project={project(node)} shared={shared} proposal={proposal} commonMode={commonMode}
+          commonEngine={commonEngine} commonReference={commonReference} sequential={sequential}
+          linked={group.steps[index + 1]?.dependencies.includes(node.key) ?? false}
+          after={node.dependencies.map(dep => group.steps.findIndex(item => item.key === dep) + 1)} />)}</ol>
+        {proposal && <Review group={group} />}
+        {group.state === 'completed' && <>
+          <p className={styles.meta}>{t('continuity.deliveredHint')}</p>
+          <div className={styles.actions}>
+            <Button size="small" disabled={busy} onClick={() => void act('verify')}>{t('continuity.verify')}</Button>
+            {verified === group.revision && <span role="status">{t('continuity.verified')}</span>}
+          </div>
+        </>}
+        {group.state === 'running' && <p className={styles.meta}>{t('continuity.cancelHint')}</p>}
+        {canResume && <p className={styles.meta}>{t('continuity.restartHint')}</p>}
+        {error && <p className={styles.issue} role="alert">{error}</p>}
+      </div>
+      {canCancel && <footer className={styles.footer}>
+        {proposal && <details className={styles.terms}>
+          <summary title={t('continuity.terms')}>
+            <span className={card.leading}>{commonMode ? readOnly ? <ShieldCheck size={15} /> : <Pencil size={14} /> : <Info size={14} />}</span>
+            <span>{t(commonMode ? readOnly ? 'continuity.readOnly' : 'continuity.writable' : 'continuity.terms')}</span>
+            <ChevronDown size={13} />
+          </summary>
+          <div className={styles.meta}>{created}</div>
+          <p>{t(group.steps.some(n => n.dependencies.length) ? 'continuity.reviewHint' : 'continuity.singleHint')}</p>
+          {group.steps.some(n => n.accessMode === 'read-only') && <p>{t('continuity.liveFiles')}</p>}
+        </details>}
+        {canRestrictGroup(group) && !replaced && <Button variant="plain" className={styles.restrict} disabled={busy}
+          onClick={() => void act('restrict')}>{t('continuity.restrict')}</Button>}
+        <div className={styles.controls}>
+          <Button size="small" variant="ghost" disabled={busy} onClick={() => void act('cancel')}>{t(proposal ? 'continuity.dismiss' : 'continuity.cancel')}</Button>
+          {(proposal || canResume) && !replaced && <Button size="small" variant="primary" disabled={busy} onClick={() => void act(next)}>
+            {needsReview && <RefreshCw size={14} aria-hidden="true" />}
+            {busy ? t('continuity.checking') : t(next === 'approve' && readOnly ? 'continuity.startAnalysis' : 'continuity.' + next)}
+          </Button>}
+        </div>
+      </footer>}
+    </>}
   </article>
 }
 

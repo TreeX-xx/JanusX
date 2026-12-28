@@ -1,27 +1,24 @@
 .badge {
-  position: relative;
-  display: inline-flex;
-  flex-shrink: 0;
-  align-items: center;
-  gap: 5px;
-  height: 24px;
-  padding: 0 8px;
-  overflow: hidden;
-  border: 1px solid var(--shell-accent-border);
-  border-radius: 5px;
-  background: var(--shell-accent-soft);
-  color: var(--shell-accent);
-  font: inherit;
-  font-size: 11px;
-  line-height: 1;
-  white-space: nowrap;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--shell-text);
   cursor: pointer;
   -webkit-app-region: no-drag;
 }
 
+.badge[data-state="error"] {
+  color: var(--status-danger);
+}
+
 .badge:hover {
-  border-color: var(--shell-accent);
-  color: var(--shell-accent-strong);
+  background: var(--shell-hover);
 }
 
 .badge:focus-visible {
@@ -29,30 +26,13 @@
   outline-offset: 2px;
 }
 
-.percent {
-  min-width: 4ch;
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-
-.track {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  height: 2px;
-  background: var(--shell-accent-soft);
-}
-
-.track > span {
-  display: block;
-  height: 100%;
-  background: var(--shell-accent);
-  transition: width 180ms ease;
+.progress {
+  transition: stroke-dashoffset 180ms ease;
 }
 
 .spinner {
-  animation: updater-spin 1.2s linear infinite;
+  transform-origin: center;
+  animation: updater-spin 1.15s linear infinite;
 }
 
 @keyframes updater-spin {
@@ -61,5 +41,5 @@
 
 @media (prefers-reduced-motion: reduce) {
   .spinner { animation: none; }
-  .track > span { transition: none; }
+  .progress { transition: none; }
 }

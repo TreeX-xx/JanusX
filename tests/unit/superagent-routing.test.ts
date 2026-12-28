@@ -33,8 +33,7 @@ async function setup(capacity = 2) {
     const call = async (name: string, args: unknown) => {
       if (name === 'work_route' && !['stop', 'close', 'stop-all'].includes((args as { action: string }).action)) {
         const value = args as { context?: object; goal?: string }
-        args = { ...value, context: { goal: value.goal ?? 'Apply the current instruction', constraints: [], backgroundInputIds: [],
-          outcome: { target: 'Requested component', acceptance: ['Requested behavior works'], assumptions: [], maxRepairRounds: 1 }, ...value.context } }
+        args = { ...value, context: { goal: value.goal ?? 'Apply the current instruction', constraints: [], backgroundInputIds: [], ...value.context } }
       }
       const tool = ports.localTools!.find(row => row.name === name)!
       const result = await tool.execute({ id: randomUUID(), name, arguments: args } as never, controller.signal)

@@ -3,6 +3,20 @@ id: agent-superagent-worker-dispatch
 role: decision
 state: confirmed
 inputs:
+  - src/main/janus/chat-store.ts
+  - src/main/janus/superagent/worker-access.ts
+  - src/shared/superagent.ts
+  - src/renderer/src/components/janus/topicScheduler.ts
+  - src/renderer/src/components/janus/useJanusChat.ts
+  - src/renderer/src/components/janus/SuperAgentTopics.tsx
+  - src/renderer/src/components/janus/useSuperAgentWorkFeed.ts
+  - src/renderer/src/components/janus/workDetailSnapshot.ts
+  - src/renderer/src/components/janus/workerBoard.ts
+  - src/renderer/src/components/janus/WorkerTile.tsx
+  - tests/unit/janus-chat-store.test.ts
+  - tests/unit/conversation-topics.test.ts
+  - tests/unit/conversation-topics-ui.test.ts
+  - tests/unit/superagent-board.test.ts
   - src/main/janus/superagent/scheduler.ts
   - src/main/janus/superagent/removal.ts
   - tests/unit/superagent-workers.test.ts
@@ -39,6 +53,16 @@ inputs:
 用户明确要求拆分、并行分工、指定多名执行者或调用常驻流程时，保留实际分工和依赖。普通输入在工具选择和临时编排提交时都检查分工请求。用户明确要求新开一个 Worker 处理同一问题时，先查前一工作的目标、约束和原始输入，再单独新建工作。不得继续或重开旧卡。只问“在哪”时用工作列表或详情回答，不改变任务状态。其余情况下，已有未关闭的工作时，额外创建独立工作需要协调者从当前输入标出完全无关的新目标原文。同一创建请求重投沿用原工作。目标是否相关由协调者结合工作记录判断，宿主负责校验输入归属与原文。
 
 一次计划读取一次策略，每种实际选中的后端只预检一次，启动每个执行时仍校验当前设置与可用性。
+
+## 只读分析接续实施
+
+例如先分析模型切换提示突兀，追问调整计划，再确认复用普通会话设计。独立追问结束后，空闲时回到同一项目的原普通话题，按时间读回问答。有其他活跃目标时保留原话题作为候选。派工查重覆盖同一项目、同一根对话内的未关闭工作，包含失败和空闲记录。「那就去调整一致」这样的确认不能单独证明存在新目标。
+
+用户明确要求实施时，协调者通过 work_read 读取原分析，再用 work_route continue 提交原编号、版本、accessMode 为 write、当前实施请求原文 implementationQuote 和确认后的目标与约束。宿主核对输入、工作状态和版本。已结束的单项分析可接续实施，尚有活动、待答问题或投递不明时保留原工作。失败报告对应的空闲实例退出后可释放并发名额。只读权限和旧审批不转移。新的执行保留原分析编号，带入报告摘要，同一内部话题可关联原始输入。重投同一请求返回已有实施编号，后续补充使用该编号。
+
+画布用持久化关联保留一张任务卡，前期分析报告可展开，操作指向当前实施。独立目标和用户明确要求的新 Worker 各自展示。历史数据不按标题推断关联。
+
+Windows 临时仓库和模拟执行器验证成功及失败报告的接续、单名额派工、重投和跨对话拒绝。模拟宿主浏览器回归覆盖模型切换追问、对话顺序、单卡回看失败分析和独立任务同屏。未验证在线模型的实际选路。
 
 ## 在主对话中调整 Worker 设置
 

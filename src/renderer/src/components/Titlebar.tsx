@@ -69,7 +69,7 @@ export function Titlebar({ sidebar, onSessionActionsHostChange }: {
   const terminalName = customName || terminalType
   useEffect(() => {
     const openModels = () => openSettings({ tab: 'llm' })
-    const openWorkers = () => openSettings({ tab: SUPERAGENT_SETTINGS_TAB })
+    const openWorkers = () => openSettings({ tab: SUPERAGENT_SETTINGS_TAB, superAgentSection: 'workers' })
     const openIntegrations = (event: Event) => {
       const id: unknown = (event as CustomEvent).detail
       if (typeof id === 'string' && useWorkspaceStore.getState().workspaces.some(ws => ws.id === id)) {

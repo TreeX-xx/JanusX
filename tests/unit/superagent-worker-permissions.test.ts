@@ -6,6 +6,8 @@ import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { parse } from 'smol-toml'
 import { createWorkerScratch, workerPermissions } from '../../src/main/janus/superagent/worker-permissions'
+import { analysisStart } from '../../src/main/janus/superagent/worker-access'
+import type { ManagedWorkerStart } from '../../src/main/janus/superagent/workers'
 import { workerLaunch } from '../../src/main/janus/superagent/worker-launch'
 import { environmentFixture } from '../helpers/superagent-environment-fixture'
 
@@ -49,6 +51,29 @@ socket.on('error',error=>process.stdout.write(JSON.stringify({denied,cleaned:!fs
     expect(await f.git(['rev-list', '--count', 'HEAD'])).toBe('1')
   } finally { await scratch.dispose(); await other.dispose(); await f.dispose() }
 })
+
+it.skipIf(!binary || process.platform !== 'win32')('reads dirty code but denies writes in the actual analysis sandbox', async () => {
+  const f = await environmentFixture()
+  try {
+    const work = await f.work()
+    await f.service.reuse(f.workspace.workspaceId, { workId: work.id, path: f.repo, branch: 'main' })
+    const lease = await f.service.acquire(f.workspace.workspaceId, work.id)
+    const args = workerPermissions(lease).configOverrides.flatMap(value => ['-c', value])
+    const start = analysisStart({ args } as ManagedWorkerStart)
+    await writeFile(join(f.repo, 'feature.txt'), 'uncommitted')
+    const script = join(f.root, 'check.cjs')
+    await writeFile(script, `const fs = require('node:fs')
+      const original = fs.readFileSync('feature.txt','utf8')
+      let denied = 0
+      for (const file of ['feature.txt', 'new.txt', '.git/analysis-probe']) {
+        try { fs.writeFileSync(file, 'changed') } catch { denied++ }
+      }
+      console.log(JSON.stringify({ original, denied }))`)
+    const { stdout } = await exec(binary!, [...start.args, 'sandbox', '--include-managed-config', '-P', 'janus-analysis',
+      '-C', f.repo, '--', process.execPath, script], { cwd: f.repo, windowsHide: true, timeout: 30000, encoding: 'utf8' })
+    expect(JSON.parse(stdout)).toEqual({ original: 'uncommitted', denied: 3 })
+  } finally { await f.dispose() }
+}, 40000)
 
 describe('SuperAgent native worker permissions', () => {
   it('provides an explicit per-thread profile without ambient temp or global write grants', async () => {

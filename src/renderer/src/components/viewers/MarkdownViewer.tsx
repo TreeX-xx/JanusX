@@ -1,12 +1,13 @@
 import { readFileViewState, saveFileViewState } from '@/lib/file-view-state'
 import { ScrollArea } from '@janusx/ui'
-import { useLayoutEffect, useState, useCallback, useRef, useEffect, useMemo } from 'react'
+import { useLayoutEffect, useState, useCallback, useRef, useMemo } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { Button } from '@janusx/ui'
 import { ViewerToolbar } from './ViewerToolbar'
 import { Link2 } from 'lucide-react'
 import { ThemedTooltip } from '../ui/ThemedTooltip'
+import { ViewerDivider } from './ViewerDivider'
 import { PreviewModeToggle, type PreviewMode } from './PreviewModeToggle'
 import { FILE_MARKDOWN_COMPONENTS } from './markdown-components'
 import { MarkdownAssetContext } from './local-asset'
@@ -47,34 +48,7 @@ export function MarkdownViewer({ requestedMode, content, originalContent, onChan
     () => ({ workspacePath, documentDir }),
     [workspacePath, documentDir],
   )
-  const isDragging = useRef(false)
   const containerRef = useRef<HTMLDivElement>(null)
-  const handleDividerMouseDown = useCallback((e: React.MouseEvent) => {
-    e.preventDefault()
-    isDragging.current = true
-  }, [])
-
-  useEffect(() => {
-    const handleMouseMove = (e: MouseEvent) => {
-      if (!isDragging.current || !containerRef.current) return
-      const rect = containerRef.current.getBoundingClientRect()
-      const x = e.clientX - rect.left
-      const pct = (x / rect.width) * 100
-      setSplitRatio(Math.max(20, Math.min(80, pct)))
-    }
-
-    const handleMouseUp = () => {
-      isDragging.current = false
-    }
-
-    document.addEventListener('mousemove', handleMouseMove)
-    document.addEventListener('mouseup', handleMouseUp)
-    return () => {
-      document.removeEventListener('mousemove', handleMouseMove)
-      document.removeEventListener('mouseup', handleMouseUp)
-    }
-  }, [])
-
   const showEditor = previewMode !== 'preview'
   const showPreview = previewMode !== 'editor'
   const isSplit = previewMode === 'split'
@@ -105,7 +79,7 @@ export function MarkdownViewer({ requestedMode, content, originalContent, onChan
           <CodeEditor content={content} language="markdown" originalContent={originalContent} modelPath={modelPath}
             onChange={onChange} onEditorMount={handleEditorMount} />
         </div>}
-        {isSplit && <div className="viewer-divider shrink-0 h-full" style={{ width: 3, cursor: 'col-resize', background: 'var(--shell-border-soft)' }} onMouseDown={handleDividerMouseDown} />}
+        {isSplit && <ViewerDivider ratio={splitRatio} onResize={setSplitRatio} />}
         {showPreview && <ScrollArea
           aria-label={t('editor:previewMode.preview')}
           ref={viewport}

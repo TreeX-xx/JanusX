@@ -19,6 +19,7 @@ import { ScrollArea, Select, SettingsLoading, Button as SettingsButton } from '@
 
 const TerminalManagerPanel = lazy(() => import('./TerminalManagerPanel').then(m => ({ default: m.TerminalManagerPanel })))
 const LlmConfigModal = lazy(() => import('./LlmConfigModal').then(m => ({ default: m.LlmConfigModal })))
+const SuperAgentEngineSettings = lazy(() => import('./SuperAgentEngineSettings').then(m => ({ default: m.SuperAgentEngineSettings })))
 const ModelCatalogPanel = lazy(() => import('./ModelCatalogPanel').then(m => ({ default: m.ModelCatalogPanel })))
 const UsageStatsPanel = lazy(() => import('./UsageStatsPanel').then(m => ({ default: m.UsageStatsPanel })))
 const PluginSettingsPanel = lazy(() => import('./plugins/PluginSettingsPanel').then(m => ({ default: m.PluginSettingsPanel })))
@@ -73,8 +74,7 @@ export function AppSettingsModal({ isOpen, navigationRequest, onClose, initialTa
   // 「终端管理」文案走 terminal 命名空间：settings.json 有历史编码损坏，不再追加 key。
   const { t: tTerminal } = useI18n('terminal')
   const [selectedTab, setActiveTab] = useState<SettingsTab>(initialTab)
-  const [openMainEngine, setOpenMainEngine] = useState(false)
-  useEffect(() => { if (!isOpen || selectedTab !== 'llm') setOpenMainEngine(false) }, [isOpen, selectedTab])
+  const [superAgentSection, setSuperAgentSection] = useState(navigationRequest?.superAgentSection ?? 'engine')
   // 创新开关门控团队页：关闭时 tab 隐藏；正停在 team 页则退回 general，避免悬空态。
   const teamCollabEnabled = useExperimentalStore((s) => s.teamCollab)
   const pluginSnapshot = usePluginSnapshot()
@@ -90,6 +90,9 @@ export function AppSettingsModal({ isOpen, navigationRequest, onClose, initialTa
   // installation owns plugin settings navigation; see weave:blueprint-install
   const activeTab = selectedTab === 'personal' ? (pluginPages.find(page => page.id === 'extension:official.personal-profile/settings')?.id ?? 'plugins') : tabOrder.includes(selectedTab) ? selectedTab : selectedTab.startsWith('extension:') ? 'plugins' : 'general'
   const pluginPage = pluginPages.find(page => page.id === activeTab)
+  const superAgentSettings = activeTab === SUPERAGENT_SETTINGS_TAB && pluginPage?.enabled
+  const showEngine = superAgentSettings && superAgentSection === 'engine'
+  const activePluginView = pluginPage?.enabled && !showEngine ? pluginPage : undefined
 
   useEffect(() => {
     if (isOpen && window.electron?.plugins) void ensurePluginSnapshot().catch(() => {})
@@ -109,15 +112,27 @@ export function AppSettingsModal({ isOpen, navigationRequest, onClose, initialTa
   }, [selectedTab, pluginPages])
 
   useEffect(() => {
-    if (isOpen) setActiveTab(initialTab)
+    if (isOpen) {
+      setActiveTab(initialTab)
+      setSuperAgentSection(navigationRequest?.superAgentSection ?? 'engine')
+    }
   }, [isOpen, initialTab, navigationRequest, pluginConfiguration, pluginAuthorization])
+
+  useEffect(() => {
+    if (selectedTab !== SUPERAGENT_SETTINGS_TAB) setSuperAgentSection('engine')
+  }, [selectedTab])
 
   useEffect(() => {
     const open = (event: Event) => {
       const id: unknown = (event as CustomEvent).detail
       if (isOpen && pluginPages.some(page => page.id === id && page.enabled)) setActiveTab(id as ExtensionViewId)
     }
-    const openWorkerSettings = () => { if (isOpen) setActiveTab(SUPERAGENT_SETTINGS_TAB) }
+    const openWorkerSettings = () => {
+      if (isOpen) {
+        setSuperAgentSection('workers')
+        setActiveTab(SUPERAGENT_SETTINGS_TAB)
+      }
+    }
     window.addEventListener(PLUGIN_SETTINGS_EVENT, open)
     window.addEventListener(SUPERAGENT_SETTINGS_EVENT, openWorkerSettings)
     return () => {
@@ -211,15 +226,19 @@ export function AppSettingsModal({ isOpen, navigationRequest, onClose, initialTa
       <section className={styles.content}>
         {activeTab !== 'plugins' && <header className={styles.header}>
           <h2 className={styles.title}>{title}</h2>
-          {activeTab === SUPERAGENT_SETTINGS_TAB && pluginPage?.enabled && (
-            <SettingsButton type="button" variant="ghost" onClick={() => { setOpenMainEngine(true); setActiveTab('llm') }}>
-              <SlidersHorizontal size={14} />{tLlm('llm:configuration.mainEngine')}
-            </SettingsButton>
+          {superAgentSettings && (
+            <div role="group" aria-label={title} className={styles.superAgentSections}>
+              {(['engine', 'workers'] as const).map(section =>
+                <SettingsButton key={section} type="button" variant="tab" aria-pressed={superAgentSection === section}
+                  onClick={() => setSuperAgentSection(section)}>
+                  {section === 'engine' ? tLlm('llm:configuration.coordinator') : tLlm('llm:configuration.workers')}
+                </SettingsButton>)}
+            </div>
           )}
         </header>}
 
-        <ScrollArea as="main" axis={pluginPage?.enabled ? 'layout' : 'both'} data-jx-surface="settings" data-jx-settings-scroll={pluginPage?.enabled ? undefined : ''}
-          className={`${styles.body} ${activeTab === 'plugins' ? styles.pluginManagerBody : ''} ${pluginPage?.enabled ? styles.pluginBody : ''}`}>
+        <ScrollArea as="main" axis={activePluginView ? 'layout' : 'both'} data-jx-surface="settings" data-jx-settings-scroll={activePluginView ? undefined : ''}
+          className={`${styles.body} ${activeTab === 'plugins' ? styles.pluginManagerBody : ''} ${activePluginView ? styles.pluginBody : ''}`}>
           <Suspense fallback={<SettingsLoading label={tCommon('common:status.loading')} />}>
             {pluginPage && !pluginPage.enabled && <PluginSettingsView page={pluginPage} active onManage={() => setActiveTab('plugins')} />}
             {activeTab === 'general' && <GeneralSettingsPanel />}
@@ -234,12 +253,13 @@ export function AppSettingsModal({ isOpen, navigationRequest, onClose, initialTa
             {activeTab === 'notifications' && <NotificationSettingsPanel openRemotePlugin={() =>
               setActiveTab(pluginPages.find(page => page.id === 'extension:official.feishu/settings')?.id ?? 'plugins')} />}
             {activeTab === 'agent' && <AgentSettingsPanel />}
-            {activeTab === 'llm' && <LlmConfigModal embedded initialSuperAgent={openMainEngine} />}
+            {activeTab === 'llm' && <LlmConfigModal embedded />}
+            {showEngine && <SuperAgentEngineSettings />}
             {activeTab === 'usage' && <UsageStatsPanel embedded />}
             {activeTab === 'models' && <ModelCatalogPanel />}
             {activeTab === 'team' && <TeamSettingsPanel />}
           </Suspense>
-          <RetainedPluginSettings pages={pluginPages} current={pluginPage?.enabled ? pluginPage : undefined} />
+          <RetainedPluginSettings pages={pluginPages} current={activePluginView} />
         </ScrollArea>
       </section>
     </section>

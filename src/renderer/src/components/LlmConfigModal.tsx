@@ -13,14 +13,12 @@ interface LlmConfigModalProps {
   isOpen?: boolean
   onClose?: () => void
   embedded?: boolean
-  initialSuperAgent?: boolean
 }
 
-export function LlmConfigModal({ isOpen = false, onClose, embedded = false, initialSuperAgent = false }: LlmConfigModalProps) {
+export function LlmConfigModal({ isOpen = false, onClose, embedded = false }: LlmConfigModalProps) {
   const { t } = useI18n('llm')
   const modalRootRef = useRef<HTMLDivElement | null>(null)
   const [runtimeStatus, setRuntimeStatus] = useState<LlmRuntimeStatus | null>(null)
-  const [superAgent, setSuperAgent] = useState(initialSuperAgent)
   const [runtimeChecking, setRuntimeChecking] = useState(false)
 
   const refreshRuntimeStatus = useCallback(async () => {
@@ -35,10 +33,10 @@ export function LlmConfigModal({ isOpen = false, onClose, embedded = false, init
   }, [])
 
   useEffect(() => {
-    if (!superAgent && (isOpen || embedded)) {
+    if (isOpen || embedded) {
       void refreshRuntimeStatus()
     }
-  }, [isOpen, embedded, refreshRuntimeStatus, superAgent])
+  }, [isOpen, embedded, refreshRuntimeStatus])
 
   // Janus 终端配置变化后重检内部默认模型的可用性
   useEffect(() => {
@@ -66,7 +64,7 @@ export function LlmConfigModal({ isOpen = false, onClose, embedded = false, init
       )}
 
       <ScrollArea className={styles.configBody}>
-        {!superAgent && runtimeStatus && (
+        {runtimeStatus && (
           <div className={styles.runtimeStatus} data-state={runtimeStatus.connection.state}>
             <span className={styles.runtimeIndicator} />
             <div>
@@ -98,7 +96,7 @@ export function LlmConfigModal({ isOpen = false, onClose, embedded = false, init
           </div>
         )}
 
-        <CliSyncSection superAgent={superAgent} onSuperAgentChange={setSuperAgent} />
+        <CliSyncSection />
       </ScrollArea>
     </div>
   )

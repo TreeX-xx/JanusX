@@ -16,7 +16,7 @@ const core = new Set([
 ])
 
 export const automationIntent = /自动化|提醒|通知|定时|日程|每天|每周|每个工作日|\b(?:automations?|remind(?:er|ers)?|schedule[ds]?|daily|weekly|every (?:day|week|hour|minute)|notify)\b/i
-const workerSettingsIntent = /并发|并行上限|名额|模型|推理|强度|思考力度|同时.{0,8}(?:几个|多少|上限|个任务|个\s*worker)|\b(?:capacity|concurren\w*|parallelism|models?|effort|reasoning|xhigh|ultra|worker settings)\b/i
+const workerSettingsIntent = /并发|并行上限|名额|模型|推理|强度|思考力度|同时.{0,8}(?:几个|多少|上限|个任务|个\s*worker)|\b(?:capacity|concurren\w*|parallelism|models?|effort|reasoning|xhigh|max|ultra|persistent|worker settings)\b/i
 
 const projectWorkflowIntent = /常驻流程|流程库|保存.{0,50}(?:流程|分工)|存为|以后都|按.{1,40}(?:做|实现|完成)|(?:项目|复用|命名)流程|\b(?:saved|named|project|reusable) workflows?\b/i
 

@@ -1,3 +1,4 @@
+import { dividerHighlight } from '@/lib/divider-highlight'
 import { useReducedMotion } from '@/lib/motion-preference'
 import { ScrollArea } from '@janusx/ui'
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
@@ -27,7 +28,7 @@ export function SuperAgentParallel({ id, active, busy, attention, continued, bra
   const intentionalMerge=useRef(false)
   const inspected=useRef(false)
   const current=useRef({attention,history,branches});current.current={attention,history,branches}
-  const drag=useRef<{axis:'x'|'y';pointerId:number}|null>(null)
+  const [resizing,setResizing]=useState<'x'|'y'|null>(null)
   const view:ParallelView=phase==='merged'?'conversation':history?'history':'panes'
   const narrow=width>0 && (width<620 || branches.length>4),rows=branches.length>2?2:1
   const moving=['preparing','splitting','gathering','merging'].includes(phase)
@@ -87,13 +88,21 @@ export function SuperAgentParallel({ id, active, busy, attention, continued, bra
   },[active,locating])
   const merge=()=>{intentionalMerge.current=true;protect();setHistory(false);setPhase('merging')}
   const resize=(axis:'x'|'y',value:number)=>setRatios(previous=>({...previous,[axis]:Math.max(.35,Math.min(.65,value))}))
-  const separator=(axis:'x'|'y')=><div className={axis==='x'?styles.columnDivider:styles.rowDivider} role="separator"
+  const separator=(axis:'x'|'y')=><div className={axis==='x'?styles.columnDivider:styles.rowDivider} role="separator" {...dividerHighlight} data-resize-axis={axis} data-resizing={resizing===axis}
     aria-label={t(axis==='x'?'topics.resizeColumns':'topics.resizeRows')} aria-orientation={axis==='x'?'vertical':'horizontal'}
     aria-valuemin={35} aria-valuemax={65} aria-valuenow={Math.round(ratios[axis]*100)} tabIndex={0}
-    onPointerDown={event=>{if(event.button!==0)return;event.preventDefault();protect();drag.current={axis,pointerId:event.pointerId};event.currentTarget.focus();event.currentTarget.setPointerCapture(event.pointerId)}}
-    onPointerMove={event=>{if(!drag.current||!event.currentTarget.hasPointerCapture(event.pointerId))return;const rect=root.current!.querySelector('[data-parallel-grid]')!.getBoundingClientRect();resize(axis,axis==='x'?(event.clientX-rect.left)/rect.width:(event.clientY-rect.top)/rect.height)}}
-    onPointerUp={event=>{if(event.currentTarget.hasPointerCapture(event.pointerId))event.currentTarget.releasePointerCapture(event.pointerId);drag.current=null}}
-    onLostPointerCapture={()=>{drag.current=null}} onPointerCancel={()=>{drag.current=null}}
+    onPointerDown={event=>{
+      if(event.button!==0||!event.isPrimary)return
+      protect()
+      event.currentTarget.setPointerCapture(event.pointerId)
+      setResizing(axis)
+    }}
+    onPointerMove={event=>{
+      if(!event.currentTarget.hasPointerCapture(event.pointerId))return
+      const rect=event.currentTarget.parentElement!.getBoundingClientRect()
+      resize(axis,axis==='x'?(event.clientX-rect.left)/rect.width:(event.clientY-rect.top)/rect.height)
+    }}
+    onLostPointerCapture={()=>setResizing(null)}
     onDoubleClick={()=>resize(axis,.5)} onKeyDown={event=>{const keys=axis==='x'?['ArrowLeft','ArrowRight']:['ArrowUp','ArrowDown'];if(![...keys,'Home'].includes(event.key))return;event.preventDefault();event.stopPropagation();protect();resize(axis,event.key==='Home'?.5:ratios[axis]+(event.key===keys[1]?.05:-.05))}} />
   return <div ref={root} className={styles.stage} data-parallel-section="" data-parallel-stage={id} data-phase={phase} data-view={view}
     data-settled={!busy} data-narrow={narrow} data-rows={rows} aria-label={t('topics.parallelRunning')}

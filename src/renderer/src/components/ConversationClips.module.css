@@ -20,12 +20,12 @@
   gap: 4px; width: auto; height: 26px; padding: 0 5px; white-space: nowrap;
 }
 .shelf button:hover, .tabs button:hover { background: var(--shell-hover); color: var(--shell-text); }
-.shelf .divider {
+.shelf .divider[data-resize-axis] {
+  --divider-idle: 0;
   position: absolute; left: -4px; inset-block: 0; padding: 0; width: 8px; height: auto;
-  z-index: 1; cursor: col-resize; touch-action: none;
+  z-index: 1; cursor: col-resize;
 }
 .shelf .divider:hover, .shelf .divider:active { background: transparent; }
-.divider:is(:hover, :active)::after { content: ''; height: 100%; width: 2px; background: var(--shell-muted); }
 .header, .entry > header, .header strong, .tabs { display: flex; align-items: center; gap: 4px; }
 .header {
   flex: none; padding: 9px 10px 9px 16px; min-height: 46px; border-bottom: 1px solid var(--shell-border);

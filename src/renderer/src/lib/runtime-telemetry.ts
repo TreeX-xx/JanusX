@@ -75,6 +75,10 @@ export function getEstimatedContextWindow(preset: TerminalPreset, model?: string
   const normalized = model?.toLowerCase() ?? ''
 
   if (/\[1m\]|\b1m\b/.test(normalized)) return 1_000_000
+  // A family name inside a custom Claude Code route cannot establish its capacity.
+  if (preset === 'claude') {
+    return /^(?:anthropic\/)?(?:claude-|opus\b|sonnet\b|haiku\b)/.test(normalized) ? 200_000 : undefined
+  }
   if (normalized.includes('gemini')) return 1_000_000
   if (normalized.includes('claude') || normalized.includes('sonnet') || normalized.includes('opus') || normalized.includes('haiku')) {
     return 200_000
@@ -85,8 +89,6 @@ export function getEstimatedContextWindow(preset: TerminalPreset, model?: string
   if (normalized.includes('qwen') || normalized.includes('deepseek') || normalized.includes('kimi') || normalized.includes('llama')) return 128_000
 
   switch (preset) {
-    case 'claude':
-      return 200_000
     case 'codex':
       return 200_000
     case 'opencode':
@@ -185,13 +187,13 @@ export function mergeRuntimeTelemetrySnapshot(
   const sessionChanged = Boolean(
     isTerminalBound(telemetry.sessionBinding) &&
     telemetry.sessionId &&
-    current.telemetrySessionId &&
+    (current.telemetrySessionId || current.preset === 'claude') &&
     telemetry.sessionId !== current.telemetrySessionId
   )
   // A new model invalidates a previous model's runtime capacity. Some CLIs
   // emit turn_context before task_started, so use the registry in that gap.
   const modelChanged = Boolean(
-    telemetry.modelChangedAt !== undefined &&
+    (telemetry.modelChangedAt !== undefined || (current.preset === 'claude' && telemetry.source === 'history')) &&
     telemetry.detectedModel &&
     telemetry.detectedModel !== current.detectedModel,
   )
@@ -239,7 +241,7 @@ export function mergeRuntimeTelemetrySnapshot(
       if (telemetry[field] === undefined && current[field] !== undefined) patch[field] = undefined
     }
   }
-  if (modelChanged && telemetry.contextWindowTokens === undefined && current.contextWindowTokens !== undefined) {
+  if (modelChanged && !lowerConfidence && telemetry.contextWindowTokens === undefined && current.contextWindowTokens !== undefined) {
     patch.contextWindowTokens = undefined
   }
 

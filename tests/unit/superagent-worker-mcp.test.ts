@@ -25,7 +25,11 @@ describe('Worker bridge capabilities and optional diagnostics', () => {
       expect(old.isError).toBe(true); expect(received).toHaveLength(0)
       const report = { reportId: randomUUID(), kind: 'ready', summary: 'Analysis delivered.', report: { completed: ['Read-only analysis'], artifacts: [], checks: [{ method: 'Execution', status: 'not_applicable', result: 'Analysis only', evidence: [] }], limitations: [], questions: [], details: '' } }
       expect((await client.callTool({ name: 'report_work', arguments: report })).isError).not.toBe(true)
-      expect(received).toEqual([report])
+      const schema = tools.tools.find(tool => tool.name === 'report_work')!.inputSchema
+      expect(JSON.stringify(schema.properties?.kind)).toContain('Optional failed or unrun checks')
+      const noChecks = { ...report, reportId: randomUUID(), report: { ...report.report, checks: [] } }
+      expect((await client.callTool({ name: 'report_work', arguments: noChecks })).isError).not.toBe(true)
+      expect(received).toEqual([report, noChecks])
     } finally { await client.close(); await broker.close() }
   })
   it('isolates multiple capabilities and rejects browser-origin, foreign and revoked callers', async () => {

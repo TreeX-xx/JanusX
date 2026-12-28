@@ -8,6 +8,21 @@ import {
 } from '../../src/renderer/src/lib/runtime-telemetry'
 
 describe('runtime telemetry model context lookup', () => {
+  it('drops the Claude bootstrap capacity and preserves known usage for an unknown proxy window', () => {
+    const model = 'zicus-llm/deepseek-flash'
+    const update = mergeRuntimeTelemetrySnapshot({
+      preset: 'claude', detectedModel: 'any/gemini-4-neon-cc-format', contextWindowTokens: 200_000, telemetryConfidence: 'declared',
+    }, {
+      source: 'history', sessionId: 'actual', sessionBinding: 'exact', detectedModel: model, contextTokens: 185_430,
+    })
+    expect(update).toMatchObject({ detectedModel: model, contextTokens: 185_430, contextWindowTokens: undefined })
+    expect(resolveContextWindows('claude', model)).toMatchObject({ effectiveWindow: undefined, effectiveSource: 'unknown' })
+    expect(resolveContextWindows('claude', model, 256_000)).toMatchObject({ effectiveWindow: 256_000, effectiveSource: 'runtime' })
+    expect(mergeRuntimeTelemetrySnapshot({
+      preset: 'claude', detectedModel: 'opus', telemetrySessionBinding: 'exact', telemetrySessionId: 'actual', contextWindowTokens: 200_000,
+    }, { source: 'history', sessionId: 'actual', sessionBinding: 'exact', detectedModel: model })).toHaveProperty('contextWindowTokens', undefined)
+  })
+
   it('ignores an older observation and clears cumulative usage on configuration', () => {
     const current = { preset: 'codex' as const, cacheReadTokens: 800, telemetryConfidence: 'authoritative' as const, telemetryUpdatedAt: 1_000 }
     expect(mergeRuntimeTelemetrySnapshot(current, { source: 'history', confidence: 'authoritative', cacheReadTokens: 900, observedAt: 500 })).toEqual({})

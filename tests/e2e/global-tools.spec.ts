@@ -347,26 +347,27 @@ test('Markdown keeps editing and preview usable in a narrow dark pane', async ({
 })
 
 for (const theme of ['dark', 'planche', 'white']) {
-  test(`tool divider uses the neutral split color in ${theme}`, async ({ page }) => {
+  test(`tool divider shows hover, drag and keyboard feedback in ${theme}`, async ({ page }) => {
     await page.goto(`/global-tools.html?theme=${theme}`)
     const divider = page.getByRole('separator', { name: 'Resize project and tools' })
-    const neutral = await divider.evaluate(el => {
-      const sample = document.createElement('span')
-      sample.style.color = 'var(--shell-muted)'
-      el.append(sample)
-      const color = getComputedStyle(sample).color
-      sample.remove()
-      return color
-    })
-    await divider.hover()
-    await expect(divider).toHaveCSS('background-color', neutral, { pseudo: 'after' })
+    const line = { pseudo: 'after' } as const
+    const glow = { pseudo: 'before' } as const
+    await expect(divider).toHaveCSS('opacity', '0.18', line)
+    await expect(divider).toHaveCSS('opacity', '0', glow)
+    await divider.hover({ position: { x: 4, y: 80 } })
+    await expect(divider).toHaveCSS('opacity', '0.52', glow)
+    await expect(divider).toHaveCSS('background-image', /radial-gradient.*80px/, glow)
     await page.mouse.down()
-    await page.mouse.move(10, 10)
-    await expect(divider).toHaveCSS('background-color', neutral, { pseudo: 'after' })
+    await page.mouse.move(10, 200)
+    await expect(divider).toHaveCSS('opacity', '0.84', glow)
+    await expect(divider).toHaveCSS('width', '1px', line)
+    await expect(divider).toHaveCSS('opacity', '0.18', line)
     await page.mouse.up()
+    await expect(divider).toHaveCSS('opacity', '0', glow)
     await divider.press('ArrowRight')
     await expect(divider).toBeFocused()
-    await expect(divider).toHaveCSS('background-color', neutral, { pseudo: 'after' })
+    await expect(divider).toHaveCSS('opacity', '0.68', glow)
+    await expect(divider).toHaveCSS('opacity', '0.18', line)
   })
 }
 

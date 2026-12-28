@@ -108,6 +108,7 @@ export interface WorkOutcome {
   checks: string[]
 }
 export interface WorkStep {
+  accessMode?: 'read-only' | 'write'
   key: string
   workspaceId: string
   title: string
@@ -127,6 +128,16 @@ export interface WorkStep {
   result?: WorkOutcome
 }
 export interface WorkGroup {
+  review?: {
+    required: boolean
+    changes: {
+      key: string
+      reason: 'files' | 'head' | 'branch' | 'identity'
+      before: WorkVersion
+      after: WorkVersion
+      files: string[]
+    }[]
+  }
   id: string
   conversationId: string
   title: string
@@ -137,7 +148,13 @@ export interface WorkGroup {
   state: 'proposed' | 'running' | 'interrupted' | 'blocked' | 'completed' | 'cancelled' | 'stale'
   steps: WorkStep[]
 }
-export type WorkGroupControl = { id: string; revision: number; action: 'approve' | 'resume' | 'cancel' | 'verify' }
+export type WorkGroupControl = { id: string; revision: number; action: 'approve' | 'refresh' | 'restrict' | 'resume' | 'cancel' | 'verify' }
+
+export function canRestrictGroup(group: WorkGroup) {
+  return group.state === 'proposed' && group.steps.some(n => n.accessMode !== 'read-only') &&
+    group.steps.every(n => (n.action === 'new' || n.action === 'reference') &&
+      !n.outputs.length && n.state === 'waiting' && !n.workId)
+}
 
 const groupStates: Record<NonNullable<WorkQuery['status']>, WorkGroup['state'][]> = {
   active: ['running'], attention: ['proposed', 'blocked', 'interrupted', 'stale'], ready: ['completed'],

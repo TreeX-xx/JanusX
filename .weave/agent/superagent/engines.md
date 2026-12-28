@@ -4,9 +4,11 @@ role: requirement
 state: confirmed
 progress:
   stage: done
-  summary: "SuperAgent 主引擎设置、会话覆盖和跟随、订阅用量、隔离连接与流式工具已落地。真实 CLI 和 Electron 重载检索通过，已记录性能和实验协议限制。"
+  summary: "SuperAgent 设置页集中管理主引擎与 Worker，主智能体和当前会话可按 Codex 型号选择推理强度，输入框对齐渠道、型号和强度，保留会话覆盖、订阅用量、隔离连接与流式工具。"
 inputs:
   - src/shared/superagent-engine.ts
+  - src/shared/conversation-topics.ts
+  - src/renderer/src/design/resolve-preview.ts
   - src/main/janus/superagent/codex-engine.ts
   - src/main/llm/chat-orchestrator.ts
   - src/main/ipc/janus-chat-handlers.ts
@@ -30,6 +32,9 @@ inputs:
   - src/renderer/src/components/CliSyncSection.tsx
   - src/renderer/src/components/SuperAgentEngineSettings.tsx
   - src/renderer/src/components/AppSettingsModal.tsx
+  - src/renderer/src/components/AppSettingsModal.module.css
+  - src/renderer/src/components/Titlebar.tsx
+  - src/renderer/src/stores/workbench-navigation.ts
   - src/renderer/src/components/LlmConfigModal.tsx
   - tests/unit/llm/terminal-providers.test.ts
   - tests/e2e/llm-configuration.spec.ts
@@ -54,16 +59,36 @@ inputs:
 checks:
   settings:
     proof:
-      basis: 833ca8847164bbbb37c62369ac963431c0fff8064a7d82bf9d30a21333cac976
-      method: "llm-configuration 浏览器 21 项通过，含主设置和插件入口、登录、用量、窄屏和错误提示。terminal-providers 重载三种绑定，superagent-settings-ipc 验证主框架和重新校验。真实桌面已应用、重启并恢复跟随。"
+      basis: 8cc6a8724e94ef04905a4e1bb02d199d3345437e243e3786f81424cd77688ebb
+      method: "Playwright llm-configuration 全部 24 项通过，覆盖主智能体与 Worker 切换、渠道占用、配置读取重试、登录失败、订阅用量和推理强度。terminal-providers、superagent-settings-ipc 通过绑定重载和保存前复核。conversation-topics-ui 选跑验证会话单独指定模型、强度和恢复跟随。模拟登录，未重跑真实订阅。"
       result: pass
-    expect: "在应用与插件设置中可找到主引擎。跟随 Janus、独立 API 和 Codex 均可保存并在重启后保留。会话可覆盖和恢复跟随；登录异常不改写现有选择。"
+    expect: "在 SuperAgent 设置内直接配置主引擎并切换到 Worker 管理。LLM 引擎的 Agent 列表移除 SuperAgent，渠道管理保留占用提示和删除保护。跟随 Janus、独立 API 和 Codex 均可保存并在重启后保留。会话可覆盖和恢复跟随；登录异常不改写现有选择。"
   latency:
     proof:
       basis: bd2539a4724a0d2e23e5c4f6488d0130e6505491242b00b98be6b612a9c1077e
       method: "真实 Electron 临时档案追问收到首个事件约 196 毫秒、首段文本约 6.55 秒。本地 CLI 模拟模型 12 次独立请求仅用 2 个进程。验证取消、目录缓存、12000 条消息复查和连续 1000 个增量顺序。"
       result: pass
     expect: "用可重复的合成输入测量目录探测、首次流式输出和工具往返，验证取消清理、隔离和跨多次检索的响应。记录实测范围及未覆盖项。"
+  reasoning-effort:
+    proof:
+      basis: 153695fbc4cb9416037ad84462eea03f95e1c04163ea437d8e84b20f7864e557
+      method: "Playwright 设置页验证按型号过滤、保存和恢复跟随 CLI。会话与 Worker 界面选跑 8 项通过，覆盖持久档、窄屏、键盘、换型、草稿与话题上下文。Codex CLI 0.180.0 连接本机模拟服务，5 项通过。线程确认 high、max、ultra、persistent，后两种模式的底层请求分别为 xhigh 和 disabled。未调用真实订阅。"
+      result: pass
+    expect: "主智能体设置和对话输入框按 Codex 型号显示可用强度，支持跟随 CLI、保存和会话覆盖。换型号不沿用不兼容的档位。仅显式强度随请求发送，单改强度不重置上下文。输入框的渠道、型号和强度对齐，窄屏保持可操作。"
+  model-display:
+    proof:
+      basis: 68f227366357d33ab0269bce6de0ca71241feb5ab88738529d1c83f2da1887ae
+      method: "conversation-topics-ui 选跑 5 项通过，覆盖 CLI 默认、固定同名型号、登录失败和延迟回包、会话覆盖及恢复。检查 920 和 390 像素截图，浅色输入框背景为 #f3f4f6，控件中心线误差不超过 1 像素。使用模拟目录。本轮未重打安装包。此前从 0.9.14 本地覆盖安装包提取应用，用上次构建创建独立测试档案，保留原签名的 SuperAgent 0.1.5 和 Design 0.1.1。新应用加载两插件和会话后，输入框的 CLI 默认型号与强度同 Codex 目录一致。重复两次，未发送模型消息或改动实际安装。"
+      result: pass
+    expect: "SuperAgent 对话中，CLI 默认选项和当前选择显示可解析的模型名称及默认标记，推理强度可见。区别于固定同名型号。切换或查询失败时不显示过时的默认值，显示不改变发送选择。"
+    inputs:
+      - src/renderer/src/components/janus/SuperAgentWorkspace.tsx
+      - src/renderer/src/components/janus/SuperAgentWorkspace.module.css
+      - src/renderer/src/components/janus/JanusChat.tsx
+      - src/renderer/src/components/janus/useJanusChat.ts
+      - src/shared/superagent-engine.ts
+      - src/main/janus/superagent/codex-connection.ts
+      - tests/unit/conversation-topics-ui.test.ts
   selection:
     proof:
       basis: 65418273718e5fffb00549634db86594148524b97060665d58ab343ecb6fd809
@@ -124,7 +149,7 @@ Janus 保存逻辑会话、工作区和话题、原始输入、版本、任务�
 ### 认证、数据与费用
 
 - 由本机已登录的 Codex CLI 运行 app-server。只对受管子进程选择 openai 和 chatgpt 登录方式，指定官方模型地址，移除继承的 API Key 和模型基址环境变量。检查 config/read、account/read、线程的供应方、隔离能力及显式指定的模型。目录、登录、配额或初始化失败均不自动回退到其他供应方。应用没有转发服务器，不持有订阅令牌。这条路线不会改写全局配置或其他终端的 Magpie 路由。未对操作系统网络代理作独立审计。
-- 选中后，当前授权消息、项目上下文及所需工具结果会送交 Codex。话题与项目分类、摘要、求助和验收都可能额外消耗 Codex 用量。Worker 自身仍按其独立后端运行。无 API 默认配置也可以显式选择。模型目录在选择后才加载。沿用 Codex CLI 的推理强度，设置页可主动查阅官方用量窗口，不能据此推断每次费用。
+- 选中后，当前授权消息、项目上下文及所需工具结果会送交 Codex。话题与项目分类、摘要、求助和验收都可能额外消耗 Codex 用量。Worker 自身仍按其独立后端运行。无 API 默认配置也可以显式选择。模型目录在选择后才加载。默认沿用 Codex CLI 的推理强度，设置页可主动查阅官方用量窗口，不能据此推断每次费用。
 
 ### 主循环与上下文
 
@@ -140,16 +165,19 @@ Janus 保存逻辑会话、工作区和话题、原始输入、版本、任务�
 
 ### 设置和响应体验的原始问题
 
-用户要求适配设置界面，同时继续优化主智能体及引擎响应。现有设置只有 Janus 与外部 CLI 的通道选择，插件内是 Worker 管理，主协调者的选择只保存在当前会话。计划在「LLM 引擎」增加独立 SuperAgent 设置，并从插件设置提供入口。未指定时保留原先跟随 Janus 的行为。显式选择按会话覆盖、主引擎默认值、Janus 的顺序解析，切换只影响后续请求，失效的显式绑定必须可见且可修复。
+用户要求适配设置界面，同时继续优化主智能体及引擎响应。现有设置只有 Janus 与外部 CLI 的通道选择，插件内是 Worker 管理，主协调者的选择只保存在当前会话。最初从插件设置跳转到「LLM 引擎」，后续按用户要求将表单移入 SuperAgent 设置。未指定时保留原先跟随 Janus 的行为。显式选择按会话覆盖、主引擎默认值、Janus 的顺序解析，切换只影响后续请求，失效的显式绑定必须可见且可修复。
 
 目录探测不得发送聊天数据或显示账户标识。要区分 CLI 安装、ChatGPT 登录和路由校验，保存前重新确认。检查频繁的探测、进程启动、长历史处理及工具事件对响应的影响。性能以本机可重现实验记录，订阅端网络延迟单列，保持话题边界、审批和取消语义。
 
 
 ### 设置、恢复与用量
 
-- 应用内依次选择「设置 → LLM 引擎 → Agent 使用 → SuperAgent → 主引擎」。也可从官方 SuperAgent 插件设置进入「主引擎」。可跟随 Janus、选择启用的独立 API 渠道和模型，或选 Codex · ChatGPT 并使用 CLI 默认模型或目录中的指定型号。在设置页明确应用后写入配置的 bindings.superagent。跟随 Janus 时删除此字段。主引擎与终端、Worker、普通 Janus 独立。
+- 启用官方插件后，打开「设置 → SuperAgent → 主智能体 → 主引擎」。同页可切到「Worker 管理」，原有 Worker 快捷入口直接打开该分区。主引擎表单仍由宿主渲染，Worker 设置沿用隔离视图。「LLM 引擎」的 Agent 列表不再列出 SuperAgent，渠道管理继续展示占用并保护已绑定渠道。可跟随 Janus、选择启用的独立 API 渠道和模型，或选 Codex · ChatGPT 并使用 CLI 默认模型或目录中的指定型号。在设置页明确应用后写入配置的 bindings.superagent。跟随 Janus 时删除此字段。主引擎与终端、Worker、普通 Janus 独立。
+- 选择「CLI 默认」后，输入框和模型菜单显示 Codex 目录解析出的型号及「CLI 默认」标记。推理强度有独立控件时显示在旁边，否则随当前型号显示已知强度。显示名称不参与存储、收藏或请求，固定同名型号和跟随 CLI 仍是两个选项。窗口重新获得焦点和应用设置时重新读取目录，沿用主进程缓存。未解析出默认型号时只显示「CLI 默认」，查询失败时清除旧的解析结果并提示原因。
+- 主智能体设置和输入框都按 `model/list` 返回的档位选择推理强度。设置保存前复核当前目录。输入框用方向键和回车选择，Esc 返回。修改会话强度同时固定当前模型选择，点「跟随 SuperAgent 设置」一起恢复。换型号时保留兼容的强度，否则恢复「跟随 CLI」。缺少档位信息时不推测支持的选项。窄屏隐藏渠道名，优先保留型号与强度。
+- `bindings.superagent` 和根会话的 `superAgentModel` 允许携带可选的 `reasoningEffort`。旧配置或「跟随 CLI」省略该字段。显式档位随主对话、项目与话题路由、摘要、建议、预览选择和验收的 `turn/start` 传递，不写 CLI 全局设置。单改强度不重置话题上下文，也不改变 Worker 或 API 渠道。
 - 发送时按会话固定值、主引擎默认值、Janus 默认的顺序读取。设置改变不打断已开始的请求。在对话模型菜单点「跟随 SuperAgent 设置」撤销会话覆盖。损坏的默认值和停用的显式渠道会报错。被默认绑定的渠道需先解除再删除。切换时保留可见历史。模型菜单显示最近一次对应话题的宿主输入估算、压缩和原文状态，另标记本轮是否收到原生压缩完成通知。并行时没有唯一目标就不合并展示。
-- 登录按钮仅在用户发起后调用 CLI。等待登录期间及重新应用设置时主动核验。模型目录只返回状态、可用型号、默认型号、套餐类别和 CLI 推理强度。用量按钮单独请求 account/rateLimits/read，只展示 Codex 窗口时长、百分比和本地重置时间。用量读取失败不影响聊天。通道仅允许本应用窗口的主框架。模型调用另校验插件可用性和所属工作区。
+- 登录按钮仅在用户发起后调用 CLI。等待登录期间及重新应用设置时主动核验。模型目录只返回状态、可用型号、默认型号、套餐类别、各型号支持的推理强度与默认档位、CLI 当前强度。用量按钮单独请求 account/rateLimits/read，只展示 Codex 窗口时长、百分比和本地重置时间。用量读取失败不影响聊天。通道仅允许本应用窗口的主框架。模型调用另校验插件可用性和所属工作区。
 
 ### 响应、隔离和取消
 
@@ -161,5 +189,12 @@ Janus 保存逻辑会话、工作区和话题、原始输入、版本、任务�
 ### 桌面验收与复测
 
 - 在一次性 Electron 配置中启用官方插件，未配置 API 渠道。在设置中应用 Codex，准备一份 500 轮合成会话和故意遗漏编号的有效检查点，关闭应用再打开。在实际输入框自然追问，模型先用 context_search，随后 context_read 读到用户的更正。返回 Q749，排除了初值 A331 和较晚的助手建议 M841。原话及新问答共 1002 条落盘，未派工，模型菜单显示检查点已保留原文。一次运行从提交附近到首个宿主事件约 196 毫秒，到首段回答约 6.55 秒。网络、CLI 冷启动、推理和工具轮数都会影响结果。这是合成存档上的一次真实提问，未逐轮在线发送 500 次。
-- 离线可运行 JANUS_CODEX_LOCAL_SMOKE=1 node_modules/.bin/vitest run tests/unit/superagent-codex-compaction.test.ts，以临时目录和本机模拟响应服务验证原生自动压缩、失败和不重复执行。常规 Vitest 覆盖连接回收、流式顺序、授权、摘要与检索。Playwright 的 llm-configuration.spec.ts 覆盖应用与插件入口、登录、禁用、用量、切换、窄屏和主题。
+- 离线可运行 JANUS_CODEX_LOCAL_SMOKE=1 node_modules/.bin/vitest run tests/unit/superagent-codex-compaction.test.ts，以临时目录和本机模拟响应服务验证原生自动压缩、失败和不重复执行。常规 Vitest 覆盖连接回收、流式顺序、授权、摘要与检索。Playwright 的 llm-configuration.spec.ts 覆盖 SuperAgent 页内切换、渠道保护、登录、禁用、用量、切换、窄屏和主题。
 - 真实桌面复测使用 tests/playwright/desktop.config.ts 下的 desktop-superagent-live.spec.ts，按 applies the main engine 筛选。仅在明确设置 JANUS_CODEX_SMOKE=1 及指向已登录 CLI 目录的 JANUS_SUPERAGENT_LIVE_CODEX_HOME 时运行。使用独立桌面档案，关闭录屏、追踪和截图，可能消耗订阅用量。先确认 CLI 及隔离协议兼容。
+
+### 2026-12-28 推理强度与输入框
+
+- 主引擎和对话选择保留 max、ultra、persistent，按 CLI 公布的型号能力过滤。输入框复用普通会话的底色、边框、阴影和焦点样式。
+- SuperAgent 换型号后由控件显示当前选择。切换推理强度时复用普通会话的档位颜色和输入框内反馈，重复选择不重播。两类操作成功后都不在输入框外另发提示，也不覆盖投递或压缩通知。
+- Worker 设置通过 settings.read 的 modelEfforts 能力读取每个型号的档位。旧插件仍接收型号列表。CLI 指定的默认型号优先于目录推荐值。切换型号清除 Worker 强度覆盖，已有目录不支持的选项提示重新选择。未提供目录时保留手动输入。
+- JanusX 传递的是 Codex 模式。CLI 0.180.0 在临时用户目录和本机模拟响应服务上确认了 high、max、ultra、persistent 四种线程设置。该环境的底层请求分别记录 high、max、xhigh、disabled。不能从单个请求字段推断委派、长期运行或线上推理深度。本次未调用真实订阅。

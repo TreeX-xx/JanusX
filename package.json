@@ -107,7 +107,7 @@
     "package:mac:local": "node scripts/sign-local-macos.cjs && npm run package:mac -- --config.mac.identity=- --config.mac.sign=./scripts/sign-local-macos.cjs --config.mac.timestamp=none",
     "package:mac:adhoc": "npm run package:mac -- --config.mac.identity=-",
     "package:linux": "npm run package:prepare && electron-builder --linux --publish never",
-    "prepackage": "node scripts/prepare-package.mjs",
+    "prepackage": "node scripts/prepare-package.mjs && node scripts/prepare-windows-asar.mjs",
     "release:tag": "node scripts/release-tag.mjs",
     "plugins:blueprint:verify": "npm run build:plugin-sdk && npm run build:llm-core && node scripts/plugins/verify-blueprint-build.mjs",
     "plugins:blueprint:check": "npm run plugins:blueprint:verify -- --test-runtime",

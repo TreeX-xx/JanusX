@@ -123,6 +123,19 @@ describe('session attribution', () => {
     await rm(testContext.homeDir, { recursive: true, force: true })
   })
 
+  it('checks the original cwd when Claude encodes punctuation and spaces identically', async () => {
+    const dir = join(testContext.homeDir, '.claude', 'projects', 'D--ZK-Workspace-Git-a-b-c')
+    await mkdir(dir, { recursive: true })
+    const cwd = 'D:\\ZK_Workspace\\Git\\a.b c'
+    for (const [id, path] of [['wrong', 'D:/ZK-Workspace/Git/a-b-c'], ['right', cwd]]) {
+      const file = join(dir, id + '.jsonl')
+      await writeFile(file, JSON.stringify({ sessionId: id, cwd: path }))
+      await touch(file, ACTIVITY_AT)
+    }
+    expect(await findCorrelatedSession({ engine: 'claude', cwd, terminalStartedAt: STARTED_AT, lastActivityAt: ACTIVITY_AT }))
+      .toMatchObject({ sessionId: 'right' })
+  })
+
   it('binds a claude session whose write lands inside the terminal activity window', async () => {
     const file = await writeClaudeSession('claude-1.jsonl', 'claude-session-1', ACTIVITY_AT)
     const found = await findCorrelatedSession({ engine: 'claude', cwd: CWD, terminalStartedAt: STARTED_AT, lastActivityAt: ACTIVITY_AT })

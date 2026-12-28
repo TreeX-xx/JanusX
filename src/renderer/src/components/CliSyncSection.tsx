@@ -2,7 +2,7 @@ import { InputGroup } from '@janusx/ui'
 import { Button as SettingsButton, Input as SettingsInput, SettingsFooter, Textarea as SettingsTextarea } from '@janusx/ui'
 import { SettingsCheckbox } from './ui/SettingsCheckbox'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
-import { ArrowLeft, Check, ChevronRight, Eye, EyeOff, LogIn, Network, Plug, Plus, RefreshCw, Sparkles, Trash2 } from 'lucide-react'
+import { ArrowLeft, Check, ChevronRight, Eye, EyeOff, LogIn, Network, Plug, Plus, RefreshCw, Trash2 } from 'lucide-react'
 import type { ProviderSettings } from '@janusx/llm-core'
 import { useI18n } from '@/i18n/useI18n'
 import { EXTERNAL_CLI_TOOL_META } from '../../../shared/ipc/external-cli'
@@ -15,8 +15,7 @@ import qwenIcon from '@/assets/icons/providers/qwen-color.svg'
 import moonshotIcon from '@/assets/icons/providers/moonshot.svg'
 import vertexIcon from '@/assets/icons/providers/googlecloud-color.svg'
 import { Select } from './ui/Select'
-import { SuperAgentEngineSettings } from './SuperAgentEngineSettings'
-import { CODEX_DEFAULT, CODEX_ENGINE, superAgentSelection } from '../../../shared/superagent-engine'
+import { superAgentSelection } from '../../../shared/superagent-engine'
 import styles from './LlmConfiguration.module.css'
 
 const PRESETS: Array<{ id: string; name: string; url: string; protocol: ChannelProtocol; official?: boolean; icon?: string; monochrome?: boolean }> = [
@@ -39,12 +38,7 @@ function notify(providerId?: string, preferDefault = false) {
   window.dispatchEvent(new CustomEvent('janus:llm-config-changed', { detail: { updatedProviderId: providerId, preferDefault } }))
 }
 
-const SETTINGS_AGENTS = [LLM_CONSUMERS[0], 'superagent', ...LLM_CONSUMERS.slice(1)] as const
-
-export function CliSyncSection({ superAgent, onSuperAgentChange }: {
-  superAgent: boolean
-  onSuperAgentChange: (selected: boolean) => void
-}) {
+export function CliSyncSection() {
   const { t } = useI18n('llm')
   const c = (key: string, values?: Record<string, unknown>) => t('llm:configuration.' + key, values)
   const [config, setConfig] = useState<LlmConfiguration | null>(null)
@@ -80,7 +74,7 @@ export function CliSyncSection({ superAgent, onSuperAgentChange }: {
   // Native "login first": poll the Agent's credential file while a native
   // binding is selected. The credentials file is the only success signal —
   // ownership of the actual sign-in stays with each CLI (usually browser OAuth).
-  const nativeActive = !superAgent && !!config && active !== 'janus' && (drafts[active] || config.bindings[active]).mode === 'native'
+  const nativeActive = !!config && active !== 'janus' && (drafts[active] || config.bindings[active]).mode === 'native'
   const loginCapability = active === 'janus' ? undefined : NATIVE_LOGIN_CAPABILITIES[active].login
   const checkLogin = useCallback(async () => {
     setLoginChecking(true)
@@ -145,12 +139,12 @@ export function CliSyncSection({ superAgent, onSuperAgentChange }: {
   const selected = drafts[active] || config.bindings[active]
   const selectedProvider = selected.providerId ? config.providers[selected.providerId] : undefined
   const coordinator = superAgentSelection(config.bindings.superagent)
-  const engineSummary = !coordinator ? c(config.bindings.superagent ? 'engineUnavailable' : 'followJanus')
-    : coordinator.providerId === CODEX_ENGINE
-      ? coordinator.modelId === CODEX_DEFAULT ? CODEX_DEFAULT : coordinator.modelId + ' · Codex'
-      : coordinator.modelId + ' · ' + (config.providers[coordinator.providerId]?.name || c('engineUnavailable'))
-  const usersOf = (id: string) => SETTINGS_AGENTS.filter(consumer =>
-    (consumer === 'superagent' ? coordinator : config.bindings[consumer])?.providerId === id)
+  const usersOf = (id: string) => {
+    const users = LLM_CONSUMERS.filter(consumer => config.bindings[consumer].providerId === id)
+      .map(consumer => EXTERNAL_CLI_TOOL_META[consumer].displayName)
+    if (coordinator?.providerId === id) users.push('SuperAgent')
+    return users
+  }
   const changeBinding = (binding: AgentModelBinding) => setDrafts(previous => ({ ...previous, [active]: binding }))
   const summary = (binding: AgentModelBinding) => {
     const provider = binding.providerId ? config.providers[binding.providerId] : undefined
@@ -160,21 +154,14 @@ export function CliSyncSection({ superAgent, onSuperAgentChange }: {
   }
   return <section className={styles.root}>
     <div className={styles.navigation} role="tablist" aria-label={c('title')}>
-      {(['agents', 'channels'] as const).map(tab => <SettingsButton variant="tab" key={tab} type="button" role="tab" aria-selected={view === tab} disabled={busy} onClick={() => { setView(tab); setError(''); setNotice('') }}>{c(tab)}<span>{tab === 'agents' ? SETTINGS_AGENTS.length : providers.length}</span></SettingsButton>)}
+      {(['agents', 'channels'] as const).map(tab => <SettingsButton variant="tab" key={tab} type="button" role="tab" aria-selected={view === tab} disabled={busy} onClick={() => { setView(tab); setError(''); setNotice('') }}>{c(tab)}<span>{tab === 'agents' ? LLM_CONSUMERS.length : providers.length}</span></SettingsButton>)}
     </div>
     {error && <div className={styles.error} role="alert">{error}</div>}
     {notice && <div className={styles.notice} role="status"><Check size={14} />{notice}</div>}
     <div className={styles.agentPage} role="tabpanel" hidden={view !== 'agents'} aria-label={c('agents')}>
       <div className={styles.agentList}>
-        {SETTINGS_AGENTS.map(consumer => consumer === 'superagent' ?
-          <SettingsButton variant="plain" type="button" key={consumer} disabled={busy} className={styles.agentRow} aria-pressed={superAgent}
-            onClick={() => { onSuperAgentChange(true); setError(''); setNotice('') }}>
-            <Sparkles size={18} />
-            <span className={styles.agentName}>SuperAgent</span>
-            <span className={styles.summary} title={engineSummary}>{engineSummary}</span>
-            <ChevronRight size={14} />
-          </SettingsButton> :
-          <SettingsButton variant="plain" type="button" key={consumer} disabled={busy} className={styles.agentRow} aria-pressed={!superAgent && consumer === active} onClick={() => { onSuperAgentChange(false); setActive(consumer); setError(''); setNotice('') }}>
+        {LLM_CONSUMERS.map(consumer =>
+          <SettingsButton variant="plain" type="button" key={consumer} disabled={busy} className={styles.agentRow} aria-pressed={consumer === active} onClick={() => { setActive(consumer); setError(''); setNotice('') }}>
           <TerminalPresetIcon preset={consumer} />
           <span className={styles.agentName}>{EXTERNAL_CLI_TOOL_META[consumer].displayName}</span>
           <span className={styles.summary} title={summary(config.bindings[consumer])}>{summary(config.bindings[consumer])}</span>
@@ -182,12 +169,6 @@ export function CliSyncSection({ superAgent, onSuperAgentChange }: {
           <ChevronRight size={14} />
         </SettingsButton>)}
       </div>
-      {superAgent ? <SuperAgentEngineSettings config={config} busy={busy} act={act}
-        onApplied={async () => {
-          window.dispatchEvent(new CustomEvent('janus:llm-config-changed', { detail: { superAgent: true } }))
-          await load()
-          setNotice(c('engineApplied'))
-        }} clearFeedback={() => { setError(''); setNotice('') }} /> :
       <div className={styles.bindingPanel}>
         <div className={styles.panelHeading}><h4>{EXTERNAL_CLI_TOOL_META[active].displayName}</h4><span>{c(active === 'janus' ? 'internal' : 'external')}</span></div>
         <div className={styles.fields}>
@@ -240,8 +221,8 @@ export function CliSyncSection({ superAgent, onSuperAgentChange }: {
             setNotice(c(active === 'janus' ? 'appliedInternal' : 'applied'))
           })}>{busy ? c('working') : c('apply')}</SettingsButton>
         </SettingsFooter>
-      </div>}
-      <p className={styles.footnote}>{c(superAgent ? 'engineScope' : 'scope')}</p>
+      </div>
+      <p className={styles.footnote}>{c('scope')}</p>
     </div><div role="tabpanel" hidden={view !== 'channels'} aria-label={c('channels')}>
       {editing ? <ChannelEditor key={editing.id} initial={editing} busy={busy} setBusy={setBusy}
         onCancel={() => { setEditing(null); setError('') }}
@@ -261,7 +242,7 @@ export function CliSyncSection({ superAgent, onSuperAgentChange }: {
                 <div className={styles.channelInfo}><div className={styles.channelTitle}><strong>{provider.name}</strong>{official(provider) && <span className={styles.badge}>{c('official')}</span>}{provider.enabled === false && <span className={styles.pending}>{c('disabled')}</span>}</div>
                   <span>{PROTOCOL_NAMES[channelProtocol(provider)]} · {c('modelCount', { count: channelModels(provider).length })}</span>
                   <small title={provider.baseURL}>{provider.baseURL || provider.vertexAI?.projectId}</small>
-                  {users.length > 0 && <small>{c('usedBy', { agents: users.map(consumer => consumer === 'superagent' ? 'SuperAgent' : EXTERNAL_CLI_TOOL_META[consumer].displayName).join(' · ') })}</small>}
+                  {users.length > 0 && <small>{c('usedBy', { agents: users.join(' · ') })}</small>}
                 </div>
                 <div className={styles.rowActions}><SettingsButton type="button" className={styles.button} disabled={busy} onClick={() => { setEditing(provider); setNotice(''); setError('') }}>{c('edit')}</SettingsButton>
                   <SettingsButton variant="ghost" size="icon" type="button" className={styles.iconButton} aria-label={c('deleteChannel', { name: provider.name })} disabled={busy || users.length > 0} title={users.length ? c('inUseHint') : c('delete')} onClick={() => setDeleting(provider.id)}><Trash2 size={14} /></SettingsButton>

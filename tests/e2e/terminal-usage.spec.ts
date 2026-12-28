@@ -1,5 +1,20 @@
 import { expect, test } from '@playwright/test'
 
+test('Claude shows consumed tokens until a custom route reports its window', async ({ page }) => {
+  await page.goto('/pane-tabs.html?usage')
+  await page.evaluate(() => (window as any).paneFixture.updateUsage({
+    preset: 'claude', detectedModel: 'zicus-llm/deepseek-flash', contextTokens: 185_430, contextWindowTokens: undefined,
+  }))
+  const indicator = page.locator('[data-context-indicator]')
+  await expect(indicator).toHaveAccessibleName('Context · 185,430')
+  await expect(indicator.locator('[data-context-percent]')).toHaveText('185k')
+  await expect(indicator.locator('circle[pathLength]')).toHaveCount(0)
+  await indicator.hover()
+  await expect(page.getByRole('tooltip')).toContainText('185,430 / –')
+  await page.evaluate(() => (window as any).paneFixture.updateUsage({ contextWindowTokens: 256_000 }))
+  await expect(indicator.locator('[data-context-percent]')).toHaveText('72.4%')
+})
+
 test('focusing a split pane crossfades the model and smoothly retargets the context ring', async ({ page }) => {
   await page.goto('/pane-tabs.html?navigation&usage&theme=dark')
   await page.evaluate(() => (window as any).paneFixture.updateUsage({

@@ -2,7 +2,7 @@
 import { zodToJsonSchema } from 'zod-to-json-schema'
 import type { ChatTurnPorts, ModelEndpoint } from '@janus-agent/janus-agent'
 import type { CodexRpc } from '../../terminal/codex-managed-transport'
-import { CODEX_DEFAULT, codexModel } from '../../../shared/superagent-engine'
+import { CODEX_DEFAULT, codexModel, isCodexEffort, type CodexEffort } from '../../../shared/superagent-engine'
 import { resolveChatModelBudget } from '../../llm/chat-model-budget'
 
 import { connect, type Transport, type CodexConnection } from './codex-connection'
@@ -158,8 +158,10 @@ export class CodexEngine {
   constructor(
     private readonly id: string,
     private readonly open: CodexConnection = connect,
+    private readonly effort?: CodexEffort,
   ) {
     codexModel(id)
+    if (effort !== undefined && !isCodexEffort(effort)) throw Error('Invalid Codex reasoning effort')
   }
 
   async close() {
@@ -274,6 +276,7 @@ export class CodexEngine {
           await turn.transport.call('thread/inject_items', { threadId: turn.threadId, items: input.history })
         const response = await turn.transport.call('turn/start', {
           threadId: turn.threadId,
+          ...(this.effort && { effort: this.effort }),
           input: [{ type: 'text', text: input.text, text_elements: [] }],
         })
         turn.turnId = response.turn?.id
@@ -367,9 +370,9 @@ export class CodexEngine {
 
 export async function codexText(
   id: string,
-  options: { system: string; prompt: string; abortSignal: AbortSignal; maxTokens?: number },
+  options: { system: string; prompt: string; abortSignal: AbortSignal; maxTokens?: number; reasoningEffort?: CodexEffort },
 ) {
-  const engine = new CodexEngine(id)
+  const engine = new CodexEngine(id, undefined, options.reasoningEffort)
   try {
     const result = await engine.stream({
       maxTokens: options.maxTokens,

@@ -130,6 +130,9 @@ export class ClaudeConversation {
     })
   }
   snapshot(): ConversationSnapshot { return this.session.snapshot() }
+  telemetryIdentity() {
+    return { configHome: this.configDir, sessionId: this.state.threadId, model: this.state.model }
+  }
   setNativeInput(write: (text: string) => void): void { this.session.setNativeInput(write) }
   private changed(immediate = true): void {
     if (!this.managed) this.outputSpeed.sync(this.state)

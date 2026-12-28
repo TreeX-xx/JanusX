@@ -42,6 +42,7 @@
       "high": "高",
       "xhigh": "极高",
       "max": "最大（max）",
+      "persistent": "持久（persistent）",
       "ultra": "超强（ultra）"
     },
     "errors": {

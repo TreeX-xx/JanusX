@@ -78,10 +78,17 @@ export async function findCorrelatedSession(query: AttributionQuery): Promise<Co
     if (!namespace) return
     const projectDir = join(namespace, 'projects', toClaudeProjectKey(cwd))
     for (const file of await listJsonlFiles(projectDir, name => name.endsWith('.jsonl'))) {
-      // The project directory is keyed by cwd, so no content read is needed.
       await consider(file.path, namespace, lines => {
-        const first = lines.map(parseJsonObject).find(value => readString(value?.sessionId) !== undefined)
-        return { sessionId: readString(first?.sessionId), cwd }
+        // Different punctuation can produce the same Claude project key.
+        let sessionId: string | undefined
+        let originalCwd: string | undefined
+        for (const line of lines) {
+          const row = parseJsonObject(line)
+          sessionId ??= readString(row?.sessionId)
+          originalCwd ??= readString(row?.cwd)
+          if (sessionId && originalCwd) break
+        }
+        return { sessionId, cwd: originalCwd ?? cwd }
       })
     }
   } else if (query.engine === 'codex') {

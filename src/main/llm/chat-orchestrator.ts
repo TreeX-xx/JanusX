@@ -85,6 +85,7 @@ export interface ChatMessage {
 
 /** 流式对话请求参数 */
 export interface ChatStreamRequest {
+  reasoningEffort?: import('../../shared/superagent-engine').CodexEffort
   conversationFork?: ForkChatContext
   inspectOnly?: boolean
   sideChat?: true
@@ -564,7 +565,7 @@ export async function handleChatStream(event: ChatStreamReplyTarget, request: Ch
           || !conversationId || (!request.compact && (!request.inputEventId || toolAllowlist))))) {
         throw Error('Codex ChatGPT requires a SuperAgent conversation in the application window')
       }
-      nativeEngine = new CodexEngine(modelId)
+      nativeEngine = new CodexEngine(modelId, undefined, request.reasoningEffort)
     }
     // An explanatory side chat owns only a text stream. The terminal agent can keep working.
     // weave:workbench-conversation-native-chat
@@ -684,7 +685,7 @@ export async function handleChatStream(event: ChatStreamReplyTarget, request: Ch
     const activeStream = ports.streamTextFn
     // Summaries and advice can run while the primary thread waits for a tool.
     const modelStream: ChatTurnPorts['streamTextFn'] = nativeEngine
-      ? options => new CodexEngine(modelId!).stream(options) : activeStream
+      ? options => new CodexEngine(modelId!, undefined, request.reasoningEffort).stream(options) : activeStream
     ports.streamTextFn = (async (options: Record<string, unknown>) => activeStream({ ...options,
       maxTokens: options.maxTokens ?? endpoint.maxOutputTokens } as never)) as typeof modelStream
     if (admittedService && endpoint.supportsFunctionCalling !== false && conversationId) {
@@ -692,7 +693,7 @@ export async function handleChatStream(event: ChatStreamReplyTarget, request: Ch
       controller.signal.throwIfAborted()
       const reviewModel = { resolve: async () => endpoint, getMaxTurns: () => 12 }
       const reviewer: ReturnType<typeof createDeliveryReviewer> = nativeEngine ? async (review, signal) => {
-        const engine = new CodexEngine(modelId!)
+        const engine = new CodexEngine(modelId!, undefined, request.reasoningEffort)
         try {
           return await createDeliveryReviewer({ model: reviewModel, streamTextFn: engine.stream })(review, signal)
         } finally { await engine.close() }

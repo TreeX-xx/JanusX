@@ -1,3 +1,4 @@
+import { dividerHighlight } from '@/lib/divider-highlight'
 import {
   useCallback,
   useEffect,
@@ -259,6 +260,7 @@ export function RightDock({
         </header>
         <div
           className={styles.resizeHandle}
+          {...dividerHighlight} data-resize-axis="x"
           data-resizing={resizing}
           role="separator"
           aria-label={t('common:rightDock.resizeAria')}

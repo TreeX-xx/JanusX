@@ -81,17 +81,7 @@
   .paneHeading .headingMore { display: none; }
 }
 [data-quick-split-layout] .terminalContent:has([data-agent-session]) { padding: 0; }
-[data-quick-split-layout] .divider { background: transparent; }
-[data-quick-split-layout] .divider .resize::after {
-  inset: 0;
-  margin: auto;
-  width: 3px;
-  height: 30px;
-  background: transparent;
-  border-radius: 4px;
-}
-[data-quick-split-layout] .divider[data-direction=vertical] .resize::after { width: 30px; height: 3px; }
-[data-quick-split-layout] .divider .resize:is(:hover, :focus-visible, [data-resizing=true])::after { background: var(--split-accent); }
+[data-quick-split-layout] .resize { --divider-idle: 0; }
 .paneHost {
   position: relative;
   flex: 1;
@@ -553,7 +543,6 @@ body:has(> [data-tab-drag-overlay]) .pane iframe { pointer-events: none; }
   position: relative;
   z-index: 5;
   flex-shrink: 0;
-  background: var(--shell-canvas);
 }
 
 .divider[data-direction='horizontal'] { width: var(--pane-divider-size); height: 100%; }
@@ -562,18 +551,8 @@ body:has(> [data-tab-drag-overlay]) .pane iframe { pointer-events: none; }
 .resize {
   position: absolute;
   z-index: 1;
-  touch-action: none;
-  outline: none;
+  inset: 0;
 }
-
-.divider[data-direction='horizontal'] .resize { inset: 0; cursor: col-resize; }
-.divider[data-direction='vertical'] .resize { inset: 0; cursor: row-resize; }
-.resize::after { content: ''; position: absolute; background: var(--shell-border-soft); transition: background-color 140ms ease; }
-.divider[data-direction='horizontal'] .resize::after { inset: 0 4px; }
-.divider[data-direction='vertical'] .resize::after { inset: 4px 0; }
-.resize:hover::after,
-.resize:focus-visible::after,
-.resize[data-resizing='true']::after { background: var(--shell-muted); }
 
 .projectFooter { position: relative; flex: none; min-width: 0; z-index: 20; background: var(--shell-canvas); }
 .paneHost:has([data-session-canvas]) + .projectFooter { background: var(--workspace-layer, var(--shell-canvas)); }
@@ -624,7 +603,7 @@ body:has(> [data-tab-drag-overlay]) .pane iframe { pointer-events: none; }
 @container terminal-project (max-width: 280px) { .drawerToggle span { display: none; } }
 
 @media (prefers-reduced-motion: reduce) {
-  .tab, .tabIndicator, .action, .resize::after, .drawerPanel, .drawerPanel[data-open='true'], .drawerToggle, .drawerChevron { transition: none; animation: none; }
+  .tab, .tabIndicator, .action, .drawerPanel, .drawerPanel[data-open='true'], .drawerToggle, .drawerChevron { transition: none; animation: none; }
 }
 
 .gitCount {

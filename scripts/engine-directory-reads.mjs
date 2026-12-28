@@ -48,14 +48,40 @@ const summaryMessage =`)
   {
     file: '@janus-agent/janus-agent/dist/superagent/chat-tools.js',
     upstream: '0390242683ec59f04a09aa4d955e44d5ce668c76e62992b2f5becd0dc9180b72',
-    patched: '0c3b2495984e764d96cf4ca5672d2eaecb90711d70b14f87ffe1d6241eb6ff3c',
-    transform: source => source
+    previous: '0c3b2495984e764d96cf4ca5672d2eaecb90711d70b14f87ffe1d6241eb6ff3c',
+    patched: '382e60866bc4c548457e746067bd2cf55097247e89db77effcf4adae471c4ee3',
+    transform: source => (source.includes('if (options.getToolRoom)') ? source : source
       .replace('outputBudget.reset(readBudget);', `if (options.getToolRoom)
             readBudget = Math.min(readBudget, options.getToolRoom());
         outputBudget.reset(readBudget);`)
       .replace('const resourceId = inputProjections.get(context[current].content);', `if (options.getToolRoom)
                     available = Math.max(0, available - Math.min(8192, Math.floor(contextTokenBudget(settings.model, settings.toolTokens) * .35)));
-                const resourceId = inputProjections.get(context[current].content);`),
+                const resourceId = inputProjections.get(context[current].content);`))
+      // weave:agent-superagent-delivery-review. Keep source coverage checks for every route.
+      .replace(/ +if \(!args\.context\?\.outcome\)\n[^\n]+\n[^\n]+\n/, '')
+      .replace(/The host checks ordinary deliveries.*?Never launch/, 'Ordinary reports are checked for format and identity only. Only explicit user requests for independent verification or mandatory acceptance trigger evidence review. Never launch')
+      .replace('Supply outcome.target, outcome.acceptance and outcome.assumptions alongside the complete current goal', 'Supply the complete current goal')
+      .replace('Never launch a short follow-up', 'Omit context.outcome unless the user explicitly requires acceptance or independent verification. For those requests supply the exact requested criteria and set maxRepairRounds to zero unless repair was authorized. Never launch a short follow-up'),
+  },
+  // weave:agent-superagent-delivery-review. An acceptance request belongs to its own instruction.
+  {
+    file: '@janus-agent/janus-agent/dist/superagent/store.js',
+    upstream: '4aa557f343734c4c3b54696a75ebac7688a5374b775fff97c5550d276c818cb9',
+    patched: 'bb410ad9499740d206204864897524ecbe32b0bca4425c28660c94dcd337c208',
+    transform: source => source
+      .replace(' outcome: assignment.outcome ?? work.assignment?.outcome,', '')
+      .replace('assignment.outcome ? inputId : work.assignment?.outcomeInputId', 'assignment.outcome ? inputId : undefined'),
+  },
+  {
+    file: '@janus-agent/janus-agent/dist/superagent/contracts/worker-report.js',
+    upstream: 'e49a3cb6de4544c20e0f69b8a5bb40c2a4b45b2bfedf481fd35e2a94a3d2e729',
+    patched: '377f43afd1e34a93c06c868181af47d451800d326590be9119b2a453e21d6de9',
+    transform: source => source
+      .replace("kind: z.enum(['ready', 'question', 'failure']),",
+        "kind: z.enum(['ready', 'question', 'failure']).describe('Use ready when the requested work is delivered, question for a needed decision, failure when the request cannot be completed. Respect explicit acceptance requirements. Optional failed or unrun checks do not block ready.'),")
+      .replace(".min(1).describe('Include an explicit not_run or not_applicable entry when nothing was checked.')",
+        ".describe('Record actual checks and limitations. Empty when no checks apply. The Worker determines whether any issue blocks delivery.')")
+      .replace(/    if \(value.kind === 'ready' && value.report.checks.some.*\n.*\n/, ''),
   },
   // Desktop Codex uses the engine's request ownership, validation and resolution
   // for tool approvals too. Keep managed Worker policy separate. weave:workbench-conversation-native-chat
@@ -136,7 +162,7 @@ export function prepareEngineDirectoryReads(root) {
     const source = readFileSync(path)
     const current = digest(source)
     if (current === edit.patched) continue
-    if (current !== edit.upstream) throw new Error('Unexpected engine source for directory handling: ' + edit.file)
+    if (current !== edit.upstream && current !== edit.previous) throw new Error('Unexpected engine source for directory handling: ' + edit.file)
     const patched = edit.transform(source.toString('utf8'))
     if (digest(patched) !== edit.patched) throw new Error('Directory handling patch mismatch: ' + edit.file)
     const temporary = path + '.' + randomUUID()

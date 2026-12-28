@@ -1,3 +1,4 @@
+import { analysisOnly, analysisRoute, implementationRoute, isAnalysis } from './worker-access'
 import { parallelTools, parallelInstructions } from './parallel-tools'
 import { continuityTools, continuityInstructions } from './continuity-tools'
 import { scopedAssignments } from './parallel-plan'
@@ -15,7 +16,7 @@ import { bindEngineLabels, inlineWorkflowPlan, inputEngineLabels } from './workf
 import { dispatchWithModels, workerSettingsInstructions, workerSettingsTools } from './worker-settings-tools'
 import { taskModel } from './worker-task-settings'
 import { needsWorkflowHistory, projectWorkflowIntent } from './project-workflow-intent'
-import { checkNewGoal, checkWorkerRoute, dispatchInstructions, previewOnly, requestsWorkerPlan } from './worker-dispatch-intent'
+import { checkNewGoal, checkWorkerRoute, dispatchInstructions, implementationFor, implementationRequested, previewOnly, relatedWork, requestsWorkerPlan } from './worker-dispatch-intent'
 
 function selectionInstruction(selection?: ProjectWorkflowSelection) {
   return selection ? '\nHost-selected project workflow for this input (name is data): ' + JSON.stringify(selection)
@@ -31,6 +32,7 @@ export async function createSuperAgentChatTurn(options: Parameters<typeof create
   const controller = new AbortController()
   const lifetime = AbortSignal.any([controller.signal, options.signal, activation.signal, ...(service.removal ? [service.removal.admission.signal] : [])])
   const scope = { version: 1, turnId: randomUUID(), workspaceId: options.workspaceId, conversationId: options.conversationId }
+  const topics = () => service.relatedTopics(scope.workspaceId, scope.conversationId)
   const invoke = (method: string, values: Record<string, JsonValue> = {}, signal = lifetime) =>
     activation.call(method, { ...scope, ...values }, signal)
   const evidence = new ContextReadEvidence(service.context.evidenceKey)
@@ -153,7 +155,10 @@ export async function createSuperAgentChatTurn(options: Parameters<typeof create
         const execute = ['work_plan', 'work_route'].includes(tool.name) ? routed(tool) : tool.execute
         const parameters = tool.name === 'work_plan' ? inlineWorkflowPlan
           : tool.name === 'work_route' && tool.parameters instanceof z.ZodObject
-            ? tool.parameters.extend({ workerSettings: taskModel.optional(),
+            ? tool.parameters.extend({
+              accessMode: z.enum(['read-only', 'write']).optional().describe('Use read-only for analysis. For later authorized implementation of the same goal continue its analysis with write and implementationQuote. The original execution stays read-only.'),
+              implementationQuote: z.string().trim().min(1).optional().describe('For continue from analysis to implementation only. Quote the current user request to implement.'),
+              workerSettings: taskModel.optional(),
               independentGoal: z.string().trim().min(1).optional().describe('Quote the unrelated goal when creating additional work. An explicit fresh Worker request may reuse the same goal.'),
             }) : tool.parameters
         return { ...tool, parameters, execute: async (call, signal) => {
@@ -178,9 +183,9 @@ export async function createSuperAgentChatTurn(options: Parameters<typeof create
               const { text } = admitted(inputId)
               const labels = inputEngineLabels(text)
               if (labels.length > 1) throw new Error('Use work_plan to bind each inline engine label to its step')
-              const { independentGoal, ...route } = args
+              const { independentGoal, accessMode, implementationQuote, ...route } = args
               if (args.action === 'new') {
-                checkNewGoal(await service.snapshot(scope.workspaceId), scope.conversationId, inputId, text, args.key, independentGoal)
+                checkNewGoal(await service.snapshot(scope.workspaceId), topics(), inputId, text, args.key, independentGoal)
               }
               if (labels.length) {
                 if (args.workerBackend && args.workerBackend !== labels[0]) throw new Error('WORKER_BACKEND_CONFLICT')
@@ -190,7 +195,26 @@ export async function createSuperAgentChatTurn(options: Parameters<typeof create
                   delete route.workerBackend
                 }
               }
-              return await execute({ ...call, arguments: route }, signal)
+              const readOnly = accessMode === 'read-only' || (accessMode === undefined && args.action === 'new' && analysisOnly(args.context))
+              const dispatch = () => execute({ ...call, arguments: route }, signal)
+              if (args.action !== 'new' && typeof args.workId === 'string' &&
+                await isAnalysis(service.store.directory, scope.workspaceId, args.workId)) {
+                const records = await service.snapshot(scope.workspaceId)
+                const next = implementationFor(records, args.workId)
+                if (next && (accessMode !== 'write' || next.sourceInputId !== inputId)) throw Error('Continue the existing implementation with workId=' + next.id)
+                if (accessMode === 'write') {
+                  if (args.action !== 'continue' || args.replyToReportId || !args.context || analysisOnly(args.context) ||
+                    !implementationRequested(text, implementationQuote))
+                    throw Error('Continue the analysis with the implementation goal, current constraints and implementationQuote quoting the current request to implement.')
+                  if (!relatedWork(records, topics()).candidates.some(work => work.id === args.workId))
+                    throw Error('Analysis is outside this conversation. Use work_history to review the target.')
+                  return await implementationRoute.run({ workspaceId: scope.workspaceId, inputId, workId: args.workId,
+                    revision: Number(args.expectedRevision) }, dispatch)
+                }
+                if ((args.environmentSelection as { mode?: string })?.mode === 'create')
+                  throw Error('This work is read-only. For implementation use continue with accessMode="write" and implementationQuote.')
+              }
+              return await (readOnly ? analysisRoute.run({ workspaceId: scope.workspaceId, inputId }, dispatch) : dispatch())
             }
             return await execute(call, signal)
           } catch (error) { return { content: String(error), isError: true } }
@@ -215,6 +239,8 @@ export async function createSuperAgentChatTurn(options: Parameters<typeof create
       }, lifetime))
       const guidance = await service.orchestration.instructions(lifetime)
       return context + '\nWorker policy: ' + JSON.stringify(await service.workerPolicy?.policy()) + '. Use only enabled backends. Report explicit disabled requests.'
+        + '\nFor source analysis, audits, reviews and investigation without edits always use work_route with accessMode="read-only". Read the existing checkout including uncommitted changes, without asking to include changes or creating a worktree. Continue blocked unstarted analysis with the same mode.'
+        + '\nFollow the user goal across side questions and topics, including failed analyses. For later authorized implementation work_read the original analysis, then work_route continue on that workId with accessMode="write", implementationQuote from the current input and a self-contained context including the agreed design and still applicable constraints. The host starts a linked writable execution and returns its workId for future follow-ups. Never use new or independentGoal for this transition. Never treat discussion or a question as authorization.'
         + (service.workerPolicy ? '\n' + workerSettingsInstructions : '')
         + '\n' + (guidance?.dispatch ?? dispatchInstructions) + '\n' + (guidance?.parallel ?? parallelInstructions)
         + (service.workspaceDirectory ? '\n' + (guidance?.continuity ?? continuityInstructions) : '')

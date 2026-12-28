@@ -3,8 +3,8 @@ import { petRequestKey } from '../../../../shared/ipc/janus-pet'
 import { Button, ScrollArea } from '@janusx/ui'
 import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Box, Check, ChevronDown, ChevronRight, Circle, FileText, FolderGit2, History, LoaderCircle, Pause, Play, RotateCcw, Square, X } from 'lucide-react'
-import type { SuperAgentWorkerControl, SuperAgentWorkerSnapshot } from '../../../../shared/superagent-worker'
+import { Bookmark, Box, ChevronDown, ChevronRight, Circle, CircleAlert, CircleCheck, CircleStop, FileText, FolderGit2, History, LoaderCircle, Pause, Play, RotateCcw, Square, Workflow, X } from 'lucide-react'
+import { codexHistoryFailure, type SuperAgentWorkerControl, type SuperAgentWorkerSnapshot } from '../../../../shared/superagent-worker'
 import { finishWorkFocus, usePendingWorkFocus, useSuperAgentUIStore } from '../../stores/superagent-ui'
 import { MarkdownContent, pauseFollowOnOutputScroll } from '../chat/ChatContent'
 import { ConversationStartupPanel } from '../ConversationStartupPanel'
@@ -33,6 +33,7 @@ import { useWorkflowDraft } from './WorkflowDrafts'
 import { useSuperAgentWorkFeed, type WorkView } from './useSuperAgentWorkFeed'
 import '../shared/CardFrame.css'
 import styles from './SuperAgentWork.module.css'
+import card from './PlanCard.module.css'
 
 type ViewChanges = (workspaceId: string, path: string) => Promise<void>
 const WorkContext = createContext<(ReturnType<typeof useSuperAgentWorkFeed> & { onViewChanges?: ViewChanges }) | null>(null)
@@ -175,24 +176,43 @@ function WorkflowPlan({ flow, onSelect }: { flow: SuperAgentWorkflow; onSelect?:
   const { t } = useTranslation('janus'), [expanded, setExpanded] = useState<boolean>()
   const open = expanded ?? !['completed', 'stopped'].includes(flow.state)
   const origin = projectWorkflowOrigin(flow.key)
-  return <details className={styles.plan} data-workflow-plan={flow.id} data-state={flow.state} open={open}>
-    <summary onClick={event => { event.preventDefault(); setExpanded(!open) }}>
-      <ChevronRight size={14} aria-hidden="true" /><strong>{flow.title}{origin && ' · ' + t('projectWorkflow.version', { version: origin.version })}</strong>
-      <span>{flow.nodes.filter(node => node.state === 'done').length} / {flow.nodes.length}</span><span>{t(`workflow.state.${flow.state}`)}</span>
+  const done = flow.nodes.filter(node => node.state === 'done').length
+  const backend = flow.nodes[0]?.workerBackend
+  const common = backend && flow.nodes.every(node => node.workerBackend === backend) ? backend : undefined
+  const layers = workflowLayers(flow.nodes)
+  const sequential = flow.nodes.length > 1 && layers.every(([node, peer], i) =>
+    !peer && (!i || (node.dependencies.length === 1 && node.dependencies[0] === layers[i - 1][0].key)))
+  return <details className={card.frame + ' ' + styles.plan} data-workflow-plan={flow.id} data-state={flow.state} open={open}>
+    <summary className={card.heading} onClick={event => { event.preventDefault(); setExpanded(!open) }}>
+      <span className={card.leading}><Workflow size={17} aria-hidden="true" /></span>
+      <strong className={card.title}>{flow.title}{origin && ' · ' + t('projectWorkflow.version', { version: origin.version })}</strong>
+      {!open && <span className={styles.planCount}>{done}/{flow.nodes.length}</span>}
+      <span className={card.state} data-warning={['blocked', 'interrupted'].includes(flow.state)}>{t(`workflow.state.${flow.state}`)}</span>
+      <ChevronDown size={15} aria-hidden="true" />
     </summary>
-    <p className={styles.planGoal}>{flow.goal}</p>
-    <ScrollArea className={styles.planSteps}>{workflowLayers(flow.nodes).map(layer => <div key={layer[0].key} className={styles.planLayer}>
+    <div className={styles.planMeta}>
+      {common && <span>{common === 'claude' ? 'Claude Code' : 'Codex'}</span>}
+      {sequential && <span>{t('continuity.inOrder', { count: flow.nodes.length })}</span>}
+      <span>{t('workflow.progress', { done, total: flow.nodes.length })}</span>
+    </div>
+    {flow.goal && flow.goal !== flow.title && <p className={styles.planGoal}>{flow.goal}</p>}
+    <ScrollArea className={styles.planSteps} data-sequential={sequential}>{layers.map(layer => <div key={layer[0].key} className={styles.planLayer}>
       {layer.length > 1 && <small className={styles.parallelLabel}>{t('projectWorkflow.parallel')}</small>}
-      {layer.map(node => <WorkflowPlanNode key={node.key} node={node} flow={flow} />)}
+      {layer.map(node => <WorkflowPlanNode key={node.key} node={node} flow={flow} showEngine={!common} />)}
     </div>)}</ScrollArea>
     <div className={styles.planRules}>{flow.unsupportedDecision ? t('orchestration.upgrade') : origin
       ? <ProjectWorkflowRules workspaceId={flow.workspaceId} id={origin.id} version={origin.version} onSelect={onSelect} />
-      : onSelect && <button type="button" onClick={() => onSelect({ workspaceId: flow.workspaceId, action: 'save', id: flow.id, name: flow.title })}>{t('projectWorkflow.saveRun')}</button>}</div>
+      : onSelect && <Button variant="plain" className={styles.savePlan} onClick={() => onSelect({ workspaceId: flow.workspaceId, action: 'save', id: flow.id, name: flow.title })}>
+        <span className={card.leading}><Bookmark size={15} aria-hidden="true" /></span>{t('projectWorkflow.saveRun')}
+      </Button>}</div>
   </details>
 }
 
-function WorkflowPlanNode({ node, flow }: { node: SuperAgentWorkflowNode; flow: SuperAgentWorkflow }) {
+function WorkflowPlanNode({ node, flow, showEngine }: { node: SuperAgentWorkflowNode; flow: SuperAgentWorkflow; showEngine: boolean }) {
   const { t } = useTranslation('janus'), presentation = useSuperAgentPresentation(), state = useContext(WorkContext)
+  const [expanded, setExpanded] = useState(false)
+  const canFocus = !!node.workId && !!presentation
+  const canInspect = !canFocus && !!node.goal && node.goal !== node.label
   const highlight = useSuperAgentHighlight(node.workId ? { workIds: [scopedWorkKey(flow.workspaceId, node.workId)] } : null)
   const view = state?.views.find(row => row.detail.work.workspaceId === flow.workspaceId && row.detail.work.id === node.workId)
   const worker = view?.worker
@@ -203,11 +223,24 @@ function WorkflowPlanNode({ node, flow }: { node: SuperAgentWorkflowNode; flow: 
     : decision ? t('projectWorkflow.needsAttention')
     : node.state === 'waiting' && pending.length ? t('projectWorkflow.waitingFor', { names: pending.map(row => row.label).join(', ') })
     : t(`workflow.node.${node.state}`)
-  return <button type="button" className={styles.planNode} data-current={active} data-decision={decision || undefined} data-state={node.state} disabled={!node.workId} {...highlight}
-    onClick={() => node.workId && presentation?.focusWork(flow.workspaceId, node.workId, decision ? 'decisions' : undefined)}>
-    {node.state === 'done' ? <Check size={13} aria-hidden="true" /> : active ? <LoaderCircle size={13} className={styles.planSpinner} aria-hidden="true" /> : <Circle size={11} aria-hidden="true" />}
-    <span>{node.label}{node.workerBackend && <small> · {node.workerBackend === 'claude' ? 'Claude Code' : 'Codex'}</small>}</span><small>{status}</small>
-  </button>
+  const redundant = !decision && !node.diagnostic && ((flow.state === 'stopped' && node.state === 'stopped')
+    || (flow.state === 'completed' && node.state === 'done'))
+  const Icon = decision || node.state === 'blocked' ? CircleAlert : active ? LoaderCircle
+    : node.state === 'done' ? CircleCheck : node.state === 'stopped' ? CircleStop : Circle
+  return <div className={styles.planItem}>
+    <Button variant="plain" className={styles.planNode} data-current={active} data-decision={decision || undefined}
+      data-state={node.state} disabled={!canFocus && !canInspect} aria-expanded={canInspect ? expanded : undefined} {...highlight}
+      onClick={() => {
+        if (canFocus && node.workId) presentation.focusWork(flow.workspaceId, node.workId, decision ? 'decisions' : undefined)
+        else if (canInspect) setExpanded(value => !value)
+      }}>
+      <span className={styles.planSymbol}><Icon size={16} className={active && !decision ? styles.planSpinner : undefined} aria-hidden="true" /></span>
+      <span className={styles.planLabel}>{node.label}{showEngine && node.workerBackend && <small> · {node.workerBackend === 'claude' ? 'Claude Code' : 'Codex'}</small>}</span>
+      {!redundant && <small className={styles.planStatus}>{status}</small>}
+      {(canFocus || canInspect) && <ChevronRight className={styles.planArrow} size={15} aria-hidden="true" />}
+    </Button>
+    {canInspect && expanded && <p className={styles.stepGoal}>{node.goal}</p>}
+  </div>
 }
 
 export function SuperAgentDecisions({ conversationId, inline }: { conversationId: string; inline?: Set<string> }) {
@@ -325,22 +358,30 @@ export function WorkCard({ view, worker, conversationId, refresh, mode, group, e
       ? schedule.status : worker?.phase ?? schedule?.status
   const displayPhase = phase === 'idle' && pendingQuestion ? 'question' : phase === 'idle' && latestReport?.kind === 'failure' ? 'report-failed' : phase
   const diagnostic = error || schedule?.diagnostic || worker?.diagnostic || failureLog
+  const historyFailure = codexHistoryFailure(diagnostic)
+  const retryLabel = t(historyFailure ? 'superagent.retryHistory' : 'topics.retryWorker')
   const environmentBusy = diagnostic.includes('Environment is occupied by an active worker or terminal')
-  const environmentPath = work.environmentSelection?.path ?? view.environment?.checkout.path
+  const dirtyPath = diagnostic.match(/Existing changes in (.+?); specify includeChanges/)?.[1]
+  const environmentPath = dirtyPath ?? work.environmentSelection?.path ?? view.environment?.checkout.path
+  const uncertain = detail.deliveries.some(row => row.status === 'unknown')
+  const pending = detail.deliveries.some(row => row.status === 'pending')
+  const deliveryNotice = !['queued', 'paused'].includes(schedule?.status ?? '') &&
+    (uncertain ? <p>{t('superagent.unknownInput')}</p> : pending && !dirtyPath && <p>{t('superagent.pendingInput')}</p>)
   const canStop = (worker && !worker.stopConfirmed) || ['awaiting-approval', 'starting'].includes(schedule?.status ?? '')
   const cancelClose = () => { setConfirmClose(false); requestAnimationFrame(() => closeButton.current?.focus()) }
   const actionButtons = !confirmClose && <>
-    {!showExecution && !view.workflow && work.closedAt === null && ['failed', 'blocked', 'interrupted', 'stopped', 'report-failed'].includes(displayPhase ?? '') && (!worker || worker.stopConfirmed) && <button type="button" className={styles.iconAction} title={t('topics.retryWorker')} aria-label={t('topics.retryWorker')} disabled={busy} onClick={() => void run(async () => {
+    {!dirtyPath && !showExecution && !view.workflow && work.closedAt === null && ['failed', 'blocked', 'interrupted', 'stopped', 'report-failed'].includes(displayPhase ?? '') && (!worker || worker.stopConfirmed) && <button type="button" className={styles.iconAction} title={retryLabel} aria-label={retryLabel} disabled={busy} onClick={() => void run(async () => {
       retryEvent.current ??= crypto.randomUUID()
       await api.continueWorker({ workspaceId: work.workspaceId, conversationId: worker?.conversationId ?? conversationId,
         workId: work.id, eventId: retryEvent.current, text: t('topics.retryWorker') })
       retryEvent.current = null
-    })}><RotateCcw size={14} aria-hidden="true" />{managing && t('topics.retryWorker')}</button>}
+    })}><RotateCcw size={14} aria-hidden="true" />{managing && retryLabel}</button>}
     {canStop && <button type="button" className={styles.iconAction} title={t('superagent.stop')} aria-label={t('superagent.stop')} disabled={busy || phase === 'stopping'}
       onClick={() => void run(() => api.controlWork({ workspaceId: work.workspaceId, conversationId, workId: work.id, expectedRevision: work.revision, action: 'stop' }))}><Square size={14} aria-hidden="true" />{managing && t('superagent.stop')}</button>}
     {work.closedAt === null && <button type="button" ref={closeButton} className={`${styles.iconAction} ${styles.closeWorkButton}`} title={t('superagent.close')} aria-label={t('superagent.close')} disabled={busy || phase === 'stopping'} onClick={() => setConfirmClose(true)}><X size={15} aria-hidden="true" />{managing && t('superagent.close')}</button>}
   </>
   const workRecords = <>
+      {'accessMode' in detail && detail.accessMode === 'read-only' && <p>{t('superagent.analysisOnly')}</p>}
       <WorkerAnswerDetails view={view} />
       {view.workflow && view.node && view.node.dependencies.length > 0 && <div className={styles.handoff}><strong>{t('projectWorkflow.upstream')}</strong>
         {view.workflow.nodes.filter(row => view.node!.dependencies.includes(row.key)).map(row => <div key={row.key}>{row.label} · {t(`workflow.node.${row.state}`)} <WorkflowReportLink workspaceId={work.workspaceId} workId={row.workId} reportId={row.reportId} /></div>)}</div>}
@@ -370,7 +411,7 @@ export function WorkCard({ view, worker, conversationId, refresh, mode, group, e
       {worker?.disabledExtensions.length ? <p>{t('superagent.extensions')}: {worker.disabledExtensions.join(', ')}</p> : null}
     </div>
     {schedule && <WorkerQueueControls entry={schedule} busy={busy} run={run} />}
-    {!['queued', 'paused'].includes(schedule?.status ?? '') && detail.deliveries.some(row => row.status === 'pending' || row.status === 'unknown') && <p>{t('superagent.pendingInput')}</p>}
+    {deliveryNotice}
   </>
   return <article ref={card} role={mode === 'decisions' ? 'group' : undefined} className={styles.card} aria-label={work.title} data-work-id={work.id} data-workspace-id={work.workspaceId} data-phase={phase} data-presentation={mode}
     data-work-group={group} aria-describedby={group ? `work-group-${group}` : undefined} data-settled={settled} data-summary-expanded={summaryExpanded || confirmClose} tabIndex={mode === 'status' ? 0 : -1} {...highlight}>
@@ -429,7 +470,7 @@ export function WorkCard({ view, worker, conversationId, refresh, mode, group, e
     {workTools}
     </WorkerMonitorBody>
     </>}
-    {mode === 'decisions' && !['queued', 'paused'].includes(schedule?.status ?? '') && detail.deliveries.some(row => row.status === 'unknown' || (!embedded && row.status === 'pending')) && <p>{t('superagent.pendingInput')}</p>}
+    {mode === 'decisions' && (uncertain || !embedded) && deliveryNotice}
     {mode === 'decisions' && <>
     {!embedded && view.workflow && view.node && <p>{view.workflow.title} · {view.node.label}</p>}
     {pendingQuestion && <WorkerQuestionCard key={pendingQuestion.id} report={pendingQuestion} title={work.title} workflow={view.workflow} embedded={embedded}
@@ -484,10 +525,21 @@ export function WorkCard({ view, worker, conversationId, refresh, mode, group, e
     </div>}
     </>}
     {diagnostic && (!showExecution || error) && <div className={styles.failure} role="alert">
-      {environmentBusy ? <>
-        <strong>{t('superagent.environmentBusy')}</strong>
+      {historyFailure ? <>
+        <strong>{t('superagent.historyDamaged')}</strong>
+        <p>{t('superagent.historyDamagedHint')}</p>
+        <details><summary>{t('superagent.diagnosticDetails')}</summary><pre>{diagnostic}</pre></details>
+      </> : dirtyPath || environmentBusy ? <>
+        <strong>{t(dirtyPath ? 'superagent.existingChanges' : 'superagent.environmentBusy')}</strong>
         {environmentPath && <code className={styles.failurePath}>{environmentPath}</code>}
-        <p>{t('superagent.environmentBusyHint')}</p>
+        <p>{t(dirtyPath ? 'superagent.existingChangesHint' : 'superagent.environmentBusyHint')}</p>
+        {dirtyPath && !view.workflow && !detail.executions.length && !uncertain && pending && work.closedAt === null && schedule?.status === 'blocked' &&
+          <Button type="button" variant="plain" disabled={busy} onClick={() => void run(async () => {
+            retryEvent.current ??= crypto.randomUUID()
+            await api.continueWorker({ workspaceId: work.workspaceId, conversationId, workId: work.id, eventId: retryEvent.current,
+              accessMode: 'read-only', text: t('superagent.analyzeCurrent') })
+            retryEvent.current = null
+          })}>{t('superagent.analyzeCurrent')}</Button>}
         <details><summary>{t('superagent.diagnosticDetails')}</summary><pre>{diagnostic}</pre></details>
       </> : diagnostic}
     </div>}

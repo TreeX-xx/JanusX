@@ -1,3 +1,4 @@
+import { dividerHighlight } from '@/lib/divider-highlight'
 import { useReducedMotion } from '@/lib/motion-preference'
 import { Button, ScrollArea } from '@janusx/ui'
 import { memo, useState, useCallback, useEffect, useLayoutEffect, useMemo, useRef, type Dispatch, type SetStateAction, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
@@ -422,12 +423,11 @@ function SplitPaneNode({ split, onResize, ...props }: PaneTreeViewProps & { spli
           aria-valuenow={Math.round(split.ratio * 100)}
           tabIndex={0}
           className={styles.resize}
+          {...dividerHighlight} data-resize-axis={isHorizontal ? 'x' : 'y'}
           data-resizing={resizing}
           onPointerDown={(event) => {
             if (event.button !== 0) return
-            event.preventDefault()
             event.stopPropagation()
-            event.currentTarget.focus()
             event.currentTarget.setPointerCapture(event.pointerId)
             setResizing(true)
           }}
@@ -2203,6 +2203,7 @@ export function TerminalArea({ auxiliaryControls = false, visible = true, workbe
             {drawerOpen && (
             <div
               className="term-drawer-resize"
+              {...dividerHighlight} data-resize-axis="y"
               data-resizing={drawerResizing}
               role="separator"
               aria-label={t('terminal:tab.drawerResizeAria')}

@@ -10,6 +10,10 @@ rules:
   - workbench-sidebar
   - workbench-splits
 inputs:
+  - src/main/janus/superagent/worker-access.ts
+  - src/main/janus/superagent/worker-settings.ts
+  - src/main/janus/superagent/claude-worker.ts
+  - tests/unit/superagent-worker-settings.test.ts
   - src/renderer/src/components/janus/SuperAgentWorkspace.tsx
   - src/renderer/src/components/janus/PreviewAction.tsx
   - src/renderer/src/components/janus/PreviewAction.module.css
@@ -32,26 +36,26 @@ inputs:
 checks:
   feedback:
     proof:
-      basis: 2860c46e1c0037a9828e9fa83ded6ee995c82a4d6025bf70e91eb7fbe29de386
-      method: "superagent-worker-preview 与 conversation-topics-ui 交错回传双卡截图、过期执行和普通文字，核对当前卡的预览入口、被动接收、另一张卡输出和草稿保持。"
+      basis: 7e4e211bf6537ec8e3ec6a0e31b6d568fdc3f1598eacc6f7f8e071f760f8311c
+      method: "Windows 运行 superagent-worker-preview 和 conversation-topics-ui 相关用例，核对过期执行与讨论文字、双卡异步预览与匹配缩略图、草稿保持和指定工作补充。补充预览图选定分割线后，另一个模型提示话题未收到消息。"
       result: pass
     expect: Worker 在运行中自主使用 Design 并回传可预览结果时，原卡出现查看入口，有匹配截图时显示缩略图。另一张卡继续更新，当前工具、输入焦点和草稿保持。只有讨论工具的文字时不生成预览。
   open:
     proof:
-      basis: 595d21517f7cca9ad073f4a264da87981b3ef66c627ec3d74ab1a82c3ee6f152
-      method: "conversation-topics-ui 验证主动要求的预览只打开匹配提交，点选同一工作多个不同设计及按名称重开历史产物时命中原工作树，纯查看不额外派工。"
+      basis: 81345b613ec10ada22f812a7f40299c45bfde1ae4b6098f24ee7bffc3b8933ee
+      method: "conversation-topics-ui 用模拟的 JanusX 和 AICAM 验证跨项目 Design 归属、同请求编号的异项目结果被拒和侧栏保持。另验完成后只展开一次、单个报告多份设计可分别打开、按名称查看已有设计不派工。"
       result: pass
     expect: 点击工作卡的预览入口或缩略图，打开对应工作树和设计来源。用户明确要求完成后展示时，匹配的结果就绪后可自动展开一次。纯查看已有设计不新派 Worker。
   focus:
     proof:
-      basis: 9da0e53892b7af7d3fd30034b19ac6deba3fe921f17c8540403df699a65c3eeb
-      method: "conversation-topics-ui 依次切换工具、关闭预览、回传另一会话结果并重复上报，核对没有抢回面板或草稿焦点，原卡仍可手动打开。"
+      basis: 49242bc54e4ff75a42d7f900a0c73f6bc031bcc9300d497bd97cb54a9b39ef0c
+      method: "conversation-topics-ui 关闭面板后重复上报、切换工具后迟到回传、另一会话回传和双卡被动回传均未抢占预览，输入焦点和草稿保留，原卡可以手动打开。"
       result: pass
     expect: 用户正在操作其他工具、切走会话或主动收起预览后，即使收到迟到的结果、重复报告或热更新，也不自动切换或重新展开。用户可主动从原卡打开最新结果。
   isolation:
     proof:
-      basis: 9c648c93b6b67bd2a7a76a5464647f5f0526d6623204a9dd5c7cab693d91b1fe
-      method: "superagent-worker-preview 校验请求及工作树。浏览器交错上报两个 Worker 的当前和过期预览，切换时复用一个面板并保持各卡归属、截图和补充目标。"
+      basis: 4a23e45a69acd5d2e5d24bb93702881a74af936588b9aa7e905c537eef83a6b0
+      method: "conversation-topics-ui 交错上报两个 Worker 的当前与过期结果，核对缩略图、草稿、补充目标及面板复用。用相同请求编号分别模拟 AICAM 和 JanusX 回传，只有目标工作树的预览被打开。"
       result: pass
     expect: 两个 Worker 分别产出设计且结果乱序返回，每张卡只显示本工作本轮对应的预览。交替点击时复用一个 Design 面板，各自保留选区和草稿，不改变消息投递对象。
   responsive:
@@ -76,3 +80,9 @@ checks:
 Worker 调用工具时可以更新原卡。只有用户主动点开，或明确要求展示且仍在当前对话等待该结果时，才展开完整面板。用户后续的切换或关闭优先。多个结果分别归属原卡，后台更新不替换正在查看的另一份设计。预览要核对项目、对话、工作、执行、工作树、请求和设计来源。没有匹配截图时保留可用的查看入口。
 
 同一原则可用于浏览器页面预览、Git 文件变更摘要和文档封面。卡片只展示实际可用的成果，点击后进入相应工具。
+
+## 只读分析与预览
+
+只读 Worker 不使用实时 Design 客户端。若有明确请求前缀，可在报告的成果中引用现有工作树文件，由桌面核对请求后提供入口。不能生成截图时须明确说明。Codex 只读模式同时关闭原生图片生成，避免工具自行保存文件。可写 Worker 的 Design 客户端只接收一个预览目标或完整引用，不支持普通终端里的 list、screenshot 等命令。打开请求被接受不代表已成功渲染。
+
+2026-12-28 已验证只读续接不带预览令牌和客户端，保留禁网设置。浏览器用例覆盖预览补充的归属选择和匹配结果展示。未通过外部模型实测截图交付。

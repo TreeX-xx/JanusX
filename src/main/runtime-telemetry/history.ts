@@ -1,4 +1,4 @@
-import { readdir, open, readFile, stat } from 'node:fs/promises'
+import { readdir, open, readFile, stat, lstat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { providerPathContext, resolveProviderPaths } from '../external-cli/provider-paths'
 import { runtimePathFlavor, sameRuntimePath } from '../../shared/runtime/path-identity'
@@ -15,7 +15,7 @@ import { OpenCodeUsageSource } from './opencode-source'
 import { resolveOpencodeDbPath } from '../sessions/opencode-store-path'
 
 export type HistoryTelemetrySnapshot = RuntimeTelemetrySnapshot & { usageObservation?: UsageObservation; sourceVersion?: string }
-export type HistoryTelemetryRequest = RuntimeTelemetryRequest & { codexHome?: string }
+export type HistoryTelemetryRequest = RuntimeTelemetryRequest & { codexHome?: string; claudeHome?: string }
 type CheckpointLookup = (engine: UsageEngine, namespace: string, sessionId: string) => UsageSourceCheckpoint | undefined
 
 export interface SessionFileRef {
@@ -50,7 +50,7 @@ export async function getRuntimeTelemetrySnapshot(
   // session id is safe to read as terminal-specific telemetry.
   if (preset === 'claude') {
     return sessionId
-      ? scanClaudeHistory(cwd, startedAt, sessionId)
+      ? scanClaudeHistory(cwd, startedAt, sessionId, request.claudeHome)
       : readClaudeBootstrapTelemetry()
   }
   if (preset === 'codex') {
@@ -87,24 +87,42 @@ export async function getRuntimeTelemetrySnapshot(
   return null
 }
 
-async function scanClaudeHistory(cwd: string, startedAt?: number, sessionId?: string): Promise<HistoryTelemetrySnapshot | null> {
-  const configHome = resolveProviderPaths('claude', providerPathContext({ cwd })).configHome
-  if (!configHome) return null
-  const projectDir = join(configHome, 'projects', toClaudeProjectKey(cwd))
-  const files = (await listJsonlFiles(projectDir, (name) => name.endsWith('.jsonl')))
-    .filter((file) => !sessionId || file.path.toLowerCase().includes(sessionId.toLowerCase()))
-    .sort((a, b) => b.updatedAt - a.updatedAt)
-  const latestCurrent = files.find((file) => isFileAfterStartedAt(file, startedAt))
-  const latestKnownModel = startedAt === undefined ? null : await readClaudeLatestModel(files)
+async function scanClaudeHistory(cwd: string, startedAt: number | undefined, sessionId: string, home?: string): Promise<HistoryTelemetrySnapshot | null> {
+  const configHome = home || resolveProviderPaths('claude', providerPathContext({ cwd })).configHome
+  if (!configHome || !/^[a-z0-9_-]+$/i.test(sessionId)) return null
+  const projects = join(configHome, 'projects')
+  const key = toClaudeProjectKey(cwd)
+  const locate = async (project: string): Promise<SessionFileRef | undefined> => {
+    const path = join(projects, project, sessionId + '.jsonl')
+    const info = await lstat(path).catch(() => null)
+    if (info?.isFile()) return { path, updatedAt: info.mtimeMs, namespace: configHome }
+  }
+  let file = await locate(key)
+  // EnterWorktree/ExitWorktree moves the main JSONL without changing its id.
+  // Only probe related project roots, never nested subagent transcripts.
+  if (!file) {
+    const root = toClaudeProjectKey(cwd.split('/.claude/worktrees/')[0])
+    const folders = await readdir(projects, { withFileTypes: true }).catch(() => [])
+    for (const folder of folders) {
+      if (!folder.isDirectory() || folder.name === key ||
+        (folder.name !== root && !folder.name.startsWith(root + '--claude-worktrees-'))) continue
+      const candidate = await locate(folder.name)
+      if (!candidate) continue
+      if (file) return null
+      file = candidate
+    }
+  }
+  const latestKnownModel = startedAt === undefined || !file ? null : await readClaudeLatestModel([file])
+  if (latestKnownModel && latestKnownModel.sessionId !== sessionId) return null
 
-  if (!latestCurrent) {
+  if (!file || !isFileAfterStartedAt(file, startedAt)) {
     return startedAt === undefined ? null : createEmptyCurrentSnapshot(latestKnownModel)
   }
 
-  const current = await parseClaudeSession(latestCurrent, startedAt)
+  const current = await parseClaudeSession(file, startedAt)
   if (!current && latestKnownModel) return createEmptyCurrentSnapshot(latestKnownModel)
   if (!current) return startedAt === undefined ? null : createEmptyCurrentSnapshot()
-  if (sessionId && current.sessionId !== sessionId) return null
+  if (current.sessionId !== sessionId) return null
 
   if (!current.detectedModel && latestKnownModel?.detectedModel) {
     current.detectedModel = latestKnownModel.detectedModel
@@ -168,9 +186,14 @@ export async function parseClaudeSession(file: SessionFileRef, startedAt?: numbe
     const model = readString(message?.model) ?? readString(value.model)
     const sessionId = readString(value.sessionId) ?? readString(value.session_id)
 
-    if (model) snapshot.detectedModel = model
+    if (model && model !== '<synthetic>' && (message?.role === 'assistant' || !message?.role)) {
+      if (snapshot.detectedModel !== model) snapshot.contextWindowTokens = undefined
+      snapshot.detectedModel = model
+    }
     if (sessionId) snapshot.sessionId = sessionId
-    if (!usage || (message?.role !== undefined && message.role !== 'assistant')) continue
+    if (!usage || model === '<synthetic>' || (message?.role !== undefined && message.role !== 'assistant')) continue
+    const window = readPositiveNumber(usage.context_window_size ?? usage.contextWindowSize ?? asRecord(value.context_window)?.context_window_size)
+    if (window !== undefined) snapshot.contextWindowTokens = window
 
     const inputTokens = readNonNegativeNumber(usage.input_tokens ?? usage.inputTokens)
     const outputTokens = readNonNegativeNumber(usage.output_tokens ?? usage.outputTokens)
@@ -222,7 +245,7 @@ async function readClaudeLatestModel(files: SessionFileRef[]): Promise<RuntimeTe
 
       const message = asRecord(value.message)
       const model = readString(message?.model) ?? readString(value.model)
-      if (!model) continue
+      if (!model || model === '<synthetic>') continue
 
       return {
         detectedModel: model,
@@ -522,7 +545,7 @@ function readTimestampMs(value: unknown): number | undefined {
 }
 
 export function toClaudeProjectKey(cwd: string): string {
-  return cwd.replace(/[\\/]/g, '-').replace(/:/g, '-')
+  return normalizePath(cwd).replace(/[^a-z0-9-]/gi, '-')
 }
 
 function snapshotMatchesCwd(snapshot: RuntimeTelemetrySnapshot & { cwd?: string }, cwd: string): boolean {
@@ -954,7 +977,7 @@ function readOnlyConfiguredOpenCodeModel(config: JsonRecord): string | undefined
 function inferDeclaredContextWindow(model: string, preset: 'claude' | 'opencode' | 'janus' | 'pi' | 'dsh'): number | undefined {
   const normalized = model.toLowerCase()
   if (/\[1m\]|\b1m\b/.test(normalized)) return 1_000_000
-  if (preset === 'claude') return 200_000
+  if (preset === 'claude' && /^(?:anthropic\/)?(?:claude-|opus\b|sonnet\b|haiku\b)/.test(normalized)) return 200_000
   return undefined
 }
 

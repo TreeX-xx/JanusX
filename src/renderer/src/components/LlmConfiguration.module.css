@@ -21,6 +21,9 @@
 .panelHeading h4 { margin: 0; font-size: 13px; font-weight: 600; }
 .panelHeading > span { color: var(--shell-muted); font-size: 11px; }
 .fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 16px; }
+@container (min-width: 640px) {
+  .codexFields { grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr) minmax(0, 0.9fr); }
+}
 .field { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
 .field > span { font-size: 12px; font-weight: 500; }
 .fieldHeader { display: flex; align-items: center; justify-content: space-between; gap: 10px; }

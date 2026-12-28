@@ -12,7 +12,7 @@ import {
   type CodexConnection,
 } from '../../src/main/janus/superagent/codex-engine'
 import { attachConversationRecall } from '../../src/main/janus/superagent/conversation-recall'
-import { CODEX_DEFAULT, CODEX_ENGINE } from '../../src/shared/superagent-engine'
+import { CODEX_DEFAULT, CODEX_ENGINE, codexDefaultEffort } from '../../src/shared/superagent-engine'
 import { normalizeJanusChatSnapshot } from '../../src/shared/ipc/janus-chat'
 
 type Rpc = Record<string, any>
@@ -76,7 +76,7 @@ async function read(engine: CodexEngine, options: Rpc = input) {
 }
 
 it('keeps the subscription choice on reload without changing the ordinary provider', async () => {
-  const selected = { providerId: CODEX_ENGINE, modelId: CODEX_DEFAULT }
+  const selected = { providerId: CODEX_ENGINE, modelId: CODEX_DEFAULT, reasoningEffort: 'persistent' }
   const snapshot = normalizeJanusChatSnapshot({
     version: 1,
     conversations: [
@@ -97,6 +97,30 @@ it('keeps the subscription choice on reload without changing the ordinary provid
   expect(await codexModels(c.open)).toEqual(['m1'])
   expect(c.stop).toHaveBeenCalledOnce()
   expect(() => new CodexEngine('../model')).toThrow(/Invalid/)
+})
+
+it('publishes ordered, per-model reasoning levels across pages without exposing arbitrary fields', async () => {
+  const catalog = createCodexCatalog(async () => ({
+    stop: async () => {}, send: vi.fn(),
+    call: async (_method, p) => p.cursor
+      ? { data: [{ model: 'b', supportedReasoningEfforts: [{ reasoningEffort: 'medium' }] }] }
+      : { nextCursor: 'next', data: [{ model: 'a', isDefault: true, defaultReasoningEffort: 'low', supportedReasoningEfforts:
+          ['high', 'low', 'high', 'invalid', 'persistent', 'ultra', 'max'].map(reasoningEffort => ({ reasoningEffort, private: 1 })) }] },
+  }))
+  expect(await catalog()).toEqual({ state: 'ready', models: ['a', 'b'], defaultModel: 'a',
+    defaultsByModel: { a: 'low' }, effortsByModel: { a: ['low', 'high', 'max', 'ultra', 'persistent'], b: ['medium'] } })
+  expect(codexDefaultEffort(await catalog(), CODEX_DEFAULT)).toBe('low')
+})
+
+it.each(['high', 'max', 'ultra', 'persistent'] as const)('sends %s only on explicitly configured turns and never changes the CLI configuration', async effort => {
+  const c = connection(done)
+  await read(new CodexEngine('m1', c.open, effort))
+  await read(c.engine)
+  const starts = c.rpc.mock.calls.filter(([method]) => method === 'turn/start')
+  expect(starts[0][1]).toMatchObject({ effort })
+  expect(starts[1][1]).not.toHaveProperty('effort')
+  expect(c.rpc.mock.calls.some(([method]) => method.startsWith('config/'))).toBe(false)
+  expect(() => new CodexEngine('m1', c.open, 'wrong' as never)).toThrow(/effort/)
 })
 
 it('merges concurrent probes, refreshes explicitly and discards failed catalog results', async () => {

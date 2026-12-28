@@ -6,8 +6,10 @@
   overscroll-behavior: contain;
 }
 .inline:has([data-work-group=proposed] [aria-expanded=true]) { max-height: min(55vh, 560px); }
-.inline .group { container-type: inline-size; }
-.inline .summary { position: sticky; top: 0; background: var(--shell-chrome-raised); z-index: 1; }
+.inline .summary { position: sticky; top: 0; z-index: 2; }
+.inline .footer { position: sticky; bottom: 0; z-index: 1; }
+/* A pinned footer from the next plan can precede its title in a short viewport. */
+.inline:has(.group ~ .group) .footer { position: static; }
 .group, .timeline, .filters {
   color: var(--shell-text);
   font-size: 13px;
@@ -16,38 +18,83 @@
   min-width: 0;
   box-sizing: border-box;
 }
-.group {
-  border: 1px solid var(--shell-border);
-  background: var(--shell-chrome-raised);
-  border-radius: 10px;
-  overflow: clip;
-  margin: 6px 0;
-}
-.group .summary {
-  width: 100%; max-width: 100%;
-  display: flex; align-items: center;
-  padding: 9px 12px; gap: 8px;
-  text-align: start; height: auto;
-  white-space: normal;
-  color: inherit;
-}
-.summary:hover { background: var(--shell-hover); }
-.summary svg { flex-shrink: 0; color: var(--shell-muted); }
-.summary[aria-expanded=true] svg:last-of-type { transform: rotate(180deg); }
-.title { flex: 1; min-width: 0; overflow-wrap: anywhere; font-weight: 560; text-align: start; }
-.counter { flex: none; color: var(--shell-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
-.status { display: inline-flex; align-items: center; color: var(--interaction-accent); font-size: 12px; gap: 4px; margin-inline-start: auto; }
+.group { overflow: clip; margin: 6px 0; }
+.group .summary, .footer { background: var(--shell-chrome-raised); }
+.group summary svg { flex-shrink: 0; color: var(--shell-muted); }
+.environment[open] > summary svg:last-child, .terms[open] > summary svg:last-child { transform: rotate(180deg); }
+.counter { font-variant-numeric: tabular-nums; }
+.status, .locate, .terms summary { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; }
+.counter, .status { flex: none; color: var(--shell-muted); font-size: 12px; }
 .status[data-warning=true], .issue { color: var(--status-danger); }
-.body { padding: 0 14px 12px; }
+.body { padding: 0 var(--plan-inset) 10px; }
 .body p { margin: 4px 0; white-space: pre-wrap; }
-.body ol { list-style: none; margin: 10px 0; padding: 0; }
-.body li { border-top: 1px solid var(--shell-border); padding: 10px 0 6px; }
-.body strong { font-weight: 560; }
-.row, .actions, .version, .search { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.row, .version, .meta, .path { font-size: 12px; color: var(--shell-muted); }
-.row { margin-bottom: 5px; }
-.version { display: inline-flex; gap: 4px; }
-.version span { color: var(--interaction-accent); }
+.body strong { font-weight: 600; }
+.actions, .version, .search, .environment > summary, .stepInfo, .overview, .controls, .source {
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+}
+.version, .meta, .path, .overview, .stepInfo, .terms, .environment, .source { font-size: 12px; color: var(--shell-muted); }
+.version { display: inline-flex; gap: 5px; }
+.version span { color: var(--status-warning); }
+.group summary { cursor: pointer; }
+.stepTitle, .environment > summary, .terms > summary { list-style: none; }
+.environment > summary, .terms > summary { gap: 0; line-height: 20px; }
+.environment > summary > svg, .terms > summary > svg { margin-inline-start: 6px; }
+.environment b { font-weight: 500; margin-inline-end: 5px; }
+.environment b + svg { margin-inline-end: 4px; }
+.environment .path { padding: 5px 0; user-select: text; }
+.environment .dirty { display: inline-flex; gap: 5px; align-items: center; margin-inline-start: 7px; }
+.dirty::before { content: ''; height: 5px; width: 5px; border-radius: 50%; background: var(--status-warning); }
+.overview { gap: 3px 10px; min-height: 20px; line-height: 20px; padding-inline-start: var(--plan-indent); }
+.overview .environment { margin-inline-start: calc(-1 * var(--plan-indent)); }
+.overview .path, .terms[open] > :not(summary) { padding-inline-start: var(--plan-indent); }
+.reference { display: inline-flex; align-items: center; }
+.reference svg { margin-inline-end: 5px; }
+.overview > span:not(:first-child)::before { content: '·'; margin-inline-end: 10px; }
+.steps { list-style: none; margin: 9px 0 0; padding: 0; }
+.step { position: relative; }
+.number {
+  display: inline-flex; align-items: center; justify-content: center; flex: none; box-sizing: border-box;
+  width: var(--plan-marker); height: var(--plan-marker); color: var(--shell-muted); border: 1px solid var(--shell-border);
+  border-radius: 50%; font-size: 12px; line-height: 1; font-variant-numeric: tabular-nums;
+  align-self: flex-start; margin-block-start: 1px;
+}
+.number span { text-box: trim-both cap alphabetic; }
+.step[data-linked=true]::before { position: absolute; content: ''; inset: 31px auto -7px 9.5px; width: 1px; background: var(--shell-border); pointer-events: none; }
+.stepTitle {
+  display: flex; align-items: center; gap: var(--plan-gap); font-size: var(--conversation-font-size, 14px); line-height: 22px;
+  padding: 8px; margin-inline: -8px; border-radius: 9px;
+}
+.stepName { flex: 1; min-width: 0; }
+.stepDetails > summary:hover { background: var(--shell-hover); }
+.stepDetails > summary:focus-visible { outline: 2px solid var(--status-info); outline-offset: -2px; }
+.stepDetails[open] > summary svg:last-child { transform: rotate(90deg); }
+.stepInfo, .stepBody, .detailPanel { margin-inline-start: var(--plan-indent); }
+.stepInfo:not(:empty) { margin-block: -2px 6px; gap: 4px 12px; }
+.stepBody:not(:empty) { padding-bottom: 8px; }
+.detailPanel { padding: 2px 12px 8px 0; user-select: text; }
+.source { margin-top: 8px; }
+.source span { flex: 1 1 auto; }
+.group .locate, .group .restrict { font-size: 12px; color: var(--shell-text); }
+.locate:hover, .restrict:hover { text-decoration: underline; }
+.terms summary:hover, .environment summary:hover, .summary:hover > svg { color: var(--shell-text); }
+.notice {
+  --notice-color: var(--status-success);
+  display: flex; gap: var(--plan-gap); padding: 10px 8px; border-radius: 10px; margin: 8px -8px 2px;
+  background: color-mix(in srgb, var(--notice-color) 8%, transparent);
+}
+.notice[data-changed=true] { --notice-color: var(--status-warning); }
+.notice > svg { width: var(--plan-marker); margin-top: 2px; flex: none; }
+.notice > div { flex: 1; display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; }
+.notice > svg, .notice strong, .changeDetails summary { color: var(--notice-color); }
+.notice p { margin: 0; }
+.changeDetails { margin-inline-start: auto; font-size: 12px; user-select: text; }
+.changeDetails[open], .changeDetails + .changeDetails { flex-basis: 100%; }
+.footer { display: flex; align-items: center; gap: 8px; padding: 10px var(--plan-inset); border-top: 1px solid var(--shell-border); flex-wrap: wrap; }
+.terms summary { min-height: 30px; vertical-align: middle; }
+.terms[open] { flex-basis: 100%; max-height: 22vh; overflow: auto; }
+.terms p { margin: 5px 0; }
+.controls { gap: 6px; margin-inline-start: auto; justify-content: flex-end; }
+.group .controls button[data-jx-control][data-jx-size] { min-height: 32px; padding-inline: 14px; border-radius: 18px; font-size: 13px; }
 .actions { margin-top: 8px; }
 .actions [data-history-recipe] { max-width: 100%; height: auto; min-height: 28px; white-space: normal; overflow-wrap: anywhere; }
 .path { user-select: text; overflow-wrap: anywhere; }
@@ -71,8 +118,14 @@
 .search > input { flex: 1; min-width: 0; }
 .search > span { font-size: 12px; }
 .filters button, .editor button { max-width: 100%; }
-@container (max-width: 440px) {
-  .group .summary { padding: 8px; gap: 5px; }
-  .group .summary > svg:first-child { display: none; }
-  .body { padding-inline: 10px; }
+@container (max-width: 460px) {
+  .footer { gap: 6px; }
+  .overview { gap: 2px 8px; }
+  .overview .environment { flex-basis: 100%; }
+  .overview .environment + span::before { display: none; }
+  .controls { gap: 4px; }
+  .group .controls button[data-jx-control][data-jx-size] { padding-inline: 9px; }
+}
+@media (max-height: 570px) {
+  .inline .summary { position: static; }
 }

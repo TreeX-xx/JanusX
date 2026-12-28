@@ -18,6 +18,7 @@ export type WorkbenchPage = 'workspace' | 'history'
 
 export interface SettingsDestination {
   tab: SettingsTab
+  superAgentSection?: 'engine' | 'workers'
   integrationWorkspaceId?: string
   pluginConfiguration?: PluginConfigurationTarget
   pluginAuthorization?: PluginAuthorizationTarget

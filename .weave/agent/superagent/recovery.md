@@ -3,6 +3,11 @@ id: agent-superagent-recovery
 role: decision
 state: confirmed
 inputs:
+  - src/main/janus/superagent/codex-history-health.ts
+  - src/shared/superagent-worker.ts
+  - src/main/janus/superagent/desktop-service.ts
+  - src/renderer/src/components/janus/SuperAgentWork.tsx
+  - tests/unit/superagent-codex-history-health.test.ts
   - src/main/janus/superagent/lifecycle-store.ts
   - src/main/janus/superagent/workers.ts
   - vendor/janus-agent/superagent-recovery.patch
@@ -22,3 +27,9 @@ inputs:
 继续原工作时，若受管 Codex 返回 -32600 且明确指出本次恢复的会话已归档，保留归档，核对原始输入、最近报告与工作目录后，只新建一次原生会话。沿用原工作身份、权限和待投递记录。归档前已完成的投递和已取消的输入不重发。身份不符、鉴权失败、超时和关键原文缺失时停止。
 
 旧版归档失败卡在有明确待发输入且没有送达不明记录时提供“新会话继续”。当前实例可重新调度待发输入。重启后须由用户点击形成新的明确继续指令，加载卡片不会派工。
+
+## Codex 历史库损坏
+
+原生恢复线程明确报告 thread_history 数据库损坏时，工作卡提示先备份修复。再次启动或继续前，桌面核对工作区、工作与最新失败执行，只读检查本机 Codex 目录下对应历史库的表结构。若仍报告损坏，阻止本次重复派工。缺库、锁定和其他异常交由原生 CLI 处理。应用不会自动删除历史、改换线程或重放任务。
+
+2026-12-28 在 Windows 隔离副本中复现 SQLite 错误 11。备份并移开损坏的历史库后，本机 Codex 0.180.0 从原始会话文件恢复了该线程，重建库通过完整性检查。此验证仅覆盖本次实例，不能保证其他损坏库或缺失原始记录的会话可恢复。

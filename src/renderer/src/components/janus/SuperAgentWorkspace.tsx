@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
-import { CODEX_DEFAULT, CODEX_ENGINE } from '../../../../shared/superagent-engine'
+import { CODEX_DEFAULT, CODEX_ENGINE, codexDefaultEffort, codexEfforts, codexSelection, type CodexStatus } from '../../../../shared/superagent-engine'
 import { ParallelActivities } from './ParallelActivities'
 import { ConversationGroups, useWorkGroups } from './WorkGroups'
 import { Button } from '@janusx/ui'
@@ -7,12 +7,12 @@ import { createPortal } from 'react-dom'
 import { AtSign, ChevronLeft, ChevronUp, History, TerminalSquare, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useWorkspaceStore } from '@/stores/workspace'
-import { useSuperAgentWorkspaces } from '@/lib/superagent-plugin'
+import { isSuperAgentEnabled, useSuperAgentWorkspaces } from '@/lib/superagent-plugin'
 import { useSuperAgentUIStore } from '@/stores/superagent-ui'
 import { useSessionLauncherRequest, useWorkbenchNavigation } from '@/stores/workbench-navigation'
 import { useGlobalToolsStore } from '@/stores/global-tools'
 import type { ProjectWorkflowSelection } from '../../../../shared/project-workflow'
-import { capabilityPrompt, designPreviewIntent, scenarioShortcut, superAgentDesignViewRequest, type ConversationCapability } from '../../../../shared/conversation-capabilities'
+import { capabilityPrompt, designPreviewIntent, unspecifiedPreview, scenarioShortcut, superAgentDesignViewRequest, type ConversationCapability } from '../../../../shared/conversation-capabilities'
 import { hasPluginProjectAccess } from '../../../../shared/plugin-project-access'
 import { usePluginSnapshot } from '@/extensions/plugin-snapshot'
 import { findFigmaDesignLink } from '../../../../shared/codex-figma'
@@ -38,6 +38,12 @@ import { SuperAgentStartup, SuperAgentStandby } from './SuperAgentStartup'
 import { SuperAgentDecisions, SuperAgentWorkflowPlans, useWorkContext } from './SuperAgentWork'
 import styles from './SuperAgentWorkspace.module.css'
 
+function blueprintAccess(plugins: ReturnType<typeof usePluginSnapshot.getState>['plugins'], projectId: string) {
+  return ['official.blueprint', 'official.weave'].every(id => plugins.some(plugin =>
+    plugin.manifest.id === id && plugin.source.kind === 'official' && plugin.enabled && hasPluginProjectAccess(plugin, projectId)
+    && (id === 'official.weave' || plugin.manifest.native?.methods?.includes('views.brief'))))
+}
+
 // weave:agent-superagent-work-items
 export function SuperAgentWorkspace({ visible, focused, toolbarHost }: { visible: boolean; focused: boolean; toolbarHost: HTMLDivElement | null }) {
   const { t } = useTranslation('janus')
@@ -46,23 +52,48 @@ export function SuperAgentWorkspace({ visible, focused, toolbarHost }: { visible
   const selected = chat.superAgentModel ?? chat.superAgentDefault
   const selectionError = !chat.superAgentModel && chat.superAgentDefaultError
   const native = selected?.providerId === CODEX_ENGINE
-  const [models, setModels] = useState<string[]>([])
-  const [catalogError, setCatalogError] = useState('')
+  const [status, setStatus] = useState<CodexStatus>()
   useEffect(() => {
-    if (!visible || !native || !window.electron.superAgent?.codexModels) return
-    let current = true
-    setCatalogError('')
-    window.electron.superAgent.codexModels().then(rows => {
-      if (!current) return
-      setModels(rows)
-      if (!rows.length) setCatalogError(t('llm:configuration.codexStatus.unavailable'))
-    }).catch(error => { if (current) setCatalogError(String(error)) })
-    return () => { current = false }
-  }, [native, visible, t])
+    if (!visible || !native) return
+    let request = 0
+    const refresh = async () => {
+      const current = ++request
+      try {
+        const next = await window.electron.llm.getCodexStatus()
+        if (current === request) setStatus(next)
+      } catch {
+        if (current === request) setStatus({ state: 'unavailable' })
+      }
+    }
+    void refresh()
+    window.addEventListener('focus', refresh)
+    window.addEventListener('janus:llm-config-changed', refresh)
+    return () => {
+      request++
+      window.removeEventListener('focus', refresh)
+      window.removeEventListener('janus:llm-config-changed', refresh)
+    }
+  }, [native, visible])
+  const catalog = status?.state === 'ready' ? status : undefined
+  const catalogError = status && status.state !== 'ready' && t(`llm:configuration.codexStatus.${status.state}`)
+  const levels = native ? codexEfforts(catalog, selected.modelId) : []
+  const missingEffort = native && !!catalog && !!selected.reasoningEffort && !levels.includes(selected.reasoningEffort)
+  const canSelectEffort = native && (levels.length > 0 || missingEffort)
+  const cliEffort = native ? codexDefaultEffort(catalog, selected.modelId) : undefined
+  const effortValue = native && !canSelectEffort ? selected.reasoningEffort ?? cliEffort : undefined
+  const effort = effortValue && t(`terminal:conversation.efforts.${effortValue}`, { defaultValue: effortValue })
   const modelOptions = useMemo(() => {
+    const modelLabel = (modelId: string) => {
+      const cliDefault = modelId === CODEX_DEFAULT
+      const current = native && selected.modelId === modelId
+      if (!cliDefault && !current) return undefined
+      const name = cliDefault ? catalog?.defaultModel : modelId
+      return [name, name && current && effort, cliDefault && t('llm:configuration.cliDefault')].filter(Boolean).join(' · ')
+    }
     const options = [...(chat.modelOptions ?? []), ...Array.from(new Set([
-      CODEX_DEFAULT, ...models, ...(native ? [selected.modelId] : []),
+      CODEX_DEFAULT, ...(catalog?.models ?? []), ...(native ? [selected.modelId] : []),
     ]), modelId => ({ providerId: CODEX_ENGINE, providerName: CODEX_DEFAULT, modelId, label: modelId,
+      modelLabel: modelLabel(modelId),
       isDefault: false, isProviderDefault: modelId === CODEX_DEFAULT }))]
     if (selected && !native && !options.some(m => m.providerId === selected.providerId && m.modelId === selected.modelId)) {
       const channel = options.find(m => m.providerId === selected.providerId)
@@ -70,7 +101,7 @@ export function SuperAgentWorkspace({ visible, focused, toolbarHost }: { visible
         isDefault: false, isProviderDefault: false })
     }
     return options
-  }, [chat.modelOptions, models, native, selected])
+  }, [chat.modelOptions, catalog, effort, native, selected, t])
   const activeModel = selectionError ? null : selected ? modelOptions.find(item => item.providerId === selected.providerId
     && item.modelId === selected.modelId) ?? null : modelOptions.find(item => item.isDefault) ?? null
   const transcriptId = useId()
@@ -94,9 +125,7 @@ export function SuperAgentWorkspace({ visible, focused, toolbarHost }: { visible
   const focusedWorkspace = workspaces.find(row => row.id === focusedWorkspaceId)
   const workspaceId = focusedWorkspace?.id ?? null
   const workspacePath = focusedWorkspace?.path
-  const hasBlueprint = usePluginSnapshot(state => !!workspaceId && ['official.blueprint', 'official.weave'].every(id =>
-    state.plugins.some(plugin => plugin.manifest.id === id && plugin.source.kind === 'official' && plugin.enabled &&
-      hasPluginProjectAccess(plugin, workspaceId) && (id === 'official.weave' || plugin.manifest.native?.methods?.includes('views.brief')))))
+  const hasBlueprint = usePluginSnapshot(state => workspaces.some(row => blueprintAccess(state.plugins, row.id)))
   const topics = registry.topicConversations.filter(row => row.topic?.rootId === chat.conversationId
     && (!row.topic.workspaceId || workspaces.some(item => item.id === row.topic!.workspaceId)))
   const board = useConversationBoard(chat.conversationId, topics)
@@ -109,7 +138,7 @@ export function SuperAgentWorkspace({ visible, focused, toolbarHost }: { visible
   origin.current = { conversationId: chat.conversationId, workspaceId, visible: visible && !historyOpen }
   const target = topics.find(c => c.id === targetId)
   useEffect(() => { setTargetId(null); setWorkerTarget(undefined); setWorkflowSelection(undefined); setSendError('') }, [chat.conversationId])
-  useEffect(() => { setFigmaNotice(false); setPreviewChoices([]); setDirectPreview(undefined) }, [chat.conversationId, workspaceId])
+  useEffect(() => { setFigmaNotice(false); setPreviewChoices([]); setDirectPreview(undefined) }, [chat.conversationId])
   const activeTopics = topics.filter(c => registry.streamingIds.has(c.id) || c.topic!.inputs.some(input => ['running', 'queued', 'steering', 'accepted'].includes(input.state)))
   const canStop = chat.isStreaming || activeTopics.length > 0
   // Multiple parallel topics have distinct budgets. Never combine their windows.
@@ -151,19 +180,29 @@ export function SuperAgentWorkspace({ visible, focused, toolbarHost }: { visible
     if (!openSuperAgentDesign(item.target, item.source)) setSendError(t('terminal:conversation.capabilities.designUnavailable'))
     else setDirectPreview(item)
   }
-  const conversationPreviews: PreviewChoice[] = [...previews.previews]
-  if (directPreview && !conversationPreviews.some(item => previewKey(item) === previewKey(directPreview))) {
+  const canView = (item: PreviewChoice) => workspaces.some(row => row.id === item.target.workspaceId)
+  const conversationPreviews: PreviewChoice[] = previews.previews.filter(canView)
+  if (directPreview && canView(directPreview) && !conversationPreviews.some(item => previewKey(item) === previewKey(directPreview))) {
     conversationPreviews.unshift(directPreview)
   }
   const empty = !board.group?.flow && !board.attention && !topics.length && !conversationPreviews.length
     && !chat.messages.length && !chat.pendingContent && !chat.isStreaming
+  // A follow-up may restart an older topic. Prefer the most recently started
+  // stream, regardless of where that topic appears in the transcript.
+  const live = activeTopics.reduce((latest, topic) => {
+    if (!registry.streamingIds.has(topic.id)) return latest
+    const current = registry.getController(topic.id)
+    return (current.turnStartedAt ?? 0) >= (latest.turnStartedAt ?? 0) ? current : latest
+  }, chat)
+  const waitingForReply = !board.attention && (live.isStreaming ? !live.pendingContent.trim() :
+    activeTopics.some(row => row.topic!.state === 'routing' || row.topic!.inputs.some(input =>
+      input.state === 'queued' || (input.state === 'running' && !row.messages.some(m => m.id === input.message.id)))))
   const briefText = () => {
+    if (waitingForReply) return t('topics.running')
     if (chatOpen) return t('board.collapseChat')
     if (board.attention) return t('board.attention')
     // Completion clears pendingContent. Use the same saved answer as the
     // transcript, scoped to this root and its visible projects.
-    const streaming = activeTopics.filter(topic => registry.streamingIds.has(topic.id)).at(-1)
-    const live = streaming ? registry.getController(streaming.id) : chat
     if (!live.isStreaming && board.panel === 'overview') {
       const { needsYou, running, queued } = board.sections
       const groups = [
@@ -183,6 +222,7 @@ export function SuperAgentWorkspace({ visible, focused, toolbarHost }: { visible
     return replyPreview(text ?? '') || (canStop ? t('topics.running') : empty && !open ? t('board.greeting') : t('board.read'))
   }
   const brief = briefText()
+  const working = t('topics.running')
   const choosePreview = () => {
     if (conversationPreviews.length === 1) showPreview(conversationPreviews[0])
     else setPreviewChoices(conversationPreviews)
@@ -232,7 +272,7 @@ export function SuperAgentWorkspace({ visible, focused, toolbarHost }: { visible
           <strong>{t('board.chat')}</strong>
         </header>}
         <JanusChat key={chat.conversationId} messagesHidden={!chatOpen} docked conversationStyle emptyState={false} showConversationNavigation={false} showWorkspaceScope={false} showContextIndicator={false}
-          aboveComposer={<>
+          aboveComposer={submitting => <>
             {!open && !chatOpen && <SuperAgentStandby loading={!registry.persistenceReady || !!work?.loading} />}
             {!open && work?.error && <p className={styles.branchTarget} role="alert">{work.error}</p>}
             <SuperAgentBoard rootId={chat.conversationId} board={board}
@@ -249,9 +289,10 @@ export function SuperAgentWorkspace({ visible, focused, toolbarHost }: { visible
             }} />
             <Button className={styles.brief} variant="plain" type="button" data-superagent-brief=""
               aria-expanded={chatOpen} aria-controls={transcriptId} aria-label={t(chatOpen ? 'board.collapseChat' : 'board.read')}
-              aria-describedby={chatOpen ? undefined : transcriptId + '-brief'} onClick={toggleChat} title={brief}>
+              aria-describedby={chatOpen ? undefined : transcriptId + '-brief'} onClick={toggleChat} title={submitting ? working : brief}>
               <span className={styles.eyes} aria-hidden="true" />
-              <span id={transcriptId + '-brief'} aria-live="polite" aria-atomic="true" aria-busy={canStop && !chatOpen}>{brief}</span>
+              <span id={transcriptId + '-brief'} aria-live="polite" aria-atomic="true"
+                aria-busy={!submitting && !waitingForReply && live.isStreaming && !chatOpen}>{submitting ? working : brief}</span>
               <ChevronUp size={13} aria-hidden="true" />
             </Button>
             {(targetIssue || sendError) && <p role="alert" className={styles.branchTarget}>{targetIssue || sendError}</p>}
@@ -266,7 +307,7 @@ export function SuperAgentWorkspace({ visible, focused, toolbarHost }: { visible
             <span>{t(`projectWorkflow.action.${workflowSelection.action}`)} · {workflowSelection.name}{'version' in workflowSelection && ' · ' + t('projectWorkflow.version', { version: workflowSelection.version })}</span>
             <button type="button" aria-label={t('projectWorkflow.clear')} onClick={() => { setWorkflowSelection(undefined); setSendError(''); focusComposer() }}><X size={13} /></button>
           </div>}{previewChoices.length > 0 && <div className={styles.previewChoices}>
-            {previewChoices.map(item => <PreviewAction key={previewKey(item)} item={item} detail open={() => { showPreview(item); setPreviewChoices([]) }} />)}
+            {previewChoices.filter(canView).map(item => <PreviewAction key={previewKey(item)} item={item} detail open={() => { showPreview(item); setPreviewChoices([]) }} />)}
             <button className={styles.toolbarButton} type="button" aria-label={t('topics.cancelTarget')} onClick={() => { setPreviewChoices([]); focusComposer() }}><X size={13} /></button>
           </div>}{target&&<div className={styles.branchTarget} data-branch-target={target.id}>
             <span>{t('topics.target',{title:target.title})}</span><button type="button" aria-label={t('topics.cancelTarget')} onClick={()=>{setTargetId(null);requestAnimationFrame(()=>root.current?.querySelector<HTMLElement>('.janus-chat-input')?.focus({preventScroll:true}))}}><X size={13}/></button>
@@ -282,19 +323,34 @@ export function SuperAgentWorkspace({ visible, focused, toolbarHost }: { visible
           workerShortcuts={workspaces}
           projectScenarios={hasBlueprint && !workerTarget && !workflowSelection && !targetId}
           modelOptions={modelOptions} activeModel={activeModel} modelContext={modelContext}
-          modelNotice={selectionError || (native && catalogError) || chat.modelNotice}
-          onResetModel={chat.superAgentModel ? chat.resetSuperAgentModel : undefined} onSelectModel={(provider, model) => chat.selectModel(provider, model, true)}
+          modelNotice={selectionError || (native && catalogError) || (missingEffort && t('llm:configuration.effortUnavailable')) || chat.modelNotice}
+          reasoning={canSelectEffort ? {
+            levels, value: selected.reasoningEffort, cli: cliEffort,
+            select: level => chat.selectModel(CODEX_ENGINE, selected.modelId, true, level),
+          } : undefined}
+          onResetModel={chat.superAgentModel ? chat.resetSuperAgentModel : undefined}
+          onSelectModel={(provider, model) => chat.selectModel(provider, model, true, provider === CODEX_ENGINE
+            ? codexSelection(catalog, model, selected?.reasoningEffort).reasoningEffort : undefined)}
           inputPlaceholderOverride={workerTarget ? t('board.followUp', { title:workerTarget.title }) : workflowSelection ? t(`projectWorkflow.placeholder.${workflowSelection.action}`) : target?t('topics.targetPlaceholder',{title:target.title}): board.panel === 'library' ? t('orchestration.nextGoal') : canStop ? t('topics.placeholder') : t('board.message')}
           visible={chatVisible} focused={chatVisible && focused} modeColor="var(--interaction-accent)"
           messages={[]} pendingContent="" isStreaming={canStop} error={null}
           onSend={async (text, context) => {
             let previewRequest: string | undefined
-            const needsWorkspaceCheck = multipleWorkspaces && !workerTarget && !targetId && !workflowSelection && context?.worker?.kind !== 'worker' && !context?.capabilities?.length
+            const needsWorkspaceCheck = multipleWorkspaces && !workerTarget && !targetId && !workflowSelection && context?.worker?.kind !== 'worker'
             if (needsWorkspaceCheck) setPendingWorkspaceChecks(count => count + 1)
             try {
               if (!registry.persistenceReady) throw new Error(t('topics.loading'))
+              if (missingEffort && !workerTarget && context?.worker?.kind !== 'worker') {
+                throw new Error(t('llm:configuration.effortUnavailable'))
+              }
               setSendError('')
               setFigmaNotice(false)
+              const checkTarget = (id: string) => {
+                const project = useWorkspaceStore.getState().workspaces.find(row => row.id === id)
+                if (!project || !isSuperAgentEnabled(id) || origin.current.conversationId !== chat.conversationId ||
+                  !workspaces.some(row => row.id === id && row.path === project.path)) throw new Error(t('topics.targetUnavailable'))
+                return project
+              }
               const scenario = scenarioShortcut(text)
               if (scenario !== undefined || context?.capabilities?.includes('scenario')) {
                 const question = scenario ?? text.trim()
@@ -302,12 +358,17 @@ export function SuperAgentWorkspace({ visible, focused, toolbarHost }: { visible
                     context?.capabilities?.some(id => id !== 'scenario') || text.includes('[[engine:')) {
                   throw new Error(t('terminal:conversation.capabilities.scenarioQuestion'))
                 }
-                if (!hasBlueprint || !workspaceId || !(await window.electron.superAgent?.workerPolicy())?.weave)
-                  throw new Error(t('superagent.scenarioUnavailable'))
-                if (origin.current.workspaceId !== workspaceId || origin.current.conversationId !== chat.conversationId)
-                  throw new Error(t('topics.targetUnavailable'))
-                await registry.topics.submit(chat.conversationId, workspaceId, capabilityPrompt(question, ['scenario']), true,
-                  { ...context, text: question, references: context?.references ?? [], capabilities: ['scenario'] }, { resolveWorkspace: true })
+                await registry.topics.submit(chat.conversationId, focusedWorkspaceId, question, true,
+                  { ...context, text: question, references: context?.references ?? [], capabilities: ['scenario'] }, {
+                    resolveWorkspace: true,
+                    prepare: async id => {
+                      if (!id) throw new Error(t('superagent.clarifyWorkspace'))
+                      if (!(await window.electron.superAgent?.workerPolicy())?.weave || !blueprintAccess(usePluginSnapshot.getState().plugins, id))
+                        throw new Error(t('superagent.scenarioUnavailable'))
+                      checkTarget(id)
+                      return capabilityPrompt(question, ['scenario'])
+                    },
+                  })
                 return
               }
               if (workerTarget) {
@@ -324,40 +385,45 @@ export function SuperAgentWorkspace({ visible, focused, toolbarHost }: { visible
               }
               const selectedContext = workflowSelection ? { ...context, text: context?.text ?? text, references: context?.references ?? [], projectWorkflow: workflowSelection } : context
               const previewIntent = designPreviewIntent(text)
-              const implicitDesign = previewIntent === 'show' && !context?.capabilities?.length && !workflowSelection &&
-                !multipleWorkspaces && workspaceId && extensionRegistry.getView(DESIGN_VIEW)
+              const previewFollowUp = unspecifiedPreview(text) && !context?.capabilities?.length && !workflowSelection
+              const implicitDesign = (previewFollowUp || (previewIntent === 'show' && !multipleWorkspaces && workspaceId)) &&
+                !context?.capabilities?.length && !workflowSelection && extensionRegistry.getView(DESIGN_VIEW)
               const capabilities: ConversationCapability[] = implicitDesign ? ['design'] : context?.capabilities ?? []
               const useDesign = capabilities.includes('design')
-              if (capabilities.length && [target?.topic?.workspaceId, workflowSelection?.workspaceId, context?.worker?.kind === 'worker' ? context.worker.workspaceId : undefined].some(id => id && id !== workspaceId)) throw new Error(t('topics.targetConflict'))
               const workId = context?.worker?.kind === 'worker' ? context.worker.workId : undefined
-              if (useDesign && (!workspaceId || !extensionRegistry.getView(DESIGN_VIEW))) throw new Error(t('terminal:conversation.capabilities.designUnavailable'))
-              const view = useDesign && capabilities.length === 1 && !context?.references.length && !workflowSelection ? superAgentDesignViewRequest(text) : undefined
-              if (view) {
-                if (!workspaceId || !workspacePath) throw new Error(t('topics.targetUnavailable'))
-                const worktree = useWorktreeStore.getState().activePath(workspaceId, workspacePath) ?? workspacePath
-                const previewTarget = { workspaceId, worktree, workId, conversationId: chat.conversationId, title: '' }
-                const conversationIds = [chat.conversationId, ...registry.topicConversations.filter(row => row.topic?.rootId === chat.conversationId
-                  && row.topic.workspaceId === workspaceId).map(row => row.id)]
-                setPreviewChoices([])
-                const choices = await resolvePreview(view, previewTarget, conversationPreviews, conversationIds, activeModel)
-                if (origin.current.workspaceId !== workspaceId || origin.current.conversationId !== chat.conversationId || !origin.current.visible || !root.current) return
-                if (!workId && useWorktreeStore.getState().activePath(workspaceId, workspacePath) !== worktree) throw new Error(t('topics.targetUnavailable'))
-                if (!choices.length) throw new Error(t('terminal:conversation.capabilities.previewTargetNeeded'))
-                if (choices.length === 1) showPreview(choices[0])
-                else setPreviewChoices(choices)
-                return
+              const prepare = async (id: string | null) => {
+                if (!id) throw new Error(t('superagent.clarifyWorkspace'))
+                const project = checkTarget(id)
+                if (useDesign && !extensionRegistry.getView(DESIGN_VIEW)) throw new Error(t('terminal:conversation.capabilities.designUnavailable'))
+                const view = useDesign && !previewFollowUp && capabilities.length === 1 && !context?.references.length && !workflowSelection ? superAgentDesignViewRequest(text) : undefined
+                if (view) {
+                  const checkout = () => useWorktreeStore.getState().activePath(id, project.path) ?? project.path
+                  const worktree = checkout()
+                  const previewTarget = { workspaceId: id, worktree, workId, conversationId: chat.conversationId, title: '' }
+                  const conversationIds = [chat.conversationId, ...registry.topicConversations.filter(row => row.topic?.rootId === chat.conversationId
+                    && row.topic.workspaceId === id).map(row => row.id)]
+                  setPreviewChoices([])
+                  const choices = await resolvePreview(view, previewTarget, conversationPreviews, conversationIds, selected ?? activeModel)
+                  checkTarget(id)
+                  if (!origin.current.visible || !root.current) return
+                  if (!workId && checkout() !== worktree) throw new Error(t('topics.targetUnavailable'))
+                  if (!choices.length) throw new Error(t('terminal:conversation.capabilities.previewTargetNeeded'))
+                  if (choices.length === 1) showPreview(choices[0])
+                  else setPreviewChoices(choices)
+                  return
+                }
+                const figma = capabilities.includes('figma') ? await (window.electron.design?.figmaContext
+                  ? window.electron.design.figmaContext(id, undefined, text, true)
+                  : Promise.resolve({ url: findFigmaDesignLink(text), issue: 'unavailable' })) : undefined
+                checkTarget(id)
+                if (figma && !figma.url) throw new Error(t('terminal:conversation.capabilities.figmaLinkNeeded'))
+                if (figma?.issue) setFigmaNotice(true)
+                if (useDesign) previewRequest = previews.begin(id, workId, !previewFollowUp && previewIntent !== 'manual' && origin.current.workspaceId === workspaceId)
+                return capabilityPrompt(text, capabilities, { design: previewRequest ? workerDesignInstruction(previewRequest) : undefined, figma })
               }
-              const figma = capabilities.includes('figma') ? await (workspaceId && window.electron.design?.figmaContext
-                ? window.electron.design.figmaContext(workspaceId, undefined, text, true)
-                : Promise.resolve({ url: findFigmaDesignLink(text), issue: 'unavailable' })) : undefined
-              if (figma && !figma.url) throw new Error(t('terminal:conversation.capabilities.figmaLinkNeeded'))
-              if ((capabilities.length && origin.current.workspaceId !== workspaceId) || origin.current.conversationId !== chat.conversationId) throw new Error(t('topics.targetUnavailable'))
-              if (figma?.issue) setFigmaNotice(true)
-              if (useDesign) previewRequest = previews.begin(workId, previewIntent !== 'manual')
-              const prompt = capabilityPrompt(text, capabilities, { design: previewRequest ? workerDesignInstruction(previewRequest) : undefined, figma })
               const eventId = board.panel === 'library' || workflowSelection?.action === 'run' ? crypto.randomUUID() : undefined
-              await registry.topics.submit(chat.conversationId, focusedWorkspaceId, prompt, !!workflowSelection, selectedContext,
-                { resolveWorkspace: true, targetId: target?.id, eventId })
+              await registry.topics.submit(chat.conversationId, focusedWorkspaceId, text, !!workflowSelection, selectedContext,
+                { resolveWorkspace: true, targetId: target?.id, eventId, prepare: capabilities.length ? prepare : undefined })
               if (eventId) board.follow(eventId)
               setTargetId(current => current === targetId ? null : current)
               setWorkerTarget(current => current === workerTarget ? undefined : current)

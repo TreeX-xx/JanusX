@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { Code2, LoaderCircle, Play, RotateCcw } from 'lucide-react'
 import { Button } from '@janusx/ui'
 import { parseWorkerReport, type WorkerReportDocument } from '@janus-agent/janus-agent/superagent/contracts/worker-report'
-import { currentReport, incompleteVerification, type BoardItem } from './workerBoard'
+import { currentReport, type BoardItem } from './workerBoard'
 import type { WorkView } from './useSuperAgentWorkFeed'
 import { conversationFileChanges } from '../../../../shared/conversation-file-changes'
 import { DiffCounts } from '../shared/DiffCounts'
@@ -36,9 +36,11 @@ export function useWorkerEvidence(item: BoardItem, details: boolean) {
   const interrupted = eligible && (worker?.phase === 'interrupted' || schedule?.status === 'interrupted')
   const settled = eligible && !interrupted && (!worker || ['ready', 'idle'].includes(worker.phase)) &&
     !['failed', 'blocked'].includes(schedule?.status ?? '') && !view.detail.deliveries.some(row => row.status === 'pending' || row.status === 'unknown')
+  const verification = settled && report?.kind === 'ready' && work.review?.reportId === report.id &&
+    work.review.state === 'unverified' && !reviewUnavailable(work.review)
   // Inspect the same report without marking it read or changing recovery eligibility.
   const inspect = details && ['done', 'checking', 'blocked'].includes(state)
-  const resource = (settled || interrupted || inspect) && report?.kind !== 'question' && report?.resourceId
+  const resource = (verification || interrupted || inspect) && report?.kind !== 'question' && report?.resourceId
   const [saved, setSaved] = useState<{ workspaceId: string; resource: string; doc: WorkerReportDocument }>()
   const workspaceId = work?.workspaceId
   useEffect(() => {
@@ -53,8 +55,7 @@ export function useWorkerEvidence(item: BoardItem, details: boolean) {
   const doc = saved && saved.resource === resource && saved.workspaceId === workspaceId && saved.doc.kind === report?.kind ? saved.doc : undefined
   if (eligible && hasPendingDelivery(view.detail) && archivedFailure(view)) return { kind: 'archived', doc } as const
   if (interrupted) return { kind: 'interrupted', doc } as const
-  if (settled && report && (incompleteVerification(doc) ||
-    (work.review?.reportId === report.id && work.review.state === 'unverified' && !reviewUnavailable(work.review)))) return { kind: 'verification', doc } as const
+  if (verification) return { kind: 'verification', doc } as const
   return { kind: undefined, doc } as const
 }
 

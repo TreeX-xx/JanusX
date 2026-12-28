@@ -68,21 +68,45 @@ function serializeRevision(head: JournalHead, parentId: string | null): string {
 
 export class JanusChatStore {
   private readonly writeQueue = new SerialQueue()
+  private topics = new Map<string, { rootId: string; workspaceId: string }>()
   private head: JournalHead | null | undefined
   private journalBytes = 0
   private needsSeparator = false
 
-  constructor(private readonly paths: JanusChatStorePaths = defaultPaths()) {}
+  constructor(private configuredPaths?: JanusChatStorePaths) {}
+
+  private get paths() { return this.configuredPaths ??= defaultPaths() }
+
+  // Index identities only. Dispatch must not reload the journal or guess
+  // sibling membership from recent activity in the project.
+  private indexTopics(snapshot: JanusChatStorageSnapshot | null) {
+    this.topics.clear()
+    for (const { id, topic } of snapshot?.conversations ?? []) {
+      if (topic?.workspaceId && !topic.resolvingWorkspace)
+        this.topics.set(id, { rootId: topic.rootId, workspaceId: topic.workspaceId })
+    }
+    return snapshot
+  }
+
+  relatedTopics(workspaceId: string, conversationId: string) {
+    const topic = this.topics.get(conversationId)
+    const ids = new Set([conversationId])
+    if (topic?.workspaceId === workspaceId) {
+      ids.add(topic.rootId)
+      for (const [id, row] of this.topics) if (row.rootId === topic.rootId && row.workspaceId === workspaceId) ids.add(id)
+    }
+    return ids
+  }
 
   load(): Promise<JanusChatStorageSnapshot | null> {
     return this.writeQueue.run(async () => {
       // On an I/O error allow legacy display, but force a fresh read before writing.
       const head = await this.readJournalHead().catch(() => null)
-      if (head) return head.snapshot
+      if (head) return this.indexTopics(head.snapshot)
       try {
-        return normalizeJanusChatSnapshot(JSON.parse(await readFile(this.paths.legacyPath, 'utf8')))
+        return this.indexTopics(normalizeJanusChatSnapshot(JSON.parse(await readFile(this.paths.legacyPath, 'utf8'))))
       } catch {
-        return null
+        return this.indexTopics(null)
       }
     })
   }
@@ -93,7 +117,7 @@ export class JanusChatStore {
     const json = JSON.stringify(normalized)
     return this.writeQueue.run(async () => {
       if (this.head === undefined) await this.readJournalHead()
-      if (this.head?.json === json) return
+      if (this.head?.json === json) { this.indexTopics(normalized); return }
       const next = { id: randomUUID(), createdAt: Date.now(), json }
       const row = serializeRevision(next, this.head?.id ?? null)
       try {
@@ -109,6 +133,7 @@ export class JanusChatStore {
           this.journalBytes += Buffer.byteLength(chunk)
         }
         this.head = next
+        this.indexTopics(normalized)
         this.needsSeparator = false
       } catch (error) {
         this.head = undefined

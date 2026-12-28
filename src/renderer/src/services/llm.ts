@@ -10,6 +10,7 @@ import type {
   ModelCatalogSnapshot,
 } from '@janusx/llm-core'
 import type { KnowledgeRecallTrace } from '../../../shared/knowledge'
+import type { CodexEffort } from '../../../shared/superagent-engine'
 import type { ChatAgentEvent, ChatAnswerQuestionPayload, ChatSteerInput, ChatToolTraceEntry, ChatToolTraceEvent, ChatWorkspaceResource, LlmRuntimeStatus, LlmTerminalConsumer } from '../../../shared/ipc/llm'
 
 export type { ChatToolTraceEntry } from '../../../shared/ipc/llm'
@@ -89,7 +90,7 @@ export async function chat(
   messages: ChatMessage[],
   providerId?: string,
   modelId?: string,
-  options?: { sourceTag?: 'janus-chat' | 'launch-assistant'; workspaceId?: string; workspacePath?: string; workspaceResources?: ChatWorkspaceResource[] }
+  options?: { reasoningEffort?: CodexEffort; sourceTag?: 'janus-chat' | 'launch-assistant'; workspaceId?: string; workspacePath?: string; workspaceResources?: ChatWorkspaceResource[] }
 ): Promise<string> {
   const targetProvider = providerId || (await getTerminalDefault('janus').catch(() => null))?.provider.id
   if (!targetProvider) throw new Error('未配置 LLM Provider')
@@ -98,6 +99,7 @@ export async function chat(
     messages,
     providerId: targetProvider,
     modelId,
+    ...(options?.reasoningEffort && { reasoningEffort: options.reasoningEffort }),
     sourceTag: options?.sourceTag,
     workspaceId: options?.workspaceId,
     workspacePath: options?.workspacePath,
@@ -148,6 +150,7 @@ export function chatStream(
     memoMessageId?: string
     providerId?: string
     modelId?: string
+    reasoningEffort?: CodexEffort
     sourceTag?: 'janus-chat' | 'launch-assistant'
     conversationId?: string
     workspaceId?: string
@@ -298,6 +301,7 @@ export function chatStream(
         messages,
         providerId: def.providerId,
         modelId: def.modelId,
+        ...(options?.reasoningEffort && { reasoningEffort: options.reasoningEffort }),
         sourceTag: options?.sourceTag,
         conversationId: options?.conversationId,
         memoBinding: options?.memoBinding,

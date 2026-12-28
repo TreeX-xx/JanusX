@@ -43,10 +43,10 @@ beforeAll(async () => {
         openReleases:async()=>{},openRepository:async()=>{}
       }}
       i18n.use(initReactI18next).init({lng:window.language??'en',resources:{en:{settings:en},'zh-CN':{settings:zh}},interpolation:{escapeValue:false}}).then(()=>{
-        createRoot(document.getElementById('root')).render(<><header style={{height:38,display:'flex',alignItems:'center',gap:8,padding:'0 12px',borderBottom:'1px solid var(--shell-border)'}}><span>JanusX</span><UpdaterBadge onOpenSettings={()=>window.calls.push('open-settings')}/></header><main style={{padding:24}}><UpdaterSettings/></main></>)
+        createRoot(document.getElementById('root')).render(<><header style={{height:48,display:'flex',alignItems:'center',gap:8,padding:'0 12px',borderBottom:'1px solid var(--shell-border)'}}><span>JanusX</span><UpdaterBadge onOpenSettings={()=>window.calls.push('open-settings')}/></header><main style={{padding:24}}><UpdaterSettings/></main></>)
       })
     ` },
-    bundle: true, write: false, outfile: 'updater-test.js', jsx: 'automatic', format: 'iife',
+    bundle: true, write: false, loader: { '.module.css': 'local-css' }, outfile: 'updater-test.js', jsx: 'automatic', format: 'iife',
     define: { 'process.env.NODE_ENV': '"test"' },
     plugins: [{ name: 'i18n', setup(builder) {
       builder.onLoad({ filter: /[/\\]i18n[/\\]index\.ts$/ }, () => ({ contents: "import i18n from 'i18next'; export default i18n; export const changeLanguage=lang=>i18n.changeLanguage(lang)", loader: 'ts' }))
@@ -56,35 +56,49 @@ beforeAll(async () => {
   css = result.outputFiles.find(file => file.path.endsWith('.css'))!.text
 })
 
-it.each(['planche', 'dark'])('shows progress, verification, retry and readiness clearly in %s', async theme => {
+it.each(['planche', 'dark', 'white'])('shows progress, verification, retry and readiness clearly in %s', async theme => {
   const page = await browser.newPage({ viewport: { width: 520, height: 350 }, reducedMotion: 'reduce' })
   try {
-    await mount(page, { language: 'zh-CN', initial: { phase: 'downloading', availableVersion: '0.9.4', downloadPercent: 42 } })
+    await mount(page, { language: 'zh-CN', initial: { phase: 'available', availableVersion: '0.9.4' } })
     await page.addStyleTag({ content: readFileSync('src/renderer/src/styles/themes.generated.css', 'utf8') + '\nbody{margin:0;background:var(--shell-canvas);color:var(--shell-text);font:12px system-ui}' })
     await page.evaluate(value => document.documentElement.setAttribute('data-theme', value), theme)
     const badge = page.locator('header button')
-    await expect.poll(() => badge.textContent()).toContain('42%')
+    const checkIcon = async (state: string, title: string) => {
+      await expect.poll(() => badge.getAttribute('data-state')).toBe(state)
+      expect(await badge.getAttribute('title')).toBe(title)
+      expect(await badge.getAttribute('aria-label')).toBe(title)
+      expect(await badge.textContent()).toBe('')
+      expect(await badge.locator('svg[aria-hidden=true]').count()).toBe(1)
+      expect(await badge.boundingBox()).toMatchObject({ width: 30, height: 30 })
+    }
+    await checkIcon('available', zh.updater.badge.available.replace('{{version}}', '0.9.4'))
+    await page.locator('header').screenshot({ path: `artifacts/updater-icons/${theme}-available.png` })
+    await page.evaluate(() => (window as any).emitState({ phase: 'downloading', downloadPercent: 42 }))
+    await checkIcon('downloading', zh.updater.badge.downloading.replace('{{percent}}', '42'))
+    expect(await badge.locator('circle[stroke-dasharray]').getAttribute('stroke-dashoffset')).toBe('58')
     expect(await page.getByRole('progressbar').getAttribute('value')).toBe('42')
     expect(await badge.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
     await badge.focus()
     await page.keyboard.press('Enter')
     expect(await page.evaluate(() => (window as any).calls)).toEqual(['open-settings'])
-    await page.screenshot({ path: `artifacts/updater-20261022/${theme}-downloading.png` })
+    await page.screenshot({ path: `artifacts/updater-icons/${theme}-downloading.png` })
     await page.evaluate(() => (window as any).emitState({ downloadPercent: 100 }))
-    await expect.poll(() => badge.textContent()).toContain(zh.updater.verifying)
+    await checkIcon('verifying', zh.updater.verifying)
     expect(await page.getByRole('status').textContent()).toBe(zh.updater.verifying)
     expect(await page.getByRole('button', { name: zh.updater.restart, exact: true }).count()).toBe(0)
-    await page.screenshot({ path: `artifacts/updater-20261022/${theme}-verifying.png` })
+    await page.screenshot({ path: `artifacts/updater-icons/${theme}-verifying.png` })
     await page.evaluate(() => (window as any).emitState({ phase: 'error', error: 'sha512 checksum mismatch' }))
-    await expect.poll(() => badge.textContent()).toBe(zh.updater.badge.retryLabel)
+    await checkIcon('error', zh.updater.badge.error)
     await page.getByRole('button', { name: zh.updater.retryDownload, exact: true }).waitFor()
     await badge.click()
     expect(await page.evaluate(() => (window as any).calls)).toEqual(['open-settings', 'open-settings'])
-    await page.screenshot({ path: `artifacts/updater-20261022/${theme}-failed.png` })
+    await page.screenshot({ path: `artifacts/updater-icons/${theme}-failed.png` })
     await page.evaluate(() => (window as any).emitState({ phase: 'downloaded', error: null }))
-    await expect.poll(() => badge.textContent()).toBe(zh.updater.badge.downloadedLabel)
+    await checkIcon('downloaded', zh.updater.badge.downloaded.replace('{{version}}', '0.9.4'))
     await page.getByRole('button', { name: zh.updater.restart, exact: true }).waitFor()
-    await page.screenshot({ path: `artifacts/updater-20261022/${theme}-ready.png` })
+    await page.screenshot({ path: `artifacts/updater-icons/${theme}-ready.png` })
+    await page.evaluate(() => (window as any).emitState({ phase: 'up-to-date', availableVersion: null }))
+    await expect.poll(() => badge.count()).toBe(0)
   } finally { await page.close() }
 })
 afterAll(async () => { await browser?.close() })

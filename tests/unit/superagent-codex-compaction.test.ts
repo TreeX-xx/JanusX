@@ -56,13 +56,16 @@ function sendResponse(res: ServerResponse, step: number, model: string) {
   res.end()
 }
 
-it.runIf(process.env.JANUS_CODEX_LOCAL_SMOKE === '1').each(['complete', 'fail'])(
-  'uses real CLI compaction after a Janus receipt without replay (%s)',
-  async (mode) => {
+it.runIf(process.env.JANUS_CODEX_LOCAL_SMOKE === '1').each([
+  ['complete', 'high'], ['fail', 'high'], ['complete', 'max'], ['complete', 'ultra'], ['complete', 'persistent'],
+] as const)(
+  'uses real CLI compaction after a Janus receipt without replay (%s, %s)',
+  async (mode, effort) => {
     const root = await mkdtemp(join(tmpdir(), 'janus-codex-compaction-'))
     const home = join(root, '.codex'),
       cwd = join(root, 'project')
     const prompts: string[] = []
+    const settings: unknown[] = []
     const server = createServer(async (req, res) => {
       if (req.url !== '/v1/responses') {
         res.end('{"data":[]}')
@@ -78,11 +81,14 @@ it.runIf(process.env.JANUS_CODEX_LOCAL_SMOKE === '1').each(['complete', 'fail'])
       }
       sendResponse(res, prompts.length, body.model)
     })
-    const engine = new CodexEngine('probe', async (receive, fail) => {
-      const cli = new CodexManagedTransport(receive, fail)
+    const engine = new CodexEngine('gpt-6.3-astra', async (receive, fail) => {
+      const cli = new CodexManagedTransport(event => {
+        if (event.method === 'thread/settings/updated') settings.push(event.params?.threadSettings?.effort ?? event.params?.threadSettings?.reasoningEffort)
+        receive(event)
+      }, fail)
       try {
         await cli.start({
-          command: 'codex',
+          command: process.env.JANUS_SUPERAGENT_CODEX_BINARY ?? 'codex',
           args: [],
           cwd,
           env: { PATH: process.env.PATH, HOME: root, CODEX_HOME: home, NO_PROXY: '127.0.0.1,localhost' },
@@ -95,6 +101,7 @@ it.runIf(process.env.JANUS_CODEX_LOCAL_SMOKE === '1').each(['complete', 'fail'])
         stop: () => cli.stop(),
         send: (message) => cli.send(message),
         async call(method, params) {
+          if (method === 'turn/start') expect(params.effort).toBe(effort)
           if (method !== 'thread/start') return cli.call(method, params)
           // Substitute only the provider in this injected test transport. Assert
           // that the CLI actually selected the local fixture before proceeding.
@@ -103,11 +110,11 @@ it.runIf(process.env.JANUS_CODEX_LOCAL_SMOKE === '1').each(['complete', 'fail'])
           return { ...reply, modelProvider: params.modelProvider }
         },
       }
-    })
+    }, effort)
     const compact = (engine.onCompaction = vi.fn())
     const execute = vi.fn(async () => ({ content: 'host-approved-42' }))
     const ports: ChatTurnPorts = {
-      model: { resolve: async () => codexEndpoint('probe'), getMaxTurns: () => 5 },
+      model: { resolve: async () => codexEndpoint('gpt-6.3-astra'), getMaxTurns: () => 5 },
       sessions: { getSession: () => null },
       tools: { registry: { list: () => [] }, executeFunctionCall: vi.fn() },
       streamTextFn: engine.stream,
@@ -132,11 +139,12 @@ it.runIf(process.env.JANUS_CODEX_LOCAL_SMOKE === '1').each(['complete', 'fail'])
       await writeFile(
         join(home, 'config.toml'),
         [
-          'model="probe"',
+          'model="gpt-6.3-astra"',
           'model_provider="local"',
           'model_context_window=32000',
           'model_auto_compact_token_limit=10000',
           'check_for_update_on_startup=false',
+          'features.plugins=false',
           '[model_providers.local]',
           'name="Local fixture"',
           'base_url="http://127.0.0.1:' + address.port + '/v1"',
@@ -172,6 +180,13 @@ it.runIf(process.env.JANUS_CODEX_LOCAL_SMOKE === '1').each(['complete', 'fail'])
         expect(prompts[2]).not.toContain('host-approved-42')
       }
       expect(prompts[0]).toContain('HISTORIC_DATA')
+      expect(settings).toContain(effort)
+      const wire = JSON.parse(prompts[0]).reasoning?.effort
+      // Codex 0.180.0 implements these modes above the local Responses API.
+      // Check native acknowledgement separately from the underlying request.
+      if (effort === 'persistent') expect(['persistent', 'disabled']).toContain(wire)
+      else if (effort === 'ultra') expect(['ultra', 'xhigh']).toContain(wire)
+      else expect(wire).toBe(effort)
       expect(prompts[0]).toContain('JANUS_INSTRUCTIONS')
       expect(prompts[1]).toContain('host-approved-42')
       expect(prompts.join('')).not.toContain('TEST_INHERITED_NOTE')
@@ -182,7 +197,7 @@ it.runIf(process.env.JANUS_CODEX_LOCAL_SMOKE === '1').each(['complete', 'fail'])
       } finally {
         server.closeAllConnections()
         server.close()
-        await rm(root, { recursive: true, force: true })
+        await rm(root, { recursive: true, force: true, maxRetries: 8, retryDelay: 200 })
       }
     }
   },

@@ -65,6 +65,11 @@ export async function readWorkerModelCatalog(backend: WorkerBackend): Promise<Wo
       if (cursor && (cursors.has(cursor) || cursors.size >= 9 || models.size > 500)) throw new Error('Codex model catalog pagination limit reached')
       if (cursor) cursors.add(cursor)
     } while (cursor)
+    // The CLI user may have selected a different default than the catalog's recommendation.
+    const configured = (await transport.call('config/read', { includeLayers: false })).config?.model
+    if (typeof configured === 'string' && configured) {
+      for (const row of models.values()) row.isDefault = row.model === configured
+    }
     return [...models.values()]
   } finally {
     await transport.stop()

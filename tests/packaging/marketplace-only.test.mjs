@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { createPackage, uncache } from '@electron/asar'
@@ -23,6 +23,21 @@ test('desktop validation rejects packages in resources, unpacked files and the f
     await writeFile(join(source, 'official.roundtable.JXP'), '')
     uncache(asar); await createPackage(source, asar)
     await assert.rejects(check.verifyDesktopPlugins(resources), /marketplace/)
+  } finally { await rm(root, { recursive: true, force: true }) }
+})
+
+test('desktop validation rejects changed ASAR bytes even when the file list is intact', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'janus-asar-integrity-'))
+  try {
+    const source = join(root, 'source')
+    const archive = join(root, 'app.asar')
+    await mkdir(source)
+    await writeFile(join(source, 'main.js'), 'hello')
+    await createPackage(source, archive)
+    const bytes = await readFile(archive)
+    bytes[bytes.length - 1] ^= 1
+    await writeFile(archive, bytes)
+    await assert.rejects(check.verifyDesktopPlugins(root), /ASAR content mismatch at main\.js/)
   } finally { await rm(root, { recursive: true, force: true }) }
 })
 

@@ -1,4 +1,5 @@
 import { adviceFor, AdvicePanel } from './WorkerAdvice'
+import { codexHistoryFailure } from '../../../../shared/superagent-worker'
 import { reviewUnavailable } from './deliveryStatus'
 import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { AtSign, Check, ChevronRight, CircleAlert, CirclePause, ClipboardList, Clock3, Maximize2, Minimize2, Terminal } from 'lucide-react'
@@ -88,7 +89,9 @@ function TileOutput({ item, items, locate, mode }: Pick<TileProps, 'item' | 'ite
     {state === 'queued' && queue?.waitReason && <small>{t(`board.wait.${queue.waitReason}`)}</small>}
   </>
   if (state === 'blocked' && !(mode === 'native' && currentWorkerTurn(item))) return <>
-    <p>{node?.diagnostic || view.workflow?.diagnostic || view.schedule?.diagnostic || view.worker?.diagnostic || review?.summary || report?.summary || t('board.state.blocked')}</p>
+    <p>{codexHistoryFailure(view.schedule?.diagnostic || view.worker?.diagnostic) ? t('superagent.historyDamaged')
+      : view.schedule?.diagnostic?.includes('; specify includeChanges') ? t('superagent.existingChanges')
+      : node?.diagnostic || view.workflow?.diagnostic || view.schedule?.diagnostic || view.worker?.diagnostic || review?.summary || report?.summary || t('board.state.blocked')}</p>
     {node && !node.reportId && work.latestReportId && <small>{t('board.invalid')}</small>}
   </>
   if (state === 'stopped') return <p>{t('board.state.stopped')}</p>
@@ -114,7 +117,7 @@ function TileOutput({ item, items, locate, mode }: Pick<TileProps, 'item' | 'ite
         <small>{t(`superagent.reviewCriterion.${row.status}`)}</small></summary>
       {row.evidence.map((line, i) => <p key={i}>{line}</p>)}
     </details>)}
-    {view.detail.deliveries.some(row => row.status === 'unknown') && <small>{t('superagent.pendingInput')}</small>}
+    {view.detail.deliveries.some(row => row.status === 'unknown') && <small>{t('superagent.unknownInput')}</small>}
   </>
 }
 
@@ -211,8 +214,7 @@ export function WorkerTile({ placement, item, items, rootId, followUp, hidden, e
   const refresh = () => context!.refresh(work!.workspaceId)
   const waitingForChoice = state === 'waiting' && view?.workflow?.decisions?.some(gate => gate.targets.includes(node!.key)
     && workflowDecisionState(view.workflow!, gate).ready && !workflowDecisionState(view.workflow!, gate).choice)
-  const label = recovery ? t(`board.recovery.${recovery}`) : waitingForChoice ? t('orchestration.waitChoice') : adopted ? t('orchestration.adopted') :
-    state === 'blocked' && worker?.phase === 'idle' && report?.kind === 'failure' ? t('superagent.phase.report-failed') : t(boardStateKey(item))
+  const label = recovery ? t(`board.recovery.${recovery}`) : waitingForChoice ? t('orchestration.waitChoice') : adopted ? t('orchestration.adopted') : t(boardStateKey(item))
   const execution = node?.executionId ?? work?.latestExecutionId ?? worker?.executionId
   const resume = recovery && view && <RecoveryAction key={JSON.stringify([id, execution, report?.id, recovery])}
     kind={recovery} view={view} conversationId={conversationId} refresh={refresh} />
@@ -260,6 +262,13 @@ export function WorkerTile({ placement, item, items, rootId, followUp, hidden, e
       onScrollCapture={event => { if (!details) pauseFollowOnOutputScroll(event, follow) }}
       onScroll={event => { const el = event.currentTarget; if (!details) follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 22 }}>
       {!expanded && showPreview && preview}
+      {view?.analysis && <details className={styles.requestOutput} data-analysis-work={view.analysis.work.id}>
+        <summary>{t('board.previousAnalysis')}<span>{view.analysis.work.title}</span></summary>
+        {view.analysis.report.kind === 'failure' && <small>{t('superagent.reportFailure')}</small>}
+        {isUserFacingReportSummary(view.analysis.report.summary) && <p>{view.analysis.report.summary}</p>}
+        <WorkerReportCard workId={view.analysis.work.id} workspaceId={view.analysis.work.workspaceId}
+          title={view.analysis.work.title} summary={view.analysis.report.summary} resourceId={view.analysis.report.resourceId} buttonOnly="action" />
+      </details>}
       {questionContext && <p className={styles.context} title={questionContext}>{questionContext}</p>}
       {decision && view && <WorkCard key={worker?.executionId ?? id} embedded mode="decisions" conversationId={conversationId} view={view} worker={worker} refresh={refresh} />}
       {!expanded && turnId && !!messages?.length && <details key={turnId} className={styles.requestOutput} data-request-output="">

@@ -11,6 +11,7 @@ import PackagePanel from './PackagePanel'
 import { useSuperAgentDesignTarget, superAgentDesignSessionKey, type SuperAgentDesignTarget } from './session-state'
 import { invalidateDesignLibrary } from './library-cache'
 import { readCanvas } from './canvas'
+import { useSuperAgentWorkspaces } from '@/lib/superagent-plugin'
 import { useGlobalToolsStore } from '@/stores/global-tools'
 
 // weave:plugins-design-design-preview
@@ -53,8 +54,9 @@ function ResidentPanel({ item, active, evict }: { item: Resident; active: boolea
 
 export function DesignSlot({ active: visible }: ExtensionViewProps) {
   const scope = useDesignScope()
-  const currentWorkspace = useWorkspaceStore(s => s.activeWorkspaceId)
-  const worker = useSuperAgentDesignTarget(s => s.target?.workspaceId === currentWorkspace ? s.target : undefined)
+  const projects = useSuperAgentWorkspaces()
+  const target = useSuperAgentDesignTarget(s => s.target)
+  const worker = target && projects.some(row => row.id === target.workspaceId) ? target : undefined
   const { workspaceId, worktree } = worker ?? scope.scope
   const key = worker ? superAgentDesignSessionKey(worker) : scope.key
   const available = Boolean(worker || scope.available)

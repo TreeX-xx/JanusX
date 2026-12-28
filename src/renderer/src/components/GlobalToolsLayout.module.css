@@ -5,19 +5,14 @@
 .tools[data-visible='false'] { pointer-events: none; }
 .layout[data-moving='false'] > .tools[data-visible='false'] { visibility: hidden; }
 .project[data-visible='false'], .rail[data-visible='false'] { visibility: hidden; pointer-events: none; }
-.divider { position: relative; z-index: 1; min-width: 0; cursor: col-resize; touch-action: none; user-select: none; outline: none; -webkit-app-region: no-drag; }
+.divider { position: relative; z-index: 1; min-width: 0; }
 /* Extend the hit area to 14px without moving the 1px line or either pane. */
-.divider[data-visible='true']::before { content: ''; position: absolute; inset: 0 -2.5px; }
+.divider[data-visible='true']::before { inset-inline: -2.5px; }
 .layout[data-resizing='true'] { cursor: col-resize; user-select: none; }
 .layout[data-resizing='true'] iframe { pointer-events: none; }
 .divider[data-visible='false'] { visibility: hidden; pointer-events: none; }
-.divider::after { content: ''; position: absolute; inset: 0 4px; background: var(--shell-border-soft); }
-.divider:hover::after,
-.divider:focus-visible::after,
-.layout[data-resizing='true'] > .divider::after { background: var(--shell-muted); }
-@media (prefers-reduced-motion: no-preference) {
-  .divider::after { transition: background-color 140ms ease; }
-}
+.divider[data-visible='false']::before,
+.divider[data-visible='false']::after { content: none; }
 .rail { min-width: 0; overflow: hidden; display: flex; justify-content: center; padding-top: 8px; box-shadow: inset 1px 0 var(--shell-border-soft); }
 .toggle { display: flex; flex-shrink: 0; align-items: center; justify-content: center; width: 23px; height: 23px; border-radius: 4px; color: var(--shell-muted); background: var(--shell-canvas); }
 .toggle:hover:not(:disabled), .toggle:focus-visible { color: var(--shell-text); background: var(--shell-chrome-raised); }

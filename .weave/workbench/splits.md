@@ -20,6 +20,10 @@ inputs:
   - tests/unit/pane-drop-hint.test.ts
   - tests/e2e/pane-tab-drag.spec.ts
   - tests/e2e/split-pane-heading.spec.ts
+  - src/renderer/src/styles/globals.css
+  - src/renderer/src/lib/divider-highlight.ts
+  - src/renderer/src/components/viewers/ViewerDivider.tsx
+  - tests/e2e/resize-dividers.spec.ts
   - tests/e2e/global-tools.spec.ts
   - tests/e2e/blueprint-local.spec.ts
 ---
@@ -32,6 +36,8 @@ inputs:
 手动分屏的项目窗格高度小于 460 像素时使用紧凑输入栏，聚焦后展开操作。增高窗格可恢复完整输入栏并保留草稿。
 
 深色主题使用石墨灰底、低对比度点阵和短边线提示方向，浅色主题跟随工作台底色。落点切换用 110 毫秒，原窗格让位用 135 毫秒，新窗格落位用 240 毫秒。边界保留最多 8 像素容差，减少动态效果或开启轻量模式时跳过动画。
+
+可拖动分隔条使用 `data-resize-axis` 标明指针移动方向，左右为 x，上下为 y。普通分栏静止时显示 1 像素淡线，快速分屏、用量抽屉、固定工具面板和会话片段栏沿用已有边界。底线在交互期间保持原宽和亮度。悬停时，主题色在指针附近沿分隔条向两端渐隐，拖动时局部加深。松手后指针仍在条内则回到悬停亮度，移出后淡去。键盘聚焦时在中点提示。仅透明度做过渡，移入和按下用 140 毫秒，移出用 220 毫秒，减少动态效果或轻量模式下关闭过渡。并行会话拖动时暂停网格过渡。Markdown 和 HTML 预览保留 3 像素布局宽度，将命中区扩到 9 像素，用指针捕获跨过预览内容，比例限制为 20% 至 80%。
 
 项目区和工具区之间的分隔条保留 9 像素间距和 1 像素细线，鼠标可在 14 像素宽的区域起拖。按下后由窗口跟踪移动，拖动期间阻止选中文字，每帧合并更新，松手采用最终位置。macOS 上多个鼠标键同时处于按下状态时，左键可能只触发 `mousedown`，移动事件的 `buttons` 也可能提前丢失左键标志。这条路径以左键 `mouseup` 结束。窗口失焦、分隔条隐藏或组件卸载时清理拖动状态。分隔条隐藏时一并移除扩展的拖拽区域，避免在底部用量面板中聚焦控件时项目和底栏横移。
 

@@ -24,6 +24,8 @@ inputs:
   - src/renderer/src/components/janus/ProjectWorkflowControls.tsx
   - src/renderer/src/components/janus/SuperAgentWorkspace.tsx
   - src/renderer/src/components/janus/SuperAgentBoard.tsx
+  - src/renderer/src/components/janus/PlanCard.module.css
+  - src/renderer/src/components/janus/SuperAgentWork.module.css
   - src/renderer/src/components/janus/SuperAgentWork.tsx
   - tests/unit/worker-shortcut-routing.test.ts
   - tests/unit/conversation-topics-ui.test.ts
@@ -83,8 +85,8 @@ checks:
     expect: 自然语言能区分查看、制定、调用、修改和删除常驻流程。中文说出流程名称与新目标或已在界面选中流程时，协调者能找到对应工具并遵循所选流程。仅询问规则不派工，名称或项目有歧义时先澄清。
   workspace:
     proof:
-      basis: d5c57e78fe63a9cde4b65202d7f8cd216b3d716cd9dd4fc1d40f16bdaa00f0b3
-      method: "superagent-board 和 conversation-topics-ui 核对独立工作归组、总览筛选、队列位置、依赖、规则版本及另存。桌面验证命名流程经历重启、删除和返修仍能显示当前运行。"
+      basis: 2a58041bf922b36b1bed62827e71413f47a53bf53065cb6fe3824cb20fa1eb9e
+      method: "conversation-topics-ui 在 Chromium 实测停止态目标与步骤对齐、未派发步骤键盘展开不启动任务、并行步骤宽窄切换和等待原因、流程折叠与 Worker 联动、保存一次性流程和从历史版本编辑最新规则。superagent-board 核对分组及队列，superagent-work-ui 核对上游报告与集成等待原因。未运行桌面端到端。"
       result: pass
     expect: 新编排界面可以查看分工、依赖和执行状态，能从临时编排保存常驻流程、管理已保存的规则并再次调用。用户能分清正在使用的版本、本次目标和长期规则。
 ---
@@ -103,3 +105,4 @@ checks:
 - 自然语言输入按可见项目中的名称匹配，区别查看、保存、长期修改、调用和删除。工具按操作提供。多候选先澄清，缺目标只补问目标，项目启动仍走原入口。界面选择绑定项目、身份和版本。
 - Weave 沿用插件项目授权与 Worker 设置。规则保存主题或验收项引用，启动时解析本次快照，后续验收和返修沿用同一依据，再次运行重新读取。缺失或撤权会阻止依赖派发。无引用的流程不依赖插件。
 - 总览按当前对话中的实际运行分组，显示版本、进度、共享名额和排队状态。可定位待决定事项，重复目标用序号区分。选用流程后仅跟随本条消息创建的运行，主动切换取消跟随。未提交的编辑、选择和回答仅在当前工作区内暂存。
+- 对话中的编排记录卡汇总共同引擎和交付进度。已停止的步骤显示停止图标，保留已交付、阻塞和待决策等不同状态。有对应 Worker 的步骤可定位原工作，未派发且有独立目标的步骤可原地展开，不触发派发。一次性编排保留「存为项目流程」入口。

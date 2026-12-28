@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { mkdir } from 'node:fs/promises'
+import { join } from 'node:path'
 import { routeWorkspace, workspaceDirectoryTool } from '../../src/main/janus/superagent/workspace-directory'
 import { SuperAgentService } from '../../src/main/janus/superagent/service'
 import { createWork, superAgentFixture, workspace } from '../helpers/superagent-fixture'
@@ -14,6 +16,35 @@ const request = { text: 'Fix Beta', focusedId: 'a', recent: [], providerId: 'fix
 afterEach(() => vi.clearAllMocks())
 
 describe('SuperAgent workspace directory', () => {
+  it('only infers a unique analysis project, regardless of focus, and rechecks revocation', async () => {
+    const f = await superAgentFixture()
+    try {
+      const catalog = projects.map(p => ({ ...p, path: join(f.root, p.name) }))
+      const directory = vi.fn(async () => catalog)
+      generate.mockResolvedValue({ text: '{"kind":"analysis"}' })
+      const analyze = () => routeWorkspace({ ...request, text: '分析SuperAgent关于codex的推理强度' }, directory)
+      expect(await analyze()).toEqual({ kind: 'clarify' })
+      await mkdir(join(catalog[1].path, 'plugins', 'superagent'), { recursive: true })
+      expect(await analyze()).toEqual({ kind: 'workspace', workspaceId: 'b' })
+      directory.mockResolvedValueOnce(catalog).mockResolvedValueOnce(catalog.slice(0, 1))
+      expect(await analyze()).toEqual({ kind: 'clarify' })
+      await mkdir(join(catalog[0].path, 'plugins', 'superagent'), { recursive: true })
+      expect(await analyze()).toEqual({ kind: 'clarify' })
+    } finally { await f.dispose() }
+  })
+  it('does not accept a sidebar guess when the user names another project', async () => {
+    const directory = async () => [{ ...projects[0], name: 'AICAM' }, { ...projects[1], name: 'JanusX' }]
+    const analyze = () => routeWorkspace({ ...request, text: '我想要优化JanusX 拖动的交互效果' }, directory)
+    generate.mockResolvedValueOnce({ text: '{"kind":"workspace","workspaceId":"a"}' })
+    expect(await analyze()).toEqual({ kind: 'clarify' })
+    generate.mockResolvedValueOnce({ text: '{"kind":"workspace","workspaceId":"b"}' })
+    expect(await analyze()).toEqual({ kind: 'workspace', workspaceId: 'b' })
+    expect(JSON.parse(generate.mock.calls[0][0].prompt)).not.toHaveProperty('focusedId')
+    generate.mockResolvedValue({ text: '{"kind":"focused"}' })
+    expect(await routeWorkspace({ ...request, text: '分析当前项目' }, directory)).toEqual({ kind: 'workspace', workspaceId: 'a' })
+    expect(await routeWorkspace({ ...request, focusedId: null, text: '分析当前项目' }, directory)).toEqual({ kind: 'clarify' })
+  })
+
   it('keeps targets intact and asks for a scope if the auxiliary request cannot fit', async () => {
     const result = await routeWorkspace({ ...request, text: '调研'.repeat(10000) }, async () => projects)
     expect(result).toEqual({kind:'clarify'})
@@ -39,7 +70,7 @@ describe('SuperAgent workspace directory', () => {
     expect(await routeWorkspace({ ...request, focusedId: 'revoked', recent: [
       { workspaceId: 'revoked', role: 'user', content: 'excluded' }, { workspaceId: 'b', role: 'user', content: 'continued' },
     ] }, directory)).toEqual({ kind: 'workspace', workspaceId: 'b' })
-    expect(JSON.parse(generate.mock.calls[0][0].prompt)).toEqual({ projects, focusedId: null,
+    expect(JSON.parse(generate.mock.calls[0][0].prompt)).toEqual({ projects,
       recent: [{ workspaceId: 'b', role: 'user', content: 'continued' }], text: 'Fix Beta' })
     directory.mockResolvedValueOnce(projects).mockResolvedValueOnce(projects.slice(0, 1))
     expect(await routeWorkspace(request, directory)).toEqual({ kind: 'clarify' })

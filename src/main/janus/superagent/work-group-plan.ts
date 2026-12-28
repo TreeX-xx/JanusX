@@ -6,6 +6,7 @@ import { overlaps, sameLocation } from '../../git/controlled-worktree'
 import { workRef } from './work-history'
 import { recipeSelection } from './plugin-orchestration'
 import { outputPath, pinVersion, registeredProject, versionSchema } from './work-versions'
+import { isAnalysis } from './worker-access'
 import type { DesktopSuperAgentService } from './desktop-service'
 import type { WorkStep } from '../../../shared/work-continuity'
 
@@ -23,6 +24,7 @@ export const historyAction = source.extend({
   target: z.enum(['original', 'current']), instruction: goal, workerBackend: backend.optional(), recipe: recipeSelection.optional(),
 })
 const step = z.object({
+  accessMode: z.enum(['read-only', 'write']).optional().describe('Use read-only for analysis without edits or file outputs.'),
   key, workspaceId: identity, title, goal, action, workerBackend: backend.optional(),
   source: source.optional().describe('Exact work_history match and current revision. Only reference may point to another project.'),
   target: z.enum(['current', 'original']).default('current'),
@@ -33,7 +35,7 @@ export const groupPlan = z.object({
   title, parentId: uuid.optional(), steps: z.array(step).min(1).max(8),
 }).strict()
 export type GroupPlan = z.infer<typeof groupPlan>
-export const groupControl = z.object({ id: uuid, revision: version, action: z.enum(['approve', 'cancel', 'resume', 'verify']) }).strict()
+export const groupControl = z.object({ id: uuid, revision: version, action: z.enum(['approve', 'refresh', 'restrict', 'cancel', 'resume', 'verify']) }).strict()
 const outcome = z.object({
   reportId: identity, assignmentRevision: version, executionId: uuid, reportVersion: z.string().length(64),
   summary: z.string(), version: versionSchema, limitations: z.array(z.string()), checks: z.array(z.string()),
@@ -54,6 +56,13 @@ const member = step.extend({
   root: z.string(), sourceRoot: z.string().optional(),
 })
 export const groupRecord = z.object({
+  review: z.object({
+    required: z.boolean(),
+    changes: z.array(z.object({
+      key, reason: z.enum(['files', 'head', 'branch', 'identity']),
+      before: versionSchema, after: versionSchema, files: z.array(z.string()).max(100),
+    })).max(8),
+  }).optional(),
   id: uuid, title, revision: version, createdAt: version, updatedAt: version, parentId: uuid.optional(),
   conversationId: identity, eventId: identity, requestHash: z.string().length(64),
   state: z.enum(['proposed', 'running', 'cancelled', 'interrupted', 'blocked', 'completed', 'stale']),
@@ -107,7 +116,7 @@ export async function prepareGroupSteps(host: DesktopSuperAgentService, plan: Gr
   const steps: Member[] = []
   for (const id of order) {
     signal.throwIfAborted()
-    const node = plan.steps.find(item => item.key === id)!
+    const node = { ...plan.steps.find(item => item.key === id)! }
     const { source, action, workspaceId } = node
     const project = await registeredProject(host, workspaceId)
     let path = project.path, backend = node.workerBackend
@@ -122,6 +131,10 @@ export async function prepareGroupSteps(host: DesktopSuperAgentService, plan: Gr
       history = { ...source, title: work.title }
       const prior = review.source.backend ?? 'codex'
       if (action === 'continue' || action === 'reopen') {
+        const restricted = await isAnalysis(host.store.directory, workspaceId, source.workId)
+        if (node.accessMode && (node.accessMode === 'read-only') !== restricted)
+          throw new Error('Access mode cannot change on an existing work. Create separate work.')
+        if (restricted) node.accessMode = 'read-only'
         if ((action === 'reopen') !== (work.closedAt !== null)) throw new Error('Closed work requires explicit reopening')
         if (backend && prior !== backend) throw new Error('Use a handoff to change engines')
         backend = prior
@@ -173,7 +186,9 @@ export async function prepareGroupSteps(host: DesktopSuperAgentService, plan: Gr
         if (JSON.stringify(background).length > 40000) throw new Error('The active constraints exceed the handoff budget. Review the source before continuing.')
       }
     } else if (node.target === 'original') throw new Error('A new project step must use the registered checkout')
-    const target = await pinVersion(path, signal)
+    if (node.accessMode === 'read-only' && node.outputs.length)
+      throw new Error('Read-only work cannot produce output files')
+    const target = steps.find(item => sameLocation(item.target.path, path))?.target ?? await pinVersion(path, signal)
     const previous = steps.filter(item => overlaps(item.target.path, target.path))
     if (previous.some(item => workspaceId !== item.workspaceId || !sameLocation(item.target.path, target.path)))
       throw new Error('Registered projects must have independent checkout roots')

@@ -12,6 +12,7 @@ import type { UsageLedgerPage, UsageLedgerQuery } from '../../shared/usage'
 import { sourceVersion } from './source-version'
 
 type TelemetryEngine = Exclude<NonNullable<RuntimeTelemetryRequest['preset']>, 'shell'>
+type ClaudeIdentity = () => { configHome: string; sessionId: string | null; model: string | null }
 
 /** First corpus pass waits for app boot; later passes are cheap cursor checks. */
 const CORPUS_INITIAL_DELAY_MS = 20_000
@@ -54,6 +55,7 @@ export class TerminalContextCoordinator {
   private loaded = false
   private readonly requests = new Map<string, RuntimeTelemetryRequest>()
   private readonly codexHomes = new Map<string, string>()
+  private readonly claudeIdentities = new Map<string, ClaudeIdentity>()
   private readonly agyObservations = new Map<string, RuntimeTelemetrySnapshot>()
   private readonly nativeTerminals = new Set<string>()
   private readonly listeners = new Map<string, (snapshot: RuntimeTelemetrySnapshot) => void>()
@@ -77,11 +79,12 @@ export class TerminalContextCoordinator {
   private corpusError?: string
   private readonly failedSessions = new Map<string, string>()
 
-  trackTerminal(terminalId: string, preset: RuntimeTelemetryRequest['preset'], cwd: string, notify?: (snapshot: RuntimeTelemetrySnapshot) => void, codexHome?: string, nativeIdentity = false): void {
+  trackTerminal(terminalId: string, preset: RuntimeTelemetryRequest['preset'], cwd: string, notify?: (snapshot: RuntimeTelemetrySnapshot) => void, codexHome?: string, nativeIdentity = false, claudeIdentity?: ClaudeIdentity): void {
     if (this.stopping || !preset || preset === 'shell') return
     if (preset === 'codex' && codexHome) this.codexHomes.set(terminalId, codexHome)
     this.requests.set(terminalId, { terminalId, preset, cwd })
-    if ((preset === 'codex' || preset === 'agy') && nativeIdentity && !this.nativeTerminals.has(terminalId)) {
+    if (preset === 'claude' && nativeIdentity && claudeIdentity) this.claudeIdentities.set(terminalId, claudeIdentity)
+    if ((preset === 'codex' || preset === 'agy' || preset === 'claude') && nativeIdentity && !this.nativeTerminals.has(terminalId)) {
       this.nativeTerminals.add(terminalId)
       this.load()
       // A new owned backend must confirm its own thread, including after restart.
@@ -239,11 +242,11 @@ export class TerminalContextCoordinator {
     return this.assignBinding(terminalId, engine, sessionId, source)
   }
 
-  // Note: owned Codex protocol identity, never hook/renderer identity — see
+  // Owned protocol identity, never hook/renderer identity — see
   // weave:terminal-usage-ledger
   bindNativeSession(terminalId: string, sessionId: string): boolean {
     const request = this.requests.get(terminalId)
-    if (this.stopping || !this.nativeTerminals.has(terminalId) || (request?.preset !== 'codex' && request?.preset !== 'agy') || !sessionId.trim()) return false
+    if (this.stopping || !this.nativeTerminals.has(terminalId) || !request?.preset || request.preset === 'shell' || !sessionId.trim()) return false
     const owner = this.sessionOwners.get(this.sessionKey(request.preset, sessionId.trim()))
     if (owner && owner !== terminalId) {
       // Exact protocol identity can correct a heuristic match, but never steal
@@ -318,6 +321,7 @@ export class TerminalContextCoordinator {
     this.load()
     this.requests.delete(terminalId)
     this.codexHomes.delete(terminalId)
+    this.claudeIdentities.delete(terminalId)
     this.agyObservations.delete(terminalId)
     this.nativeTerminals.delete(terminalId)
     this.listeners.delete(terminalId)
@@ -376,7 +380,12 @@ export class TerminalContextCoordinator {
     }
     // Restoring the same native session must not redefine its accounting or context range.
     const codexHome = request.terminalId ? this.codexHomes.get(request.terminalId) : undefined
-    const cacheKey = JSON.stringify([preset, sessionId, request.cwd, codexHome])
+    const claude = preset === 'claude' && request.terminalId ? this.claudeIdentities.get(request.terminalId)?.() : undefined
+    if (preset === 'claude' && request.terminalId && this.nativeTerminals.has(request.terminalId) && !bound) {
+      return { source: 'configuration', confidence: 'declared', observedAt: Date.now() }
+    }
+    const cwd = preset === 'claude' && request.terminalId ? this.requests.get(request.terminalId)?.cwd ?? request.cwd : request.cwd
+    const cacheKey = JSON.stringify([preset, sessionId, cwd, codexHome, claude?.configHome])
     const cached = request.terminalId ? this.snapshots.get(request.terminalId) : undefined
     if (bound && cached && cached.key === cacheKey && Date.now() - cached.at < SNAPSHOT_RECHECK_MS) {
       const info = cached.snapshot.filePath ? await stat(cached.snapshot.filePath).catch(() => null) : null
@@ -386,7 +395,7 @@ export class TerminalContextCoordinator {
       }
     }
     if (request.terminalId) this.snapshots.delete(request.terminalId)
-    const snapshot = await getRuntimeTelemetrySnapshot({ ...request, codexHome, sessionId, startedAt: bound ? undefined : request.startedAt }, (engine, namespace, nativeId) => {
+    const snapshot = await getRuntimeTelemetrySnapshot({ ...request, cwd, codexHome, claudeHome: claude?.configHome, sessionId, startedAt: bound ? undefined : request.startedAt }, (engine, namespace, nativeId) => {
       try { return this.usageLedger.sourceCheckpoint(engine, namespace, nativeId) }
       catch (error) {
         this.failedSessions.set(this.sessionKey(engine, nativeId), error instanceof Error ? error.message : String(error))
@@ -402,7 +411,8 @@ export class TerminalContextCoordinator {
       // An empty/new thread may not have flushed a rollout yet. Clear the old
       // thread's numbers immediately and let the normal poll retry the file.
       return bound?.source === 'native' ? {
-        source: 'history', confidence: 'authoritative', observedAt: Date.now(),
+        source: 'history', confidence: preset === 'claude' ? 'declared' : 'authoritative', observedAt: Date.now(),
+        detectedModel: claude?.sessionId === bound.sessionId ? claude.model ?? undefined : undefined,
         sessionId: bound.sessionId, sessionBinding: 'exact',
       } : request.terminalId && this.nativeTerminals.has(request.terminalId) ? {
         source: 'configuration', confidence: 'declared', observedAt: Date.now(),

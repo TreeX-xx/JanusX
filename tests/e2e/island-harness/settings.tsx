@@ -35,7 +35,8 @@ if (params.get('tab') === 'llm' || params.has('coordinator')) {
     getCodexStatus: async () => {
       const state = params.get('codexStatus')
       if (state && !document.documentElement.dataset.nativeLoginStart) return { state }
-      return { state: 'ready', plan: 'pro', defaultModel: 'gpt-test', reasoningEffort: 'high', models: ['gpt-test', 'gpt-alt'] }
+      return { state: 'ready', plan: 'pro', defaultModel: 'gpt-test', reasoningEffort: 'high', models: ['gpt-test', 'gpt-alt'],
+        effortsByModel: { 'gpt-test': ['low', 'medium', 'high', 'xhigh'], 'gpt-alt': ['medium', 'high'] } }
     },
     applySuperAgentDefault: async (selection: SuperAgentSelection | null) => {
       if (selection) config.bindings.superagent = selection

@@ -97,6 +97,20 @@ it('rechecks the current account and model before saving and never stores reject
   expect(state.probe.mock.calls).toEqual([[true], [true], [true], [true]])
 })
 
+it('only saves advertised reasoning levels for the selected Codex model, including CLI default', async () => {
+  state.probe.mockResolvedValue({ state: 'ready', models: ['selected', 'other'], defaultModel: 'selected',
+    effortsByModel: { selected: ['low', 'high', 'persistent'], other: ['medium'] } })
+  const apply = (value: unknown) => invoke('applySuperAgentDefault', value)
+  for (const invalid of [
+    { ...selection, reasoningEffort: 'unknown' }, { ...selection, reasoningEffort: 'medium' },
+    { ...selection, providerId: 'api', reasoningEffort: 'high' },
+  ]) expect(await apply(invalid)).toMatchObject({ success: false })
+  expect(state.save).not.toHaveBeenCalled()
+  const value = { ...selection, modelId: CODEX_DEFAULT, reasoningEffort: 'persistent' }
+  expect(await apply(value)).toEqual({ success: true })
+  expect(state.save).toHaveBeenCalledWith(value)
+})
+
 it('keeps unavailable usage separate from authentication and clears idle children before explicit sign-in', async () => {
   state.usage.mockRejectedValueOnce(Error('unavailable'))
   state.probe.mockRejectedValueOnce(Error('unavailable'))

@@ -17,7 +17,7 @@ afterEach(async () => { await rm(root, { recursive: true, force: true }) })
 
 describe('shared channels and independent Agent selections', () => {
   it('separates SuperAgent from Janus and CLI profiles and restores follow mode across reloads', async () => {
-    const selected = { providerId: CODEX_ENGINE, modelId: CODEX_DEFAULT }
+    const selected = { providerId: CODEX_ENGINE, modelId: CODEX_DEFAULT, reasoningEffort: 'high' as const }
     expect(await store.getSuperAgentDefault()).toBeNull()
     await store.setSuperAgentDefault(selected)
     const reloaded = new LlmConfigStore(root)

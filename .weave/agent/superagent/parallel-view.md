@@ -17,8 +17,8 @@ inputs:
 checks:
   together:
     proof:
-      basis: 2934173a1ad86ca950e01763cb54ffe1093596e2bb464f8ac0db611ea31a1793
-      method: "conversation-topics-ui 先后加入两个独立原始输入并交错回传输出，检查两张卡同时可见、首项交付后仍可阅读。superagent-board 检查更早已完成工作与其他对话隔离。"
+      basis: f94a55c07b6ec0c0949017bdcb8a6b2a9caa50705b990552644b753d1624fdf4
+      method: "Windows 运行 superagent-board 和 conversation-topics-ui 定向回归。模拟宿主交错推送两个独立任务并核对同时可见、完成后同伴保留及更早完成项和其他对话隔离。只读分析转实施时只显示一张可回看失败报告的工作卡，另测同名独立任务、待答问题与待发输入不折叠。"
       result: pass
     expect: 在同一对话先后发送两条独立指令，让两个 Worker 的运行时间重叠。默认画布同时显示两个 Worker 的最新输出，无需切组。此前已完成但未关闭的工作和其他对话的工作不混入。
   layout:

@@ -1,3 +1,7 @@
+import { randomUUID } from 'node:crypto'
+import { ClaudeWorkerEngine } from '../../src/main/janus/superagent/claude-worker'
+import { ClaudeConversation } from '../../src/main/terminal/claude-conversation'
+import { analysisStart, restrictAnalysis } from '../../src/main/janus/superagent/worker-access'
 import { workflowTools } from '../../src/main/plugins/session-mcp'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -14,7 +18,7 @@ const catalog = [
   { model: 'native', displayName: 'Native model', description: '', defaultEffort: 'medium', efforts: [{ effort: 'medium', description: '' }, { effort: 'high', description: '' }] },
   { model: 'alternate', displayName: 'Alternate model', description: '', defaultEffort: 'high', efforts: [{ effort: 'high', description: '' }] },
   { model: 'simple', displayName: 'No reasoning model', description: '', defaultEffort: null, efforts: [] },
-  { model: '6-astra', displayName: '6 Astra', description: '', defaultEffort: 'high', efforts: ['high', 'ultra', 'max', 'future_effort'].map(effort => ({ effort, description: '' })) },
+  { model: '6-astra', displayName: '6 Astra', description: '', defaultEffort: 'high', efforts: ['high', 'ultra', 'max', 'persistent', 'future_effort'].map(effort => ({ effort, description: '' })) },
 ]
 class NativeSettingsFixture implements ManagedWorkerEngine {
   state = conversationState('fixture', 'codex')
@@ -75,6 +79,47 @@ describe('Worker settings preferences and native execution boundary', () => {
     expect(saved.weave).toBe(false)
     expect(saved).not.toHaveProperty('workflowx')
   })
+  it('limits Claude analysis to file readers and reporting without shell or Git tools', async () => {
+    const { directory } = await store()
+    const entry = join(directory, 'worker-mcp.js')
+    await writeFile(entry, '')
+    const native = new ClaudeWorkerEngine(randomUUID(), () => {})
+    const start = vi.spyOn(ClaudeConversation.prototype, 'start').mockResolvedValue({ command: 'fixture', args: [] })
+    try {
+      const options = { ...launch(), cwd: directory, command: 'fixture', env: {}, onProcessTree: async () => {},
+        worker: { backend: 'claude', scratchPath: directory, bridge: { entry, command: 'fixture' } } } as Parameters<ManagedWorkerEngine['startManaged']>[0]
+      await native.startManaged(analysisStart(options))
+      const { args } = start.mock.calls[0][0]
+      expect(args[args.indexOf('--tools') + 1]).toBe('Read,Grep,Glob')
+      expect(args[args.indexOf('--permission-mode') + 1]).toBe('dontAsk')
+      expect(args[args.indexOf('--allowedTools') + 1]).not.toMatch(/commit_work|git_work/)
+      expect(args[args.indexOf('--disallowedTools') + 1]).toContain('mcp__janus_worker__git_work')
+    } finally { start.mockRestore(); await native.dispose() }
+  })
+
+  it('restores analysis permissions on a resumed native thread and rejects mixed workspace identities', async () => {
+    const defaults = await store(), workId = randomUUID()
+    await restrictAnalysis(defaults.directory, 'project', workId)
+    const options = { ...launch('old-thread'), args: ['-c', 'default_permissions="janus-superagent"'],
+      env: { JANUSX_DESIGN_CLIENT: 'client', JANUSX_HOOK_PORT: '54931', JANUSX_HOOK_DESIGN_TOKEN: 'secret', TMPDIR: 'scratch' },
+      worker: { backend: 'codex', lease: { workspaceId: 'project', workId } },
+      configure: async () => ({ permissions: 'janus-superagent', config: { mcp_servers: { janus_worker: { enabled: true, tools: {} } } } }) } as Parameters<ManagedWorkerEngine['startManaged']>[0]
+    const native = new NativeSettingsFixture()
+    const start = vi.spyOn(native, 'startManaged')
+    const engine = new WorkerSettingsEngine(native, new WorkerSettingsStore(defaults.directory))
+    await engine.startManaged(options)
+    const resumed = start.mock.calls[0][0]
+    expect(resumed.threadId).toBe('old-thread')
+    expect(resumed.env).toEqual({ TMPDIR: 'scratch' })
+    expect(resumed.args).toContain('features.image_generation=false')
+    expect(resumed.args).toContainEqual(expect.stringContaining('network={enabled=false}'))
+    expect((await resumed.configure({})).developerInstructions).toContain('labeled report artifact')
+    expect(await resumed.configure({})).toMatchObject({ permissions: 'janus-analysis', approvalPolicy: 'never' })
+    options.worker!.lease.workspaceId = 'other'
+    await expect(engine.startManaged(options)).rejects.toThrow('Invalid Worker access record')
+    expect(start).toHaveBeenCalledOnce()
+  })
+
   it('shares the project knowledge preference, preserves legacy saves and starts ordinary tasks without a project grant', async () => {
     const defaults = await store(), original = await defaults.policy()
     const selected = { command: 'node', args: ['fixture.cjs'], env: {} }
@@ -183,7 +228,7 @@ describe('Worker settings preferences and native execution boundary', () => {
     await defaults.update({ terminal: 'codex', model: '6-astra', effort: 'ultra' })
     await engine.startManaged(launch())
     expect(engine.snapshot()).toMatchObject({ model: '6-astra', effort: 'ultra' })
-    for (const effort of ['max', 'future_effort', 'ultra']) {
+    for (const effort of ['max', 'persistent', 'future_effort', 'ultra']) {
       native.state.turnId = 'active'
       await engine.configure({ terminal: 'codex', model: '6-astra', effort })
       const before = engine.snapshot().effort

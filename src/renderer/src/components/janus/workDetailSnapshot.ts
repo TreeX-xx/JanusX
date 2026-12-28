@@ -1,4 +1,27 @@
-import type { SuperAgentSnapshot, SuperAgentWork, SuperAgentWorkDetail } from '../../../../shared/superagent'
+import { analysisPredecessor, type SuperAgentSnapshot, type SuperAgentWork, type SuperAgentWorkDetail } from '../../../../shared/superagent'
+
+// Only fold a recorded, settled predecessor. A new execution, question,
+// pending delivery or approval must always remain independently reachable.
+export function implementationHistory(snapshot: SuperAgentSnapshot, protectedIds: Set<string>) {
+  const works = new Map(snapshot.works.map(work => [work.id, work]))
+  const reports = new Map((snapshot.reports ?? []).map(report => [report.id, report]))
+  const pending = new Set((snapshot.deliveries ?? []).filter(d => d.status === 'pending' || d.status === 'unknown').map(d => d.workId))
+  const folded = new Set<string>()
+  const history = new Map<string, { work: SuperAgentWork; report: SuperAgentSnapshot['reports'][number] }>()
+  for (const next of snapshot.works) {
+    const id = analysisPredecessor(next)
+    if (!id || protectedIds.has(id) || pending.has(id) || !next.assignment) continue
+    const work = works.get(id)
+    const report = work?.latestReportId && reports.get(work.latestReportId)
+    if (!work || work.workspaceId !== next.workspaceId || work.workspaceId !== snapshot.workspaceId ||
+      work.id === next.id || !report || report.workId !== id || report.kind === 'question' ||
+      report.executionId !== work.latestExecutionId || report.assignmentRevision !== work.assignment?.revision ||
+      report.receivedAt > next.createdAt) continue
+    folded.add(id)
+    history.set(next.id, { work, report })
+  }
+  return { folded, history }
+}
 
 function byWork<T extends { workspaceId: string; workId: string }>(workspaceId: string, rows: T[]) {
   const groups = new Map<string, T[]>()

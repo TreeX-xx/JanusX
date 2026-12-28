@@ -3,7 +3,7 @@
     "windowsStart": "Dictate on this PC (Ctrl+Shift+D)",
     "windowsMicrophone": "Check your default input and allow desktop apps to use the microphone in Windows Settings.",
     "noDevice": "No input device found. Connect a microphone and try again.",
-    "enable": "Enable offline dictation",
+    "enable": "Download and install offline dictation components?",
     "installHelp": "Download the Chinese and English speech components from NuGet and GitHub (about 145 MB). Audio stays on this PC. Recordings are never saved.",
     "install": "Download and enable",
     "installing": "Installing offline dictation",

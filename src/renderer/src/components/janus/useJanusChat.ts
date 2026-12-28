@@ -1,4 +1,4 @@
-import { CODEX_ENGINE, codexModel, superAgentSelection, type SuperAgentSelection } from '../../../../shared/superagent-engine'
+import { CODEX_ENGINE, codexModel, superAgentSelection, type CodexEffort, type SuperAgentSelection } from '../../../../shared/superagent-engine'
 import { reviewUnavailable } from './deliveryStatus'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import i18n from '@/i18n'
@@ -75,7 +75,7 @@ import {
   type JanusToolActivity,
 } from './janusRuntimeState'
 
-import { TopicScheduler, recoverTopics } from './topicScheduler'
+import { completedInspections, TopicScheduler, recoverTopics } from './topicScheduler'
 import { isSuperAgentEnabled } from '@/lib/superagent-plugin'
 
 export type Message = JanusChatMessage
@@ -100,6 +100,8 @@ export interface ChatModelOption {
   providerId: string
   providerName: string
   modelId: string
+  /** Display only. A CLI default keeps its stable modelId when the underlying model changes. */
+  modelLabel?: string
   label: string
   isDefault: boolean
   isProviderDefault: boolean
@@ -113,7 +115,7 @@ async function getSuperAgentPreference(): Promise<SuperAgentSelection | null> {
   return selection
 }
 
-async function getSuperAgentModel(selected?: PersistedJanusConversation['superAgentModel']): Promise<Pick<ChatModelOption, 'providerId' | 'modelId'>> {
+async function getSuperAgentModel(selected?: PersistedJanusConversation['superAgentModel']): Promise<SuperAgentSelection> {
   if (selected) return selected
   const preferred = await getSuperAgentPreference()
   if (preferred) return preferred
@@ -191,7 +193,7 @@ export interface UseJanusChatReturn {
    */
   pendingSteerIds: string[]
   cancelSteeredMessage: (queueId: string) => void
-  selectModel: (providerId: string, modelId: string, superAgent?: boolean) => void
+  selectModel: (providerId: string, modelId: string, superAgent?: boolean, effort?: CodexEffort) => void
   refreshModels: () => Promise<ChatModelOption[]>
   createConversation: () => string
   selectConversation: (conversationId: string) => void
@@ -831,6 +833,15 @@ export function useJanusChat(): UseJanusChatRegistryReturn {
     let replaySafe = true
     const visibleHistory = [...(conversation.topic?.base ?? []), ...history]
     const seenHistory = new Set(visibleHistory.map(message => message.id))
+    const inspections = completedInspections(conversation, conversationsRef.current)
+    if (inspections.length) {
+      for (const sibling of inspections) for (const message of sibling.messages) {
+        if (message.timestamp > userMessage.timestamp || seenHistory.has(message.id)) continue
+        visibleHistory.push(message)
+        seenHistory.add(message.id)
+      }
+      visibleHistory.sort((a, b) => a.timestamp - b.timestamp)
+    }
     // Direct messages may arrive while this topic is busy; expose them on the
     // next user turn without injecting a model turn or repeating their authority.
     if (conversation.topic && !conversation.topic.inspect && !conversation.topic.waitFor) for (const sibling of conversationsRef.current.filter(c => c.topic?.direct
@@ -866,7 +877,7 @@ export function useJanusChat(): UseJanusChatRegistryReturn {
       // read persisted Settings even while the menu catalog is still refreshing.
       const rootId = latest.topic?.rootId
       const selection = rootId ? conversationsRef.current.find(row => row.id === rootId)?.superAgentModel : undefined
-      const model = latest.topic ? await getSuperAgentModel(selection) : options.find((option) =>
+      const model: SuperAgentSelection | undefined = latest.topic ? await getSuperAgentModel(selection) : options.find((option) =>
         option.providerId === providerId && option.modelId === modelId)
         ?? options.find((option) => option.isDefault)
         ?? options[0]
@@ -874,7 +885,7 @@ export function useJanusChat(): UseJanusChatRegistryReturn {
       let previousCheckpoint: PersistedJanusConversation['contextCheckpoint']
       if (latest.topic && model && (latest.providerId !== model.providerId || latest.modelId !== model.modelId)) {
         previousCheckpoint = latest.contextCheckpoint
-        updateConversation(id, current => ({ ...current, ...model, contextCheckpoint: undefined,
+        updateConversation(id, current => ({ ...current, providerId: model.providerId, modelId: model.modelId, contextCheckpoint: undefined,
           contextEpoch: (current.contextEpoch ?? 0) + 1, updatedAt: Date.now() }))
         setRuntime(id, current => ({ ...current, contextStatus: undefined }))
         latest = conversationsRef.current.find(item => item.id === id)
@@ -940,6 +951,7 @@ export function useJanusChat(): UseJanusChatRegistryReturn {
         },
         {
           ...(model ? { providerId: model.providerId, modelId: model.modelId } : {}),
+          ...(model?.reasoningEffort && { reasoningEffort: model.reasoningEffort }),
           sourceTag: 'janus-chat',
           inputEventId: compact ? undefined : userMessage.id,
           projectWorkflow: conversation.topic ? userMessage.context?.projectWorkflow : undefined,
@@ -1314,24 +1326,33 @@ export function useJanusChat(): UseJanusChatRegistryReturn {
     })
   }, [setRuntime])
 
-  const selectModel = useCallback((id: string, providerId: string, modelId: string, superAgent = false) => {
+  const selectModel = useCallback((id: string, providerId: string, modelId: string, superAgent = false, effort?: CodexEffort) => {
+    const previous = conversationsRef.current.find(row => row.id === id)?.superAgentModel ?? superAgentDefault
+    const effortChanged = superAgent && previous?.providerId === CODEX_ENGINE && providerId === CODEX_ENGINE &&
+      previous.modelId === modelId && previous.reasoningEffort !== effort
     const model = modelOptionsRef.current.find((option) =>
       option.providerId === providerId && option.modelId === modelId)
     if (superAgent && providerId === CODEX_ENGINE) codexModel(modelId)
     else if (!model) return
     updateConversation(id, (conversation) => ({
       ...conversation,
-      ...(superAgent ? { superAgentModel: {providerId, modelId} } : { providerId, modelId }),
+      ...(superAgent ? { superAgentModel: { providerId, modelId,
+        ...(providerId === CODEX_ENGINE && effort && { reasoningEffort: effort }) } } : { providerId, modelId }),
       updatedAt: Date.now(),
     }))
+    if (superAgent) {
+      if (!effortChanged) setRuntime(id, current => ({ ...current, contextStatus: undefined }))
+      return
+    }
     const handles = getHandles(id)
     if (handles.noticeTimer !== null) window.clearTimeout(handles.noticeTimer)
-    setRuntime(id, (current) => ({ ...current, contextStatus: undefined, modelNotice: i18n.t('llm:configuration.modelSwitched', { model: modelId }) }))
+    setRuntime(id, current => ({ ...current, contextStatus: undefined,
+      modelNotice: i18n.t('llm:configuration.modelSwitched', { model: modelId }) }))
     handles.noticeTimer = window.setTimeout(() => {
       handles.noticeTimer = null
       setRuntime(id, (current) => ({ ...current, modelNotice: null }))
     }, 1800)
-  }, [getHandles, setRuntime, updateConversation])
+  }, [getHandles, setRuntime, updateConversation, superAgentDefault])
 
   const setApprovalMode = useCallback((id: string, mode: AgentApprovalMode) => {
     const normalized = normalizeAgentApprovalMode(mode)
@@ -1539,7 +1560,7 @@ export function useJanusChat(): UseJanusChatRegistryReturn {
       clear: () => clear(id),
       pendingSteerIds: runtime.pendingSteerIds,
       cancelSteeredMessage: (queueId) => cancelSteeredMessage(id, queueId),
-      selectModel: (providerId, modelId, superAgent) => selectModel(id, providerId, modelId, superAgent),
+      selectModel: (providerId, modelId, superAgent, effort) => selectModel(id, providerId, modelId, superAgent, effort),
       refreshModels: loadConfiguredModels,
       createConversation,
       selectConversation,
@@ -1591,6 +1612,7 @@ export function useJanusChat(): UseJanusChatRegistryReturn {
   const topicPorts = useRef({ startRequest, stop, islandConversationId, defaultApprovalMode })
   topicPorts.current = { startRequest, stop, islandConversationId, defaultApprovalMode }
   if (!topicSchedulerRef.current) topicSchedulerRef.current = new TopicScheduler({
+    schedule: workspaceId => window.electron.superAgent!.schedule(workspaceId),
     resolveWorkspace: async (root, focusedId, text, boundId) => {
       const registered = () => workspacesRef.current.filter(item => isSuperAgentEnabled(item.id))
       const workspaces = registered()
@@ -1645,7 +1667,8 @@ export function useJanusChat(): UseJanusChatRegistryReturn {
       // For follow-Janus the routing handler resolves its live default in Main.
       const pinned = conversationsRef.current.find(row => row.id === rootId)?.superAgentModel
       const model = pinned ?? await getSuperAgentPreference()
-      return window.electron.janusChat.routeTopic({ ...request, providerId: model?.providerId, modelId: model?.modelId })
+      return window.electron.janusChat.routeTopic({ ...request, providerId: model?.providerId, modelId: model?.modelId,
+        ...(model?.reasoningEffort && { reasoningEffort: model.reasoningEffort }) })
     },
     run: (conversation, message) => new Promise<void>((resolve, reject) => {
       if (getHandles(conversation.id).active || runtimesRef.current[conversation.id]?.isStreaming) {

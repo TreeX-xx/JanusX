@@ -333,7 +333,6 @@ async function verifyGui(executable, stage, label) {
 
 // Copies the build out of the repository before launching it, so no path above
 // the archive can stand in for a package the archive is missing.
-const PATH_7ZA = join(root, 'node_modules', '7zip-bin', 'win', process.arch, '7za.exe')
 
 // The portable installer is a 7z payload behind a launcher stub. The stub extracts
 // the payload, starts the app detached and exits 0 on its own, so neither its exit
@@ -343,7 +342,8 @@ const PATH_7ZA = join(root, 'node_modules', '7zip-bin', 'win', process.arch, '7z
 // starts the app.
 async function extractPortablePayload(target) {
   await mkdir(target, { recursive: true })
-  const extracted = spawnSync(PATH_7ZA, ['x', '-y', `-o${target}`, portableExecutable], { encoding: 'utf8' })
+  const { getPath7za } = await import('app-builder-lib/out/toolsets/7zip.js')
+  const extracted = spawnSync(await getPath7za(), ['x', '-y', `-o${target}`, portableExecutable], { encoding: 'utf8' })
   if (extracted.status !== 0) {
     throw new Error(`7za could not extract the portable installer (exit ${extracted.status})`)
   }

@@ -6,7 +6,7 @@ import type { Terminal } from '@/types'
 import { useConversationPreferences } from '@/stores/conversation-preferences'
 import type { OutputSpeedReading } from '../../../shared/ipc/terminal'
 import { resolveContextWindows } from '@/lib/runtime-telemetry'
-import { contextPercentLabel, contextRatio, modelLabel, providerLabel, useContextRatioColor } from '@/lib/terminal-labels'
+import { contextPercentLabel, contextRatio, formatTokenCount, modelLabel, providerLabel, useContextRatioColor } from '@/lib/terminal-labels'
 import { getTerminalStatusVisual } from '@/lib/terminal-sidebar-visual'
 import { cacheSplitFor, formatUsageRate } from '@/lib/usage-stats'
 import { ThemedTooltip } from './ui/ThemedTooltip'
@@ -137,7 +137,7 @@ function TerminalContextFacts({ terminal, moreOnly = false }: { terminal: Termin
           <span className="text-[10px] text-[var(--shell-muted)]">{fact.label}</span>
           <span className="flex items-baseline gap-1.5">
             <span className="text-[var(--shell-text)]">{fact.value}</span>
-            {fact.accent && <span style={{ color: fact.accent }}>{contextPercentLabel(terminal)}</span>}
+            {fact.accent && windows.effectiveWindow !== undefined && <span style={{ color: fact.accent }}>{contextPercentLabel(terminal)}</span>}
           </span>
         </span>
       ))}
@@ -250,7 +250,8 @@ export function TerminalContextIndicator({ terminal }: { terminal: Terminal }) {
   const ratio = contextRatio(terminal)
   const progress = useContextProgress(ratio ?? 0)
   const color = useContextRatioColor(ratio)
-  return <FooterUsagePopover state={popover} kind="context" label={`${t('terminal:context.row.context')} · ${contextPercentLabel(terminal)}`}
+  const used = terminal.contextTokens === undefined ? '–' : formatTokenCount(terminal.contextTokens)
+  return <FooterUsagePopover state={popover} kind="context" label={`${t('terminal:context.row.context')} · ${ratio === undefined ? tokenCount(terminal.contextTokens) : contextPercentLabel(terminal)}`}
     trigger={<>
       {speed && <OutputSpeedLabel key={terminal.id} rate={rate} />}
       <svg className={styles.ring} width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"
@@ -260,7 +261,7 @@ export function TerminalContextIndicator({ terminal }: { terminal: Terminal }) {
           strokeDasharray={`${progress * 100} 100`} />}
       </svg>
       <span className={styles.contextLabel}>{t('terminal:context.row.context')}</span>
-      <span className={styles.percent} data-context-percent="">{ratio === undefined ? '–' : `${(progress * 100).toFixed(1)}%`}</span>
+      <span className={styles.percent} data-context-percent="">{ratio === undefined ? used : `${(progress * 100).toFixed(1)}%`}</span>
     </>}>
     <TerminalContextDetails terminal={terminal} speed={speed} />
   </FooterUsagePopover>

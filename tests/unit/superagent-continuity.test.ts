@@ -91,7 +91,9 @@ it('confirms one proposal once and hands off only the approved version after ups
   expect(engines[0].options!.cwd).toBe(repo)
   expect(engines[0].inputs[0].text).not.toContain('Update desktop')
   await writeFile(join(repo, 'library.tgz'), 'new package')
-  await engines[0].tool('report_work', { reportId: randomUUID(), kind: 'ready', summary: 'Lib ready', text: 'Verified library' })
+  await engines[0].tool('report_work', { reportId: randomUUID(), kind: 'ready', summary: 'Lib ready', report: {
+    completed: ['Built library'], artifacts: [], questions: [], details: '', limitations: ['Optional check failed'],
+    checks: [{ method: 'Optional check', status: 'failed', result: 'Unavailable', evidence: [] }] } })
   expect((await group()).steps[1].state).toBe('waiting')
   engines[0].end()
   await expect.poll(async () => (await group()).steps[1].state, poll).toBe('active')
@@ -99,6 +101,7 @@ it('confirms one proposal once and hands off only the approved version after ups
   expect(engines[1].options!.cwd).toBe(beta)
   const file = await artifactVersion(repo, 'library.tgz')
   expect(engines[1].inputs[0].text).toContain(file.sha256)
+  expect(engines[1].inputs[0].text).toContain('Optional check failed')
   await done(engines[1])
   await expect.poll(async () => (await group()).state, poll).toBe('completed')
   const saved = await group()
@@ -167,10 +170,81 @@ it('rejects cycles, unapproved paths, code changes, or permission loss before di
   }
   const plan = await host.groups.propose(origin(), request())
   await writeFile(join(repo, 'feature.txt'), 'unexpected change')
-  await expect(host.groups.control(approve(plan))).rejects.toThrow(/changed/)
+  await host.groups.control(approve(plan))
+  const changed = (await host.groups.list())[0]
+  expect(changed.review).toMatchObject({ required: true, changes: [{ reason: 'files', files: ['feature.txt'] }] })
   projects.pop()
-  await expect(host.groups.control(approve(plan))).rejects.toThrow(/accessible/)
+  await expect(host.groups.control({ ...approve(changed), action: 'refresh' })).rejects.toThrow(/accessible/)
   expect(await host.groups.list()).toEqual([])
+  expect(engines).toHaveLength(0)
+})
+
+it('rechecks a dirty checkout without dispatching or replaying an earlier confirmation', async () => {
+  const { host, repo, group, engines } = await setup()
+  const edit = (text: string) => writeFile(join(repo, 'feature.txt'), text)
+  await edit('draft')
+  const plan = await host.groups.propose(origin(), request())
+  await edit('another local edit')
+  await host.groups.control(approve(plan))
+  const blocked = await group()
+  expect(blocked).toMatchObject({ state: 'proposed', review: { required: true, changes: [{ reason: 'files' }] } })
+  await expect(host.groups.control(approve(blocked))).rejects.toThrow(/changed/)
+  const refresh = { ...approve(blocked), action: 'refresh' }
+  await host.groups.control(refresh)
+  await expect(host.groups.control(refresh)).rejects.toThrow(/changed/)
+  const ready = await group()
+  expect(ready.review?.required).toBe(false)
+  expect(ready.steps[0].target.fingerprint).not.toBe(plan.steps[0].target.fingerprint)
+  expect(ready.steps[1]).toEqual(plan.steps[1])
+  expect(engines).toHaveLength(0)
+  await edit('changed again')
+  await host.groups.control(approve(ready))
+  const again = await group()
+  expect(again.review?.required).toBe(true)
+  await host.groups.control({ ...approve(again), action: 'refresh' })
+  expect(engines).toHaveLength(0)
+  await host.groups.control(approve(await group()))
+  await expect.poll(() => engines[0]?.inputs.length, poll).toBe(1)
+})
+
+it('follows live edits only for restricted analysis and still requires review on a branch change', async () => {
+  const { host, repo, group, git, engines } = await setup()
+  const steps = request(false).steps.map(step => ({ ...step, workspaceId: 'alpha', accessMode: 'read-only' }))
+  const plan = await host.groups.propose(origin(), { title: 'Inspect', steps })
+  await git(['switch', '-c', 'review'])
+  await host.groups.control(approve(plan))
+  const blocked = await group()
+  expect(blocked.review).toMatchObject({ required: true, changes: [{ reason: 'branch' }] })
+  await host.groups.control({ ...approve(blocked), action: 'refresh' })
+  const ready = await group()
+  expect(ready.steps.map(step => step.target.branch)).toEqual(['review', 'review'])
+  expect(engines).toHaveLength(0)
+  await writeFile(join(repo, 'feature.txt'), 'latest')
+  await host.groups.control(approve(ready))
+  await expect.poll(() => engines[0]?.inputs.length, poll).toBe(1)
+  const current = await group()
+  expect(current.steps[0].target.dirty).toBe(true)
+  expect((await host.store.workDetail('alpha', current.steps[0].workId!)).work.environmentSelection?.includeChanges).not.toBe(true)
+  expect(await host.workDetail('alpha', current.steps[0].workId!)).toMatchObject({ accessMode: 'read-only' })
+})
+
+it('lets the user restrict a legacy proposal without inferring permissions from its title', async () => {
+  const { host, engines, group, repo } = await setup()
+  const output = await host.groups.propose(origin(), request())
+  await expect(host.groups.control({ ...approve(output), action: 'restrict' })).rejects.toThrow(/access/)
+  const plan = await host.groups.propose(origin(), { ...request(false), title: '只读分析' })
+  await writeFile(join(repo, 'feature.txt'), 'live changes')
+  await host.groups.control(approve(plan))
+  const stale = await group(plan.id)
+  expect(stale.review?.required).toBe(true)
+  await host.groups.control({ ...approve(stale), action: 'restrict' })
+  const restricted = await group(plan.id)
+  expect(restricted.steps.every(step => step.accessMode === 'read-only')).toBe(true)
+  await expect(host.groups.control(approve(stale))).rejects.toThrow(/changed/)
+  await host.groups.control({ ...approve(restricted), action: 'refresh' })
+  const updated = await group(plan.id)
+  expect(updated.review?.required).toBe(false)
+  expect(updated.steps[0].target.dirty).toBe(true)
   expect(engines).toHaveLength(0)
 })
 
@@ -404,25 +478,29 @@ async function third(f: Awaited<ReturnType<typeof setup>>) {
   return { key: 'docs', workspaceId: 'gamma', action: 'new', title: 'Write guidance', goal: 'Document installation' }
 }
 
-it('blocks dependents of a rejected report while an independent project still finishes', async () => {
+it('blocks dependents of an explicit failure while an independent project still finishes', async () => {
   const f = await setup()
   const { host, group, engines, repo } = f
   const graph = request(true)
   graph.steps.push(await third(f))
-  const reviewer = vi.fn(async ({ detail }: { detail: { workspaceId: string } }) => detail.workspaceId === 'alpha'
-    ? { state: 'needs_supplement' as const, summary: 'Missing required test' }
-    : { state: 'report_passed' as const, summary: 'Read the report' })
+  const reviewer = vi.fn()
   host.groups.registerReviewer('root', reviewer)
   const draft = await host.groups.propose(origin(), graph)
   await host.groups.control(approve(draft))
   await expect.poll(() => engines.filter(e => e.inputs.length).length, poll).toBe(2)
   await writeFile(join(repo, 'library.tgz'), 'present')
-  for (const engine of engines) await done(engine)
+  for (const engine of engines) {
+    if (engine.options?.cwd !== repo) await done(engine)
+    else {
+      await engine.tool('report_work', { reportId: randomUUID(), kind: 'failure', summary: 'Missing required test', text: 'Could not complete' })
+      engine.end()
+    }
+  }
   await expect.poll(async () => (await group()).state, poll).toBe('blocked')
   expect((await group()).steps.map(step => step.state)).toEqual(['blocked', 'blocked', 'done'])
   expect((await group()).steps[0].diagnostic).toContain('Missing required test')
   expect((await host.snapshot('beta')).works).toHaveLength(0)
-  expect(reviewer).toHaveBeenCalledTimes(2)
+  expect(reviewer).not.toHaveBeenCalled()
   expect(engines).toHaveLength(2)
 })
 
@@ -456,8 +534,7 @@ it('does not dispatch into a revoked project between confirmation and the depend
   await writeFile(join(repo, 'library.tgz'), 'approved')
   await done(engines[0])
   await expect.poll(async () => (await host.scheduleSnapshot('alpha')).occupied, poll).toBe(0)
-  await expect.poll(async () => (await host.workDetail('alpha', draft.steps[0].workId ??
-    (await host.store.snapshot('alpha')).works[0].id)).work.review?.state, poll).toBe('unavailable')
+  expect((await host.store.snapshot('alpha')).works[0].review).toBeUndefined()
   expect(await host.groups.list()).toEqual([])
   expect((await host.store.snapshot('beta')).works).toHaveLength(0)
   projects.push(removed)

@@ -6,6 +6,7 @@ import { readFile, writeFile, mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import pty from 'node-pty'
 import { ClaudeConversation } from '../../src/main/terminal/claude-conversation'
+import { getRuntimeTelemetrySnapshot } from '../../src/main/runtime-telemetry/history'
 import { claudeConversationFixture } from '../helpers/claude-conversation-fixture'
 import type { ConversationSnapshot } from '../../src/shared/conversation-display'
 import { conversationOutputGroups } from '../../src/shared/conversation-output'
@@ -13,6 +14,33 @@ import { conversationOutputGroups } from '../../src/shared/conversation-output'
 const binary = process.env.JANUSX_TEST_CLAUDE_BIN
 const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
 describe.skipIf(!binary || process.platform !== 'win32')('managed Claude native dialog', () => {
+  it('reads the active Claude model and context from an isolated project with punctuation', async () => {
+    const fixture = await claudeConversationFixture()
+    const cwd = join(fixture.cwd, 'ZK_Workspace.a b')
+    const main = new ClaudeConversation('claude-context', () => {})
+    try {
+      await mkdir(cwd)
+      await writeFile(join(fixture.config, '.claude.json'), JSON.stringify({ hasCompletedOnboarding: true,
+        customApiKeyResponses: { approved: ['local-fixture-only'], rejected: [] },
+        projects: { [cwd.replaceAll('\\', '/')]: { hasTrustDialogAccepted: true } } }))
+      await main.command({ type: 'mode', mode: 'conversation' })
+      await main.start({ command: binary!, args: ['--model', 'claude-sonnet-4-6', '--tools', ''],
+        cwd, env: fixture.env, assetsDir: join(fixture.root, 'assets') })
+      const { configHome, sessionId } = main.telemetryIdentity()
+      expect(sessionId).toBeTruthy()
+      expect(configHome).toBe(fixture.config)
+      await main.command({ type: 'send', text: 'CC_CONTEXT', commandId: 'context', controlEpoch: main.state.controlEpoch })
+      await expect.poll(() => main.state.items.some(item => item.text === 'First CC_CONTEXT final') && !main.state.turnId,
+        { timeout: 20000 }).toBe(true)
+      await expect.poll(() => getRuntimeTelemetrySnapshot({ preset: 'claude', cwd, sessionId: sessionId!, claudeHome: configHome }),
+        { timeout: 10000 }).toMatchObject({ sessionId, detectedModel: 'claude-sonnet-4-6', contextTokens: 8, source: 'history' })
+    } finally {
+      await main.dispose()
+      await promisify(execFile)(binary!, ['daemon', 'stop', '--any'], { env: fixture.env, cwd: fixture.cwd, windowsHide: true, timeout: 10000 }).catch(() => {})
+      await fixture.close()
+    }
+  }, 70000)
+
   it('toggles Ultracode in the same worker without changing effort or saved defaults', async () => {
     const fixture = await claudeConversationFixture()
     const main = new ClaudeConversation('claude-ultracode', () => {})

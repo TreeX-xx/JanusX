@@ -181,11 +181,14 @@
 .header {
   min-height: 42px;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
   padding: var(--jx-settings-page-top) var(--jx-settings-page-inset) 0;
 }
+
+.superAgentSections { display: flex; gap: 4px; }
 
 .title {
   min-width: 0;

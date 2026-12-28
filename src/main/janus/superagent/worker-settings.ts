@@ -14,12 +14,13 @@ import { parseWorkerPolicy, resolveWorkerBackend, type WorkerPolicy } from '../.
 import type { ManagedWorkerEngine } from './workers'
 import { workflowMcp, workflowTools } from '../../plugins/session-mcp'
 import { workflowWorkerStart } from './workflow-mcp'
+import { analysisStart, isAnalysis, workerDesignInstructions } from './worker-access'
 import { WorkerTaskSettings } from './worker-task-settings'
 
 export class WorkerSettingsStore {
   private readonly queue = new SerialQueue()
   readonly tasks: WorkerTaskSettings
-  constructor(private readonly directory: string) { this.tasks = new WorkerTaskSettings(directory) }
+  constructor(readonly directory: string) { this.tasks = new WorkerTaskSettings(directory) }
   async getIdleMinutes(): Promise<number> {
     try { return parseWorkerIdleMinutes(JSON.parse(await readFile(join(this.directory, 'worker-idle-minutes.json'), 'utf8'))) }
     catch (error) {
@@ -124,6 +125,14 @@ export class WorkerSettingsEngine implements ManagedWorkerEngine {
     if (capability.status !== 'available') throw new Error(capability.message)
     const previous = options.threadId ? this.sessions?.get(this.backend() + ':' + options.threadId) : undefined
     const lease = options.worker?.lease
+    if (lease?.workId && await isAnalysis(this.defaults.directory, lease.workspaceId, lease.workId)) options = analysisStart(options)
+    else if (options.env?.JANUSX_DESIGN_CLIENT && this.backend() === 'codex') {
+      const configure = options.configure
+      options = { ...options, configure: async config => {
+        const params = await configure(config)
+        return { ...params, developerInstructions: [params.developerInstructions, workerDesignInstructions].filter(Boolean).join('\n\n') }
+      } }
+    }
     const task = !previous && lease?.workId ? await this.defaults.tasks.read({ workspaceId: lease.workspaceId, id: lease.workId }) : undefined
     if (task && task.terminal !== this.backend()) throw new Error('Worker task model belongs to another backend')
     const defaults = task ?? await this.defaults.get(this.backend())

@@ -9,7 +9,7 @@ import { recordExecution, submission, superAgentFixture, workspace } from '../he
 const cleanups: (() => Promise<void>)[] = []
 afterEach(async () => { for (const close of cleanups.splice(0).reverse()) await close() })
 const scope = workspace.workspaceId
-const setup = async (inputText = '分析工具箱如何预览设计') => {
+const setup = async (inputText = '分析工具箱如何预览设计', includeOutcome = true) => {
   const fixture = await superAgentFixture()
   cleanups.push(() => fixture.dispose())
   const { store } = fixture
@@ -27,7 +27,7 @@ const setup = async (inputText = '分析工具箱如何预览设计') => {
     context, async () => false, repair)
   cleanups.push(() => reviews.close())
   await store.prepareDispatch(scope, work.id, input.id, { goal: 'Design', constraints: [], backgroundInputIds: [],
-    outcome: { target: 'Design', acceptance: ['Model suggestion'], assumptions: ['Extra UI test'], maxRepairRounds: 1 } })
+    outcome: includeOutcome ? { target: 'Design', acceptance: ['Model suggestion'], assumptions: ['Extra UI test'], maxRepairRounds: 1 } : undefined })
   const execution = await recordExecution(store, work.id)
   const delivery = await store.routeInput(scope, input.id, work.id)
   await store.updateDelivery(scope, { deliveryId: delivery.id, executionId: execution.id, status: 'delivered' })
@@ -43,85 +43,86 @@ const setup = async (inputText = '分析工具箱如何预览设计') => {
     reviews.register(scope, input.conversationId, review)
     notify({ workspaceId: scope, workId: work.id, phase: 'ready', stopConfirmed: true })
   }
-  return { detail, context, report, current, start, repair, store, background, fixture,
+  return { detail, context, report, current, start, repair, store, background, fixture, reviews,
     hold() { settling = true }, finish() { settling = false; settled(scope, work.id) } }
 }
 
-// weave:agent-superagent-continuity
-it('reviews a native ready receipt once after the scheduler finishes its transient stopped phase', async () => {
-  const f = await setup()
-  const { review, streamTextFn } = mock('{"state":"report_passed","summary":"Reviewed"}')
-  f.hold()
-  f.start(review)
-  expect((await f.current()).review?.state).toBe('pending')
-  expect(streamTextFn).not.toHaveBeenCalled()
-  f.finish()
-  await expect.poll(async () => (await f.current()).review?.state).toBe('report_passed')
-  expect(streamTextFn).toHaveBeenCalledTimes(1)
-})
-
-function mock(text: string) {
-  const streamTextFn = vi.fn(async (_options: Record<string, unknown>) => ({ textStream: (async function* () { yield text })() }))
-  const deep = vi.fn<ReportReviewer>(async () => ({ state: 'unverified', criteria: [], findings: [], summary: 'missing evidence' }))
+function mock() {
+  const streamTextFn = vi.fn()
+  const deep = vi.fn<ReportReviewer>(async () => ({ state: 'unverified', findings: [], summary: 'Missing evidence',
+    criteria: [{ criterion: 'Model suggestion', status: 'unverified', evidence: [] }] }))
   const review = createDeliveryReviewer({ model: { resolve: async () => ({ modelId: 'fixture', model: {} }), getMaxTurns: () => 12 }, streamTextFn }, deep)
   return { review, streamTextFn, deep }
 }
 
-it.each([
-  ['{"state":"report_passed","summary":"具体说明了查看步骤"}', 'report_passed'],
-  ['{"state":"needs_supplement","summary":"没有回答查看方式"}', 'needs_supplement'],
-  ['plain answer', 'unavailable'],
-  ['{"state":"passed","summary":"independent verification"}', 'unavailable'],
-])('saves a bounded report verdict without independent evidence or repair %s', async (response, state) => {
-  const f = await setup()
-  const { review, streamTextFn, deep } = mock(response)
-  f.start(review)
-  await expect.poll(async () => (await f.current()).review?.state).toBe(state)
-  expect(streamTextFn).toHaveBeenCalledTimes(1)
-  const options = streamTextFn.mock.calls[0][0]
-  expect(options.tools).toBeUndefined()
-  expect(options.maxRetries).toBe(0)
-  expect(JSON.stringify(options.messages)).toContain('分析工具箱如何预览设计')
-  expect(JSON.stringify(options.messages)).toContain('未进行桌面实测')
-  expect(JSON.stringify(options.messages)).not.toMatch(/Model suggestion|Extra UI test|PRIVATE UNRELATED/)
-  expect(deep).not.toHaveBeenCalled()
+it.each([true, false])('settles ordinary reports without pending review, model or repair (supplied outcome: %s)', async include => {
+  const f = await setup(undefined, include)
+  const reviewer = vi.fn<ReportReviewer>()
+  expect(f.detail.work.review).toBeUndefined()
+  f.start(reviewer)
+  await f.reviews.close()
+  expect(reviewer).not.toHaveBeenCalled()
   expect(f.repair).not.toHaveBeenCalled()
   const reloaded = await f.fixture.createStore().store.workDetail(scope, f.detail.work.id)
-  expect(reloaded.work.review).toMatchObject({ state, criteria: [] })
-  expect(reloaded.reports).toHaveLength(1)
+  expect(reloaded.work.review).toBeUndefined()
+  expect(reloaded.work.latestReportId).toBe(f.report.id)
+  expect((await f.store.readResource(scope, f.report.resourceId)).text).toContain('未进行桌面实测')
 })
 
-it.each([new Error('Provider unavailable'), new DOMException('Timed out', 'TimeoutError')])('keeps a delivered report after a review error %s', async error => {
-  const f = await setup()
-  const { review, streamTextFn } = mock('')
-  streamTextFn.mockRejectedValueOnce(error)
+it('allows an empty checks array when no tests apply', () => {
+  expect(serializeWorkerReport({ reportId: randomUUID(), kind: 'ready', summary: 'Analysis complete',
+    report: { completed: ['Read the source'], artifacts: [], checks: [], limitations: [], questions: [], details: '' } })).toContain('"checks": []')
+})
+
+// weave:agent-superagent-continuity
+it('starts an explicit evidence review only after the native ready receipt settles', async () => {
+  const f = await setup('完成以后再独立检查一下是否真的正确')
+  const { review, deep, streamTextFn } = mock()
+  f.hold()
+  f.start(review)
+  expect((await f.current()).review?.state).toBe('pending')
+  expect(deep).not.toHaveBeenCalled()
+  f.finish()
+  await expect.poll(async () => (await f.current()).review?.state).toBe('unverified')
+  expect(deep).toHaveBeenCalledOnce()
+  expect(streamTextFn).not.toHaveBeenCalled()
+  expect(f.repair).not.toHaveBeenCalled()
+})
+
+it('uses the original acceptance request when the coordinator omits criteria', async () => {
+  const input = '必须通过所有测试才能交付'
+  const f = await setup(input, false)
+  expect(f.detail.work.assignment?.outcome).toMatchObject({ acceptance: [input], maxRepairRounds: 0 })
+  expect(f.detail.work.review?.state).toBe('pending')
+})
+
+it.each([new Error('Provider unavailable'), new DOMException('Timed out', 'TimeoutError')])('keeps delivery after explicit review fails %s', async error => {
+  const f = await setup('请独立核实证据')
+  const { review, deep } = mock()
+  deep.mockRejectedValueOnce(error)
   f.start(review)
   await expect.poll(async () => (await f.current()).review?.state).toBe('unavailable')
   expect((await f.current()).latestReportId).toBe(f.report.id)
-  expect(streamTextFn).toHaveBeenCalledOnce()
   expect(f.repair).not.toHaveBeenCalled()
 })
 
-it('routes explicit verification to the evidence reviewer and ignores ordinary tests, suggestions and negation', async () => {
-  const f = await setup('完成以后再独立检查一下是否真的正确')
-  const { review, deep, streamTextFn } = mock('')
-  await review(f, new AbortController().signal)
-  expect(deep).toHaveBeenCalledOnce()
-  expect(streamTextFn).not.toHaveBeenCalled()
-  for (const input of ['不用独立验收','实现并测试','do not independently verify','分析如何预览设计']) expect(requestsEvidenceReview(input)).toBe(false)
-  for (const input of ['请独立核实证据','需要深度验收','请独立做一次验收','independently verify the output']) expect(requestsEvidenceReview(input)).toBe(true)
+it('distinguishes ordinary tests and negation from explicit verification', () => {
+  for (const input of ['不用独立验收','实现并测试','do not independently verify','分析如何预览设计','不需要验收','不要独立检查一遍','如何关闭独立验收','为什么需要验收','把“独立复核”改成“复核”']) expect(requestsEvidenceReview(input)).toBe(false)
+  for (const input of ['请独立核实证据','需要深度验收','请独立做一次验收','independently verify the output','必须通过所有测试才能交付','不用实机测试，完成后独立复核']) expect(requestsEvidenceReview(input)).toBe(true)
 })
 
-it('does not overwrite a newer instruction or accept a mismatched execution', async () => {
-  const f = await setup()
-  const { review, streamTextFn } = mock('{"state":"report_passed","summary":"ok"}')
+it('rejects stale executions and does not carry review into a new ordinary instruction', async () => {
+  const f = await setup('请独立核实证据')
+  const { review, deep } = mock()
   await expect(review({ ...f, report: { ...f.report, executionId: 'old' } }, new AbortController().signal)).rejects.toThrow('Stale')
-  expect(streamTextFn).not.toHaveBeenCalled()
+  expect(deep).not.toHaveBeenCalled()
   const pending = Promise.withResolvers<void>()
-  streamTextFn.mockImplementationOnce(async () => { await pending.promise; return { textStream: (async function* () { yield '{"state":"report_passed","summary":"ok"}' })() } })
+  deep.mockImplementationOnce(async () => { await pending.promise; throw new Error('Late result') })
   f.start(review)
-  await expect.poll(() => streamTextFn.mock.calls.length).toBe(1)
+  await expect.poll(() => deep.mock.calls.length).toBe(1)
   await f.store.prepareDispatch(scope, f.detail.work.id, f.background.input.id, { goal: 'Another question', constraints: [], backgroundInputIds: [] })
   pending.resolve()
+  await f.reviews.close()
   expect((await f.current()).review).toBeUndefined()
+  expect((await f.current()).assignment?.outcome).toBeUndefined()
 })

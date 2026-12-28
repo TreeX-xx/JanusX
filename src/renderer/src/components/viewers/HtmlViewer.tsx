@@ -1,5 +1,6 @@
 import { saveFileViewState } from '@/lib/file-view-state'
 import { useState, useCallback, useRef, useEffect } from 'react'
+import { ViewerDivider } from './ViewerDivider'
 import { PreviewModeToggle, type PreviewMode } from './PreviewModeToggle'
 import { CodeEditor } from './CodeEditor'
 import { ViewerToolbar } from './ViewerToolbar'
@@ -37,8 +38,6 @@ export function HtmlViewer({ previewMode, useDocumentDirectory, content, origina
       setPicked(undefined)
     }
   }
-  const isDragging = useRef(false)
-  const containerRef = useRef<HTMLDivElement>(null)
   const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   useEffect(() => {
     if (debounceTimer.current) {
@@ -54,32 +53,6 @@ export function HtmlViewer({ previewMode, useDocumentDirectory, content, origina
     }
   }, [content])
 
-  const handleDividerMouseDown = useCallback((e: React.MouseEvent) => {
-    e.preventDefault()
-    isDragging.current = true
-  }, [])
-
-  useEffect(() => {
-    const handleMouseMove = (e: MouseEvent) => {
-      if (!isDragging.current || !containerRef.current) return
-      const rect = containerRef.current.getBoundingClientRect()
-      const x = e.clientX - rect.left
-      const pct = (x / rect.width) * 100
-      setSplitRatio(Math.max(20, Math.min(80, pct)))
-    }
-
-    const handleMouseUp = () => {
-      isDragging.current = false
-    }
-
-    document.addEventListener('mousemove', handleMouseMove)
-    document.addEventListener('mouseup', handleMouseUp)
-    return () => {
-      document.removeEventListener('mousemove', handleMouseMove)
-      document.removeEventListener('mouseup', handleMouseUp)
-    }
-  }, [])
-
   const toggleScripts = useCallback(() => {
     setScriptsEnabled((v) => !v)
   }, [])
@@ -89,7 +62,7 @@ export function HtmlViewer({ previewMode, useDocumentDirectory, content, origina
   const isSplit = previewMode === 'split'
 
   return (
-    <div ref={containerRef} className="flex h-full min-w-0 flex-1 flex-col overflow-hidden" style={{ background: 'var(--shell-void)' }}>
+    <div className="flex h-full min-w-0 flex-1 flex-col overflow-hidden" style={{ background: 'var(--shell-void)' }}>
       <ViewerToolbar>
         <PreviewModeToggle value={previewMode} onChange={mode => saveFileViewState(modelPath, { previewMode: mode })} />
         {showPreview && <span ref={setControlsTarget} className="viewer-preview-controls" />}
@@ -99,7 +72,7 @@ export function HtmlViewer({ previewMode, useDocumentDirectory, content, origina
           <CodeEditor content={content} language="html" originalContent={originalContent} modelPath={modelPath}
             onChange={onChange} onEditorMount={onEditorMount} sourceRange={picked?.content === content ? picked : undefined} />
         </div>}
-        {isSplit && <div className="viewer-divider shrink-0 h-full" style={{ width: 3, cursor: 'col-resize', background: 'var(--shell-border-soft)' }} onMouseDown={handleDividerMouseDown} />}
+        {isSplit && <ViewerDivider ratio={splitRatio} onResize={setSplitRatio} />}
         {showPreview && <div aria-label={t('editor:previewMode.preview')} className="min-w-0 overflow-hidden" style={{ width: isSplit ? (100 - splitRatio) + '%' : '100%' }}>
           <HtmlPreviewFrame useDocumentDirectory={useDocumentDirectory} content={previewContent} workspacePath={workspacePath} documentPath={documentPath ?? modelPath}
             onPicked={markSource} scriptsEnabled={scriptsEnabled} onToggleScripts={toggleScripts} controlsTarget={controlsTarget} />

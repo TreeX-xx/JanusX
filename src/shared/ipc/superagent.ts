@@ -13,6 +13,7 @@ import type { ProjectWorkflowDefinition, ProjectWorkflowDelete, ProjectWorkflowS
 import type { HistoryAction, WorkGroup, WorkGroupControl, WorkPage, WorkQuery, WorkRef, WorkReview } from '../work-continuity'
 
 export interface SuperAgentWorkspaceRequest {
+  reasoningEffort?: import('../superagent-engine').CodexEffort
   text: string
   focusedId: string | null
   recent: Array<{ workspaceId: string | null; role: 'user' | 'assistant'; content: string }>
@@ -155,7 +156,7 @@ export interface SuperAgentAPI {
   prepareWorker(input: SuperAgentSubmitInput): Promise<SuperAgentPreparedWork>
   startWorker(workspaceId: string, workId: string): Promise<SuperAgentScheduleEntry>
   appendWorker(input: SuperAgentAppendInput): Promise<SuperAgentWorkerSnapshot>
-  continueWorker(input: SuperAgentContinueInput): Promise<SuperAgentPreparedWork>
+  continueWorker(input: SuperAgentContinueInput & { accessMode?: 'read-only' }): Promise<SuperAgentPreparedWork>
   workers(workspaceId: string): Promise<SuperAgentWorkerSnapshot[]>
   controlWorker(control: SuperAgentWorkerControl): Promise<SuperAgentWorkerSnapshot>
   onWorkerChanged(callback: (snapshot: SuperAgentWorkerSnapshot) => void): () => void

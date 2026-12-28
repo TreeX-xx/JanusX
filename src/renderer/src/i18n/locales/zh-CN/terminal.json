@@ -3,7 +3,7 @@
     "windowsStart": "本机听写（Ctrl+Shift+D）",
     "windowsMicrophone": "请检查默认麦克风，并在 Windows 设置中允许桌面应用访问麦克风。",
     "noDevice": "未检测到输入设备，请连接麦克风后重试。",
-    "enable": "启用离线听写",
+    "enable": "下载并安装离线听写组件？",
     "installHelp": "从 NuGet 和 GitHub 下载中英双语识别组件（约 145 MB）。音频只在本机处理，不保存录音。",
     "install": "下载并启用",
     "installing": "正在安装离线听写",

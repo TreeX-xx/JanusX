@@ -3,12 +3,12 @@ import { stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { CodexManagedTransport, type CodexRpc } from '../../terminal/codex-managed-transport'
-import { validCodexModel, type CodexStatus, type CodexUsageWindow } from '../../../shared/superagent-engine'
+import { CODEX_EFFORTS, isCodexEffort, validCodexModel, type CodexStatus, type CodexUsageWindow } from '../../../shared/superagent-engine'
 
 // Only the child process uses this route. Keep sign-in and credentials inside the CLI.
 const origin = 'https://chatgpt.com/backend-api/'
 const upstream = origin + 'codex'
-type Subscription = Omit<Extract<CodexStatus, { state: 'ready' }>, 'state' | 'models'>
+type Subscription = Omit<Extract<CodexStatus, { state: 'ready' }>, 'state' | 'models' | 'effortsByModel' | 'defaultsByModel'>
 export type Transport = Pick<CodexManagedTransport, 'call' | 'send' | 'stop'> & {
   subscription?: Subscription
   release?: (threadId?: string) => Promise<void>
@@ -50,7 +50,7 @@ async function checkSubscription(transport: Transport) {
   if (['free', 'plus', 'pro', 'business', 'enterprise', 'edu', 'team', 'go'].includes(account.planType))
     result.plan = account.planType
   if (validCodexModel(config.model)) result.defaultModel = config.model
-  if (['none', 'minimal', 'low', 'medium', 'high', 'xhigh'].includes(config.model_reasoning_effort))
+  if (isCodexEffort(config.model_reasoning_effort))
     result.reasoningEffort = config.model_reasoning_effort
   return { subscription: result, fileBacked: config.cli_auth_credentials_store === 'file' }
 }
@@ -290,15 +290,30 @@ async function discover<T>(open: CodexConnection, read: (transport: Transport) =
 async function probeCodex(open: CodexConnection): Promise<CodexStatus> {
   try {
     return await discover<CodexStatus>(open, async (transport) => {
-      const { data } = await transport.call('model/list', { limit: 100 })
-      const visible = (data as CodexRpc[]).filter((item) => !item.hidden && validCodexModel(item.model))
+      const visible: CodexRpc[] = []
+      const cursors = new Set<string>()
+      let cursor: string | undefined
+      do {
+        const page = await transport.call('model/list', { limit: 100, ...(cursor && { cursor }) })
+        for (const item of page.data) if (item && !item.hidden && validCodexModel(item.model)) visible.push(item)
+        cursor = typeof page.nextCursor === 'string' ? page.nextCursor : undefined
+        if (cursor && (cursors.has(cursor) || cursors.size >= 9)) throw Error('Invalid Codex catalog pagination')
+        if (cursor) cursors.add(cursor)
+      } while (cursor)
       const models = [...new Set(visible.map((item) => String(item.model)))]
       if (!models.length) return { state: 'unavailable' }
       const configured = transport.subscription?.defaultModel
+      const defaults = visible.filter(item => isCodexEffort(item.defaultReasoningEffort) &&
+        Array.isArray(item.supportedReasoningEfforts) && item.supportedReasoningEfforts.some((row: CodexRpc) => row?.reasoningEffort === item.defaultReasoningEffort))
       return {
         state: 'ready',
+        ...(defaults.length && { defaultsByModel: Object.fromEntries(defaults.map(item => [item.model, item.defaultReasoningEffort])) }),
         ...transport.subscription,
         models,
+        effortsByModel: Object.fromEntries(visible.map(item => {
+          const levels = Array.isArray(item.supportedReasoningEfforts) ? item.supportedReasoningEfforts : []
+          return [item.model, CODEX_EFFORTS.filter(level => levels.some((row: CodexRpc) => row?.reasoningEffort === level))]
+        })),
         defaultModel: configured ?? visible.find((item) => item.isDefault)?.model,
       }
     })

@@ -90,14 +90,12 @@ describe('owned Worker durable execution boundary', () => {
       checks: [{ method: 'Fixture check', status: 'failed', result: 'Expected failure', evidence: ['fixture.log'] }],
       limitations: ['Runtime repair remains'], questions: [], details: '## Evidence\n\nOriginal details.',
     } }
-    await expect(engine.tool('report_work', { ...report, report: { ...report.report, checks: [] } })).rejects.toThrow()
-    await expect(engine.tool('report_work', report)).rejects.toThrow('failed check')
+    await expect(engine.tool('report_work', { ...report, report: { ...report.report, checks: [{ status: 'invalid' }] } })).rejects.toThrow()
     expect((await f.store.workDetail(f.scope, f.work.id)).reports).toHaveLength(0)
-    report.kind = 'failure'
     await engine.tool('report_work', report); await engine.tool('report_work', report)
     const detail = await f.store.workDetail(f.scope, f.work.id)
     expect(detail.reports).toHaveLength(1)
-    expect(detail.reports[0]).toMatchObject({ workId: f.work.id, executionId: f.current().executionId })
+    expect(detail.reports[0]).toMatchObject({ kind: 'ready', workId: f.work.id, executionId: f.current().executionId })
     const body = await f.store.readResource(f.scope, detail.reports[0].resourceId)
     expect(JSON.parse(body.text)).toMatchObject({ schema: 'janus-worker-report/1', summary: report.summary, report: report.report })
     const card = await engine.tool('read_work', {}) as any

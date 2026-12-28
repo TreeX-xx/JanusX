@@ -10,6 +10,7 @@ import { MessageContextChips } from './MessageContextChips'
 import { ConversationPrompt } from '../ConversationPrompt'
 import { SuperAgentParallel, type ParallelView } from './SuperAgentParallel'
 import { latestSuperAgentReply } from './SuperAgentReply'
+import { completedInspections } from './topicScheduler'
 import type { PersistedJanusConversation } from '../../../../shared/ipc/janus-chat'
 
 const HISTORY_PAGE = 40
@@ -87,9 +88,27 @@ export function SuperAgentTopics({ id, rootId, topics, onSupplement }: { id: str
     setOldestId(hidden[Math.max(0, hidden.length - HISTORY_PAGE)]?.id)
   }
   const latestReplyId = streaming ? '' : latestSuperAgentReply([root, ...visible])?.id
+  // A resumed parent appears earlier in storage than its inspection. Weave
+  // completed questions into the displayed timeline only, keeping both IDs
+  // and the inspection's read-only session in the saved conversation.
+  const joined = new Map<string, PersistedJanusConversation[]>()
+  const inline = new Set<string>()
+  for (const inspection of visible) {
+    if (!inspection.topic?.inspect || pinned(inspection)) continue
+    const parent = visible.find(c => c.id === inspection.topic!.inspect)
+    const end = inspection.messages.at(-1)?.timestamp
+    if (!parent || parent.topic?.fork || !end || !completedInspections(parent, [inspection]).length ||
+      !parent.messages.some(m => m.role === 'user' && m.timestamp >= end)) continue
+    joined.set(parent.id, [...joined.get(parent.id) ?? [], inspection])
+    inline.add(inspection.id)
+  }
   const renderTopic = (c: typeof topics[number]) => {
     const topic = c.topic!, controller = registry.getController(c.id)
-    const chat = topic.fork ? { ...controller, messages: controller.messages.slice(topic.fork.start) } : controller
+    const questions = joined.get(c.id)
+    const chat = topic.fork ? { ...controller, messages: controller.messages.slice(topic.fork.start) }
+      : questions ? { ...controller,
+        messages: [...controller.messages, ...questions.flatMap(row => row.messages)].sort((a, b) => a.timestamp - b.timestamp),
+        toolTraces: [...controller.toolTraces, ...questions.flatMap(row => row.toolTraces)] } : controller
     const branchReply=chat.messages.filter(m=>m.role==='assistant'&&!m.id.startsWith('worker-report:')).at(-1)?.id??''
     const displayedReply=topic.fork?(view==='panes'||!mergedReplies.current.get(topic.fork.id)?.has(branchReply)?branchReply:''):latestReplyId
     const waiting = topic.inputs.filter(i => !c.messages.some(m => m.id === i.message.id))
@@ -121,7 +140,9 @@ export function SuperAgentTopics({ id, rootId, topics, onSupplement }: { id: str
       {topic.state === 'choice' && !topic.resolvingWorkspace && <div className={styles.choice}>
         {!topic.diagnostic && <p>{t('topics.chooseHint')}</p>}
         <button onClick={() => void registry.topics.resolve(c.id, { kind: 'new' })}>{t('topics.new')}</button>
-        {topics.filter(other => other.id !== c.id && other.topic?.workspaceId === topic.workspaceId && other.topic?.state === 'ready' && !other.topic.inspect && other.topic.inputs.length > 0).map(other => <button key={other.id}
+        {topics.filter(other => other.id !== c.id && other.topic?.rootId === topic.rootId && other.topic?.workspaceId === topic.workspaceId
+          && other.topic?.state === 'ready' && !other.topic.direct && !other.topic.inspect &&
+          (topic.choiceIds ? topic.choiceIds.includes(other.id) : other.topic.inputs.length > 0)).map(other => <button key={other.id}
           onClick={() => void registry.topics.resolve(c.id, { kind: 'continue', targetId: other.id })}>{t('topics.join', { title: other.title })}</button>)}
       </div>}
       {topic.state === 'ready' && paused && <div className={styles.resume}><span>{t('topics.resumeHint')}</span><button onClick={() => void registry.topics.resume(c.id)}>{t('topics.resume')}</button></div>}
@@ -137,7 +158,7 @@ export function SuperAgentTopics({ id, rootId, topics, onSupplement }: { id: str
     {visible.length < topics.length && view !== 'panes' && <Button variant="plain" className={styles.earlier}
       onClick={showEarlier}>{t('topics.showEarlier')}</Button>}
     {topics.map((c,index) => {
-      if (!visibleIds.has(c.id)) return null
+      if (!visibleIds.has(c.id) || inline.has(c.id)) return null
       const fork = c.topic!.fork
       if (!fork) {
         const pending = needsAttention(c) || !!c.topic?.inspect || !!c.topic?.waitFor

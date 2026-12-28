@@ -5,6 +5,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { SUPERAGENT_CHANNELS, type SuperAgentAPI } from '../../src/shared/ipc/superagent'
 import { SuperAgentService } from '../../src/main/janus/superagent/service'
 import { registerSuperAgentHandlers } from '../../src/main/ipc/superagent-handlers'
+import { WorkerModelCatalog } from '../../src/main/janus/superagent/worker-model-catalog'
 import { WorkerSettingsStore, WorkerSettingsEngines } from '../../src/main/janus/superagent/worker-settings'
 import { createWork, otherWorkspace, recordExecution, submission, superAgentFixture, workspace } from '../helpers/superagent-fixture'
 
@@ -60,6 +61,22 @@ describe('SuperAgent host admission and IPC', () => {
     const event = { sender: contents, senderFrame: frame } as unknown as IpcMainInvokeEvent
     return { handlers, event, send, closedWindow, host }
   }
+
+  it('offers model-specific effort IDs to new settings views and keeps the old flat catalog', async () => {
+    const { host } = register(new WorkerSettingsEngines(new WorkerSettingsStore(fixture.root)))
+    const get = vi.spyOn(WorkerModelCatalog.prototype, 'get').mockResolvedValue([{
+      model: 'astra', isDefault: true, displayName: 'Astra', description: 'internal', defaultEffort: 'medium',
+      efforts: ['medium', 'persistent'].map(effort => ({ effort, description: 'internal' })),
+    }])
+    try {
+      await expect(host.pluginCall('superagent.settings.read', { workspaceId: scope })).resolves.toMatchObject({ modelEfforts: true })
+      const method = 'superagent.settings.models'
+      expect(await host.pluginCall(method, { workspaceId: scope, input: 'codex' })).toEqual(['astra'])
+      expect(await host.pluginCall(method, { workspaceId: scope, input: { backend: 'codex', details: true } }))
+        .toEqual([{ model: 'astra', isDefault: true, defaultEffort: 'medium', efforts: ['medium', 'persistent'] }])
+      expect(get).toHaveBeenLastCalledWith('codex')
+    } finally { get.mockRestore() }
+  })
 
   it('checks the current Weave plugin state before enabling the Worker default', async () => {
     let enabled = false

@@ -92,6 +92,36 @@ async function setup() {
   return { ...f, workspaceId, service, natives, policy, turn, fetch, activation, registry }
 }
 
+it.each(['write', 'read-only', undefined])('keeps dirty analysis read-only through dispatch and recovery (initial mode: %s)', async accessMode => {
+  const blocked = accessMode === 'write'
+  const f = await setup()
+  await writeFile(join(f.repo, 'feature.txt'), 'uncommitted')
+  const t = await f.turn('Analyze the current source')
+  const args = { inputId: t.inputId, action: 'new', key: 'audit', title: 'Audit', goal: 'Inspect',
+    accessMode, context: { goal: 'Inspect', constraints: accessMode ? [] : ['仅分析报告，不修改代码。'], backgroundInputIds: [],
+      outcome: { target: 'report', acceptance: ['Evidence'], assumptions: [], maxRepairRounds: 0 } } }
+  const result = await t.call('work_route', args)
+  const { workId } = result
+  expect(workId).toBeTruthy()
+  if (blocked) {
+    expect(f.natives).toHaveLength(0)
+    expect((await f.service.workDetail(f.workspaceId, workId)).deliveries[0].status).toBe('pending')
+    await f.service.continueWorker({ workspaceId: f.workspaceId, conversationId: 'chat', workId,
+      eventId: randomUUID(), accessMode: 'read-only', text: 'Only analyze existing changes' })
+  }
+  await vi.waitFor(() => expect(f.natives[0]?.inputs.length).toBeGreaterThan(0), { timeout: 5000 })
+  const native = f.natives[0]
+  expect(native.options?.cwd).toBe(f.repo)
+  expect(native.options?.args.join(' ')).not.toContain('="write"')
+  expect(native.config).toMatchObject({ permissions: 'janus-analysis', approvalPolicy: 'never' })
+  expect(native.options?.args).toContain('default_permissions="janus-analysis"')
+  expect(native.config.config.mcp_servers.janus_worker.enabled_tools).toEqual(['read_work', 'read_resource', 'report_work'])
+  expect(native.config.developerInstructions).not.toContain('is writable')
+  expect((await f.store.workDetail(f.workspaceId, workId)).work.environmentSelection).toBeUndefined()
+  expect((await f.service.snapshot(f.workspaceId)).works).toHaveLength(1)
+  expect(await f.git(['status', '--porcelain'])).toBe('M feature.txt')
+}, 20000)
+
 it('offers settings on demand only inside an authorized catalog, including Chinese search', async () => {
   for (const text of ['默认模型和强度', '并发上限调到 4', 'How many concurrent Workers?', 'Change reasoning effort', 'ordinary chat']) {
     const ports = { localTools: [], streamTextFn: vi.fn() } as unknown as ChatTurnPorts

@@ -148,10 +148,10 @@ describe('planche theme contract', () => {
     expect(shellEditor).toContain('data-on=')
     expect(shellEditor).not.toContain('shell-accent-soft')
     expect(shellEditor).toContain('className={paneTabs.tabIndicator}')
-    expect(read('components/viewers/MarkdownViewer.tsx')).toContain('viewer-divider')
-    expect(read('components/viewers/HtmlViewer.tsx')).toContain('viewer-divider')
+    expect(read('components/viewers/MarkdownViewer.tsx')).toContain('<ViewerDivider')
+    expect(read('components/viewers/HtmlViewer.tsx')).toContain('<ViewerDivider')
     expect(read('components/StandaloneFileEditor.tsx')).toContain('filetab-close')
-    expect(hovers).toContain('.viewer-divider:hover')
+    expect(read('components/viewers/ViewerDivider.tsx')).toContain('data-resize-axis="x"')
     expect(hovers).toContain('.filetab-close:hover')
     // 展开态黑块 + 蓝图画布：纸底与卡片收敛
     const bp = readFileSync(resolve(__dirname, '../../plugins/blueprint/src/ui/blueprint.css'), 'utf8')

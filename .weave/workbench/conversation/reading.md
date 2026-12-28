@@ -10,6 +10,7 @@ inputs:
   - tests/e2e/codex-conversation.spec.ts
   - src/renderer/src/components/chat/ChatContent.tsx
   - src/renderer/src/components/viewers/reading.css
+  - src/renderer/src/components/janus/PlanCard.module.css
   - src/renderer/src/components/janus/SuperAgentWork.module.css
   - src/renderer/src/stores/conversation-preferences.ts
 ---
@@ -19,7 +20,7 @@ inputs:
 
 对话表格用横向分隔线和行悬停提示，保留 Markdown 的列对齐。普通表格优先适配分屏宽度，超宽内容只在表格内横向滚动。内嵌与浮窗 Markdown 预览、工具箱文稿和对话共用阅读样式。段落间距为 12px，粗体沿用正文色，行内代码跟随主题强调色。HTML 页面保留自己的样式。
 
-SuperAgent 编排计划按依赖顺序展示目标、步骤和等待原因。并行步骤宽屏并列，窄屏纵排，当前步骤与待决策状态保持可辨认。保留计划折叠选择、键盘操作和关联 Worker 的双向高亮。
+SuperAgent 工作组确认卡和编排记录卡共用图标列，标题、说明、步骤和底部操作文字起点对齐。步骤编号在标记内独立居中。编排计划按依赖顺序展示目标、步骤和等待原因。并行步骤宽屏并列，窄屏纵排，当前步骤与待决策状态保持可辨认。保留计划折叠选择、键盘操作和关联 Worker 的双向高亮。
 
 ## 对话内的 Mermaid 图表
 

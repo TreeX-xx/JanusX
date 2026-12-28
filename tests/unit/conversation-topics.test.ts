@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { TopicScheduler, recoverTopics, type TopicPorts } from '../../src/renderer/src/components/janus/topicScheduler'
 import { parseTopicRoute } from '../../src/shared/conversation-topics'
-import { normalizeJanusChatSnapshot, type PersistedJanusConversation } from '../../src/shared/ipc/janus-chat'
+import { normalizeJanusChatSnapshot, type JanusChatMessage, type PersistedJanusConversation } from '../../src/shared/ipc/janus-chat'
 
 function deferred<T = void>() { let resolve!: (v: T) => void, reject!: (e: Error) => void; const promise = new Promise<T>((yes, no) => { resolve = yes; reject = no }); return { promise, resolve, reject } }
 function fixture(capacity = 4) {
@@ -27,6 +27,85 @@ function fixture(capacity = 4) {
 const tick = () => new Promise(resolve => setTimeout(resolve, 0))
 
 describe('topic routing and scheduling', () => {
+  it('resumes the inspected topic after a side question, preserving explicit separate submissions', async () => {
+    const f = fixture()
+    await f.scheduler.submit('root', 'a', '分析模型切换提示突兀')
+    const original = f.runs[0]
+    vi.mocked(f.ports.route).mockResolvedValueOnce({ kind: 'inspect', targetId: original.id })
+    await f.scheduler.submit('root', 'a', '计划如何调整呢')
+    original.gate.resolve()
+    f.runs[1].gate.resolve()
+    await tick()
+    await f.scheduler.submit('root', 'a', '复用会话界面的设计')
+    expect(f.runs[2].id).toBe(original.id)
+    f.runs[2].gate.resolve()
+    await tick()
+    await f.scheduler.submit('root', 'a', '那就去调整一致')
+    expect(f.runs[3].id).toBe(original.id)
+    expect(f.topics()).toHaveLength(2)
+    expect(f.ports.route).toHaveBeenCalledOnce()
+    f.runs[3].gate.resolve()
+    await tick()
+    await f.scheduler.submit('root', 'a', '另一个目标', true)
+    expect(f.runs[4].id).not.toBe(original.id)
+    f.runs[4].gate.resolve()
+  })
+
+  it('keeps an executing Worker selectable after the coordinator settles and resolves a bare preview exactly once', async () => {
+    const f = fixture()
+    await f.scheduler.submit('root', 'a', '优化分割线')
+    const first = f.runs[0]
+    first.gate.resolve()
+    await tick()
+    f.ports.schedule = async () => ({ entries: [
+      { workspaceId: 'a', conversationId: first.id, status: 'running' },
+      { workspaceId: 'a', conversationId: 'another-root', status: 'running' },
+    ] } as Awaited<ReturnType<NonNullable<TopicPorts['schedule']>>>)
+    vi.mocked(f.ports.route).mockResolvedValueOnce({ kind: 'new' })
+    await f.scheduler.submit('root', 'a', '切换模型时左下角出现提示')
+    const second = f.runs[1]
+    expect(second.id).not.toBe(first.id)
+    await f.scheduler.submit('root', 'a', '记得提供预览图给我\n\n[Capabilities selected for this request: design]\n\nUse Design')
+    const choice = f.topics().at(-1)!
+    expect(choice.topic?.state).toBe('choice')
+    expect(choice.topic?.choiceIds?.sort()).toEqual([first.id, second.id].sort())
+    expect(f.ports.route).toHaveBeenCalledOnce()
+    expect(f.steers).toHaveLength(0)
+    const saved = normalizeJanusChatSnapshot({ version: 1, activeConversationId: 'root', conversations: f.ports.read() })!
+    expect(recoverTopics(saved.conversations).at(-1)?.topic?.choiceIds).toEqual(choice.topic?.choiceIds)
+    await f.scheduler.resolve(choice.id, { kind: 'continue', targetId: first.id })
+    await tick()
+    expect(f.runs[2]).toMatchObject({ id: first.id, messageId: choice.topic!.inputs[0].message.id })
+    expect(f.steers).toHaveLength(0)
+    f.runs[2].gate.resolve()
+    second.gate.resolve()
+  })
+
+  it('routes named follow-ups with background context and excludes finished or out-of-scope work', async () => {
+    const f = fixture()
+    await f.scheduler.submit('root', 'a', 'Dividers')
+    const first = f.runs[0]
+    first.gate.resolve()
+    await tick()
+    await f.scheduler.submit('root', 'a', 'Model switch', true)
+    const second = f.runs[1]
+    f.ports.schedule = async () => ({ entries: [
+      { workspaceId: 'a', conversationId: first.id, status: 'running' },
+    ] } as Awaited<ReturnType<NonNullable<TopicPorts['schedule']>>>)
+    vi.mocked(f.ports.route).mockResolvedValueOnce({ kind: 'continue', targetId: first.id })
+    await f.scheduler.submit('root', 'a', 'Show me a preview of the dividers')
+    expect(vi.mocked(f.ports.route).mock.calls.at(-1)![0].candidates.map(c => c.id).sort()).toEqual([first.id, second.id].sort())
+    expect(f.runs[2].id).toBe(first.id)
+    f.runs[2].gate.resolve()
+    await tick()
+    f.ports.schedule = async () => ({ entries: [
+      { workspaceId: 'a', conversationId: first.id, status: 'ready' },
+      { workspaceId: 'other', conversationId: first.id, status: 'running' },
+    ] } as Awaited<ReturnType<NonNullable<TopicPorts['schedule']>>>)
+    await f.scheduler.submit('root', 'a', 'Show me a preview')
+    expect(vi.mocked(f.ports.route).mock.calls.at(-1)![0].candidates.map(c => c.id)).toEqual([second.id])
+    second.gate.resolve()
+  })
   it('continues beyond 100 direct messages, keeps their identity and restores without replay', async () => {
     const f = fixture()
     f.ports.direct = vi.fn(async (_c, message) => {
@@ -87,6 +166,35 @@ describe('topic routing and scheduling', () => {
     expect(f.topics()[0].topic!.base.map(message => message.id)).toEqual(['base'])
     expect(f.topics()[0].topic!.workspaceId).toBe('b')
     f.runs[0].gate.resolve()
+  })
+
+  it('resolves capabilities before preparing a project prompt and retains explicit Worker bindings', async () => {
+    const f = fixture()
+    const context: JanusChatMessage['context'] = { text: 'Analyze Beta', references: [], capabilities: ['design', 'figma'] }
+    f.ports.resolveWorkspace = vi.fn(async (_root, _focus, _text, bound) => bound ?? 'b')
+    const prepare = vi.fn(async id => 'Prepared for ' + id)
+    await f.scheduler.submit('root', 'a', context.text, false, context, { resolveWorkspace: true, prepare })
+    await tick()
+    expect(f.ports.resolveWorkspace).toHaveBeenCalledWith(expect.anything(), 'a', context.text, undefined)
+    expect(f.topics()[0].topic?.workspaceId).toBe('b')
+    expect(f.runs[0].text).toBe('Prepared for b')
+    f.ports.direct = vi.fn(async () => {})
+    await f.scheduler.submit('root', 'a', 'Continue', false, {
+      ...context, worker: { kind: 'worker', workspaceId: 'c', workId: 'work', title: 'Worker' },
+    }, { resolveWorkspace: true, prepare })
+    expect(f.ports.direct).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ workspaceId: 'c', content: 'Prepared for c' }))
+    f.runs[0].gate.resolve()
+  })
+
+  it('does not dispatch unprepared text when a capability lookup fails or only opens a view', async () => {
+    const f = fixture()
+    f.ports.resolveWorkspace = async () => 'b'
+    await expect(f.scheduler.submit('root', 'a', 'Analyze Beta', false, undefined, {
+      resolveWorkspace: true, prepare: async () => { throw Error('revoked') },
+    })).rejects.toThrow('revoked')
+    await f.scheduler.submit('root', 'a', 'View Beta', false, undefined, { resolveWorkspace: true, prepare: async () => undefined })
+    expect(f.topics()).toHaveLength(0)
+    expect(f.runs).toHaveLength(0)
   })
 
   it('lets an explicitly bound Worker bypass a pending workspace decision', async () => {

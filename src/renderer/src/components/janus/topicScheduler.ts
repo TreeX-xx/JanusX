@@ -2,8 +2,32 @@ import type { JanusChatMessage, PersistedJanusConversation } from '../../../../s
 import type { TopicRoute, TopicRouteRequest } from '../../../../shared/conversation-topics'
 import type { AgentApprovalMode } from '../../../../shared/ipc/agent-runtime'
 import type { ChatSteerResult } from '../../../../shared/ipc/llm'
+import type { SuperAgentScheduleSnapshot } from '../../../../shared/superagent-scheduling'
+import { capabilityPromptParts, unspecifiedPreview } from '../../../../shared/conversation-capabilities'
 
 type Conversation = PersistedJanusConversation
+
+// An inspection owns its transcript and read-only tools. Only its original
+// topic can receive the next instruction, including after a restart.
+function lastTarget(scope: Conversation[]) {
+  const last = scope.at(-1)
+  if (!last?.topic?.inspect) return last
+  if (last.topic.state !== 'ready' || last.topic.inputs.length || last.topic.diagnostic ||
+    last.pendingActions?.length || last.activeRunRefs?.length) return
+  return scope.find(c => c.id === last.topic!.inspect)
+}
+
+export function completedInspections(target: Conversation, all: Conversation[]) {
+  if (!target.topic || target.topic.inspect || target.topic.direct || target.topic.waitFor) return []
+  return all.filter(c => c.topic?.inspect === target.id && c.topic.rootId === target.topic!.rootId &&
+    c.topic.workspaceId === target.topic!.workspaceId && c.topic.state === 'ready' && !c.topic.inputs.length &&
+    !c.topic.diagnostic && !c.pendingActions?.length && !c.activeRunRefs?.length)
+}
+
+function reusable(c?: Conversation): c is Conversation {
+  return !!c?.topic && c.topic.state === 'ready' && !c.topic.direct && !c.topic.fork && !c.topic.inspect &&
+    !c.topic.waitFor && !c.topic.afterGroup && !c.topic.inputs.length
+}
 
 // Ordinary turns rebuild their prefix in history(). Storing each old copy
 // makes alternating projects quadratic. Forks own a frozen prefix, and a
@@ -24,6 +48,7 @@ export interface TopicPorts {
   update(change: (current: Conversation[]) => Conversation[]): void
   save(): Promise<void>
   route(request: TopicRouteRequest): Promise<TopicRoute>
+  schedule?(workspaceId: string): Promise<SuperAgentScheduleSnapshot>
   resolveWorkspace?(root: Conversation, focusedId: string | null, text: string, boundId?: string): Promise<string | null>
   run(conversation: Conversation, message: JanusChatMessage): Promise<void>
   steer(conversation: Conversation, message: JanusChatMessage): Promise<ChatSteerResult>
@@ -76,9 +101,18 @@ export class TopicScheduler {
       if (message.role === 'user' || message.workspaceId !== undefined) workspaceId = message.workspaceId ?? null
       return workspaceId === null || workspaceId === c.topic!.workspaceId
     })
-    for (const prior of before.filter(other => other.topic?.rootId === c.topic!.rootId && !other.topic.resolvingWorkspace && other.topic.workspaceId === c.topic!.workspaceId)) {
+    const scoped = before.filter(other => other.topic?.rootId === c.topic!.rootId && !other.topic.resolvingWorkspace && other.topic.workspaceId === c.topic!.workspaceId)
+    const resumed = new Map<string, JanusChatMessage[]>()
+    const parents = new Map(scoped.map(row => [row.id, row]))
+    for (const row of scoped) {
+      const parent = row.topic?.inspect && parents.get(row.topic.inspect)
+      if (parent && !parent.topic?.fork && completedInspections(parent, [row]).length)
+        resumed.set(parent.id, [...resumed.get(parent.id) ?? [], ...row.messages])
+    }
+    for (const prior of scoped) {
       if (prior.topic!.fork?.request) history.push(prior.topic!.fork.request)
-      history.push(...prior.messages)
+      const questions = resumed.get(prior.id)
+      history.push(...(questions ? [...prior.messages, ...questions].sort((a, b) => a.timestamp - b.timestamp) : prior.messages))
       for (const input of prior.topic!.inputs.filter(i => i.state === 'failed' || i.state === 'paused')) {
         history.push(input.message, { id: `status:${input.message.id}`, role: 'assistant', timestamp: prior.updatedAt,
           content: `[Execution ${input.state}: ${prior.topic!.diagnostic || 'Stopped or paused; no completed result is available.'}]` })
@@ -122,7 +156,10 @@ export class TopicScheduler {
     const delivery = run(); this.deliveries.set(id, delivery)
     try { await delivery } finally { this.deliveries.delete(id) }
   }
-  async submit(rootId: string, workspaceId: string | null, text: string, separate = false, context?: JanusChatMessage['context'], options?: { targetId?: string; resolveWorkspace?: boolean; eventId?: string }): Promise<void> {
+  async submit(rootId: string, workspaceId: string | null, text: string, separate = false, context?: JanusChatMessage['context'], options?: {
+    targetId?: string; resolveWorkspace?: boolean; eventId?: string
+    prepare?: (workspaceId: string | null) => Promise<string | undefined>
+  }): Promise<void> {
     if (!text.trim() || this.closed) return
     if (text.trim().length > 100_000) throw new Error('Conversation storage limit reached')
     if (options?.eventId && this.ports.read().some(c => c.topic?.rootId === rootId &&
@@ -141,34 +178,41 @@ export class TopicScheduler {
         messages: [], attachedWorkspaceIds: [], toolTraces: [], topic: { resolvingWorkspace: true, rootId, workspaceId: null,
           pendingTargetId: options.targetId, separate,
           state: 'routing', base: [], inputs: [{ state: 'queued', message: { id: eventId, timestamp: now, role: 'user', workspaceId, content: text, context } }] } }
-      this.ports.update(all => [...all, pending])
+      // Capability lookups and view-only actions stay in the composer until prepared.
+      // A restart must never deliver their raw question without the selected capability.
+      const prepare = options.prepare
+      if (!prepare) this.ports.update(all => [...all, pending])
       const remove = () => this.ports.update(all => all.filter(c => c.id !== pendingId))
-      const saved = this.ports.save().then(() => null, error => ({ error }))
+      const saved = prepare ? null : this.ports.save().then(() => null, error => ({ error }))
       // Resolve consecutive inputs in submission order so a follow-up sees the preceding assignment.
       const route = async () => {
         const failure = await saved
         if (failure) throw failure.error
-        if (this.find(pendingId)?.topic?.state !== 'routing') return
+        if (!prepare && this.find(pendingId)?.topic?.state !== 'routing') return
         const root = this.find(rootId)
         if (this.closed || !root) throw new Error('Conversation is no longer available')
         const branch = options.targetId ? this.find(options.targetId)?.topic : undefined
         if (options.targetId && branch?.rootId !== rootId) throw new Error('Topic is no longer available')
         const boundId = context?.worker?.kind === 'worker' ? context.worker.workspaceId : context?.projectWorkflow?.workspaceId
-          ?? (context?.capabilities?.length ? workspaceId ?? undefined : undefined)
         if (branch && boundId && branch.workspaceId !== boundId) throw new Error('Conflicting workspace targets')
-        const scoped = branch && !branch.workspaceId ? null : await this.classify(pendingId,
-          () => resolve(root, workspaceId, text, branch?.workspaceId ?? boundId))
+        const lookup = () => resolve(root, workspaceId, text, branch?.workspaceId ?? boundId)
+        const scoped = branch && !branch.workspaceId ? null : await (prepare ? lookup() : this.classify(pendingId, lookup))
         if (scoped === undefined) return
         if (this.closed) throw new Error('Conversation is no longer available')
-        if (this.find(pendingId)?.topic?.state !== 'routing') return
-        remove()
-        await this.submit(rootId, scoped, text, separate, context, { targetId: options.targetId, eventId })
+        if (!prepare) {
+          if (this.find(pendingId)?.topic?.state !== 'routing') return
+          remove()
+        }
+        const content = prepare ? await prepare(scoped) : text
+        if (content !== undefined) await this.submit(rootId, scoped, content, separate, context, { targetId: options.targetId, eventId })
       }
       const next = (prior ?? Promise.resolve()).catch(() => {}).then(route)
       this.workspaceRoutes.set(lane, next)
       try { await next } catch (error) {
-        remove()
-        await this.ports.save()
+        if (!prepare) {
+          remove()
+          await this.ports.save()
+        }
         throw error
       } finally { if (this.workspaceRoutes.get(lane) === next) this.workspaceRoutes.delete(lane) }
       return
@@ -199,18 +243,26 @@ export class TopicScheduler {
       await this.retryDirect(id)
       return
     }
+    // Schedule membership affects routing only. It must never consume a chat slot,
+    // hold up a parallel join, or make an idle conversation accept a stream steer.
+    const schedule = workspaceId && !separate && this.ports.schedule && this.ports.read().some(c =>
+      c.topic?.rootId === rootId && !c.topic.resolvingWorkspace && c.topic.workspaceId === workspaceId)
+      ? await this.ports.schedule(workspaceId) : undefined
+    if (this.closed || !this.find(rootId)) return
+    const workers = new Set(schedule?.entries.filter(row => row.workspaceId === workspaceId &&
+      ['queued', 'starting', 'running', 'waiting', 'awaiting-approval'].includes(row.status)).map(row => row.conversationId))
+    const workerTopic = (c: Conversation) => workers.has(c.id) && !c.topic?.direct && !c.topic?.inspect && !c.topic?.afterGroup
     const scope = this.ports.read().filter(c => c.topic?.rootId === rootId && !c.topic.resolvingWorkspace && c.topic.workspaceId === workspaceId)
-    const last = scope.at(-1)
-    if (last?.topic?.state === 'ready' && last === this.ports.read().filter(c => c.topic?.rootId === rootId && !c.topic.resolvingWorkspace).at(-1)
-      && !last.topic.direct && !last.topic.fork && !last.topic.inspect && !last.topic.waitFor && !last.topic.inputs.length
-      && !scope.some(c => this.busy(c) || c.topic!.state === 'routing')) {
+    const last = lastTarget(scope)
+    const needsRouting = scope.some(c => this.busy(c) || workerTopic(c) || c.topic!.state === 'routing')
+    if (!separate && reusable(last) && scope.at(-1) === this.ports.read().filter(c => c.topic?.rootId === rootId && !c.topic.resolvingWorkspace).at(-1)
+      && !needsRouting) {
       this.change(last.id, c => ({ ...c,
         topic: { ...c.topic!, inputs: [{ message, state: 'queued' }], diagnostic: undefined,
           approvalMode: 'approvalMode' in settings ? settings.approvalMode : c.topic!.approvalMode } }))
       try { await this.ports.save(); this.pump() } catch (error) { this.fail(last.id, error) }
       return
     }
-    const needsRouting = scope.some(c => this.busy(c) || c.topic!.state === 'routing')
     const provisional: Conversation = { id, title: (context?.text || content).replace(/\s+/g, ' ').slice(0, 80), createdAt: now, updatedAt: now,
       messages: [], attachedWorkspaceIds: workspaceId ? [workspaceId] : [], toolTraces: [],
       providerId: settings.providerId, modelId: settings.modelId, engineeringContext: structuredClone(root.engineeringContext),
@@ -232,28 +284,44 @@ export class TopicScheduler {
         const active = siblings.filter(c => this.busy(c) && !c.topic!.afterGroup && !c.topic!.inspect)
         const group = active.find(c => c.topic!.fork)?.topic!.fork?.id
         if (separate) { await this.resolve(id, { kind: 'new' }); return }
-        if (!active.length) {
-          const last = siblings.at(-1)
-          if (last && !last.topic!.direct && !last.topic!.fork && !last.topic!.inspect && !last.topic!.waitFor && !last.topic!.inputs.length) {
-            await this.resolve(id, { kind: 'continue', targetId: last.id }); return
+        const background = siblings.filter(workerTopic)
+        const latest = lastTarget(siblings)
+        if (!active.length && !background.length) {
+          if (reusable(latest)) {
+            await this.resolve(id, { kind: 'continue', targetId: latest.id }); return
           }
           await this.resolve(id, { kind: 'new' }); return
         }
-        const candidates = (group?siblings.filter(c=>c.topic!.fork?.id===group && !c.topic!.inspect):active)
+        const candidates = siblings.filter(c => (group ? c.topic!.fork?.id === group && !c.topic!.inspect : active.includes(c))
+          || workerTopic(c) || (c === latest && (!active.length || siblings.at(-1)?.topic?.inspect === c.id)
+            && !c.topic!.direct && !c.topic!.inspect && !c.topic!.afterGroup))
           .sort((a, b) => b.updatedAt - a.updatedAt).map(c => {
             const seen = new Set(c.messages.map(m => m.id))
             const pending = c.topic!.inputs.filter(i => !seen.has(i.message.id))
             const reply = this.ports.pendingReply?.(c.id)
-            return { id: c.id, title: c.title, messages: [...c.messages,
+            const inspection = siblings.at(-1)
+            const followUp = c === latest && inspection?.topic?.inspect === c.id ? inspection.messages : []
+            const transcript = followUp.length ? [...c.messages, ...followUp].sort((a, b) => a.timestamp - b.timestamp) : c.messages
+            return { id: c.id, title: workerTopic(c) ? '[active Worker] ' + c.title : c.title, messages: [...transcript,
               ...pending.filter(i => i.state === 'running').map(i => i.message),
               ...(reply ? [{ role: 'assistant', content: reply }] : []),
               ...pending.filter(i => i.state !== 'running').map(i => i.message)]
               .slice(-6).map(m => ({ role: m.role, content: m.content })) }
           })
-        const result = candidates.length ? await this.classify(id, () => this.ports.route({ text: content, candidates,
-          context: active[0].topic!.base.slice(-6).map(m => ({ role: m.role, content: m.content })),
-          providerId: provisional.providerId, modelId: provisional.modelId })) : { kind: 'new' as const }
+        // Preserve the same choices if the classifier fails or a reply finishes while we wait.
+        const choiceIds = candidates.map(row => row.id)
+        this.change(id, c => ({ ...c, topic: { ...c.topic!, choiceIds } }))
+        let result: TopicRoute | undefined = { kind: 'choice' }
+        if (!(candidates.length > 1 && background.length && unspecifiedPreview(content))) {
+          result = await this.classify(id, () => this.ports.route({
+            text: capabilityPromptParts(content).text, candidates,
+            context: (active[0] ?? background[0]).topic!.base.slice(-6).map(m => ({ role: m.role, content: m.content })),
+            providerId: provisional.providerId, modelId: provisional.modelId,
+          }))
+        }
         if (!result || this.find(id)?.topic?.state !== 'routing') return
+        if (result.kind === 'wait' && background.length && (!group || (result.targetIds ?? choiceIds)
+          .some(key => this.find(key)?.topic?.fork?.id !== group))) result = { kind: 'choice' }
         if (group && result.kind === 'wait') {
           const waitFor = result.targetIds?.slice().sort()
           if (waitFor?.some(key => !candidates.some(item => item.id === key))) throw new Error('Invalid parallel result')
@@ -284,6 +352,7 @@ export class TopicScheduler {
         this.change(id, c => ({ ...c, topic: { ...c.topic!, state: 'ready', inspect: target.id, base: structuredClone(base) } }))
         await this.ports.save()
       } else if (result.kind === 'continue') {
+        if (source.topic.state === 'choice' && source.topic.choiceIds && !source.topic.choiceIds.includes(result.targetId)) throw new Error('Topic is no longer available')
         const target = this.find(result.targetId)
         if (!target?.topic || target.topic.direct || target.topic.inspect || target.id === id || target.topic.state !== 'ready'
           || target.topic.rootId !== source.topic.rootId || target.topic.workspaceId !== source.topic.workspaceId) throw new Error('Topic is no longer available')
@@ -308,7 +377,7 @@ export class TopicScheduler {
             this.change(id, c => ({ ...c, topic: { ...c.topic!, base, fork: { id: target.id, start: 0 } } }))
           }
         }
-        this.change(id, c => ({ ...c, topic: { ...c.topic!, diagnostic: undefined,
+        this.change(id, c => ({ ...c, topic: { ...c.topic!, diagnostic: undefined, choiceIds: result.kind === 'choice' ? c.topic!.choiceIds : undefined,
           state: result.kind === 'choice' ? 'choice' : 'ready', inputs: c.topic!.inputs.map(i => ({ ...i, state: 'queued' })) } }))
         await this.ports.save()
       }

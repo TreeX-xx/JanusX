@@ -52,9 +52,12 @@ import { useMemoStore } from '@/stores/memo'
 import { useIslandStore } from '@/stores/island'
 import { matchesModel, rememberModel, useModelPicker } from '../useModelPicker'
 import { ComposerOptions, ComposerOptionTrigger, composerOptionIndex, type ComposerChoice } from '../ComposerOptions'
+import { EffortActivation, EffortGlyph, effortToneClass } from '../ReasoningEffort'
+import sessionStyles from '../AgentSessionPane.module.css'
+import type { CodexEffort } from '../../../../shared/superagent-engine'
 import { useOutsidePress } from '@/hooks/useOutsidePress'
 
-type SelectionMenu = 'provider' | 'model' | 'permission'
+type SelectionMenu = 'provider' | 'model' | 'permission' | 'effort'
 type PermissionOption = { value: AgentApprovalMode; label: string }
 
 interface ChatShortcutEvent {
@@ -145,7 +148,7 @@ interface JanusChatProps {
    * Host-owned actions pinned directly above the composer, outside the message
    * scroll area — for anything that must stay reachable while discussing.
    */
-  aboveComposer?: React.ReactNode
+  aboveComposer?: React.ReactNode | ((submitting: boolean) => React.ReactNode)
   /** Keep the transcript mounted while a host document occupies its space. */
   messagesHidden?: boolean
   /** Only the focused presentation owns input focus and global shortcuts. */
@@ -174,6 +177,7 @@ interface JanusChatProps {
   showModelSelector?: boolean
   showPermissionSelector?: boolean
   activeModel?: ChatModelOption | null
+  reasoning?: { levels: CodexEffort[]; value?: CodexEffort; cli?: CodexEffort; select(level?: CodexEffort): void }
   modelContext?: UseJanusChatReturn['contextStatus']
   modelNotice?: string | null
   resourceController?: JanusResourceController
@@ -509,6 +513,7 @@ export function JanusChat({
   showModelSelector = true,
   showPermissionSelector = true,
   activeModel = null,
+  reasoning,
   modelContext,
   modelNotice = null,
   inputPlaceholderOverride,
@@ -567,10 +572,15 @@ export function JanusChat({
   const [showNewMessageBadge, setShowNewMessageBadge] = useState(false)
   const [showLatest, setShowLatest] = useState(false)
   const [selectionMenu, setSelectionMenu] = useState<SelectionMenu | null>(null)
+  const [effortFeedback, setEffortFeedback] = useState<{ id: number; level?: CodexEffort }>()
   const [menuIndex, setMenuIndex] = useState(0)
   const [menuSearch, setMenuSearch] = useState('')
   const menuId = useId()
   const modelButtonRef = useRef<HTMLButtonElement>(null)
+  const effortButtonRef = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (!reasoning && selectionMenu === 'effort') setSelectionMenu(null)
+  }, [reasoning, selectionMenu])
   const [historyIndex, setHistoryIndex] = useState<number | null>(null)
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null)
   const [editingContent, setEditingContent] = useState('')
@@ -636,9 +646,16 @@ export function JanusChat({
   const historyDraftRef = useRef('')
   const hasWorkerShortcuts = !!workerShortcuts
   const availabilityCheck = useRef<symbol | null>(null)
+  const [checkingHost, setCheckingHost] = useState(false)
+  const [pendingSubmissions, setPendingSubmissions] = useState(0)
+  const submitting = checkingHost || pendingSubmissions > 0
+  // Keep the host's board stable while the user types the next message.
+  const composerHeader = useMemo(() => typeof aboveComposer === 'function'
+    ? aboveComposer(submitting) : aboveComposer, [aboveComposer, submitting])
   const [unavailable, setUnavailable] = useState(false)
   // A late availability reply belongs to the draft and destination that requested it.
   useLayoutEffect(() => {
+    setCheckingHost(false)
     setUnavailable(false)
     return () => { availabilityCheck.current = null }
   }, [hasWorkerShortcuts, input, visible, conversations?.conversationId, contextComposer?.id, inputPlaceholderOverride, shortcuts.selected, references, isStreaming])
@@ -963,11 +980,13 @@ export function JanusChat({
         if (availabilityCheck.current) return
         const check = Symbol()
         availabilityCheck.current = check
+        setCheckingHost(true)
         let available = false
         try { available = await window.electron?.superAgent?.available() === true }
         catch { /* A disconnected host cannot accept this input. */ }
         if (availabilityCheck.current !== check) return
         availabilityCheck.current = null
+        setCheckingHost(false)
         setUnavailable(!available)
         if (!available) return
       }
@@ -995,9 +1014,17 @@ export function JanusChat({
       } : undefined
       const preparing = Boolean(shortcuts.selected || capabilities.length)
       if (preparing) { shortcutSendRef.current = true; setSendingShortcut(true) }
-      try { void Promise.resolve(onSend(prompt, context)).then(() => { if (shortcuts.selected) shortcuts.clear() }).catch(restore)
-        .finally(() => { if (preparing) { shortcutSendRef.current = false; setSendingShortcut(false) } })
-      } catch { restore(); if (preparing) { shortcutSendRef.current = false; setSendingShortcut(false) } }
+      // Multiple ordinary sends can be routing at once. Only the owning composer
+      // shows this feedback, without changing its streaming or stop controls.
+      if (workerShortcuts) setPendingSubmissions(count => count + 1)
+      try {
+        await onSend(prompt, context)
+        if (shortcuts.selected) shortcuts.clear()
+      } catch { restore() }
+      finally {
+        if (workerShortcuts) setPendingSubmissions(count => count - 1)
+        if (preparing) { shortcutSendRef.current = false; setSendingShortcut(false) }
+      }
     },
     [input, onSend, scrollToBottom, discussionOnly, contextImporting, referenceComposer, references, shortcuts, workerShortcuts, automationShortcuts]
   )
@@ -1018,6 +1045,13 @@ export function JanusChat({
   const openSelectionMenu = useCallback((menu: SelectionMenu) => {
     if (minimalComposer || (!showModelSelector && menu !== 'permission')) return
     setMenuSearch('')
+    if (menu === 'effort') {
+      if (!reasoning) return
+      setMenuIndex(reasoning.value ? reasoning.levels.indexOf(reasoning.value) + 1 : 0)
+      setSelectionMenu(menu)
+      window.requestAnimationFrame(() => selectionMenuRef.current?.querySelector<HTMLElement>('[role="listbox"]')?.focus())
+      return
+    }
     if (menu === 'permission') {
       const activeIndex = permissionOptions.findIndex((option) => option.value === activeApprovalMode)
       setSelectionMenu(menu)
@@ -1032,7 +1066,7 @@ export function JanusChat({
     setSelectionMenu(menu)
     setMenuIndex(activeIndex >= 0 ? activeIndex : 0)
     window.requestAnimationFrame(() => selectionMenuRef.current?.querySelector('input')?.focus())
-  }, [activeApprovalMode, activeModel, minimalComposer, modelOptions, permissionOptions, showModelSelector, composerInput])
+  }, [activeApprovalMode, activeModel, minimalComposer, modelOptions, permissionOptions, showModelSelector, composerInput, reasoning])
 
   const selectMenuOption = useCallback((option: ChatModelOption | { value: AgentApprovalMode; label: string }) => {
     if (selectionMenu === 'permission') {
@@ -1062,20 +1096,39 @@ export function JanusChat({
   const closeSelectionMenu = useCallback(() => {
     setSelectionMenu(null)
     if (selectionMenu === 'model') modelButtonRef.current?.focus()
+    else if (selectionMenu === 'effort') effortButtonRef.current?.focus()
     else composerInput.current?.focus()
   }, [selectionMenu, composerInput])
 
-  const menuChoices: ComposerChoice[] = selectionMenu === 'permission'
+  const effortName = (value?: CodexEffort) => value ? t('terminal:conversation.efforts.' + value) : t('llm:configuration.followCli')
+  const effortLevel = reasoning?.value ?? reasoning?.cli
+  const menuChoices: ComposerChoice[] = selectionMenu === 'effort' && reasoning
+    ? [undefined, ...reasoning.levels].map(level => ({
+      id: level ?? 'cli', label: effortName(level), description: '', selected: level === reasoning.value,
+      title: level === 'ultra' || level === 'persistent' ? t('llm:configuration.nativeEffortMode') : undefined,
+      run: () => {
+        if (level !== reasoning.value) {
+          reasoning.select(level)
+          setEffortFeedback(previous => ({ id: (previous?.id ?? 0) + 1, level }))
+        }
+        setSelectionMenu(null)
+        window.requestAnimationFrame(() => composerInput.current?.focus())
+      },
+    }))
+    : selectionMenu === 'permission'
     ? permissionOptions.map(option => ({ id: option.value, label: option.label, description: '', selected: activeApprovalMode === option.value, run: () => selectMenuOption(option) }))
-    : selectionMenu ? unfilteredMenuOptions.map(option => ({
-      id: JSON.stringify([option.providerId, option.modelId]),
-      label: selectionMenu === 'provider' ? option.providerName : option.modelId,
-      description: selectionMenu === 'provider' ? option.modelId : '',
-      title: selectionMenu === 'model' ? option.modelId : undefined,
-      provider: selectionMenu === 'model' ? { id: option.providerId, name: option.providerName } : undefined,
-      selected: activeModel?.providerId === option.providerId && (selectionMenu === 'provider' || activeModel.modelId === option.modelId),
-      run: () => selectMenuOption(option),
-    })) : []
+    : selectionMenu ? unfilteredMenuOptions.map(option => {
+      const name = option.modelLabel ?? option.modelId
+      return {
+        id: JSON.stringify([option.providerId, option.modelId]),
+        label: selectionMenu === 'provider' ? option.providerName : name,
+        description: selectionMenu === 'provider' ? name : '',
+        title: selectionMenu === 'model' ? name : undefined,
+        provider: selectionMenu === 'model' ? { id: option.providerId, name: option.providerName } : undefined,
+        selected: activeModel?.providerId === option.providerId && (selectionMenu === 'provider' || activeModel.modelId === option.modelId),
+        run: () => selectMenuOption(option),
+      }
+    }) : []
   const modelPicker = useModelPicker('janus', selectionMenu === 'model' ? menuChoices : [], menuSearch, selectionMenu === 'model')
   const composerChoices = selectionMenu === 'model' ? modelPicker.options
     : selectionMenu === 'provider' ? menuChoices.filter(option => matchesModel(option, menuSearch)) : menuChoices
@@ -1092,7 +1145,7 @@ export function JanusChat({
     }
     const optionsLength = composerChoices.length
     const navigationKey = !contextComposer && key === 'ArrowRight' ? 'ArrowDown' : !contextComposer && key === 'ArrowLeft' ? 'ArrowUp' : key
-    const nextIndex = composerOptionIndex(navigationKey, menuIndex, optionsLength)
+    const nextIndex = composerOptionIndex(navigationKey, menuIndex, optionsLength, selectionMenu === 'effort')
     if (nextIndex !== undefined) {
       setMenuIndex(nextIndex)
       return true
@@ -1356,7 +1409,7 @@ export function JanusChat({
 
   const canClear = messages.length > 0 || !!pendingContent || !!error
   const hasConversation = messages.length > 0 || !!pendingContent || isStreaming || !!error
-  const activeModelLabel = activeModel?.modelId ?? t('janus:chat.model.noneConfigured')
+  const activeModelLabel = activeModel?.modelLabel ?? activeModel?.modelId ?? t('janus:chat.model.noneConfigured')
   const compactComposerActions = conversationStyle && Boolean(contextComposer)
   const hasComposerDraft = Boolean(editorValue.trim())
   const sendDisabled = composerForm ? !composerForm.draft?.enabled : contextImporting || sendingShortcut
@@ -1979,13 +2032,16 @@ export function JanusChat({
         <QuestionGate key={gate.callId} gate={gate} onAnswer={(answer) => answerQuestion(gate.callId, answer)} />
       ))}
 
-      {aboveComposer}
+      {composerHeader}
       {unavailable && <p role="alert">{t('janus:superagent.hostUnavailable')}</p>}
       {showContextIndicator && <ChatContextIndicator controller={conversations} />}
 
       {/* 输入区域：opencode 风格方框 composer；minimal 下加 › 前缀（对齐蓝图高保真） */}
       <JanusContextComposer context={referenceComposer} inputRef={richInputRef} references={references} draft={input} setDraft={setInput} onImporting={setContextImporting} pickerActive={!!selectionMenu || shortcuts.open}>
       {(contextControl, mentionMenu) => <div className="janus-chat-input-wrapper" data-dictation-composer hidden={transcriptOnly} style={transcriptOnly ? { display: 'none' } : undefined} data-has-input={editorValue.length > 0}>
+        {effortFeedback && <EffortActivation key={effortFeedback.id} effort={effortFeedback.level}
+          suppressed={!!selectionMenu || !reasoning || reasoning.value !== effortFeedback.level}
+          label={effortName(effortFeedback.level)} status={t('terminal:conversation.effortActivated')} />}
         {shortcuts.control}
         {mentionMenu}
         <div className="janus-chat-composer-row">
@@ -2019,11 +2075,26 @@ export function JanusChat({
             aria-expanded={selectionMenu === 'model'}
             data-selection-trigger="model"
             aria-label={t('terminal:conversation.chooseModel')}
+            aria-description={activeModel?.modelLabel}
             onClick={() => selectionMenu === 'model' ? closeSelectionMenu() : openSelectionMenu('model')}
-            title={t('janus:chat.model.menuShortcutTitle')}
+            title={[activeModel?.modelLabel, t('janus:chat.model.menuShortcutTitle')].filter(Boolean).join('\n')}
           >
             {activeModel?.providerName && activeModel.providerName !== activeModelLabel && <small title={activeModel.providerName}>{activeModel.providerName}</small>}
             <span>{activeModelLabel}</span><ChevronDown size={12} aria-hidden="true" />
+          </ComposerOptionTrigger>}
+          {showModelSelector && reasoning && <ComposerOptionTrigger
+            ref={effortButtonRef}
+            className={`${sessionStyles.effortControl} ${effortToneClass(effortLevel)}`}
+            data-selection-trigger="effort"
+            aria-label={t('terminal:conversation.picker.effort')}
+            aria-expanded={selectionMenu === 'effort'}
+            aria-description={effortName(reasoning.value)}
+            title={[t('terminal:conversation.picker.effort'), effortName(reasoning.value), !reasoning.value && reasoning.cli && effortName(reasoning.cli)].filter(Boolean).join(' · ')}
+            onClick={() => selectionMenu === 'effort' ? closeSelectionMenu() : openSelectionMenu('effort')}
+          >
+            <EffortGlyph effort={effortLevel} />
+            <span>{effortName(effortLevel)}</span>
+            <ChevronDown size={12} aria-hidden="true" />
           </ComposerOptionTrigger>}
           {!contextComposer && <div className="janus-chat-status-actions">
             {conversations && <MemoPanel compactTrigger onBindMemo={conversations.bindMemo} />}
@@ -2071,7 +2142,8 @@ export function JanusChat({
           {conversationStyle && contextComposer && <span className="janus-chat-input-hint" role="status">{t(isStreaming ? 'janus:chat.stop.title' : 'terminal:conversation.inputHint')}</span>}
           {conversationStyle && <div className="janus-chat-composer-submit">{sendControls}</div>}
           {selectionMenu && <ComposerOptions id={menuId} kind={selectionMenu} selectionMenu={selectionMenu} containerRef={selectionMenuRef}
-            title={selectionMenu === 'model'?t('terminal:conversation.picker.model'):selectionMenu === 'provider'?t('janus:chat.model.providersHeading'):t('janus:chat.permission.label')}
+            title={selectionMenu === 'effort' ? t('terminal:conversation.picker.effort') : selectionMenu === 'model'?t('terminal:conversation.picker.model'):selectionMenu === 'provider'?t('janus:chat.model.providersHeading'):t('janus:chat.permission.label')}
+            focusList={selectionMenu === 'effort'}
             options={composerChoices} active={menuIndex} onActiveChange={setMenuIndex} autoFocus
             onKeyDown={event=>{
               if(event.nativeEvent.isComposing || event.keyCode===229)return
@@ -2079,12 +2151,12 @@ export function JanusChat({
               if(next && (!contextComposer || next==='model')){event.preventDefault();event.stopPropagation();openSelectionMenu(next);return}
               if(handleMenuKey(event.key)){event.preventDefault();event.stopPropagation()}
             }}
-            search={selectionMenu !== 'permission'?{value:menuSearch,onChange:value=>{setMenuSearch(value);setMenuIndex(0)},label:t('terminal:conversation.searchOptions'),placeholder:t('terminal:conversation.searchModels')}:undefined}
+            search={selectionMenu === 'model' || selectionMenu === 'provider'?{value:menuSearch,onChange:value=>{setMenuSearch(value);setMenuIndex(0)},label:t('terminal:conversation.searchOptions'),placeholder:t('terminal:conversation.searchModels')}:undefined}
             models={selectionMenu === 'model' ? modelPicker : undefined}
             emptyMessage={selectionMenu === 'provider'
               ? t(unfilteredMenuOptions.length ? 'janus:chat.model.noMatchingProviders' : 'janus:chat.model.noProviders')
               : t(unfilteredMenuOptions.length ? 'model:empty.noResultsTitle' : 'model:empty.emptyTitle')}
-            hint={{label:t('terminal:conversation.compactCommandKeys'),title:t('terminal:conversation.commandKeys')}}
+            hint={{label:t(selectionMenu === 'effort' ? 'terminal:conversation.effortKeys' : 'terminal:conversation.compactCommandKeys'),title:t('terminal:conversation.commandKeys')}}
             footer={selectionMenu !== 'permission' && <>
               {selectionMenu === 'model' && modelContext && modelContext.windowTokens > 0 && Number.isFinite(modelContext.usedTokens) &&
                 <span title={t('llm:configuration.hostContextHint')} data-host-context="">
@@ -2093,7 +2165,7 @@ export function JanusChat({
                     modelContext.checkpoint && ' · ' + t('janus:chat.context.compacted')}
                   {modelContext.nativeCompacted && ' · ' + t('llm:configuration.nativeCompacted')}
                 </span>}
-              {selectionMenu === 'model' && onResetModel ?
+              {(selectionMenu === 'model' || selectionMenu === 'effort') && onResetModel ?
                 <Button type="button" variant="ghost" onClick={() => { onResetModel(); closeSelectionMenu() }}>
                   <RotateCcw size={12} />{t('llm:configuration.followSettings')}
                 </Button> : <span title={t('terminal:conversation.nextTurnSettings')}>{t('terminal:conversation.nextTurnShort')}</span>}

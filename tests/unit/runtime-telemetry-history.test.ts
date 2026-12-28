@@ -58,6 +58,37 @@ describe('runtime telemetry history', () => {
     await rm(testContext.homeDir, { recursive: true, force: true })
   })
 
+  it('rejects ambiguous worktree copies, unrelated sessions and mismatched Claude identities', async () => {
+    const projects = join(testContext.homeDir, '.claude', 'projects')
+    const request = { preset: 'claude' as const, cwd: 'C:/repo', sessionId: 'target' }
+    const write = async (dir: string, sessionId: string) => {
+      await mkdir(join(projects, dir), { recursive: true })
+      await writeFile(join(projects, dir, 'target.jsonl'), JSON.stringify({ sessionId, message: { model: 'wrong' } }))
+    }
+    await write('C--other', 'target')
+    expect(await getRuntimeTelemetrySnapshot(request)).toBeNull()
+    await write('C--repo--claude-worktrees-one', 'other')
+    expect(await getRuntimeTelemetrySnapshot(request)).toBeNull()
+    await write('C--repo--claude-worktrees-one', 'target')
+    await write('C--repo--claude-worktrees-two', 'target')
+    expect(await getRuntimeTelemetrySnapshot(request)).toBeNull()
+  })
+
+  it('keeps Claude runtime capacity only for the reporting model and ignores synthetic replies', async () => {
+    const project = join(testContext.homeDir, '.claude', 'projects', 'C--repo')
+    await mkdir(project, { recursive: true })
+    const file = join(project, 'native.jsonl')
+    const request = { preset: 'claude' as const, cwd: 'C:/repo', sessionId: 'native' }
+    const line = (model: string, input: number, window?: number) => JSON.stringify({
+      sessionId: 'native', message: { role: 'assistant', model, usage: { input_tokens: input, context_window_size: window } },
+    })
+    const first = line('proxy/a', 110, 256000)
+    await writeFile(file, [first, line('<synthetic>', 0)].join('\n'))
+    expect(await getRuntimeTelemetrySnapshot(request)).toMatchObject({ detectedModel: 'proxy/a', contextTokens: 110, contextWindowTokens: 256000 })
+    await writeFile(file, [first, line('proxy/b', 120)].join('\n'))
+    expect(await getRuntimeTelemetrySnapshot(request)).toMatchObject({ detectedModel: 'proxy/b', contextTokens: 120, contextWindowTokens: undefined })
+  })
+
   it('separates Claude current context from cumulative session usage', async () => {
     const projectDir = join(testContext.homeDir, '.claude', 'projects', 'C--repo')
     await mkdir(projectDir, { recursive: true })

@@ -16,13 +16,15 @@ beforeEach(() => {
 })
 
 it('queries native Codex pages without starting a thread or changing configuration', async () => {
-  mocks.call.mockResolvedValueOnce({ data: [{ model: 'native-a', supportedReasoningEfforts: [{ reasoningEffort: 'high' }], defaultReasoningEffort: 'high' }, { model: 'hidden', hidden: true }], nextCursor: 'page2' })
+  mocks.call.mockResolvedValueOnce({ data: [{ model: 'native-a', isDefault: true, supportedReasoningEfforts: [{ reasoningEffort: 'high' }], defaultReasoningEffort: 'high' }, { model: 'hidden', hidden: true }], nextCursor: 'page2' })
     .mockResolvedValueOnce({ data: [{ model: 'native-b', displayName: 'Native B' }], nextCursor: null })
+    .mockResolvedValueOnce({ config: { model: 'native-b' } })
   const models = await readWorkerModelCatalog('codex')
   expect(models.map(row => row.model)).toEqual(['native-a', 'native-b'])
+  expect(models.map(row => row.isDefault)).toEqual([false, true])
   expect(models[0]).toMatchObject({ defaultEffort: 'high', efforts: [{ effort: 'high' }] })
   expect(mocks.start).toHaveBeenCalledWith(expect.objectContaining({ command: 'native-cli', args: [], env: { NATIVE_CONFIG: 'preserved' } }))
-  expect(mocks.call.mock.calls).toEqual([['model/list', { limit: 100 }], ['model/list', { limit: 100, cursor: 'page2' }]])
+  expect(mocks.call.mock.calls).toEqual([['model/list', { limit: 100 }], ['model/list', { limit: 100, cursor: 'page2' }], ['config/read', { includeLayers: false }]])
   expect(mocks.stop).toHaveBeenCalledOnce()
 })
 

@@ -41,7 +41,7 @@ export async function collectResult(host: DesktopSuperAgentService, node: Member
   if (!binding || !sameCheckout(node.target, binding.checkout)) throw new Error('Delivered checkout does not match this step')
   const { text, resource } = await host.readResource(node.workspaceId, report.resourceId)
   const content = parseWorkerReport(text)
-  if (content && (content.kind !== 'ready' || content.report.checks.some(check => check.status === 'failed')))
+  if (content && content.kind !== 'ready')
     throw new Error('Failed report cannot release dependent work')
   const version = await pinVersion(node.target.path, signal)
   if (!sameCheckout(version, node.target)) throw new Error('Delivery branch changed')
@@ -72,6 +72,12 @@ function ancestors(group: GroupRecord, step: Member) {
 // upstream writer for that checkout without forwarding its private evidence.
 export function previousWriter(group: GroupRecord, step: Member) {
   return ancestors(group, step).reverse().find(row => sameLocation(row.target.path, step.target.path))
+}
+
+// Only a wholly read-only checkout can follow live edits. A later writer or
+// a dependency on a published report must never inherit an unreviewed change.
+export function followsLocalFiles(group: GroupRecord, node: Member) {
+  return group.steps.every(step => !sameLocation(step.target.path, node.target.path) || step.accessMode === 'read-only')
 }
 
 export class StaleResult extends Error {
@@ -110,9 +116,11 @@ export async function verifyHandoff(host: DesktopSuperAgentService, group: Group
   await checkAccess(host, node)
   const prior = ancestors(group, node)
   await verifyResults(host, prior, signal, launching ? undefined : node.target.path)
-  if (launching) {
-    if (!prior.some(row => sameLocation(row.target.path, node.target.path)) &&
-        !sameVersion(node.target, await pinVersion(node.target.path, signal))) throw new Error('Checkout changed after review. Review a new plan.')
+  if (launching && !prior.some(row => sameLocation(row.target.path, node.target.path))) {
+    const current = await pinVersion(node.target.path, signal)
+    if (!sameVersion(node.target, current) && !(followsLocalFiles(group, node)
+      && sameCheckout(node.target, current) && node.target.head === current.head))
+      throw new Error('Checkout changed after review. Review a new plan.')
   }
   await checkAccess(host, node)
   for (const row of prior) await checkAccess(host, row)

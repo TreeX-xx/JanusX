@@ -14,12 +14,10 @@
 .stage[data-view='panes'] .pane > article > header { flex-shrink:0; padding:12px 18px; background:transparent; border:0; }
 .stage[data-view='panes'] .pane :global([data-topic-body]) { flex:1; min-height:0; overflow:auto; overscroll-behavior:contain; padding:0 18px; }
 .stage[data-view='panes'] .pane > article > footer { padding:6px 14px; flex-shrink:0; }
-.columnDivider,.rowDivider { position:relative; touch-action:none; background:transparent; }
-.columnDivider { grid-column:2; grid-row:1 / -1; cursor:col-resize; }
-.rowDivider { grid-column:1 / -1; grid-row:2; cursor:row-resize; }
-.columnDivider::after { content:''; position:absolute; inset:0 auto 0 4px; width:1px; background:var(--shell-border); opacity:.45; }
-.rowDivider::after { content:''; position:absolute; inset:4px 0 auto; height:1px; background:var(--shell-border); opacity:.45; }
-.columnDivider:is(:hover,:focus-visible),.rowDivider:is(:hover,:focus-visible) { background:var(--shell-hover); outline:none; }
+.columnDivider,.rowDivider { position:relative; }
+.columnDivider { grid-column:2; grid-row:1 / -1; }
+.rowDivider { grid-column:1 / -1; grid-row:2; }
+.stage[data-view='panes'] .grid:has(> [data-resizing='true']) { transition:none; }
 .toolbar { display:flex; justify-content:flex-end; padding:4px 12px; }
 .toolbar button,.tabs button,.status button { display:inline-flex; align-items:center; justify-content:center; gap:7px; padding:6px 8px; min-height:28px; border:0; border-radius:5px; background:transparent; color:var(--shell-muted); font:inherit; font-size:12px; cursor:pointer; }
 .toolbar button:hover,.tabs button:hover,.status button:hover { color:var(--shell-text); background:var(--shell-hover); }

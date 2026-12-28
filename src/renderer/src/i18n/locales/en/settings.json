@@ -42,6 +42,7 @@
       "high": "High",
       "xhigh": "Extra high",
       "max": "Maximum (max)",
+      "persistent": "Persistent",
       "ultra": "Ultra"
     },
     "errors": {

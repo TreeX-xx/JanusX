@@ -35,6 +35,7 @@ inputs:
   - src/renderer/src/components/janus/SuperAgentHistory.tsx
   - src/renderer/src/components/janus/SuperAgentWorkspace.tsx
   - src/renderer/src/components/janus/ToolCallCard.tsx
+  - src/renderer/src/components/janus/PlanCard.module.css
   - src/renderer/src/components/janus/WorkContinuity.module.css
   - src/renderer/src/components/janus/WorkGroups.tsx
   - src/renderer/src/components/janus/WorkTimeline.tsx
@@ -55,38 +56,38 @@ inputs:
 checks:
   recall:
     proof:
-      basis: cd3ec328695cf08806ef296e62c1ab69665b14db85e2bd021cde3d75f9e5a0e9
-      method: "superagent-continuity 在两个临时项目用相同标题、中文原话、相近词和工作状态检索并中途撤销一个项目的访问权，核对来源和只读行为。desktop-superagent 通过真实 IPC 在已有记录定位 Desktop feature，分别核对列表摘要、执行报告和预览前后模型及 Worker 请求数。"
+      basis: 545e1e19b7d99dd75334ad6413020688c6584bed89cc22a709f7b65acafe028f
+      method: "superagent-continuity 在两个临时项目按同名标题、中文原话、相近词和工作状态查找记录，检索过程中撤销其中一个项目的权限，确认没有启动 Worker。"
       result: pass
     expect: 获准项目的工作可以从同一入口搜索、按项目等条件筛选并查看原文、报告、历史执行和关联。查询不启动 Worker。多个可能执行目标需区分，不依赖当前浏览位置。
   resume:
     proof:
-      basis: 84f19b5432bae675bad132054e043e9212a5736db6d1d075fd28d2d8010fd45b
-      method: "在 superagent-continuity 实测同一提交的本地文件变化、新提交和已回收工作树，核对旧报告、提交和用户后续编辑。继续与重开保留编号，交给 Claude 后新工作含原指令和检查，取消派发后仍防止原工作与接手者同时写入。桌面另测修复预览和放弃。"
+      basis: f5a748fdc1159cb5b78e0c9350722383ec5f64001a2362699ddc9c2777855908
+      method: "superagent-continuity 在临时 Git 仓库验证同一提交下的本地修改、新提交、分支切换和原工作树回收。核对续接和重开保留编号、跨引擎交接、旧报告和后续编辑保留，验证旧计划明确改为只读才采用受限执行。"
       result: pass
     expect: 能核对历史与当前代码版本，区分继续、重开、扩展、修复和跨引擎交接。原记录保留，交接沿用必要材料，原执行未安全结束时不启动接手写入。
   projects:
     proof:
-      basis: ba3cbe3e6fcd37da677a7aec62368480fb09ae837e43f8c6f127578d3673266f
-      method: "desktop-superagent 在隔离配置用本机 Codex 和本地模拟模型，一条请求为两项目预览分工，确认后按各自目录派发。superagent-continuity 将全局名额降为一，核对排队顺序、单项目停止、父工作组关联和目标引擎身份。"
+      basis: 7b580c55045714266a16346d01b9495b8245d3c320e95ca87a8eb118ca6ff626
+      method: "superagent-continuity 在两个临时项目配合模拟执行器验证全局名额为一时的排队、跨项目独立派工、单项目停止、父工作组和引擎关联。核对重复修改后的重新核对与再次确认，刷新和只读切换均未派发。"
       result: pass
     expect: 一个请求可分别安排多个项目的工作。每项执行保留自己的目标、项目与环境，遵守全局容量、明确授权和原工作补充规则。可追踪长期目标下的相关工作。
   dependencies:
     proof:
-      basis: 924c79886d5aa8b1d9cf8ec47fe55b6e401d206794fde4ded52ce37b21568e34
-      method: "superagent-continuity 分别改变上游产物、排队目录、传递依赖和项目授权，核对被阻止的步骤及仍可完成的独立项目。桌面双项目实测前置交付后下游收到版本和文件摘要，旧结果复查不重跑。"
+      basis: d4b492d8543bdf2859ab01b0116c9b45778d2fbb5e3cedd141ceeab8a9b5c9fc
+      method: "superagent-continuity 在临时项目中核对上游 ready 带额外失败检查可在收尾后交接且限制保留，failure 只阻止依赖项。更换引用文件、传递依赖变更与撤销项目授权均阻止放行。"
       result: pass
     expect: 只有符合当前要求的上游结果才可放行下游。交接可核对来源、版本和约定产物，错误、等待、过期和撤权不误作完成。无关工作可继续。
   recovery:
     proof:
-      basis: f5d44c2dfe75e2d8f0292f52edeca310adee8a08589e75da3c7a6112e3d498f6
-      method: "superagent-continuity 并发提交同一确认、取消已排队和待依赖步骤，模拟重启后的已执行与缺失回执。核对重启无启动、缺失回执不重派、明确恢复仅认匹配事件。桌面实测退出再打开保持历史和静止状态。"
+      basis: 0f51f621e3b5f6a553474a7c9f9b1629561b117c43b7ec87a659255e5b4acbfb
+      method: "superagent-continuity 用模拟执行器并发确认同一计划、取消排队及等待依赖步骤、模拟重启后已执行及缺失回执。确认重启未自动启动，缺失回执未重派，显式恢复只认匹配事件。另测旧版本确认及重复刷新被拒绝。"
       result: pass
     expect: 重复确认、取消、重启和中断不重复派发。待执行步骤可见，只有明确继续并通过核对才可推进。
   interface:
     proof:
-      basis: 50b048de4d83744a54b0bb2fb2311994e7a5c10c1638923106b4644288d48e76
-      method: "conversation-topics-ui 在深色和窄屏查看执行详情、切换交接忙碌状态、预览并分别确认两份计划，核对指令、草稿、项目焦点和版本，跳转到当前页外的旧工作。用中文示例核对上游校验值、下游全局排队位置和 390 像素宽的确认按钮。Electron 检查真实双项目确认卡及历史修复预览与放弃。"
+      basis: bfc401e9a5a99644d3431717fa72ee1a6c45ae3d2a6a1f6250216c6acb797d9d
+      method: "conversation-topics-ui 在 Chromium 以宽屏及 390 像素检查标题、项目、步骤及权限文字起点和编号居中，误差均小于 1 CSS 像素。另测键盘展开、版本变化与重新确认、只读切换、混合权限和项目、历史交接与两份计划分别确认。使用模拟 IPC，未运行桌面端到端。"
       result: pass
     expect: 用户可在对话中预览并确认工作组，在已有记录里查看历史详情、续接、交接、工作组进度和未完成原因。浏览不会修改派工对象。
 ---
@@ -111,5 +112,9 @@ checks:
 每项工作仍由原引擎调度、启动和收尾。收到报告、原生进程退出、名额释放和复核结论分别判断。直接依赖方可收到报告摘要、检查结果、版本和指定文件的相对路径、大小及 SHA-256。不会自动复制文件、写入其他项目或授予额外文件权限。派发前、排队获得实际目录后及接收下游结果时核对相关依赖链。失效或缺失的依据阻止下游完成，已保存的成果可在历史里重新核对。
 
 工作组独立持久化，成员仍归属各自项目。用户可在后续工作中保留与前一组的关联。确认和取消按版本生效，执行前先保存派发意图。重启后等待明确继续，有可靠回执才恢复跟踪，派发不明时不自动重发。取消后续派发不撤销已产生的改动，运行中的 Worker 可单独停止。已接手的执行器仍在运行时，原工作继续保持交接保护。
+
+工作组确认卡按依赖编号展示步骤，共用项目、引擎和历史引用只显示一次。单链计划注明顺序，其他计划逐项标明依赖。展开环境可查看目录和提交，展开步骤可查看指令、历史材料和原工作。统一权限与确认操作同栏，混合权限逐项显示。全部只读时主按钮显示「开始分析」。同一滚动区出现多份计划时，操作栏随各自卡片滚动。待确认计划遇到本地文件、分支或提交变化时保存复核状态，不派发。重新核对保留工作目标和依赖，更新预览版本，需再次确认。文件列表以原提交为基准，包含计划前的本地改动，最多展示 100 项。仓库或目录身份变化时不能原地更换目标。
+
+工作组步骤使用 accessMode 明确声明只读，复用单项派工的 Worker 权限限制。只有同一目录内所有步骤均为只读时才允许跟随同分支同提交的本地编辑，仍校验上游报告与文件。只读步骤不得要求文件产物。未启动且只含新建或参考历史、没有文件产物的计划可以整体改为只读，操作只更新预览。旧计划不按自然语言推断权限。
 
 工作组卡片分别标明前置依赖、队列位置、执行状态和阻塞原因。交付后重新核对会检查当前报告和约定文件，发现变化时将相关结果标为过期，旧交付记录仍可查阅。修订需求或更换工作目录时，从关联工作发起新计划。

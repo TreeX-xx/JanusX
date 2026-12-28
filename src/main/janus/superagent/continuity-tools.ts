@@ -12,6 +12,7 @@ import { requestsSingleWorker } from './worker-dispatch-intent'
 import { bindEngineLabels, engineLabel } from './workflow-engine-labels'
 
 export const continuityInstructions = [
+  'In work_group mark each analysis, review or inspection step without edits as accessMode="read-only". This enforces read-only execution on live local files. Do not request outputs for these steps. Use new or reference for separate analysis of writable work.',
   'Use work_history for older work across accessible projects. Search feature names, previous wording, aliases, paths or commits separately. Use workspaces_read for exact registered IDs. Never dispatch on a history lookup. Resolve materially ambiguous matches with the user.',
   'Read a selected source with work_history detail before continuing. Compare its historical and current versions. Earlier reports are evidence about that version only. Preserve subsequent edits. Existing active work accepts scoped supplements via work_route. Never guess a replacement project.',
   'For a request spanning projects use work_group with one bounded goal per step. Include dependencies and only expressly requested shareable file outputs. Each step receives its goal and dependency evidence, not the entire conversation. Do not put a private reply or a secret in those fields.',
@@ -46,9 +47,9 @@ export function continuityTools(host: DesktopSuperAgentService, conversationId: 
               || (n.source?.workspaceId === detail.workspaceId && n.source.workId === detail.workId))))
           const offset = filter.offset ?? 0
           const page = rows.slice(offset, offset + (groupId ? 1 : 5)).map(g => ({
-            id: g.id, title: g.title, state: g.state, parentId: g.parentId, updatedAt: g.updatedAt,
+            id: g.id, title: g.title, state: g.state, parentId: g.parentId, updatedAt: g.updatedAt, reviewRequired: g.review?.required,
             steps: g.steps.map(n => ({ key: n.key, title: n.title, workspaceId: n.workspaceId, workId: n.workId, action: n.action,
-              dependencies: n.dependencies, source: n.source, state: n.state, schedule: n.schedule, queuePosition: n.queuePosition,
+              dependencies: n.dependencies, source: n.source, state: n.state, accessMode: n.accessMode, schedule: n.schedule, queuePosition: n.queuePosition,
               diagnostic: n.diagnostic?.slice(0, 180),
               result: groupId && n.result ? { ...n.result, version: n.result.version.head, checks: n.result.checks.slice(0, 3), limitations: n.result.limitations.slice(0, 3) }
                 : n.result?.reportId })),

@@ -236,51 +236,115 @@ for (const theme of ['planche', 'dark']) {
   }
 }
 
+const superAgentSettings = '/settings.html?tab=extension:official.superagent/settings&plugin-market&coordinator'
+const superAgentTab = '[data-tab="extension:official.superagent/settings"]'
+
 test('SuperAgent uses ChatGPT without API channels, then keeps Janus and CLI bindings separate', async ({ page }) => {
-  await page.goto('/settings.html?tab=llm&en&empty')
-  const agent = page.getByRole('button', { name: /^SuperAgent / })
-  await expect(agent).toContainText('Follow Janus')
+  await page.goto('/settings.html?tab=llm&plugin-market&coordinator&en&empty')
+  const agent = page.locator(superAgentTab)
+  await expect(page.getByRole('tab', { name: /Agents/ })).toContainText('5')
+  await expect(page.getByRole('tabpanel').getByText('SuperAgent')).toHaveCount(0)
   await agent.click()
+  await expect(page.getByRole('button', { name: 'Main engine', exact: true })).toContainText('Follow Janus')
   await choose(page, 'Main engine', 'Codex · ChatGPT')
   await expect(page.getByText('ChatGPT Pro · Signed in')).toBeVisible()
   await choose(page, 'Model', 'gpt-alt')
   await page.getByRole('button', { name: 'Apply configuration' }).click()
-  await expect(agent).toContainText('gpt-alt')
+  await expect(page.getByText(/will use the new default/)).toBeVisible()
+  await page.locator('[data-tab="llm"]').click()
   await expect(page.getByRole('button', { name: /^Janus / })).toContainText('Not configured')
   await expect(page.getByRole('button', { name: /^Codex / })).toContainText('Native settings')
-  await page.getByRole('button', { name: /^Janus / }).click()
   await agent.click()
   await expect(page.getByRole('button', { name: 'Model', exact: true })).toContainText('gpt-alt')
   await choose(page, 'Main engine', 'Follow Janus')
   await page.getByRole('button', { name: 'Apply configuration' }).click()
-  await expect(agent).toContainText('Follow Janus')
+  await expect(page.getByText(/will use the new default/)).toBeVisible()
+  expect((await page.evaluate(() => window.electron.llm.getConfiguration())).bindings.superagent).toBeUndefined()
 })
 
 test('SuperAgent protects an independent API channel and preserves it if subscription verification fails', async ({ page }) => {
-  await page.goto('/settings.html?tab=llm&en')
-  const agent = page.getByRole('button', { name: /^SuperAgent / })
-  await agent.click()
+  await page.goto(superAgentSettings + '&en')
   await choose(page, 'Main engine', 'CPA Work · API')
   await page.getByLabel('Model', { exact: true }).fill('custom-model')
   await page.getByRole('button', { name: 'Apply configuration' }).click()
-  await expect(agent).toContainText('custom-model')
+  await expect(page.getByText(/will use the new default/)).toBeVisible()
+  await page.locator('[data-tab="llm"]').click()
   await page.getByRole('tab', { name: /Channels/ }).click()
   await expect(page.getByRole('button', { name: /Delete channel CPA Work/ })).toBeDisabled()
-  await page.getByRole('tab', { name: /Agents/ }).click()
+  await expect(page.getByRole('tabpanel')).toContainText('SuperAgent')
+  await page.locator(superAgentTab).click()
+  await expect(page.getByLabel('Model', { exact: true })).toHaveValue('custom-model')
   await choose(page, 'Main engine', 'Codex · ChatGPT')
   await page.evaluate(() => {
     window.electron.llm.applySuperAgentDefault = async () => ({ success: false, status: { state: 'login-required' } })
   })
   await page.getByRole('button', { name: 'Apply configuration' }).click()
-  await expect(agent).toContainText('custom-model')
   await expect(page.getByRole('alert')).toContainText('previous engine')
   await expect(page.getByRole('button', { name: 'Apply configuration' })).toBeDisabled()
+  expect((await page.evaluate(() => window.electron.llm.getConfiguration())).bindings.superagent).toMatchObject({ modelId: 'custom-model' })
 })
 
-test('SuperAgent verifies a new sign-in with the CLI and exposes the main engine from plugin settings', async ({ page }) => {
-  await page.goto('/settings.html?tab=extension:official.superagent/settings&plugin-market&coordinator&empty&login=logged-out&codexStatus=login-required')
-  await page.getByRole('button', { name: '主引擎', exact: true }).click()
-  await expect(page.getByRole('button', { name: /^SuperAgent / })).toHaveAttribute('aria-pressed', 'true')
+test('SuperAgent switches between the coordinator and the Worker plugin without leaving its settings', async ({ page }) => {
+  await page.goto(superAgentSettings + '&en')
+  const engine = page.getByRole('button', { name: 'Main engine', exact: true })
+  const workers = page.locator('[data-plugin-settings-page="extension:official.superagent/settings"]')
+  await expect(engine).toBeVisible()
+  await page.getByRole('button', { name: 'Workers', exact: true }).click()
+  await expect(workers).toBeVisible()
+  await expect(engine).toBeHidden()
+  await page.getByRole('button', { name: 'Coordinator', exact: true }).click()
+  await expect(engine).toBeVisible()
+  await expect(workers).toBeHidden()
+  await expect(page.locator(superAgentTab)).toHaveAttribute('aria-current', 'page')
+  await page.evaluate(() => window.dispatchEvent(new Event('janusx:open-worker-settings')))
+  await expect(workers).toBeVisible()
+})
+
+test('SuperAgent reasoning follows model capabilities, persists and can return to CLI defaults', async ({ page }) => {
+  await page.goto(superAgentSettings + '&en')
+  await choose(page, 'Main engine', 'Codex · ChatGPT')
+  const effort = page.getByRole('button', { name: 'Reasoning effort', exact: true })
+  await expect(effort).toContainText('Follow CLI · High')
+  await choose(page, 'Reasoning effort', 'Extra high')
+  await choose(page, 'Model', 'gpt-alt')
+  await expect(effort).toContainText('Follow CLI')
+  await effort.click()
+  await expect(page.getByRole('option', { name: 'Extra high' })).toHaveCount(0)
+  await page.getByRole('option', { name: 'Medium', exact: true }).click()
+  const apply = page.getByRole('button', { name: 'Apply configuration' })
+  await apply.click()
+  await expect(page.getByText(/will use the new default/)).toBeVisible()
+  await page.locator('[data-tab="llm"]').click()
+  await page.locator(superAgentTab).click()
+  await expect(effort).toHaveText('Medium')
+  await choose(page, 'Reasoning effort', 'Follow CLI · High')
+  await apply.click()
+  await expect(page.getByText(/will use the new default/)).toBeVisible()
+  expect((await page.evaluate(() => window.electron.llm.getConfiguration())).bindings.superagent)
+    .toEqual({ providerId: 'janusx:codex-chatgpt', modelId: 'gpt-alt' })
+})
+
+test('SuperAgent retries a failed configuration read in place', async ({ page }) => {
+  await page.goto('/settings.html?tab=llm&plugin-market&coordinator&en')
+  await expect(page.getByRole('tab', { name: /Agents/ })).toBeVisible()
+  await page.evaluate(() => {
+    const llm = window.electron.llm
+    const read = llm.getConfiguration
+    llm.getConfiguration = async () => {
+      llm.getConfiguration = read
+      throw new Error('Configuration unavailable')
+    }
+  })
+  await page.locator(superAgentTab).click()
+  await expect(page.getByRole('alert')).toContainText('Configuration unavailable')
+  await page.getByRole('button', { name: 'Retry' }).click()
+  await expect(page.getByRole('button', { name: 'Main engine', exact: true })).toContainText('Follow Janus')
+  await expect(page.locator(superAgentTab)).toHaveAttribute('aria-current', 'page')
+})
+
+test('SuperAgent verifies a new sign-in with the CLI inside plugin settings', async ({ page }) => {
+  await page.goto(superAgentSettings + '&empty&login=logged-out&codexStatus=login-required')
+  await expect(page.getByRole('button', { name: '主智能体', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await choose(page, '主引擎', 'Codex · ChatGPT')
   const apply = page.getByRole('button', { name: '应用配置' })
   await expect(apply).toBeDisabled()
@@ -293,13 +357,13 @@ test('SuperAgent verifies a new sign-in with the CLI and exposes the main engine
   await expect(page.getByRole('progressbar', { name: /已用 39%/ })).toHaveAttribute('value', '39')
   await page.screenshot({ path: test.info().outputPath('main-engine.png') })
   await apply.click()
-  await expect(page.getByRole('button', { name: /^SuperAgent / })).toContainText('Codex · ChatGPT')
+  await expect(page.getByText(/将从下一次请求起使用新的默认引擎/)).toBeVisible()
+  await expect(page.locator(superAgentTab)).toHaveAttribute('aria-current', 'page')
 })
 
 test('SuperAgent can leave an invalid route on a narrow screen without making a paid fallback', async ({ page }) => {
   await page.setViewportSize({ width: 640, height: 600 })
-  await page.goto('/settings.html?tab=llm&codexStatus=route-unavailable')
-  await page.getByRole('button', { name: /^SuperAgent / }).click()
+  await page.goto(superAgentSettings + '&codexStatus=route-unavailable')
   await choose(page, '主引擎', 'Codex · ChatGPT')
   await expect(page.getByText(/无法确认 Codex 官方连接/)).toBeVisible()
   await expect(page.getByRole('button', { name: '应用配置' })).toBeDisabled()

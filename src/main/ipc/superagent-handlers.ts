@@ -12,6 +12,7 @@ import { SuperAgentService } from '../janus/superagent/service'
 import { SuperAgentHistory } from '../janus/superagent/history'
 import { WorkerInbox } from '../janus/superagent/worker-inbox'
 import { SuperAgentStore } from '../janus/superagent/store'
+import { janusChatStore } from '../janus/chat-store'
 import { SuperAgentEnvironmentStore } from '../janus/superagent/environment-store'
 import { SuperAgentEnvironments } from '../janus/superagent/environments'
 import { SuperAgentWorkers } from '../janus/superagent/workers'
@@ -61,6 +62,7 @@ function createService(options: SuperAgentHandlerOptions, settings: WorkerSettin
     (id, publish, backend) => workerPreviews.attach(id, settings.create(id, publish, backend)),
     undefined, undefined, undefined, undefined, async () => (await settings.defaults.getIdleMinutes()) * 60_000)
   const service = new DesktopSuperAgentService(store, options.resolveWorkspaceRoot, environments, workers)
+  service.relatedTopics = (workspaceId, id) => janusChatStore.relatedTopics(workspaceId, id)
   service.workerPolicy = settings.defaults
   service.bindProjectKnowledge(options.resolveWorkspaceRoot)
   service.workerSettings = settings
@@ -292,11 +294,21 @@ export function registerSuperAgentHandlers(options: SuperAgentHandlerOptions, in
       if (method === 'superagent.settings.read') {
         const [policy, codex, claude, idle, ledger] = await Promise.all([defaults().policy(), defaults().get('codex'), defaults().get('claude'),
           defaults().getIdleMinutes(), getService(workspace).scheduler?.ledger.snapshot()])
-        return { ...policy, weave: policy.weave ?? false, proactive: policy.proactive ?? false, profiles: { codex: { ...codex }, claude: { ...claude } }, idle, capacity: ledger?.maxConcurrentWorkers ?? null }
+        return { ...policy, modelEfforts: true, weave: policy.weave ?? false, proactive: policy.proactive ?? false, profiles: { codex: { ...codex }, claude: { ...claude } }, idle, capacity: ledger?.maxConcurrentWorkers ?? null }
       }
       if (method === 'superagent.settings.save') return { ...await updatePolicy(value.input) }
       if (method === 'superagent.settings.model') return { ...await configureDefaults().update(value.input) }
-      if (method === 'superagent.settings.models') return (await modelCatalog.get(value.input)).map(row => row.model)
+      if (method === 'superagent.settings.models') {
+        // Older signed plugins expect the flat string array.
+        const query = value.input
+        if (query && typeof query === 'object' && !Array.isArray(query) && query.details === true) {
+          return (await modelCatalog.get(query.backend)).map(row => ({
+            model: row.model, isDefault: !!row.isDefault, defaultEffort: row.defaultEffort,
+            efforts: row.efforts.map(level => level.effort),
+          }))
+        }
+        return (await modelCatalog.get(query)).map(row => row.model)
+      }
       if (method === 'superagent.settings.capacity') return admit(workspace).configureCapacity(value.input)
       if (method === 'superagent.settings.idle') return configureDefaults().updateIdleMinutes(value.input)
       if (method === 'superagent.workers.list' && workspace) {

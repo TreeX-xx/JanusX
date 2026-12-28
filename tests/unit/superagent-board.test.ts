@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import { expect, it } from 'vitest'
 import type { WorkView } from '../../src/renderer/src/components/janus/useSuperAgentWorkFeed'
-import { indexWorkDetails } from '../../src/renderer/src/components/janus/workDetailSnapshot'
-import { boardOverview, boardState, boardStateKey, parallelCanvas, canSupplement, currentReport, incompleteVerification, groupsForConversation, groupTitle, needsDecision, orderedItems, runStatus, visibleItems, workerRequest, type BoardItem } from '../../src/renderer/src/components/janus/workerBoard'
+import { implementationHistory, indexWorkDetails } from '../../src/renderer/src/components/janus/workDetailSnapshot'
+import { implementationPrefix, type SuperAgentSnapshot } from '../../src/shared/superagent'
+import { boardOverview, boardState, boardStateKey, parallelCanvas, canSupplement, currentReport, groupsForConversation, groupTitle, needsDecision, orderedItems, runStatus, visibleItems, workerRequest, type BoardItem } from '../../src/renderer/src/components/janus/workerBoard'
 import { createWork, recordExecution, submission, superAgentFixture, workspace } from '../helpers/superagent-fixture'
 
 it('projects six cards exactly as the persistent store does without fetching their original text', async () => {
@@ -66,6 +67,35 @@ it('groups by source and delivery without promoting background references, inclu
   const groups = groupsForConversation(new Set(['alpine','other']), [left, right], [])
   expect(new Set(groups.map(group => group.id)).size).toBe(2)
   expect(new Set(groups.flatMap(group => group.items.map(item => item.id))).size).toBe(2)
+})
+
+it('keeps one stable board group with the previous analysis and never suppresses a pending request', () => {
+  const analysis = view(), implementation = view(), other = view()
+  const id = randomUUID()
+  Object.assign(analysis.detail.work, { id, title: '模型切换反馈' })
+  Object.assign(analysis.detail.reports[0], { workId: id, kind: 'failure', receivedAt: 4, summary: '此前分析失败' })
+  Object.assign(implementation.detail.work, { id: 'next', title: '模型切换反馈', sourceInputId: 'new', createdAt: 5,
+    creationId: 'new:' + implementationPrefix + id })
+  implementation.detail.inputs[0].id = 'new'
+  Object.assign(other.detail.work, { id: 'unrelated', sourceInputId: 'another', title: '模型切换反馈' })
+  other.detail.inputs[0].id = 'another'
+  const snapshot = { workspaceId: 'studio', works: [analysis.detail.work, implementation.detail.work, other.detail.work],
+    reports: analysis.detail.reports, deliveries: [] } as unknown as SuperAgentSnapshot
+  const scope = new Set(['alpine'])
+  const original = groupsForConversation(scope, [analysis], [])[0].id
+  const { folded, history } = implementationHistory(structuredClone(snapshot), new Set())
+  expect([...folded]).toEqual([id])
+  implementation.analysis = history.get('next')
+  expect(implementation.analysis?.report.summary).toBe('此前分析失败')
+  const groups = groupsForConversation(scope, [analysis, implementation, other].filter(row => !folded.has(row.detail.work.id)), [])
+  expect(groups).toHaveLength(2)
+  expect(groups.find(group => group.id === original)?.items.map(row => row.view?.detail.work.id)).toEqual(['next'])
+  expect(implementationHistory(snapshot, new Set([id])).folded.size).toBe(0)
+  snapshot.deliveries.push({ workId: id, status: 'pending' } as never)
+  expect(implementationHistory(snapshot, new Set()).folded.size).toBe(0)
+  snapshot.deliveries = []
+  snapshot.reports[0].kind = 'question'
+  expect(implementationHistory(snapshot, new Set()).folded.size).toBe(0)
 })
 
 it('keeps original request groups stable through follow-ups and removes only the closed group', () => {
@@ -149,16 +179,13 @@ it('keeps the selected step and an unfinished parent together in two-card mode',
   expect(visibleItems(items,2,'verify').map(item => item.id)).toEqual(['b','verify'])
 })
 
-it('keeps a failed assertion distinct from missing verification after a completed change', () => {
-  const check = (status: 'failed' | 'not_run', result: string, completed = ['Updated the page']) =>
-    incompleteVerification({ schema: 'janus-worker-report/1', kind: 'failure', summary: 'Issue', report: {
-      completed, checks: [{ method: 'Browser test', status, result, evidence: [] }],
-      artifacts: [], limitations: ['Check failed'], details: '', questions: [],
-    } })
-  expect(check('failed', 'Expected dark, got light')).toBe(false)
-  expect(check('not_run', 'Browser not available')).toBe(true)
-  expect(check('failed', 'MachPortRendezvousServer bootstrap_check_in Permission denied')).toBe(true)
-  expect(check('not_run', 'Could not start work', [])).toBe(false)
+it('uses the current failure report even when there is no live Worker', () => {
+  const item = view()
+  item.worker = undefined
+  item.detail.reports[0].kind = 'failure'
+  const state = boardState(item)
+  expect(state).toBe('blocked')
+  expect(boardStateKey({ view: item, state } as BoardItem)).toBe('superagent.reportFailure')
 })
 
 it('keeps closure and a new queued request ahead of stale interruption evidence', () => {

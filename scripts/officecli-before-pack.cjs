@@ -10,6 +10,14 @@ module.exports = async function beforePack(context) {
     verifiedBuilders.add(packager.info)
   }
   const platform = context.electronPlatformName
+  // Native Windows packaging tools can see different bytes when they open the
+  // icon in a filtered workspace. Stage its readable bytes for both NSIS targets.
+  if (process.platform === 'win32' && platform === 'win32' && packager.platformSpecificBuildOptions.icon === 'resources/icon.ico') {
+    const { readFile, writeFile } = require('node:fs/promises')
+    const icon = await packager.getTempFile('.ico')
+    await writeFile(icon, await readFile(require('node:path').join(packager.projectDir, 'resources/icon.ico')))
+    packager.platformSpecificBuildOptions.icon = icon
+  }
   // Linux OfficeCLI support is not part of the bundled platform contract yet.
   if (platform !== 'win32' && platform !== 'darwin') return require('./electron-before-pack.cjs').beforePack(context)
   const { Arch } = require('builder-util')

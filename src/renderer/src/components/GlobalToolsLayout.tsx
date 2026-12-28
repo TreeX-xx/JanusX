@@ -1,4 +1,5 @@
 // weave:workbench-aux-panels - shared geometry and responsive collapse.
+import { dividerHighlight } from '@/lib/divider-highlight'
 import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
 import { PanelRightOpen } from 'lucide-react'
 import { useGlobalToolsStore } from '@/stores/global-tools'
@@ -21,7 +22,6 @@ function useDividerDrag(enabled: boolean, available: number, ratio: number, resi
 
   function begin(event: ReactMouseEvent<HTMLDivElement>, pointerId?: number) {
     if (!enabled || event.button !== 0) return
-    event.preventDefault()
     if (cancel.current) return
     const handle = event.currentTarget
     const startX = event.clientX
@@ -62,7 +62,6 @@ function useDividerDrag(enabled: boolean, available: number, ratio: number, resi
 
     cancel.current = finish
     setResizing(true)
-    handle.focus({ preventScroll: true })
     window.addEventListener('blur', finish, options)
     window.addEventListener('selectstart', e => e.preventDefault(), options)
     if (pointerId !== undefined) {
@@ -196,6 +195,7 @@ export function GlobalToolsLayout({ hasProject, projectTree, project, tools, ext
         <div className={styles.regionContent}>{projectContent}</div>
       </div>
       <div role="separator" tabIndex={divided ? 0 : -1} className={styles.divider}
+        {...dividerHighlight} data-resize-axis="x" data-resizing={resizing}
         data-visible={divided} data-open={toolsVisible} aria-hidden={!divided} {...(!divided ? { inert: '' } : {})}
         onFocus={() => useGlobalToolsStore.getState().setFocused(true)}
         aria-label={t('common:toolGroup.resizeRegions')} aria-orientation="vertical"
