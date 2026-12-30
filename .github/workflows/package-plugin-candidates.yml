@@ -2,6 +2,10 @@ name: Sign reviewed plugin candidates
 on:
   workflow_dispatch:
     inputs:
+      market_0915_on_linux:
+        description: Reproduce the reviewed JanusX 0.9.15 market packages on Ubuntu
+        type: boolean
+        default: false
       market_on_linux:
         description: Build the four reviewed 0.9.13 market packages on Ubuntu
         type: boolean
@@ -17,12 +21,12 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  REVIEWED_BATCH: ${{ inputs.market_on_linux && 'plugins/catalog/market-0.9.13.json' || 'plugins/catalog/package-candidates.json' }}
+  REVIEWED_BATCH: ${{ inputs.market_0915_on_linux && 'plugins/catalog/market-0.9.15.json' || inputs.market_on_linux && 'plugins/catalog/market-0.9.13.json' || 'plugins/catalog/package-candidates.json' }}
 
 jobs:
   build:
     if: github.repository == 'TreeX-xx/JanusX' && github.ref == 'refs/heads/main'
-    runs-on: ${{ (inputs.remote_on_linux || inputs.market_on_linux) && 'ubuntu-latest' || 'macos-15' }}
+    runs-on: ${{ (inputs.remote_on_linux || inputs.market_on_linux || inputs.market_0915_on_linux) && 'ubuntu-latest' || 'macos-15' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -31,9 +35,14 @@ jobs:
           persist-credentials: false
       - id: reviewed
         env:
+          MARKET_0913: ${{ inputs.market_on_linux }}
           REMOTE_ON_LINUX: ${{ inputs.remote_on_linux }}
         run: |
-          if [ "$REVIEWED_BATCH" = plugins/catalog/market-0.9.13.json ]; then
+          if [ "$REVIEWED_BATCH" = plugins/catalog/market-0.9.15.json ]; then
+            test "$REMOTE_ON_LINUX" = false
+            test "$MARKET_0913" = false
+            jq -e '.packages | keys == ["cpa","design","personal-profile"]' "$REVIEWED_BATCH" >/dev/null
+          elif [ "$REVIEWED_BATCH" = plugins/catalog/market-0.9.13.json ]; then
             test "$REMOTE_ON_LINUX" = false
             jq -e '.packages | keys == ["build-apple-apps","design","feishu","feishu-docs"]' "$REVIEWED_BATCH" >/dev/null
           elif [ "$REMOTE_ON_LINUX" = true ]; then

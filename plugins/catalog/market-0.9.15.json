@@ -1,0 +1,19 @@
+{
+  "reviewedSourceRevision": "ffcbad822f23deee469350b45de16764afa569dc",
+  "buildRevision": "ffcbad822f23deee469350b45de16764afa569dc",
+  "testedHost": "0.9.15",
+  "packages": {
+    "cpa": {
+      "version": "1.0.3",
+      "contentDigest": "82ec98efa321b3e2b783fca45fb23ac188362e5fbd698d3ef4325ed1b76241bb"
+    },
+    "design": {
+      "version": "0.1.1",
+      "contentDigest": "052170807212744023ec47973ca01c893450a19b5b06ce187e0bad501814b72c"
+    },
+    "personal-profile": {
+      "version": "0.1.1",
+      "contentDigest": "984be432736e2c7dae660642fb19d4b1245d5ced183fd5c4ae3d1147db27955a"
+    }
+  }
+}
