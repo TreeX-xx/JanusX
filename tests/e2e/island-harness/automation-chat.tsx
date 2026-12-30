@@ -20,9 +20,10 @@ import { useRightToolStore } from '../../../src/renderer/src/stores/right-tools'
 import { useAppStore } from '../../../src/renderer/src/stores/app'
 import { useIslandStore } from '../../../src/renderer/src/stores/island'
 import { usePluginSnapshot } from '../../../src/renderer/src/extensions/plugin-snapshot'
+import { useWorkbenchNavigation } from '@/stores/workbench-navigation'
 import { openSuperAgent } from '../../../src/renderer/src/lib/superagent-navigation'
 import { useGlobalToolsStore } from '../../../src/renderer/src/stores/global-tools'
-import { AUTOMATIONS_VIEW, createExtensionPaneContent, findPaneContent, hasSelectedExtension } from '../../../src/renderer/src/lib/workspace-pane'
+import { AUTOMATIONS_VIEW, GIT_VIEW, createExtensionPaneContent, findPaneContent, hasSelectedExtension } from '../../../src/renderer/src/lib/workspace-pane'
 import { installElectronApiFallback } from '../../../src/renderer/src/lib/electron-api-fallback'
 import { initI18n, changeLanguage } from '../../../src/renderer/src/i18n'
 import { dailyReviewTemplate, reminderTemplate, type AutomationCard, type AutomationRun, type AutomationDefinition, type AutomationDraft, type AutomationsAPI } from '../../../src/shared/automations'
@@ -128,9 +129,12 @@ Object.assign(window, { automationChatFixture: {
   focus: () => useAutomationsStore.getState().focusedRun,
   state: () => ({ loaded, resources: controller?.resourceController?.resources.map(resource => resource.workspaceId), conversationId: controller?.conversationId,
     messages: controller?.messages.map(message => message.content), isStreaming: controller?.isStreaming,
-    topicCount, automationSelected: hasSelectedExtension(useGlobalToolsStore.getState().paneTree, AUTOMATIONS_VIEW), activeTool: useRightToolStore.getState().activeToolId,
+    topicCount, automationSelected: hasSelectedExtension(useGlobalToolsStore.getState().paneTree, AUTOMATIONS_VIEW),
+    gitSelected: hasSelectedExtension(useGlobalToolsStore.getState().paneTree, GIT_VIEW),
+    gitOpen: !!findPaneContent(useGlobalToolsStore.getState().paneTree, createExtensionPaneContent(GIT_VIEW, workspaces[0].id)!.id).paneId,
+    activeTool: useRightToolStore.getState().activeToolId,
     companionToolId: useIslandStore.getState().companionToolId,
-    superAgentTab: findPaneContent(useGlobalToolsStore.getState().paneTree, 'superagent').tabId,
+    superAgentSelected: useWorkbenchNavigation.getState().superAgent,
     superAgentCollapsed: useGlobalToolsStore.getState().collapsed, saveCount }),
   selectWorkspace: (id: string | null) => useWorkspaceStore.setState({ activeWorkspaceId: id }),
   makeSuperAgentAvailable,
@@ -139,11 +143,7 @@ Object.assign(window, { automationChatFixture: {
     openSuperAgent()
   },
   hideSuperAgent: () => useGlobalToolsStore.getState().setCollapsed(true),
-  closeSuperAgent: () => {
-    const tools = useGlobalToolsStore.getState()
-    const { paneId } = findPaneContent(tools.paneTree, 'superagent')
-    if (paneId) tools.closePaneTab(paneId, 'superagent')
-  },
+  leaveSuperAgent: () => useWorkbenchNavigation.setState({ superAgent: false }),
   showGit: () => useRightToolStore.getState().openTool('git'),
   showAutomations: () => openExtensionView(AUTOMATIONS_VIEW),
   closeAutomations: () => {
@@ -172,7 +172,7 @@ function Harness() {
   useEffect(() => { const resize = () => setWidth(innerWidth); window.addEventListener('resize', resize); return () => window.removeEventListener('resize', resize) }, [])
   const layout = getRightDockLayout({ availableWidth: width, pinned, inspectorWidth, panelCollapsed, hasActiveTool: activeToolId !== null })
   return <>
-    <div className="titlebar-drag" style={{ height: 38 }}><button data-testid="open-island" onClick={() => useIslandStore.getState().dispatch({ type: 'double-activate' })}>Open chat</button><TitlebarToolGroup /><RightDockToggle /></div>
+    <div className="titlebar-drag" style={{ display: 'flex', alignItems: 'center', height: 38 }}><button data-testid="open-island" onClick={() => useIslandStore.getState().dispatch({ type: 'double-activate' })}>Open chat</button><TitlebarToolGroup /><RightDockToggle /></div>
     <main style={{ display: 'grid', gridTemplateColumns: `minmax(0, 1fr) ${layout.dockWidth}px`, height: 'calc(100vh - 38px)' }}>
       <GlobalToolsLayout hasProject={!!workspaceId} projectTree={null}
         project={() => <button data-testid="open-project-chat" onClick={() => useIslandStore.getState().dispatch({ type: 'double-activate' })}>Open project chat</button>}

@@ -45,6 +45,7 @@ inputs:
   - src/renderer/src/components/janus/WorkflowEditor.tsx
   - src/renderer/src/components/janus/WorkflowEditor.module.css
   - src/renderer/src/components/janus/WorkflowPreview.tsx
+  - src/renderer/src/components/janus/DependencyArrow.tsx
   - src/renderer/src/components/janus/WorkflowPreview.module.css
   - src/renderer/src/components/janus/WorkflowOverview.tsx
   - src/renderer/src/components/janus/WorkflowOverview.module.css
@@ -85,8 +86,8 @@ checks:
     expect: 自然语言能区分查看、制定、调用、修改和删除常驻流程。中文说出流程名称与新目标或已在界面选中流程时，协调者能找到对应工具并遵循所选流程。仅询问规则不派工，名称或项目有歧义时先澄清。
   workspace:
     proof:
-      basis: 2a58041bf922b36b1bed62827e71413f47a53bf53065cb6fe3824cb20fa1eb9e
-      method: "conversation-topics-ui 在 Chromium 实测停止态目标与步骤对齐、未派发步骤键盘展开不启动任务、并行步骤宽窄切换和等待原因、流程折叠与 Worker 联动、保存一次性流程和从历史版本编辑最新规则。superagent-board 核对分组及队列，superagent-work-ui 核对上游报告与集成等待原因。未运行桌面端到端。"
+      basis: dc7bc644267d167c7a83bcfae17fc1e6c6b6cc3153ac7ae490b9768d8bfbd0c8
+      method: "Chromium 切换常驻流程与任务管理，检查共用输入框、空流程入口和草稿。宽窄分屏查看并行步骤、依赖、状态和工作总览。复测已完成编排的原消息定位、另存流程、版本规则管理和再次调用。"
       result: pass
     expect: 新编排界面可以查看分工、依赖和执行状态，能从临时编排保存常驻流程、管理已保存的规则并再次调用。用户能分清正在使用的版本、本次目标和长期规则。
 ---
@@ -96,7 +97,7 @@ checks:
 
 常驻流程可关联 Weave 中的需求、决策和验收条件。项目知识接入遵循[Worker 协作和项目授权](work-items.md)。[回答接续与要求交接](handoff.md)适用于每次运行。预设的[人工决策](decision-points.md)在编排依赖线上处理。
 
-用户已确认[第二版交互稿](orchestration-plan.md)的常驻流程列表与预览、并行编排总览和单条编排画布。流程管理、总览、单条画布和消息输入共用当前工作区。
+用户已确认[第二版交互稿](orchestration-plan.md)的常驻流程列表与预览、并行编排总览和单条编排画布。流程管理、总览、单条画布和消息输入共用当前工作区。项目还没有常驻流程时，在工作区中央直接展示流程图标、说明和一个「新建流程」按钮。空白页和图标都不加卡片底板。
 
 ## 实施约定
 
@@ -106,3 +107,4 @@ checks:
 - Weave 沿用插件项目授权与 Worker 设置。规则保存主题或验收项引用，启动时解析本次快照，后续验收和返修沿用同一依据，再次运行重新读取。缺失或撤权会阻止依赖派发。无引用的流程不依赖插件。
 - 总览按当前对话中的实际运行分组，显示版本、进度、共享名额和排队状态。可定位待决定事项，重复目标用序号区分。选用流程后仅跟随本条消息创建的运行，主动切换取消跟随。未提交的编辑、选择和回答仅在当前工作区内暂存。
 - 对话中的编排记录卡汇总共同引擎和交付进度。已停止的步骤显示停止图标，保留已交付、阻塞和待决策等不同状态。有对应 Worker 的步骤可定位原工作，未派发且有独立目标的步骤可原地展开，不触发派发。一次性编排保留「存为项目流程」入口。
+- 画布标题提供工作组切换。工作组和编排按实际依赖绘制空心起点、开放箭头与圆角折线，独立工作之间不连线。悬停或聚焦连线同时标出两端。点击、回车或向右和向下键定位下游，向左和向上键定位上游。收起卡片或调整窗口后重新测量连接位置。

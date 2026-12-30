@@ -24,3 +24,33 @@
 .entry small { color: var(--shell-muted); }
 .entry pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
 .actions { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 6px; }
+.activities:has([data-plan-dock]) { flex:1; min-height:0; max-height:none; display:flex; flex-direction:column; }
+.plan { min-width:0; width:100%; max-width:var(--conversation-width,800px); margin:8px auto; font-size:14px; line-height:20px; color:var(--shell-text); overflow-wrap:anywhere; }
+.plan[data-plan-dock] { display:flex; min-height:min(290px,62vh); flex:1 1 0; flex-direction:column; }
+.plan[data-plan-dock] > .review { flex:1; min-height:50px; overflow:auto; overscroll-behavior:contain; padding-bottom:8px; }
+.planHead,.review li div,.receipt,.plan summary { display:flex; gap:8px; align-items:center; }
+.planHead b,.review strong { font-weight:540; }
+.planHead small,.review li small { margin-left:auto; font-size:12px; color:var(--shell-muted); }
+.planHead svg,.plan summary svg { flex:none; color:var(--shell-muted); }
+.review ol { list-style:none; padding:0; margin:12px 0 0; }
+.review li { display:grid; position:relative; grid-template-columns:18px minmax(0,1fr); gap:3px 9px; margin-bottom:10px; }
+.review li:not(:last-child)::after { content:''; position:absolute; left:8px; top:23px; bottom:-7px; width:1px; background:var(--shell-border); }
+.review li > span { display:grid; place-items:center; border:1px solid var(--shell-border); border-radius:50%; height:17px; width:17px; font-size:11px; color:var(--shell-muted); }
+.review li > :not(span) { grid-column:2; }
+.review p,.review code,.review pre { color:var(--shell-muted); font:inherit; font-size:13px; white-space:pre-wrap; margin:0; user-select:text; }
+.review code { font:12px/18px var(--font-mono,monospace); color:var(--shell-text); }
+.review details { margin-left:27px; }
+.review details p { border-left:1px solid var(--shell-border); padding:4px 10px; }
+.plan summary,.receipt button,.plan button.return { cursor:pointer; font-size:13px; color:var(--shell-muted); padding:4px 0; }
+.plan summary::-webkit-details-marker { display:none; }
+.plan summary:hover,.receipt button:hover,.plan .return:hover { color:var(--shell-text); }
+.plan details[open]>summary svg:last-child { transform:rotate(90deg); }
+.receipt { flex-wrap:wrap; align-items:flex-start; gap:5px 12px; }
+.receipt details { flex:1; min-width:min(180px,100%); }
+.receipt details[open] { flex-basis:100%; }
+.receipt summary span { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; color:var(--shell-text); }
+.receipt summary small { white-space:nowrap; }
+.receipt button,.plan button.return { display:flex; align-items:center; gap:5px; border:0; background:transparent; }
+
+.planHead button { flex:none; font-size:12px; color:var(--shell-muted); border:0; background:transparent; padding:4px 6px; border-radius:6px; cursor:pointer; }
+.planHead button:hover { background:var(--shell-hover); }

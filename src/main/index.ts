@@ -198,7 +198,7 @@ async function bootstrapApp(): Promise<void> {
   const [
     { disposeWorkspaceWatchers },
     { stopAllProjects },
-    { abortAllChatStreams, refreshLlmRuntimeStatus },
+    { abortAllChatStreams },
     { registerApplicationIpc },
     { initializeOfficecliProvider, officecliManager },
     { createApplicationServices },
@@ -351,7 +351,6 @@ async function bootstrapApp(): Promise<void> {
   )
   await initializeOfficecliProvider()
   createWindow()
-  void refreshLlmRuntimeStatus()
 
   app.on('activate', showMainWindow)
 }

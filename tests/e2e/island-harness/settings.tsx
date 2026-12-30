@@ -116,6 +116,14 @@ let theme = normalizeAppTheme(params.get('theme'))
 Object.assign(window.electron.system, { getLanguage: async () => language, setLanguage: async () => undefined })
 Object.assign(window.electron.theme, { get: async () => theme, update: async (id: string) => { theme = normalizeAppTheme(id); return theme } })
 let settings = structuredClone(DEFAULT_AGENT_NOTIFICATION_SETTINGS)
+if (params.has('macNotifications')) {
+  let granted = false
+  window.electron.notificationSettings.mac = {
+    permission: async () => granted ? 'allowed' : 'denied',
+    openSettings: async () => { granted = true },
+    test: async style => style === 'popup' ? 'shown' : granted ? 'submitted' : 'blocked',
+  }
+}
 const toView = () => {
   const { remote, ...desktop } = settings
   return { ...desktop, hasRemoteConnection: Boolean(remote.providers.feishu.appId || remote.providers.feishu.webhookUrl) }

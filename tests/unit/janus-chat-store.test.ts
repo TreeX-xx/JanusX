@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { JanusChatStorageSnapshot } from '../../src/shared/ipc/janus-chat'
+import { ChatPersistence } from '../../src/renderer/src/components/janus/chatPersistence'
 
 vi.mock('electron', () => ({ app: { getPath: () => tmpdir() } }))
 
@@ -42,6 +43,19 @@ describe('JanusChatStore', () => {
     await fs.rm(root, { recursive: true, force: true })
   })
 
+  it('refuses lossy migration but can recover the last complete revision after a torn append', async () => {
+    const { JanusChatStore } = await import('../../src/main/janus/chat-store')
+    const store = new JanusChatStore({ journalPath, legacyPath })
+    const bad = snapshot('root')
+    bad.conversations[0].messages.push({ id: '1', role: 'invalid' as never, content: 'retain me', timestamp: 3 })
+    const partial = revision('a', null, bad)
+    await fs.writeFile(journalPath, partial)
+    await expect(store.load(true)).rejects.toThrow(/Migration stopped/)
+    expect(await fs.readFile(journalPath, 'utf8')).toBe(partial)
+    await fs.writeFile(journalPath, revision('b', null) + '\n{"type":"snap')
+    expect(await store.load(true)).toEqual(snapshot('b'))
+  })
+
   it('indexes only sibling topics of this project and refreshes membership on restart and deletion', async () => {
     const { JanusChatStore } = await import('../../src/main/janus/chat-store')
     const store = new JanusChatStore({ journalPath, legacyPath })
@@ -57,6 +71,34 @@ describe('JanusChatStore', () => {
     expect(reopened.relatedTopics('one', 'b')).toEqual(new Set(['a', 'b', 'root']))
     await reopened.save(snapshot('root'))
     expect(reopened.relatedTopics('one', 'b')).toEqual(new Set(['b']))
+  })
+
+  it('shares scheduler and React writes, replaces only changed rows, and recovers complete revisions', async () => {
+    const { JanusChatStore } = await import('../../src/main/janus/chat-store')
+    const store = new JanusChatStore({ journalPath, legacyPath })
+    const persistence = new ChatPersistence()
+    const saveChanges = vi.fn(store.saveChanges.bind(store))
+    const api = { saveChanges, load: vi.fn(), routeTopic: vi.fn(), save: vi.fn() }
+    const state = snapshot('root')
+    const branch = { ...snapshot('branch').conversations[0], topic: { rootId: 'root', workspaceId: 'one',
+      inputs: [], state: 'ready' as const, base: [] } }
+    const next = { ...state, conversations: [...state.conversations, branch] }
+    const saved = persistence.save(api, state)
+    expect(persistence.save(api, { ...state, conversations: state.conversations.slice() })).toBe(saved)
+    await Promise.all([saved, persistence.save(api, next)])
+    expect(saveChanges).toHaveBeenCalledTimes(2)
+    const baseId = await saveChanges.mock.results[0].value
+    expect(saveChanges.mock.calls[1][0]).toEqual({ baseId, activeConversationId: 'root', conversations: ['root', branch] })
+    expect(store.relatedTopics('one', 'branch')).toEqual(new Set(['root','branch']))
+    await expect(store.saveChanges({ baseId, activeConversationId: 'root', conversations: ['root'] })).rejects.toThrow('revision changed')
+    expect(await new JanusChatStore({ journalPath, legacyPath }).load()).toEqual(next)
+    saveChanges.mockRejectedValueOnce(Error('disk full'))
+    await expect(persistence.save(api, state)).rejects.toThrow('disk full')
+    await persistence.save(api, state)
+    expect(saveChanges.mock.calls.at(-1)?.[0].conversations).toEqual(['root'])
+    expect(store.relatedTopics('one', 'branch')).toEqual(new Set(['branch']))
+    expect(await new JanusChatStore({ journalPath, legacyPath }).load()).toEqual(state)
+    expect((await fs.readFile(journalPath, 'utf8')).trim().split('\n')).toHaveLength(3)
   })
 
   it('reads the legacy snapshot when no journal exists', async () => {

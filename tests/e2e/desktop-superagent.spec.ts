@@ -72,8 +72,9 @@ test('Island starts the shared workspace in the light theme without starting wor
     await openToolTab(page, /Git/i)
     const git = page.locator('[data-tab-id*="extension:janusx.git/panel"]')
     await expect(git).toHaveAttribute('aria-selected', 'true')
-    const agentTab = page.getByRole('tab', { name: 'SuperAgent', exact: true })
-    await agentTab.click()
+    const entry = page.locator('[data-superagent-entry]')
+    await expect(entry).toHaveAttribute('aria-current', 'page')
+    await expect(page.getByRole('tab', { name: 'SuperAgent', exact: true })).toHaveCount(0)
     await expect(prompt).toHaveText('Keep this draft while toggling the terminal launcher')
     const history = toolbar.locator('[data-work-history]')
     await expect(surface.locator('[data-superagent-standby]')).toBeVisible()
@@ -81,17 +82,14 @@ test('Island starts the shared workspace in the light theme without starting wor
     await expect(git).toBeVisible()
     await expect(page.locator('#right-tool-panel [data-rail-tool="workers"]')).toHaveCount(0)
     await git.click()
-    await expect(history).toBeHidden()
-    await agentTab.click()
     await expect(history).toBeVisible()
-    await toolbar.getByRole('button', { name: 'Show terminals', exact: true }).click()
+    await page.locator('[data-new-session-entry]').click()
     await expect(page.locator('[data-pane-region="project"] [data-session-launcher]')).toBeVisible()
-    await toolbar.getByRole('button', { name: 'Hide terminal launcher', exact: true }).click()
-    await expect(page.locator('[data-pane-region="project"]')).not.toBeVisible()
+    await expect(surface).toBeHidden()
+    await expect(git).toHaveCount(0)
+    await entry.click()
+    await expect(git).toBeVisible()
     await expect(prompt).toHaveText('Keep this draft while toggling the terminal launcher')
-    await expect(prompt).toBeFocused()
-    await toolbar.getByRole('button', { name: 'Show terminals', exact: true }).click()
-    await expect(page.locator('[data-pane-region="project"] [data-session-launcher]')).toBeVisible()
     const toggle = page.locator('.workbench-titlebar [data-tools-toggle]')
     await expect(toggle).toHaveAttribute('aria-expanded', 'true')
     const run = (await page.locator('.workbench-titlebar [data-id="run-project"]').boundingBox())!
@@ -101,17 +99,18 @@ test('Island starts the shared workspace in the light theme without starting wor
     expect(chooser.x + chooser.width).toBeLessThanOrEqual(visibility.x)
     await expect(history).toHaveCount(1)
     await toggle.click()
-    await expect(surface).not.toBeVisible()
-    await expect(history).toBeHidden()
-    await expect(page.locator('[data-pane-region="project"] [data-session-launcher]')).toBeVisible()
-    await toggle.click()
+    await expect(git).toBeHidden()
     await expect(surface).toBeVisible()
+    await expect(history).toBeVisible()
+    await toggle.click()
+    await expect(git).toBeVisible()
     const original = await prompt.elementHandle()
     for (const width of [1100, 1800]) {
       await application.evaluate(({ BrowserWindow }, width) => BrowserWindow.getAllWindows()[0].setContentSize(width, 850), width)
       await setHistory(page, true)
-      await expect(prompt).not.toBeVisible()
-      await expect(page.locator('[data-pane-region="project"] [data-session-launcher]')).toBeVisible()
+      await expect(prompt).toBeVisible()
+      await expect(page.locator('[data-history-panel]')).toBeVisible()
+      await expect(page.locator('[data-pane-region="project"] [data-session-launcher]')).toHaveCount(0)
       await setHistory(page, false)
       await expect(prompt).toBeVisible()
       await expect(prompt).toHaveText('Keep this draft while toggling the terminal launcher')
@@ -122,7 +121,7 @@ test('Island starts the shared workspace in the light theme without starting wor
     const launcher = page.getByRole('button', { name: 'Choose a tool to open', exact: true })
     await openToolTab(page, 'Open the workspace browser')
     // Isolated profiles can install SuperAgent without the optional Design plugin.
-    // Exercise the existing Git tab in that profile, retaining the three-tab checks.
+    // Exercise the existing Git tab in that profile.
     const secondary = await page.evaluate(async () => {
       const result = await window.electron.plugins.request({ type: 'list' })
       if (!result.ok) throw new Error(result.code)
@@ -139,7 +138,7 @@ test('Island starts the shared workspace in the light theme without starting wor
       return rect.width > 0 && rect.left >= viewport.left - 1 && rect.right <= viewport.right + 1
     }))
 
-    for (const name of ['Browser', secondary, 'SuperAgent']) {
+    for (const name of ['Browser', secondary]) {
       const tab = strip.getByRole('tab', { name, exact: true })
       await tab.click()
       await expect(tab).toHaveAttribute('aria-selected', 'true')
@@ -150,13 +149,11 @@ test('Island starts the shared workspace in the light theme without starting wor
     await divider.press('Home')
     await launcher.click()
     await page.getByRole('menuitem', { name: 'Open a Markdown document', exact: true }).click()
-    await expect(history).toBeHidden()
+    await expect(history).toBeVisible()
     const markdown = tools.locator('[data-tab-id="markdown:global-markdown"]')
     await expect(markdown).toBeVisible()
-    const janus = tools.getByRole('tab', { name: 'SuperAgent', exact: true })
-    await janus.click()
     await expect(prompt).toHaveText('Keep this draft while toggling the terminal launcher')
-    const source = (await janus.boundingBox())!
+    const source = (await markdown.boundingBox())!
     const destination = (await tools.locator('[data-pane-id]').boundingBox())!
     const startX = source.x + source.width / 3
     const startY = source.y + source.height / 2
@@ -171,9 +168,10 @@ test('Island starts the shared workspace in the light theme without starting wor
     }
     const panes = tools.locator('[data-pane-id]')
     await expect(panes).toHaveCount(2)
-    await expect(panes.first().locator('[data-tab-id="markdown:global-markdown"]')).toBeVisible()
-    await expect(panes.last().locator('[data-tab-id="superagent"]')).toBeVisible()
-    await expect(panes.last().locator('[data-superagent-toolbar] [data-work-history]')).toBeVisible()
+    await expect(panes.last().locator('[data-tab-id="markdown:global-markdown"]')).toBeVisible()
+    await expect(panes.first().getByRole('tab', { name: 'Browser' })).toBeVisible()
+    await expect(tools.locator('[data-superagent-toolbar]')).toHaveCount(0)
+    await expect(history).toBeVisible()
     await expect(prompt).toHaveText('Keep this draft while toggling the terminal launcher')
     expect(await mountedSurface?.evaluate(element => element.isConnected)).toBe(true)
     const snapshot = await page.evaluate(id => window.electron.superAgent.snapshot(id), workspaceId)
@@ -181,7 +179,7 @@ test('Island starts the shared workspace in the light theme without starting wor
     await mkdir('artifacts/superagent-p7', { recursive: true })
     await page.screenshot({ path: 'artifacts/superagent-p7/desktop-light.png' })
     await mkdir('artifacts/superagent-controls', { recursive: true })
-    await panes.last().screenshot({ animations: 'disabled', path: 'artifacts/superagent-controls/light-expanded.png' })
+    await surface.screenshot({ animations: 'disabled', path: 'artifacts/superagent-controls/light-expanded.png' })
   } finally {
     await mkdir('artifacts/superagent-migration', { recursive: true })
     await writeFile('artifacts/superagent-migration/desktop-startup.log', startup)
@@ -393,7 +391,7 @@ async function verifyRelease(page: Page, workspaceId: string, repo: string, rele
     expect(release.started.size).toBe(0)
     expect(await page.evaluate(async id => (await window.electron.superAgent.snapshot(id)).works.length, workspaceId)).toBe(0)
     await capture('review-split')
-    await card.getByRole('button', { name: '采用分工并执行' }).click()
+    await card.getByRole('button', { name: '确认执行' }).click()
     await expect(card).toHaveAttribute('data-parallel-activity', 'done', { timeout: 15000 })
     await card.getByRole('button', { name: '收起记录' }).click()
     await expect(card).toHaveCount(0)
@@ -481,7 +479,14 @@ async function verifyRelease(page: Page, workspaceId: string, repo: string, rele
   const [plan] = await page.evaluate(async id => (await window.electron.superAgent.workflows(id)).workflows, workspaceId)
   expect(plan.nodes.map(node => node.state)).toEqual(['done','done','done'])
   expect(plan.nodes[2].dependencies).toEqual(['hero','image'])
-  for (const row of release.steps) await expect(board).toContainText(row.summary)
+  for (const [i, row] of release.steps.entries()) {
+    const node = plan.nodes[i]
+    const card = board.locator('[data-board-work="' + node.workId + '"]')
+    await expect(card).toContainText('原生回复 · ' + row.summary)
+    const saved = await page.evaluate(({ scope, workId, reportId }) =>
+      window.electron.superAgent.workerReply!(scope, workId!, reportId!), { scope: workspaceId, workId: node.workId, reportId: node.reportId })
+    expect(saved?.text).toBe('原生回复 · ' + row.summary)
+  }
   await expect(draft).toHaveText('窄屏也要能看清主峰。')
   expect(await readFile(join(repo, 'hero.css'), 'utf8')).toContain('text-align: left')
   expect(await readFile(join(repo, 'index.html'), 'utf8')).toContain('fetchpriority=high')
@@ -495,29 +500,23 @@ async function verifyRelease(page: Page, workspaceId: string, repo: string, rele
     expect((await page.evaluate(id => window.electron.superAgent.schedule(id), workspaceId)).occupied).toBe(0)
     return
   }
-  const report = hero.getByRole('button', { name: '查看报告' })
-  await report.click()
-  const reader = page.getByRole('dialog', { name: '首页视觉改版' })
-  await expect(reader.locator('[data-worker-report-body]')).toContainText(release.steps[0].summary)
+  await expect(hero.locator('[data-report-action], [data-worker-report]')).toHaveCount(0)
+  await expect(hero).not.toContainText('janus-worker-report/1')
   await expect(board).toBeVisible()
-  await capture('report')
-  await reader.getByRole('button', { name: '查看原始报告' }).click()
-  await expect(reader.locator('pre')).toContainText('janus-worker-report/1')
-  await page.keyboard.press('Escape')
-  await expect(reader).not.toBeVisible()
-  await expect(report).toBeFocused()
+  await capture('result')
   await expect(draft).toHaveText('窄屏也要能看清主峰。')
   await expect(board.locator('[data-board-key]:visible')).toHaveCount(3)
   await brief.click()
   await expect(board).not.toBeVisible()
   await expect(draft).toHaveText('窄屏也要能看清主峰。')
   const transcript = surface.locator('[data-superagent-view="conversation"]')
-  await expect(transcript.locator('[data-worker-report]:visible')).toHaveCount(3)
+  await expect(transcript.locator('[data-worker-receipt]:visible')).toHaveCount(3)
   await expect(transcript.locator('.conversation-work-toggle:visible').filter({ hasText: release.proposal ? '并行工作' : '任务编排' })).toHaveCount(1)
   await expect(transcript.locator('.conversation-work-toggle:visible')).not.toContainText([release.proposal ? 'writePaths' : 'environmentSelection'])
-  expect(await transcript.locator('[data-worker-report]').evaluateAll(cards => cards.every(card => card.clientHeight < 110))).toBe(true)
+  expect(await transcript.locator('[data-worker-receipt]').evaluateAll(cards => cards.every(card => card.clientHeight < 110))).toBe(true)
   await capture('chat')
-  await surface.getByRole('button', { name: '返回工作区', exact: true }).click()
+  await expect(surface.getByRole('button', { name: '返回工作区', exact: true })).toHaveCount(0)
+  await surface.getByRole('button', { name: '收起主对话', exact: true }).click()
   await expect(board.locator('[data-board-key]:visible')).toHaveCount(3)
   await expect(board.locator('[data-board-count]')).toHaveText('3/3')
   expect(await draft.evaluate((field, original) => field === original, editor)).toBe(true)
@@ -590,8 +589,10 @@ for (const [scenario, title] of Object.entries(desktopCases)) test(title, async 
       const chunks: Buffer[] = []; for await (const chunk of req) chunks.push(chunk)
       const body = JSON.parse(Buffer.concat(chunks).toString() || '{}')
       if (req.url?.startsWith('/janus/')) {
-        if (projects && !body.stream && JSON.stringify(body).includes('Resolve the scope of one message to Janus')) {
-          const content = JSON.stringify({ kind: 'projects', workspaceIds: projectIds })
+        const scope = projects && !body.stream && JSON.stringify(body).includes('Resolve the scope of one message to Janus')
+        const route = checkNavigation && !body.stream && JSON.stringify(body).includes('Classify a user input received')
+        if (scope || route) {
+          const content = JSON.stringify(scope ? { kind: 'projects', workspaceIds: projectIds } : { kind: 'new' })
           res.writeHead(200, { 'content-type': 'application/json' })
           res.end(JSON.stringify({ id: 'scope', object: 'chat.completion', model: 'fixture-model',
             choices: [{ index: 0, message: { role: 'assistant', content }, finish_reason: 'stop' }],
@@ -817,7 +818,7 @@ for (const [scenario, title] of Object.entries(desktopCases)) test(title, async 
             { method: 'Extra platform', status: 'not_run', result: 'Only local checks', evidence: [] }] } }
         : { reportId: projects ? randomUUID() : reportId, kind: 'ready', summary: 'Desktop work ready', report: fixtureWorkerReport('Desktop Worker report: created worker-desktop.txt through the managed native process.') }
       const item = tool ? { id, call_id: id, type: 'function_call', name: tool.name, namespace: tool.namespace, status: 'completed', arguments: JSON.stringify(args) }
-        : { id: 'desktop_message', type: 'message', status: 'completed', role: 'assistant', content: [{ type: 'output_text', text: 'Done', annotations: [] }] }
+        : { id: 'desktop_message', type: 'message', status: 'completed', role: 'assistant', content: [{ type: 'output_text', text: release && args && 'summary' in args ? '原生回复 · ' + args.summary : 'Done', annotations: [] }] }
       const response = { id: randomUUID(), object: 'response', status: 'completed', model: body.model, output: [item] }
       res.writeHead(200, { 'content-type': 'text/event-stream' })
       const emit = (type: string, value: object) => res.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...value })}\n\n`)
@@ -888,7 +889,7 @@ for (const [scenario, title] of Object.entries(desktopCases)) test(title, async 
       await expect.poll(async () => {
         const group = await read()
         if (group.steps[1].state === 'active') expect(group.steps[0].state).toBe('done')
-        for (const allow of await page.getByRole('button', { name: 'Allow once', exact: true }).all())
+        for (const allow of await page.locator('[data-worker-approval]').filter({ has:page.getByRole('radio', { name: 'Allow once', exact: true, checked: true }) }).locator('[data-approval-confirm]').all())
           if (await allow.isEnabled().catch(() => false)) await allow.click({ timeout: 1000 }).catch(() => undefined)
         return group.state === 'blocked' ? JSON.stringify(group.steps.map(s => s.diagnostic)) : group.state
       }, { timeout: 60_000 }).toBe('completed')
@@ -1029,7 +1030,7 @@ for (const [scenario, title] of Object.entries(desktopCases)) test(title, async 
     expect(janusRequests).toHaveLength(0)
     await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1100, 850))
     await setHistory(page, true)
-    await expect(draft).toBeHidden()
+    await expect(draft).toBeVisible()
     await page.screenshot({ animations: 'disabled', path: 'artifacts/superagent-controls/narrow-history.png' })
     await page.getByRole('button', { name: 'Back to chat', exact: true }).click()
     await expect(draft).toHaveText('P7 draft remains while panels change')
@@ -1073,7 +1074,7 @@ for (const [scenario, title] of Object.entries(desktopCases)) test(title, async 
         const submit = form.getByRole('button', { name: 'Submit answer', exact: true })
         if (await submit.count() && await submit.isEnabled()) await submit.click()
       }
-      for (const allow of await page.getByRole('region', { name: 'Worker decisions' }).getByRole('button', { name: 'Allow once', exact: true }).all()) {
+      for (const allow of await page.getByRole('region', { name: 'Worker decisions' }).locator('[data-worker-approval]').filter({ has:page.getByRole('radio', { name: 'Allow once', exact: true, checked: true }) }).locator('[data-approval-confirm]').all()) {
         if (await allow.isEnabled().catch(() => false)) await allow.click({ timeout: 1000 }).catch(() => undefined)
       }
       return await page.evaluate(async scope => (await window.electron.superAgent.snapshot(scope)).reports.length, workspaceId)
@@ -1113,7 +1114,9 @@ for (const [scenario, title] of Object.entries(desktopCases)) test(title, async 
       return
     }
     await setHistory(page, true)
-    await expect(work).toContainText('Desktop work ready')
+    await page.locator('[data-history-manage]').click()
+    await expect(work).toContainText('Desktop feature')
+    await work.locator('[data-task-filter=completed]').click()
     await expect(work.getByRole('status')).toHaveText('Reported ready', { timeout: 15000 })
     await setHistory(page, false)
     const checkout = (await page.evaluate(scope => window.electron.superAgent.environments(scope), workspaceId)).environments[0].checkout.path
@@ -1141,11 +1144,14 @@ for (const [scenario, title] of Object.entries(desktopCases)) test(title, async 
     const history = page.getByRole('region', { name: 'Saved work' })
     await history.getByRole('searchbox').fill('Desktop feature')
     const record = history.locator('[data-saved-work]').filter({ hasText: 'Desktop feature' })
-    await expect(record).toContainText('Desktop work ready')
+    await expect(record).toContainText('Desktop feature')
     await record.click()
+    await history.getByLabel('View all projects').click()
     const timeline = history.getByRole('region', { name: 'Continue work', exact: true })
     await timeline.getByText(/Executions · 1/).click()
-    await expect(timeline.getByText('Desktop work ready', { exact: true })).toBeVisible()
+    await expect(timeline.locator('[data-worker-result]')).toContainText('Done')
+    await expect(timeline).not.toContainText('Desktop Worker report:')
+    await timeline.locator('[data-history-continue]').click()
     const extension = process.env.JANUSX_SUPERAGENT_DECISIONS === '1'
     if (extension) {
       const recipe = history.locator('[data-history-recipe="fix-and-review"]')
@@ -1161,6 +1167,7 @@ for (const [scenario, title] of Object.entries(desktopCases)) test(title, async 
       await expect(proposed).toContainText('Independently check the current code')
     }
     await expect(proposed).toContainText(checkout)
+    await proposed.getByRole('radio', { name: 'Decline this request' }).click()
     await proposed.getByRole('button', { name: 'Discard plan' }).click()
     await expect(proposed).toHaveCount(0)
     await expect(draft).toHaveText('Draft survives reading and locating a result')
@@ -1184,6 +1191,8 @@ for (const [scenario, title] of Object.entries(desktopCases)) test(title, async 
     await send('P4_STOP: stop the Desktop feature only')
     await expect(page.locator('[data-superagent-workspace]')).toContainText('Stop requested', { timeout: 15000 })
     await setHistory(page, true)
+    await page.locator('[data-history-manage]').click()
+    await work.locator('[data-task-filter=completed]').click()
     await expect(work.getByRole('status')).toHaveText('Stopped', { timeout: 15000 })
     await setHistory(page, false)
     expect((await page.evaluate(scope => window.electron.superAgent.workers(scope), workspaceId))[0].stopConfirmed).toBe(true)
@@ -1212,8 +1221,9 @@ for (const [scenario, title] of Object.entries(desktopCases)) test(title, async 
     await page.locator('.ws').filter({ hasText: 'SuperAgent P4 fixture' }).first().click()
     await expect(page.locator('[data-superagent-workspace]')).toBeVisible()
     await setHistory(page, true)
+    await page.locator('[data-history-manage]').click()
     work = page.getByRole('region', { name: 'SuperAgent work', exact: true })
-    await expect(work.getByRole('status')).toHaveText('Not running after restart')
+    await expect(work.getByRole('status')).toHaveAttribute('title', 'Not running after restart')
     await setHistory(page, false)
     const restored = (await page.evaluate(scope => window.electron.superAgent.workers(scope), workspaceId))[0]
     expect(restored).toMatchObject({ phase: 'interrupted', restored: true, stopConfirmed: true, executionId: active.executionId })

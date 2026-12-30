@@ -58,7 +58,7 @@ export function TerminalSelector({ compact = false }: { compact?: boolean }) {
   const engineOptions = [
     ...cli.map(preset => ({ value: preset as string, label: getTerminalPresetMeta(preset).label, icon: <span className={styles.optionIcon}><TerminalPresetIcon preset={preset} /><TerminalInstallBadge preset={preset} workspaceId={workspace?.id} compact inOption /></span> })),
     ...shells.map(entry => ({ value: 'shell:' + entry.id, label: entry.name, icon: <TerminalPresetIcon preset="shell" /> })),
-    ...(superAgent && !paneId ? [{ value: 'superagent', label: 'Janus SuperAgent', icon: <JanusIcon /> }] : []),
+    ...(superAgent && !paneId && !request?.besideAgent ? [{ value: 'superagent', label: 'Janus SuperAgent', icon: <JanusIcon /> }] : []),
   ]
   // Practice in the real launcher, without changing the user's usual engine or view.
   const practiceShell = learning && (shells.find(entry => entry.isDefault) ?? shells[0])
@@ -116,6 +116,9 @@ export function TerminalSelector({ compact = false }: { compact?: boolean }) {
       void activateWorkspaceScope(workspace.id, cwd).catch(() => {})
       if (terminalId) {
         useWorkspaceStore.getState().setActiveTerminal(terminalId, paneId)
+        if (request?.besideAgent) {
+          useWorkbenchNavigation.setState({ superAgentSide: navigation.superAgentSide ?? (navigation.superAgent ? 'right' : null) })
+        }
         useAppStore.getState().setLoadState('terminal-active')
       }
       navigation.navigate('workspace', terminalId)
@@ -149,7 +152,7 @@ export function TerminalSelector({ compact = false }: { compact?: boolean }) {
     className={compact ? styles.popover : styles.root} data-session-launcher={compact ? 'compact' : 'inline'} aria-labelledby={headingId}>
     <div className={styles.inner} data-refresh-content={compact ? undefined : refreshState}>
       <div className={styles.heading}><h1 id={headingId}>{t(workspace ? 'common:navigation.newSession' : 'common:emptyWorkspace.title')}</h1>
-        {compact && <button type="button" aria-label={t('common:action.close')} onClick={() => dismiss(true)}><X size={14} /></button>}
+        {(compact || request?.besideAgent) && <button type="button" aria-label={t('common:action.close')} onClick={() => dismiss(true)}><X size={14} /></button>}
       </div>
       {workspace ? <form data-onboarding="launcher" onSubmit={event => { event.preventDefault(); void launch() }}>
         <div className={styles.scope}>

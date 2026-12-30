@@ -1,9 +1,9 @@
 // weave:agent-superagent-engines
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Button, Input, SettingsFooter } from '@janusx/ui'
-import { LogIn, RefreshCw } from 'lucide-react'
+import { Button, SettingsFooter } from '@janusx/ui'
+import { ChevronRight, LogIn, RefreshCw } from 'lucide-react'
 import { useI18n } from '@/i18n/useI18n'
-import { channelModel, channelModels, type LlmConfiguration } from '../../../shared/llm-configuration'
+import { channelModel, type LlmConfiguration } from '../../../shared/llm-configuration'
 import {
   CODEX_DEFAULT,
   CODEX_ENGINE,
@@ -17,6 +17,10 @@ import {
   type SuperAgentSelection,
 } from '../../../shared/superagent-engine'
 import { Select } from './ui/Select'
+import { ChannelModelField } from './ChannelModelField'
+import { ModelVerification, useModelChecks } from './ModelVerification'
+import type { HistoryPage } from '../../../shared/ipc/janus-chat'
+import records from './janus/TranscriptWindow.module.css'
 import styles from './LlmConfiguration.module.css'
 
 export function SuperAgentEngineSettings() {
@@ -92,6 +96,8 @@ function EngineForm({ config }: { config: LlmConfiguration }) {
   const native = draft?.providerId === CODEX_ENGINE
   const catalog = status?.state === 'ready' ? status : undefined
   const provider = draft && !native ? config.providers[draft.providerId] : undefined
+  const checks = useModelChecks(provider)
+  const apiState = draft && provider ? checks.get(draft.modelId)?.state : undefined
   const missingProvider = !!draft && !native && (!provider || provider.enabled === false)
   const missingModel = native && !!catalog && draft.modelId !== CODEX_DEFAULT && !catalog.models.includes(draft.modelId)
   const levels = native ? codexEfforts(catalog, draft.modelId) : []
@@ -168,7 +174,7 @@ function EngineForm({ config }: { config: LlmConfiguration }) {
     })
   const blocked =
     draft === undefined ||
-    missingProvider ||
+    missingProvider || apiState === 'failed' || apiState === 'checking' ||
     (draft !== null && !superAgentSelection(draft)) ||
     (native && (checking || !catalog || missingModel || missingEffort))
   const account = catalog?.plan ? 'ChatGPT ' + catalog.plan[0]!.toUpperCase() + catalog.plan.slice(1) : 'ChatGPT'
@@ -248,27 +254,11 @@ function EngineForm({ config }: { config: LlmConfiguration }) {
           </label>
         )}
         {draft && provider && (
-          <label className={styles.field}>
-            <span>{c('model')}</span>
-            <Input
-              aria-label={c('model')}
-              disabled={busy}
-              value={draft.modelId}
-              placeholder={c('modelPlaceholder')}
-              onChange={(event) => change({ ...draft, modelId: event.target.value })}
-            />
-            {channelModels(provider).length > 0 && (
-              <Select
-                ariaLabel={c('availableModels')}
-                value={draft.modelId}
-                disabled={busy}
-                options={channelModels(provider).map((value) => ({ value, label: value }))}
-                onChange={(modelId) => change({ ...draft, modelId })}
-              />
-            )}
-          </label>
+          <ChannelModelField provider={provider} value={draft.modelId} disabled={busy}
+            onChange={modelId => change({ ...draft, modelId })} />
         )}
       </div>
+      {draft && provider && <ModelVerification key={provider.id} checks={checks} model={draft.modelId} disabled={busy} />}
       {native && (
         <>
           <div className={styles.loginStatus} role="status" aria-busy={checking}>
@@ -326,7 +316,7 @@ function EngineForm({ config }: { config: LlmConfiguration }) {
             : c('noJanusDefault')}
         </p>
       )}
-      <p className={styles.footnote}>{c('engineScope')}</p>
+      {(missingProvider || draft === undefined || (draft === null && (!inherited || inherited.enabled === false))) && <p className={styles.footnote}>{c('engineScope')}</p>}
       {error && <div className={styles.error} role="alert">{error}</div>}
       <SettingsFooter sticky={false} className={styles.footer}>
         <span aria-live="polite">{c(applied ? 'engineApplied' : 'engineTiming')}</span>
@@ -337,9 +327,10 @@ function EngineForm({ config }: { config: LlmConfiguration }) {
           disabled={busy || blocked}
           onClick={() => void apply()}
         >
-          {busy ? c('working') : c('apply')}
+          {busy ? c('working') : c('applyEngine')}
         </Button>
       </SettingsFooter>
+      <HistoryStorage />
     </div>
   )
 }
@@ -399,4 +390,28 @@ function CodexUsage() {
       </div>
     </div>
   )
+}
+
+function HistoryStorage() {
+  const { t } = useI18n('janus')
+  const [usage, setUsage] = useState<HistoryPage['usage']>()
+  const [failed, setFailed] = useState(false)
+  const history = window.electron.janusChat?.history
+  if (!history) return null
+  const size = (n: number) => (n / 1048576).toFixed(2) + ' MB'
+  const refresh = async (clear = false) => {
+    setFailed(false)
+    try {
+      // Cache usage is global. These operations never read or delete conversation messages.
+      setUsage((await history({ root: '', topics: [], kind: clear ? 'clear' : 'usage' })).usage)
+    } catch { setFailed(true) }
+  }
+  return <details className={records.storage} onToggle={event => { if (event.currentTarget.open) void refresh() }}>
+    <summary>{t('janus:archive.storage')}<ChevronRight size={15} aria-hidden /></summary>
+    {failed && <Button variant="plain" onClick={() => void refresh()}>{t('janus:archive.retry')}</Button>}
+    {usage && <>
+      <p>{t('janus:archive.usage', { disk: size(usage.disk), original: size(usage.original), index: size(usage.index), cache: size(usage.cache) })}</p>
+      <Button variant="plain" className={records.action} onClick={() => void refresh(true)}>{t('janus:archive.clear')}</Button>
+    </>}
+  </details>
 }

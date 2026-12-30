@@ -134,27 +134,28 @@ export default function App() {
     Object.values(s.terminalSnapshots).some((snapshot) => snapshot.paneTree !== null)
   )
   const hasGlobalToolsPane = useGlobalToolsStore((s) => s.paneTree !== null)
-  const showWorkspacePane = shouldRenderWorkspacePane(hasWorkspacePane || hasGlobalToolsPane || !!launcher?.compact
+  const hasSuperAgent = useHasOpenSuperAgent()
+  const showWorkspacePane = shouldRenderWorkspacePane(hasSuperAgent || hasWorkspacePane || hasGlobalToolsPane || !!launcher?.compact
     || (hasRetainedWorkspacePane && (!!activeWorkspaceId || !!launcher)))
   const covered = detailOpen || page === 'history'
   useBrowserOcclusion(detailOpen || sidebar.floating)
   useBrowserOcclusion(!detailOpen && page === 'history', 'workspace')
-  const mountWorkspacePane = showWorkspacePane || hasRetainedWorkspacePane
-  const hasSuperAgent = useHasOpenSuperAgent()
-  const terminalLauncher = useSuperAgentUIStore(state => state.terminalLauncher)
+  const started = useSuperAgentUIStore(state => state.started)
+  const mountWorkspacePane = showWorkspacePane || hasRetainedWorkspacePane || started
   const pinned = useRightToolStore(s => s.pinned)
   const inspectorWidth = useRightToolStore(s => s.inspectorWidth)
   const rightToolActiveId = useRightToolStore((s) => s.activeToolId)
   const hasFilePreview = useGlobalToolsStore(s => !!findPaneContent(s.paneTree, 'file-preview').paneId)
   const blueprintSelected = useGlobalToolsStore(s => hasSelectedBlueprint(s.paneTree))
   const toolsCollapsed = useGlobalToolsStore(s => s.collapsed)
-  const projectTree = useWorkspaceStore(projectSizingTree)
+  const sizingTree = useWorkspaceStore(projectSizingTree)
+  const projectTree = hasSuperAgent ? null : sizingTree
   const [rightDockResizing, setRightDockResizing] = useState(false)
   const { gridRef: appGridRef, layout: rightDockLayout } = useWorkspaceDockLayout(sidebar.docked, sidebar.compact, {
     panelCollapsed: panelCollapsed || detailOpen, pinned, inspectorWidth,
     hasActiveTool: rightToolActiveId !== null,
-    hasProject: !!launcher || activeWorkspaceId !== null || projectTree !== null, projectTree,
-    reserveTools: hasGlobalToolsPane && !toolsCollapsed && (hasFilePreview || ((hasSuperAgent || blueprintSelected) && (!!launcher || projectTree !== null || terminalLauncher))),
+    hasProject: hasSuperAgent || !!launcher || activeWorkspaceId !== null || projectTree !== null, projectTree,
+    reserveTools: hasGlobalToolsPane && !toolsCollapsed && (hasFilePreview || hasSuperAgent || (blueprintSelected && (!!launcher || projectTree !== null))),
   })
   useLayoutEffect(connectEditorToolPane, [])
 
@@ -261,7 +262,7 @@ export default function App() {
                   <Suspense fallback={loading}>
                     <TerminalArea auxiliaryControls visible={showWorkspacePane && !covered}
                       workbench={{
-                        sessionActionsHost: sidebar.docked ? sessionActionsHost : null,
+                        sessionActionsHost: sidebar.docked || hasSuperAgent ? sessionActionsHost : null,
                         onInstallStatusHostChange: setInstallStatusHost,
                       }} />
                   </Suspense>

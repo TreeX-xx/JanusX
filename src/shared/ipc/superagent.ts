@@ -13,6 +13,7 @@ import type { ProjectWorkflowDefinition, ProjectWorkflowDelete, ProjectWorkflowS
 import type { HistoryAction, WorkGroup, WorkGroupControl, WorkPage, WorkQuery, WorkRef, WorkReview } from '../work-continuity'
 
 export interface SuperAgentWorkspaceRequest {
+  topics?: Array<import('../conversation-topics').TopicRouteRequest['candidates'][number] & { workspaceId: string }>
   reasoningEffort?: import('../superagent-engine').CodexEffort
   text: string
   focusedId: string | null
@@ -21,7 +22,7 @@ export interface SuperAgentWorkspaceRequest {
   modelId?: string
 }
 
-export type SuperAgentWorkspaceRoute = { kind: 'workspace'; workspaceId: string } | { kind: 'global' } | { kind: 'clarify' }
+export type SuperAgentWorkspaceRoute = { kind: 'workspace'; workspaceId: string; topic?: import('../conversation-topics').TopicRoute } | { kind: 'global' } | { kind: 'clarify' }
 
 /** Desktop receipts are separate from delivery of an input to a native Worker. */
 export interface WorkerInboxItem {
@@ -98,6 +99,7 @@ export const SUPERAGENT_CHANNELS = {
   controlWorker: 'superagent:control-worker',
   workerChanged: 'superagent:worker-changed',
   workerLog: 'superagent:worker-log',
+  workerReply: 'superagent:worker-reply',
   schedule: 'superagent:schedule',
   configureCapacity: 'superagent:configure-capacity',
   controlWork: 'superagent:control-work',
@@ -161,6 +163,7 @@ export interface SuperAgentAPI {
   controlWorker(control: SuperAgentWorkerControl): Promise<SuperAgentWorkerSnapshot>
   onWorkerChanged(callback: (snapshot: SuperAgentWorkerSnapshot) => void): () => void
   workerLog(workspaceId: string, executionId: string): Promise<SuperAgentNativeLog>
+  workerReply?(workspaceId: string, workId: string, reportId: string): Promise<import('../worker-reply').WorkerReply | undefined>
   schedule(workspaceId: string): Promise<SuperAgentScheduleSnapshot>
   configureCapacity(maxConcurrentWorkers: number): Promise<number>
   controlWork(control: SuperAgentWorkControl): Promise<unknown>

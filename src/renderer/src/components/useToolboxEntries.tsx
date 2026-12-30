@@ -1,11 +1,6 @@
 import type { ReactNode } from 'react'
 import { Globe, MonitorPlay, Puzzle } from 'lucide-react'
-import { useSuperAgentEnabled } from '@/lib/superagent-plugin'
-import { openBesideSuperAgent, openSuperAgent } from '@/lib/superagent-navigation'
-import { DESIGN_VIEW } from '../../../shared/design/plugin'
 import { MarkdownIcon } from './ui/MarkdownIcon'
-import { pluginViewIcons } from '@/extensions/plugin-icons'
-
 import { useGlobalToolsStore } from '@/stores/global-tools'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { useRightToolStore } from '@/stores/right-tools'
@@ -20,8 +15,6 @@ import { useAppStore } from '@/stores/app'
 import { resolveGlobalToolOpenState } from '@/lib/global-tool-entry'
 import styles from './TitlebarToolGroup.module.css'
 
-const SuperAgentIcon = pluginViewIcons.get('official.superagent') ?? Puzzle
-
 export interface ToolboxEntry {
   id: string
   icon: ReactNode
@@ -35,7 +28,6 @@ export interface ToolboxEntry {
 }
 
 export function useToolboxEntries(): ToolboxEntry[] {
-  const superAgentEnabled = useSuperAgentEnabled()
   const { t } = useI18n()
   const terminalId = useWorkspaceStore(s => s.activeTerminalId)
   const openBrowserInWorkspace = useWorkspaceStore((s) => s.openBrowserInWorkspace)
@@ -77,12 +69,6 @@ export function useToolboxEntries(): ToolboxEntry[] {
         open: () => useRightToolStore.getState().openTool(tool.id),
       }
     }),
-    ...(superAgentEnabled ? [{
-      id: 'superagent', icon: <SuperAgentIcon className={styles.menuIcon} size={16} />,
-      label: 'Janus SuperAgent', actionLabel: t('janus:superagent.open'),
-      opened: getLeafPanes(paneTree).some(leaf => leaf.tabs.some(tab => tab.type === 'superagent')),
-      open: openSuperAgent,
-    }] : []),
     {
       id: 'browser',
       icon: <Globe className={styles.menuIcon} size={14} strokeWidth={1.5} aria-hidden="true" />,
@@ -117,13 +103,7 @@ export function useToolboxEntries(): ToolboxEntry[] {
         opened: workbench ? workbenchOpen : view.location === 'right'
           ? openRightTools.some((id) => id === canonicalRightToolId(view.id))
           : getLeafPanes(usesToolPane(view.id, view.scope) ? paneTree : projectTree).some((leaf) => leaf.tabs.some((tab) => tab.type === 'extension' && tab.viewId === view.id)),
-        open: () => { extensionCommands.execute(entry.commandId, Boolean(workspaceId), id => {
-          const tools = useGlobalToolsStore.getState()
-          if (id === DESIGN_VIEW && workspaceId && tools.focused && !tools.collapsed && tools.focusedTabId === 'superagent') {
-            return openBesideSuperAgent(id, workspaceId)
-          }
-          return openExtensionView(id)
-        }) },
+        open: () => { extensionCommands.execute(entry.commandId, Boolean(workspaceId), id => openExtensionView(id)) },
       }
     }),
   ]

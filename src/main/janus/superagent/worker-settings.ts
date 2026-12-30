@@ -14,7 +14,7 @@ import { parseWorkerPolicy, resolveWorkerBackend, type WorkerPolicy } from '../.
 import type { ManagedWorkerEngine } from './workers'
 import { workflowMcp, workflowTools } from '../../plugins/session-mcp'
 import { workflowWorkerStart } from './workflow-mcp'
-import { analysisStart, isAnalysis, workerDesignInstructions } from './worker-access'
+import { analysisStart, isAnalysis, workerDesignInstructions, workerReplyInstructions } from './worker-access'
 import { WorkerTaskSettings } from './worker-task-settings'
 
 export class WorkerSettingsStore {
@@ -126,11 +126,11 @@ export class WorkerSettingsEngine implements ManagedWorkerEngine {
     const previous = options.threadId ? this.sessions?.get(this.backend() + ':' + options.threadId) : undefined
     const lease = options.worker?.lease
     if (lease?.workId && await isAnalysis(this.defaults.directory, lease.workspaceId, lease.workId)) options = analysisStart(options)
-    else if (options.env?.JANUSX_DESIGN_CLIENT && this.backend() === 'codex') {
+    if (this.backend() === 'codex' && (lease?.workId || options.env?.JANUSX_DESIGN_CLIENT)) {
       const configure = options.configure
       options = { ...options, configure: async config => {
         const params = await configure(config)
-        return { ...params, developerInstructions: [params.developerInstructions, workerDesignInstructions].filter(Boolean).join('\n\n') }
+        return { ...params, developerInstructions: [params.developerInstructions, options.env?.JANUSX_DESIGN_CLIENT && workerDesignInstructions, workerReplyInstructions].filter(Boolean).join('\n\n') }
       } }
     }
     const task = !previous && lease?.workId ? await this.defaults.tasks.read({ workspaceId: lease.workspaceId, id: lease.workId }) : undefined

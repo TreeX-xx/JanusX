@@ -1,4 +1,5 @@
 import { openWorkspaceSession } from '@/lib/select-workspace-terminal'
+import { clearTerminalDragData, setTerminalDragData } from '@/lib/terminal-file-reference'
 import { prepareSessionHistory } from '@/lib/preload-session-history'
 import { SessionSnippet } from './SessionExcerpt'
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react'
@@ -125,6 +126,7 @@ export function SidebarRecentSessions({
   const pinned = useRecentSessions(s => s.pinned)
   const hidden = useRecentSessions(s => s.hidden)
   const history = useWorkbenchNavigation(s => s.page === 'history')
+  const canPair = useWorkbenchNavigation(s => s.page === 'workspace' && s.superAgent && !s.superAgentSide)
   const readingId = useWorkbenchNavigation(s => s.sessionReader?.session.id)
   const workspaceNames = useMemo(() => new Map(workspaces.map(workspace => [workspace.id, workspace.name])), [workspaces])
   const knownTerminals = new Set(terminals.map(terminal => terminal.id))
@@ -236,6 +238,13 @@ export function SidebarRecentSessions({
                 <SidebarSessionPreview name={name} excerpt={excerpt} details={details} />
               }>
                 <button type="button" className={styles.entry} aria-current={current ? 'true' : undefined}
+                  draggable={canPair && !!terminal}
+                  onDragStart={event => {
+                    if (!canPair || !terminal) return
+                    event.stopPropagation()
+                    setTerminalDragData(event.dataTransfer, terminal.id)
+                  }}
+                  onDragEnd={() => { if (terminal) clearTerminalDragData(terminal.id) }}
                   aria-description={[excerpt, details].filter(Boolean).join('\n')}
                   onClick={() => {
                     if (session) {

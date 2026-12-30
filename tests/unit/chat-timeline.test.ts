@@ -5,6 +5,31 @@ import { normalizeJanusChatSnapshot } from '../../src/shared/ipc/janus-chat'
 import type { ChatAgentEvent } from '../../src/shared/ipc/llm'
 
 describe('ordered chat process', () => {
+  it('keeps only the approved Weave receipt on its own assistant turn, including an interrupted reply', () => {
+    const receipt = { title: 'Retry plan', root: '/fixture', path: '.weave/network/retry.md' }
+    const saved = { type: 'weave_saved', receipt, requestId: 'save' } as const
+    const other = emptyChatTimeline('unrelated')
+    expect(reduceChatTimeline(other, saved)).toBe(other)
+    const timeline = settleChatTimeline(reduceChatTimeline(emptyChatTimeline(), saved), 2, true)
+    const restored = normalizeJanusChatSnapshot({ version: 1, activeConversationId: 'c', conversations: [{
+      id: 'c', title: 'Chat', createdAt: 1, updatedAt: 1, attachedWorkspaceIds: [], toolTraces: [],
+      messages: [{ id: 'reply', role: 'assistant', timestamp: 1, content: '', timeline }],
+    }] })!
+    expect(restored.conversations[0].messages[0].timeline?.weaveReceipt).toEqual(receipt)
+    for (const path of ['.weave/../other.md', '.weave/network/assets/test.md', '.weave/module.md', '/out.md'])
+      expect(normalizeChatTimeline({ ...timeline, weaveReceipt: { ...receipt, path } })?.weaveReceipt).toBeUndefined()
+  })
+
+  it('keeps only finite timing values for the current request without recording arbitrary diagnostics', () => {
+    const snapshot = reduceChatTimeline(emptyChatTimeline('r'), { type: 'stage_timing', requestId: 'r',
+      timingMs: { context: 20.1, admission: 0, compaction: -5 } })
+    const restored = normalizeChatTimeline({ ...snapshot, timingMs: {
+      ...snapshot.timingMs, tools: Infinity, prompt: 'private', unknown: 10,
+    } })
+    expect(restored?.timingMs).toEqual({ context: 20, admission: 0 })
+    expect(reduceChatTimeline(snapshot, { type: 'stage_timing', requestId: 'old', timingMs: { tools: 100 } })).toBe(snapshot)
+  })
+
   it('persists bounded context diagnostics without allowing raw text into the display snapshot', () => {
     const data = { phase: 'tool-result' as const, modelRequest: 2, at: 10, callId: 'read', toolName: 'work_read_resource',
       reasonCode: 'context-missing', resources: [{ resourceId: 'resource', version: 'hash', offset: 0, end: 40, total: 90, text: 'secret original' }], text: 'secret instruction' }

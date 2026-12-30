@@ -1,3 +1,4 @@
+import { RuntimeApproval, WeaveRequest, WeaveSaved } from './SuperAgentApproval'
 import { DictationButton } from '../DictationButton'
 import { appendPickedElement, useElementPickerTarget } from '../../hooks/useElementPickerTarget'
 import { Button, ScrollArea } from '@janusx/ui'
@@ -30,7 +31,7 @@ import { TranscriptNavigation } from './TranscriptNavigation'
 import { useWorkerShortcuts } from './useWorkerShortcuts'
 import { activateAutomationCompanion } from '@/stores/automations'
 import { automationShortcut, plainCapabilityText, selectedConversationCapabilities } from '../../../../shared/conversation-capabilities'
-import { SuperAgentReply, messageRounds } from './SuperAgentReply'
+import { SuperAgentAuthor, SuperAgentReply, messageRounds } from './SuperAgentReply'
 import { ConversationInput, type ConversationInputHandle } from '../ConversationInput'
 import { revealTextareaCaret } from '../../lib/conversation-input'
 import { QuestionAnswerInput } from '../QuestionAnswerInput'
@@ -143,6 +144,8 @@ interface JanusChatProps {
   emptyState?: React.ReactNode
   /** Host-owned evidence attached to an assistant turn; undefined is the live turn. */
   renderTurnFooter?: (turnId?: string, timeline?: ChatTimelineSnapshot) => React.ReactNode
+  /** Adjacent records stay visible when the corresponding answer is folded. */
+  renderAfterMessage?: (message: Message) => React.ReactNode
   renderToolDetails?: ChatTimelineProps['renderToolDetails']
   /**
    * Host-owned actions pinned directly above the composer, outside the message
@@ -192,6 +195,11 @@ interface JanusChatProps {
   /** 停止当前流式输出 */
   onStop: () => void
   stopLabel?: string
+  /** The workspace owns cancellation when several analyses run in parallel. */
+  externalStop?: boolean
+  preparing?: boolean
+  onDraftStart?: () => void
+  recipient?: React.ReactNode
   /** 重试最后一条用户消�?*/
   onRetry: () => void
   /** 清空对话 */
@@ -331,6 +339,11 @@ function QuestionGate({ gate, onAnswer }: { gate: JanusPendingQuestion; onAnswer
     if ((selected[index] ?? []).length > 0) return true
     return gate.allowCustom && (custom[index] ?? '').trim().length > 0
   })
+
+  const weave = gate.weaveApproval
+  if (weave) return <WeaveRequest approval={weave} pending={sending} error={answerError} onConfirm={approved =>
+    void deliver(approved ? { status: 'answered', answers: [{ header: weave.header, selected: [weave.accept] }] }
+      : { status: 'cancelled' })} />
 
   // weave:workbench-conversation-fork — model-authored questions never receive these controls.
   const approval = gate.forkApproval
@@ -496,6 +509,7 @@ export function JanusChat({
   workerShortcuts, automationShortcuts, projectScenarios,
   emptyState,
   renderTurnFooter,
+  renderAfterMessage,
   renderToolDetails = block => <NoteTimelineDetails block={block} />,
   aboveComposer,
   messagesHidden = false,
@@ -524,7 +538,7 @@ export function JanusChat({
   onResetModel,
   onSend,
   onRewrite,
-  onStop, stopLabel,
+  onStop, stopLabel, externalStop, preparing: restoring, onDraftStart, recipient,
   onRetry,
   onClear,
   approvalMode,
@@ -553,6 +567,10 @@ export function JanusChat({
     } catch { /* Keep editing when browser storage is unavailable. */ }
   }, [input, draftStorageKey, nativeDraftId])
   const nativeComposer = !composerForm
+  // Programmatic drafts (dictation, shortcuts or a restored draft) can bypass DOM input events.
+  useLayoutEffect(() => {
+    if (input) onDraftStart?.()
+  }, [input, onDraftStart])
   const editorValue = composerForm?.draft?.value ?? input
   const chatRequest = useIslandStore(state => state.chatRequest)
   useEffect(() => {
@@ -562,9 +580,9 @@ export function JanusChat({
   }, [chatRequest, visible, nativeComposer, discussionOnly, transcriptOnly, workerShortcuts])
   const [historyPageSize, setHistoryPageSize] = useState(100)
   const historyEntries = useMemo(() => {
-    const entries = messages.slice(-historyPageSize)
+    const entries = superAgentTranscript ? messages : messages.slice(-historyPageSize)
     return transcriptOnly ? entries : entries.sort((first, second) => first.timestamp - second.timestamp)
-  }, [messages, historyPageSize, transcriptOnly])
+  }, [messages, historyPageSize, transcriptOnly, superAgentTranscript])
 
   // Composer auto-grows from content (including soft-wrapped long lines) up to
   // MAX_COMPOSER_HEIGHT, then scrolls internally. Counting '\n' is not enough:
@@ -623,6 +641,7 @@ export function JanusChat({
       setInput(next)
     }))
   const composerInput = referenceComposer ? richInputRef : inputRef
+  const focusImmediately = docked && !!contextComposer
   const [contextImporting, setContextImporting] = useState(false)
   const editInputRef = useRef<HTMLTextAreaElement>(null)
   const chatRootRef = useRef<HTMLDivElement>(null)
@@ -654,11 +673,12 @@ export function JanusChat({
     ? aboveComposer(submitting) : aboveComposer, [aboveComposer, submitting])
   const [unavailable, setUnavailable] = useState(false)
   // A late availability reply belongs to the draft and destination that requested it.
+  // Finishing an earlier stream does not change either while the next send is pending.
   useLayoutEffect(() => {
     setCheckingHost(false)
     setUnavailable(false)
     return () => { availabilityCheck.current = null }
-  }, [hasWorkerShortcuts, input, visible, conversations?.conversationId, contextComposer?.id, inputPlaceholderOverride, shortcuts.selected, references, isStreaming])
+  }, [hasWorkerShortcuts, input, visible, conversations?.conversationId, contextComposer?.id, inputPlaceholderOverride, shortcuts.selected, references])
   const rounds = useMemo(() => messageRounds(messages), [messages])
   const pendingRound = superAgentTranscript ? [...rounds.values()].at(-1) : undefined
   const activeApprovalMode = approvalMode ?? conversations?.approvalMode ?? 'per-action'
@@ -796,8 +816,10 @@ export function JanusChat({
     const container=messagesContainerRef.current
     if(!hasTranscriptContent||!container)return
     const change=(event:Event)=>{
-      container.dataset.transcriptView=(event as CustomEvent<{view:string}>).detail.view
-      isAtBottomRef.current=false
+      const { view, follow } = (event as CustomEvent<{view:string;follow?:boolean}>).detail
+      container.dataset.transcriptView = view
+      isAtBottomRef.current = !!follow
+      if (follow) transcriptReadingTop.current = null
       setShowLatest(false);setShowNewMessageBadge(false)
     }
     container.addEventListener('janus:transcript-view',change)
@@ -884,8 +906,15 @@ export function JanusChat({
   }, [messages, discussionOnly])
 
   // 聚焦输入框；流的实际生命周期�?useJanusChat 持有，视图可见性变化不�?abort �?
-  useEffect(() => {
-    if (visible && focused) {
+  useLayoutEffect(() => {
+    // Dismissing a records panel restores chat shortcuts. Keep focus on the
+    // toolbar or task control the user is activating, including the search field.
+    if (visible && focused && !document.activeElement?.closest('[data-superagent-toolbar], [data-task-panel]')) {
+      // The SuperAgent composer is already in its final position on the first frame.
+      if (focusImmediately && richInputRef.current) {
+        richInputRef.current.element?.focus({ preventScroll: true })
+        return
+      }
       chatRootRef.current?.focus({ preventScroll: true })
       focusTimerRef.current = window.setTimeout(() => {
         const inputElement = composerInput.current
@@ -899,7 +928,7 @@ export function JanusChat({
         focusTimerRef.current = null
       }
     }
-  }, [focused, visible, composerInput])
+  }, [focused, visible, composerInput, focusImmediately])
 
   // 发送消息（支持重试传入指定文本�?
   const MAX_COMPOSER_HEIGHT = 150
@@ -968,7 +997,7 @@ export function JanusChat({
     async (textOverride?: string) => {
       const text = (textOverride ?? input).trim()
       // R6-lite：流式中发送由 hook 路由进排队（自然结束边界自动发出），此处不再拦截。
-      if (!text || contextImporting || shortcutSendRef.current) return
+      if (!text || restoring || contextImporting || shortcutSendRef.current) return
 
       const automation = automationShortcuts || workerShortcuts ? automationShortcut(text) : undefined
       if (automation === '') {
@@ -1026,7 +1055,7 @@ export function JanusChat({
         if (preparing) { shortcutSendRef.current = false; setSendingShortcut(false) }
       }
     },
-    [input, onSend, scrollToBottom, discussionOnly, contextImporting, referenceComposer, references, shortcuts, workerShortcuts, automationShortcuts]
+    [input, restoring, onSend, scrollToBottom, discussionOnly, contextImporting, referenceComposer, references, shortcuts, workerShortcuts, automationShortcuts]
   )
 
   // 输入变化；高度由上面的 auto-grow effect 按 scrollHeight 调整，
@@ -1322,7 +1351,7 @@ export function JanusChat({
 
       const activeElement = document.activeElement
       if (event.key === 'Tab' && (activePendingQuestions.length || activeElement?.closest('.janus-island .janus-chat-sidebar'))) return
-      if (activeElement?.closest('[data-island-companion], [data-question-answer-input], [data-roundtable-control]')) return
+      if (activeElement?.closest('[data-island-companion], [data-question-answer-input], [data-roundtable-control], [data-superagent-toolbar]')) return
       if (activeElement?.closest('[data-composer-options]') || event.isComposing || event.keyCode === 229) return
       const activeChat = activeElement instanceof Element
         ? activeElement.closest('.janus-chat')
@@ -1412,19 +1441,19 @@ export function JanusChat({
   const activeModelLabel = activeModel?.modelLabel ?? activeModel?.modelId ?? t('janus:chat.model.noneConfigured')
   const compactComposerActions = conversationStyle && Boolean(contextComposer)
   const hasComposerDraft = Boolean(editorValue.trim())
-  const sendDisabled = composerForm ? !composerForm.draft?.enabled : contextImporting || sendingShortcut
+  const sendDisabled = composerForm ? !composerForm.draft?.enabled : restoring || contextImporting || sendingShortcut
   const sendControls = <>
     <DictationButton editor={composerInput} scope={JSON.stringify([
       conversations?.conversationId, contextComposer?.id, composerForm?.id, dictationTarget, shortcuts.selected,
     ])} enabled={visible && !transcriptOnly && !sendingShortcut && (!composerForm || formReady)}
       sendButton={submitButton} sendDisabled={sendDisabled} />
-    {isStreaming && <button
+    {isStreaming && !externalStop && <button
       className="janus-chat-stop" onClick={handleStop} disabled={!!composerForm}
       data-secondary={compactComposerActions && hasComposerDraft || undefined}
       style={{ '--accent-color': modeColor } as React.CSSProperties}
       title={stopLabel ?? t('janus:chat.stop.title')} aria-label={stopLabel ?? t('janus:chat.stop.aria')} type="button"
     ><StopIcon /></button>}
-    {(!compactComposerActions || !isStreaming || hasComposerDraft) && <button ref={submitButton} className="janus-chat-send" onClick={composerForm ? undefined : () => handleSend()} disabled={!hasComposerDraft || sendDisabled}
+    {(externalStop || !compactComposerActions || !isStreaming || hasComposerDraft) && <button ref={submitButton} className="janus-chat-send" onClick={composerForm ? undefined : () => handleSend()} disabled={!hasComposerDraft || sendDisabled}
       title={composerForm?.submitLabel ?? t(isStreaming ? 'janus:chat.queue.sendTitle' : 'janus:chat.send.title')}
       aria-label={composerForm?.submitLabel ?? t(isStreaming ? 'janus:chat.queue.sendAria' : 'janus:chat.send.aria')}
       form={composerForm?.id} type={composerForm ? 'submit' : 'button'}>
@@ -1722,7 +1751,7 @@ export function JanusChat({
         </div>
       )}
 
-      {nativeComposer && resourceController && !discussionOnly && (resourceController.pendingApprovals[0] ? (() => {
+      {nativeComposer && resourceController && !discussionOnly && !superAgentTranscript && !hasTranscriptContent && (resourceController.pendingApprovals[0] ? (() => {
           const approval = resourceController.pendingApprovals[0]
           return (
             <div
@@ -1771,7 +1800,7 @@ export function JanusChat({
               </div>
             </div>
           )
-        })() : !superAgentTranscript && !hasTranscriptContent && resourceController.activities.length > 0 && (
+        })() : resourceController.activities.length > 0 && (
           <div className="janus-runtime-activity" aria-label={t('janus:chat.activity.aria')}>
             {(() => {
               const activity = resourceController.activities.at(-1)!
@@ -1815,12 +1844,12 @@ export function JanusChat({
           </div>
         ))}
 
-        {messages.length > historyPageSize && <button type="button" className="janus-chat-load-history" onClick={() => setHistoryPageSize(size => size + 100)}>{t('janus:chat.context.older')}</button>}
+        {!superAgentTranscript && messages.length > historyPageSize && <button type="button" className="janus-chat-load-history" onClick={() => setHistoryPageSize(size => size + 100)}>{t('janus:chat.context.older')}</button>}
         {<VirtualHistory virtualize={!transcriptOnly} rowStyle={{ display: 'flex', flexDirection: 'column' }} gap={6} key={conversations?.conversationId ?? 'chat'} items={historyEntries} itemKey={msg => msg.id} scrollRef={messagesContainerRef} following={isAtBottomRef} active={visible} pinnedKey={editingMessageId ?? undefined} renderItem={msg => {
-          if (conversationStyle && msg.role === 'assistant' && msg.id.startsWith('worker-report:')) return <WorkerReportMessage key={msg.id} content={msg.content} reportId={msg.workerReportId ?? msg.id.slice('worker-report:'.length)} workspaceId={msg.workspaceId ?? undefined} />
+          if (msg.role === 'assistant' && (msg.workerReportId || msg.id.startsWith('worker-report:'))) return <WorkerReportMessage key={msg.id} content={msg.content} reportId={msg.workerReportId ?? msg.id.slice('worker-report:'.length)} workspaceId={msg.workspaceId ?? undefined} />
           return (
+          <>
           <SuperAgentMessage
-            key={msg.id}
             userMessage={msg.role === 'user' ? { id: msg.id, text: msg.context?.text ?? msg.content } : undefined}
             className={`janus-chat-message ${msg.role}`}
             round={superAgentTranscript ? rounds.get(msg.id) : undefined}
@@ -1958,11 +1987,17 @@ export function JanusChat({
             )}
             </SuperAgentReply>
           </SuperAgentMessage>
+          {superAgentTranscript && msg.timeline?.weaveReceipt &&
+            <WeaveSaved receipt={msg.timeline.weaveReceipt} workspacePath={messageWorkspacePaths.get(msg.id)} />}
+          {renderAfterMessage?.(msg)}
+          </>
         )}} />}
 
         {(isStreaming || pendingContent || (error && liveToolTraces.length > 0)) && (
           <SuperAgentMessage className="janus-chat-message assistant streaming" round={pendingRound}>
-            <div className="janus-chat-message-author">{conversationStyle && <JanusIcon size={14} />}{t('janus:chat.author.assistant')}</div>
+            <div className="janus-chat-message-author">{superAgentTranscript
+              ? <SuperAgentAuthor />
+              : <>{conversationStyle && <JanusIcon size={14} />}{t('janus:chat.author.assistant')}</>}</div>
             <div className="janus-chat-message-content">
               {isStreaming && conversations?.conversationId && <ComputerControlActivity owner={conversations.conversationId} />}
               {isStreaming && !superAgentTranscript && <TurnStatusRow status={activeTurnStatus} startedAt={activeTurnStartedAt} />}
@@ -1982,6 +2017,8 @@ export function JanusChat({
               <ToolCallGroup entries={liveToolTraces} workspaceNames={workspaceNames} collapsible />
               </>}
               {renderTurnFooter?.(undefined, activeTimeline)}
+              {superAgentTranscript && activeTimeline?.weaveReceipt &&
+                <WeaveSaved receipt={activeTimeline.weaveReceipt} workspacePath={pendingWorkspacePath} />}
               {showRunningStatus && <ConversationRunningStatus activity={runningTool} startedAt={activeTurnStartedAt ?? undefined} />}
             </div>
           </SuperAgentMessage>
@@ -2022,9 +2059,13 @@ export function JanusChat({
             isAtBottomRef.current = true
             setShowLatest(false)
             setShowNewMessageBadge(false)
+            messagesContainerRef.current?.dispatchEvent(new Event('janus:latest'))
             scrollToBottom('auto')
           }}><ArrowDown size={16} aria-hidden="true" /></button>}
       </div>}
+
+      {superAgentTranscript && resourceController &&
+        <RuntimeApproval key={pendingRound?.id} controller={resourceController} />}
 
       {/* Agent todo 条 + 中途提问门（janus-agent parity，位于 composer 上方） */}
       {nativeComposer && <TodoStrip todos={activeTodos} />}
@@ -2043,8 +2084,9 @@ export function JanusChat({
           suppressed={!!selectionMenu || !reasoning || reasoning.value !== effortFeedback.level}
           label={effortName(effortFeedback.level)} status={t('terminal:conversation.effortActivated')} />}
         {shortcuts.control}
+        {recipient}
         {mentionMenu}
-        <div className="janus-chat-composer-row">
+        <div className="janus-chat-composer-row" onCompositionStartCapture={onDraftStart} onPasteCapture={onDraftStart}>
           {minimalComposer && <span className="janus-chat-prompt-prefix" aria-hidden="true">›</span>}
           {referenceComposer ? <ConversationInput ref={richInputRef} className="janus-chat-input" value={input} references={references} disabled={sendingShortcut} workspacePath={referenceComposer.workspacePath} engineShortcuts={!!workerShortcuts} capabilityShortcuts={!!workerShortcuts}
             {...shortcuts.inputAria}
@@ -2139,7 +2181,7 @@ export function JanusChat({
               <Trash2 size={14} strokeWidth={1.8} aria-hidden="true" />
             </button>
           </div>}
-          {conversationStyle && contextComposer && <span className="janus-chat-input-hint" role="status">{t(isStreaming ? 'janus:chat.stop.title' : 'terminal:conversation.inputHint')}</span>}
+          {conversationStyle && contextComposer && <span className="janus-chat-input-hint" role="status">{t(restoring ? 'janus:topics.loading' : 'terminal:conversation.inputHint')}</span>}
           {conversationStyle && <div className="janus-chat-composer-submit">{sendControls}</div>}
           {selectionMenu && <ComposerOptions id={menuId} kind={selectionMenu} selectionMenu={selectionMenu} containerRef={selectionMenuRef}
             title={selectionMenu === 'effort' ? t('terminal:conversation.picker.effort') : selectionMenu === 'model'?t('terminal:conversation.picker.model'):selectionMenu === 'provider'?t('janus:chat.model.providersHeading'):t('janus:chat.permission.label')}

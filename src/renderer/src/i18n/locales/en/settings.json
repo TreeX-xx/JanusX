@@ -344,6 +344,37 @@
     "save": "Save"
   },
   "notification": {
+    "mac": {
+      "desktopHint": "Receive desktop alerts for Agent terminal tasks.",
+      "style": "Alert style",
+      "system": "macOS notifications",
+      "popup": "JanusX pop-up",
+      "systemHint": "Silent alerts in Notification Center follow your Focus settings.",
+      "popupHint": "Shows for 8 seconds at the bottom right, even with Focus on. No notification permission needed.",
+      "permission": "System permission",
+      "open": "Open System Settings",
+      "openFailed": " Open System Settings → Notifications → JanusX.",
+      "access": {
+        "checking": "Checking…",
+        "allowed": "Desktop alerts are allowed.",
+        "denied": "Notifications for JanusX are off. Turn on Allow Notifications or choose the JanusX pop-up.",
+        "quiet": "Banners are off. Select Desktop in notification settings or choose the JanusX pop-up.",
+        "undetermined": "Send a test notification to request permission from macOS.",
+        "unknown": "Could not read permission. Check System Settings."
+      },
+      "preview": "Notification test",
+      "send": "Send test notification",
+      "testing": "Sending…",
+      "result": {
+        "ready": "Try the selected style before saving. The task duration limit does not apply.",
+        "testing": "Waiting for a response…",
+        "submitted": "Sent to macOS. If no banner appears, check Focus and screen sharing settings.",
+        "shown": "The JanusX pop-up appeared.",
+        "blocked": "Allow desktop alerts or switch to the JanusX pop-up to test.",
+        "failed": "Could not send the notification. Retry or switch alert styles.",
+        "timeout": "Display was not confirmed. Check the desktop and retry."
+      }
+    },
     "advanced": "Advanced settings",
     "section": {
       "desktop": "Desktop Notifications",

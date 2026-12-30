@@ -18,17 +18,27 @@ export interface GitViewState {
 }
 const scopes = new Map<string, GitViewState>()
 export const getGitViewState = (scope: string) => scopes.get(scope)
-export function useGitViewState(scope: string) {
-  const [state, setState] = useState<GitViewState>(() => scopes.get(scope) ?? {
-    tab: 'changes', fileMode: 'list', fileSearch: '', collapsed: {}, subject: '', description: '', descriptionOpen: false,
-    historyScope: 'all', historySearch: '', selectedCommit: null, selectedFile: null, changesScroll: 0, historyScroll: 0,
+// Views follow the session. Commit drafts belong to the worktree's shared index.
+const drafts = new Map<string, Pick<GitViewState, 'subject' | 'description' | 'descriptionOpen'>>()
+export function useGitViewState(scope: string, repository: string) {
+  const [state, setState] = useState<GitViewState>(() => {
+    const initial: GitViewState = {
+      tab: 'changes', fileMode: 'list', fileSearch: '', collapsed: {}, subject: '', description: '', descriptionOpen: false,
+      historyScope: 'all', historySearch: '', selectedCommit: null, selectedFile: null, changesScroll: 0, historyScroll: 0,
+      ...scopes.get(scope), ...drafts.get(repository),
+    }
+    scopes.set(scope, initial)
+    return initial
   })
-  if (!scopes.has(scope)) scopes.set(scope, state)
   const update = useCallback((patch: Partial<GitViewState>) => {
     const next = { ...scopes.get(scope)!, ...patch }
+    if ('subject' in patch || 'description' in patch || 'descriptionOpen' in patch) {
+      const { subject, description, descriptionOpen } = next
+      drafts.set(repository, { subject, description, descriptionOpen })
+    }
     scopes.set(scope, next)
     setState(next)
-  }, [scope])
+  }, [scope, repository])
   // Scroll positions need no React render; drafts and view state live only in this app session.
   const saveScroll = (key: 'changesScroll' | 'historyScroll', value: number) => {
     scopes.set(scope, { ...(scopes.get(scope) ?? state), [key]: value })

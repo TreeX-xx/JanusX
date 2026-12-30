@@ -1,12 +1,5 @@
 
 .work { display: grid; gap: 12px; padding: 12px; font-size: 12px; color: var(--text); overflow-wrap: anywhere; }
-.loading { border: 1px solid var(--shell-border); border-radius: 9px; background: var(--bg-deep); }
-@media (prefers-reduced-motion: no-preference) {
-  .workReady { animation: workerContentIn 160ms ease-out; }
-  :global([aria-hidden=true]) :is(.workReady, .loading :global(.card-frame-skeleton-line)) { animation-play-state: paused; }
-}
-@keyframes workerContentIn { from { opacity: 0; } }
-.empty { padding: 16px; color: var(--text-secondary); font-size: 12px; }
 .preview { color: var(--text-secondary); white-space: pre-wrap; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
 .facts { display: grid; gap: 4px; font-size: 11px; }
 .facts dt { color: var(--text-secondary); }
@@ -19,11 +12,11 @@
 .decision form { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
 .decision form button + button { margin-left: 0; }
 .question {
-  min-width: 0; padding-inline-start: 12px; border-inline-start: 2px solid var(--status-warning);
+  min-width: 0; padding-inline-start: 12px; border-inline-start: 2px solid var(--shell-border);
   color: var(--shell-text); font-size: 13px; line-height: 1.5; overflow-wrap: anywhere;
 }
 .questionHeader { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; }
-.questionHeader strong { color: var(--status-warning); font-weight: 500; }
+.questionHeader strong { color: var(--shell-text); font-weight: 500; }
 .questionHeader button[data-report-action] {
   display: inline-flex; align-items: center; gap: 4px; padding: 3px 5px; border: 0; background: transparent;
   color: var(--shell-muted); cursor: pointer; font-size: 12px;
@@ -54,33 +47,25 @@
 .decision textarea { width: 100%; min-height: 76px; box-sizing: border-box; resize: vertical; padding: 9px 11px; border: 1px solid var(--shell-border); border-radius: 6px; color: var(--shell-text); background: var(--shell-canvas); font: inherit; line-height: 1.6; }
 .decision textarea:focus-visible { outline: 2px solid var(--interaction-accent); outline-offset: 2px; }
 .work pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; margin: 8px 0; }
-.work button { padding: 6px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-elevated); color: inherit; cursor: pointer; }
+.work button:where(:not([data-task-detail] [data-jx-control])) { padding: 6px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-elevated); color: inherit; cursor: pointer; }
 .work button:disabled { opacity: .5; cursor: default; }
 .work button:focus-visible { outline: 2px solid var(--interaction-accent); outline-offset: 2px; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .decision button + button { margin-left: 8px; }
 .card { --work-state-color: var(--shell-muted); display: grid; min-width: 0; gap: 10px; padding: 16px; border: 1px solid var(--shell-border); border-radius: 9px; background: var(--bg-deep); }
 .card:is([data-phase='starting'], [data-phase='running']) { --work-state-color: var(--status-success); }
-.card:is([data-phase='waiting'], [data-phase='awaiting-approval'], [data-phase='blocked'], [data-phase='stopping'], [data-phase='interrupted']) { --work-state-color: var(--status-warning); }
+.card:is([data-phase='waiting'], [data-phase='awaiting-approval'], [data-phase='blocked'], [data-phase='stopping'], [data-phase='interrupted']) { --work-state-color: var(--shell-text); }
 .card[data-phase='failed'] { --work-state-color: var(--status-danger); }
 .card[data-phase='ready'] { --work-state-color: var(--status-info); }
 .card > .heading > [role='status'] { display: inline-flex; align-items: center; gap: 5px; color: var(--work-state-color); font-size: 11px; }
 .card > .heading > [role='status']::before { content: ''; flex-shrink: 0; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
-.workList { display: grid; gap: 10px; min-width: 0; }
-.groupHeading { display: flex; gap: 8px; align-items: center; margin: 0; color: var(--shell-muted); font-size: 11px; font-weight: 600; }
-.groupHeading span { color: var(--shell-dim); font-variant-numeric: tabular-nums; }
 .queueControls { padding: 10px 12px; border-top: 1px solid var(--shell-border); display: grid; gap: 10px; font-size: 11px; }
 .queueFacts { display: flex; flex-wrap: wrap; gap: 5px 10px; color: var(--shell-muted); }
 .queueFacts strong { color: var(--shell-text); }
 .queueControls select { max-width: 100%; padding: 5px 8px; background: var(--surface-elevated); color: var(--text); border: 1px solid var(--border); border-radius: 6px; font: inherit; }
 .queueControls select:focus-visible { outline: 2px solid var(--interaction-accent); outline-offset: 2px; }
 .work { gap: 14px; padding: 14px 14px 18px; }
-.workList { gap: 14px; }
-.panelHeader { flex-shrink:0; display:grid; gap:5px; min-width:0; padding:12px 14px; border-bottom:1px solid var(--shell-border); background:var(--shell-chrome); }
-.panelHeading { display:flex; align-items:center; gap:8px; min-height:24px; }
-.panelHeading > strong { margin-inline-end:auto; color:var(--shell-text); font-size:12px; line-height:20px; }
 .workspaceName { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--shell-muted); font-size:11px; line-height:16px; }
-.capacityInfo { flex-shrink:0; padding:3px 7px; border-radius:4px; background:var(--shell-hover); color:var(--shell-muted); font-size:11px; line-height:16px; font-variant-numeric:tabular-nums; white-space:nowrap; }
 .card[data-presentation='status'] { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0; padding: 16px 15px 0; border: 1px solid var(--shell-border); border-radius: 9px; background: var(--bg-deep); overflow: hidden; }
 .card[data-presentation='status'] > * { grid-column: 1 / -1; }
 .card[data-presentation='status'] > .heading { display: flex; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: 9px; }
@@ -177,10 +162,6 @@
 @media (prefers-reduced-motion:reduce) { .recordBody, .recordToggle svg { transition:none!important; } }
 @media (prefers-reduced-motion: reduce) { .caret { animation: none; } }
 @media (prefers-reduced-motion: reduce) { .card[data-presentation='status'] > details > summary svg { transition: none; } }
-.empty { padding:30px 16px; text-align:center; color:var(--shell-muted); border:1px dashed var(--shell-border); border-radius:9px; }
-.empty > svg { margin-bottom:8px; color:var(--shell-dim); }
-.empty strong { display:block; font-size:12px; font-weight:500; }
-.empty p { margin:7px 0 0; font-size:11px; line-height:1.7; }
 .summaryHeader { position:relative; display:flex; align-items:center; gap:10px; min-width:0; }
 .work .summaryToggle { flex:1; min-width:0; display:grid; gap:6px; padding:0; border:0; background:transparent; text-align:left; }
 .summaryToggle > strong { display:block; font-size:14px; font-weight:550; line-height:1.45; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--shell-text); }
@@ -239,8 +220,40 @@
   font-size: var(--conversation-font-size, 14px);
   line-height: var(--conversation-line-height, 1.45);
 }
+.planList[data-compact] { margin: 4px 0 6px; gap: 4px; min-width: 0; }
+:global(.janus-chat-message.assistant) + .planList[data-compact] { margin-block-start: -8px; }
+.planList[data-compact] .plan:not([open]) { background: transparent; border: none; border-radius: 0; }
+.planReceipt {
+  display: flex; align-items: center; gap: 6px; width: fit-content; max-width: 100%;
+  padding-inline-start: 12px; box-sizing: border-box;
+  list-style: none; cursor: pointer; color: var(--shell-muted); font-size: 12px; line-height: 20px;
+  border-radius: 6px; white-space: nowrap;
+}
+.planReceipt > svg { flex: none; }
+.plan[data-state=completed] .planReceipt > svg { color: var(--status-success); }
+.planReceipt strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 400; }
+.planReceipt > span { flex: none; }
+.planReceipt .planCount::before { content: '·'; margin-inline-end: 6px; }
+.planReceipt [data-warning=true] { color: var(--status-warning); }
+.viewPlan {
+  display: inline-flex; align-items: center; gap: 3px; border-radius: 6px;
+  padding: 5px 6px; color: var(--shell-text); font-weight: 500;
+}
+.planReceipt:is(:hover,:focus-visible) .viewPlan { background: var(--shell-hover); }
+.planReceipt:focus-visible { outline: 2px solid var(--status-info); outline-offset: -1px; }
+@container workflow (max-width: 400px) {
+  .planReceipt { padding-inline-start: 4px; gap: 4px; }
+  .planReceipt .planCount::before { margin-inline-end: 4px; }
+  .viewPlan { padding-inline: 4px; }
+}
+@container workflow (max-width: 280px) {
+  .planReceipt { flex-wrap: wrap; gap: 0 5px; }
+  .planReceipt strong { flex-basis: calc(100% - 20px); }
+  .planReceipt .planCount { margin-inline-start: 19px; }
+  .planReceipt .planCount::before { content: none; }
+}
 .plan > summary::-webkit-details-marker { display: none; }
-.plan > summary:hover > svg { color: var(--shell-text); }
+.plan > summary:not(.planReceipt):hover > svg { color: var(--shell-text); }
 .planMeta, .planCount, .parallelLabel, .planNode small {
   color: var(--shell-muted); font-size: 12px; font-weight: 400;
   font-variant-numeric: tabular-nums; line-height: 20px;
@@ -289,7 +302,7 @@
 .planNode[data-current=true] :is(.planSymbol, .planStatus) { color: var(--status-info); }
 .planNode[data-state=done] .planSymbol { color: var(--status-success); }
 .planNode[data-state=blocked] :is(.planSymbol, .planStatus) { color: var(--status-danger); }
-.planNode[data-decision=true] :is(.planSymbol, .planStatus) { color: var(--status-warning); font-weight: 600; }
+.planNode[data-decision=true] :is(.planSymbol, .planStatus) { color: var(--shell-text); font-weight: 600; }
 .stepGoal { margin: 0 8px 10px calc(8px + var(--plan-indent)); color: var(--shell-muted); white-space: pre-wrap; user-select: text; }
 .plan .planNode[data-jx-control][data-state]:focus-visible { outline: 2px solid var(--status-info); outline-offset: -2px; }
 .planSpinner { animation: planSpin 1.4s linear infinite; }
@@ -308,22 +321,6 @@
 }
 .handoff { display: grid; gap: 4px; margin: 6px 0; }
 
-.inbox { min-width: 0; border: 1px solid var(--shell-border); border-radius: 10px; overflow: hidden; }
-.inbox > summary, .inbox footer, .inbox > div { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.inbox > summary { padding: 10px; font-weight: 600; list-style: none; }
-.inbox > summary::-webkit-details-marker { display: none; }
-.inbox[open] > summary > svg:first-child { transform: rotate(90deg); }
-.inbox > summary strong { margin-left: auto; font-variant-numeric: tabular-nums; color: var(--text); }
-.inbox > article, .inbox > div { border-top: 1px solid var(--shell-border); padding: 10px 12px; }
-.inbox > article { display: grid; gap: 5px; min-width: 0; }
-.inbox > article p { margin: 0; line-height: 1.5; }
-.inbox footer { justify-content: flex-end; margin-top: 2px; }
-.inbox footer > button { display: inline-flex; align-items: center; justify-content: center; gap: 4px; font-size: 11px; padding: 5px 7px; white-space: nowrap; }
-.inbox footer > button:first-child { margin-right: auto; }
-.inbox footer > button:last-child { background: transparent; border-color: transparent; color: var(--shell-muted); }
-.inbox footer > button:hover { background: var(--shell-hover); color: var(--shell-text); }
-
-/* A compact control surface only. The live turn and questions remain on the board. */
 .card[data-presentation=management] {
   display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 6px; border: 0;
   border-radius: 0; background: transparent; color: var(--shell-text); overflow-wrap: anywhere;
@@ -384,3 +381,24 @@
   :global([data-worker-management][data-recovery]) .card button { transition: color .15s, box-shadow .16s, transform .12s; }
   :global([data-worker-management][data-recovery]) .card button:enabled:active { transform: scale(.98); }
 }
+
+[data-task-detail] .work { padding: 0; font-size: 13px; }
+[data-task-detail] .work + .work { margin-block: 12px; }
+[data-task-detail] .workflow { border: 0; border-block: 1px solid var(--shell-border-soft); border-radius: 0; background: transparent; }
+[data-task-detail] .workflow .summaryHeader { padding-inline: 0; }
+[data-task-detail] .workflow .summaryHeader::before, [data-task-detail] .workflow .summaryHeader::after { display: none; }
+.work .card[data-task-reader] { background: transparent; border: 0; border-radius: 0; padding: 0; gap: 12px; overflow: visible; }
+.card[data-task-reader] .monitorContent { border: 0; background: transparent; }
+.card[data-task-reader] .monitorContent > .records { padding: 0; }
+.card[data-task-reader] .monitorBody { order: 1; }
+.card[data-task-reader] .workerMeta:empty, .card[data-task-reader] .workerTools:empty { display: none; }
+.card[data-task-reader] .workerTools, .card[data-task-reader] .queueControls { padding: 10px 0; flex-wrap: wrap; font-size: 13px; }
+.card[data-task-reader] .workerTools button, .card[data-task-reader] .recordToggle,
+.card[data-task-reader] .actions button { font-size: 13px; color: var(--shell-muted); min-height: 32px; }
+.card[data-task-reader] .recordToggle { border-top: 1px solid var(--shell-border-soft); border-radius: 0; min-height: 38px; }
+.card[data-task-reader] .workerElapsed { font-size: 12px; }
+.card[data-task-reader] > .failure { margin: 0; font-size: 13px; }
+.card[data-task-reader] .queueControls { border: 0; }
+
+.card[data-task-reader] > form { padding: 0; margin: 0; background: transparent; border: 0; box-shadow: none; }
+.card[data-task-reader] > form button[aria-expanded] { padding: 0; border: 0; background: transparent; }

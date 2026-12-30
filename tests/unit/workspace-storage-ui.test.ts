@@ -15,7 +15,8 @@ beforeAll(async () => {
     import {WorkspaceUnavailableNotice} from './src/renderer/src/components/WorkspaceDataPanel';
     const root='C:/Users/Test/AppData/Roaming/JanusX-Portable/janusx/workspace-state';
     const state=window.fixture={calls:[],status:'pending',dismissed:false,opened:0,focused:0};
-    Element.prototype.scrollIntoView=function(){state.focused++;};
+    const scrollIntoView=Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView=function(options){state.focused++;scrollIntoView.call(this,options);};
     window.focusStorage=focusWorkspaceStorageSettings;
     const item=()=>({id:'w',name:'中文项目',source:'D:/projects/中文项目/.janusX',target:root+'/12345678-1234-1234-1234-123456789012',categories:['janusX.launch.json','checkpoints','logs'],status:state.status});
     window.electron={workspaceStorage:{list:async()=>{state.calls.push('list');return{root,prompt:!state.dismissed,items:state.items||[item()]};},dismiss:async()=>{state.calls.push('dismiss');state.dismissed=true;},migrate:async(ids)=>{
@@ -148,11 +149,46 @@ it('migrates eligible workspaces serially, continues after failure and retains o
   } finally { await page.close() }
 })
 
-it('keeps navigation intent until the settings panel mounts', async () => {
+it('opens and focuses migration after the workspace list has loaded, even without pending items', async () => {
   const page = await mount('empty')
   try {
-    await page.evaluate(() => { (window as any).focusStorage(); (window as any).mount('panel') })
+    await page.evaluate(() => {
+      const host = window as any
+      host.fixture.status = 'new'
+      host.fixture.extraStorage = Array.from({ length: 20 }, (_, index) => ({ ...host.fixture.storage, id: 'row-' + index }))
+      host.focusStorage()
+      host.mount('panel')
+    })
     await expect.poll(() => page.evaluate(() => (window as any).fixture.focused)).toBe(1)
+    const target = page.locator('#workspace-data-migration')
+    await expect(target).toHaveAttribute('open')
+    await expect(target.locator(':scope > summary')).toBeFocused()
+    await expect(target.locator(':scope > summary')).toBeInViewport()
+    expect(await page.evaluate(() => (window as any).fixture.calls.filter(Array.isArray))).toEqual([])
+  } finally { await page.close() }
+})
+
+it('uses one workspace list and a separate legacy heading without repeating the settings title', async () => {
+  const page = await mount()
+  try {
+    const panel = page.getByRole('region', { name: '数据管理', exact: true })
+    await expect(panel.getByRole('heading')).toHaveText(['工作区数据', '旧版维护'])
+    const filters = panel.getByRole('group', { name: '筛选工作区数据' })
+    await expect(filters.getByRole('button', { name: /全部/ })).toHaveAttribute('aria-pressed', 'true')
+    await expect(panel.locator('button:not([data-jx-control])')).toHaveCount(0)
+    const row = panel.getByRole('article', { name: '中文项目' })
+    const title = row.getByText('中文项目', { exact: true })
+    const path = row.getByText('D:/projects/demo', { exact: true })
+    const action = row.getByRole('button', { name: '重新定位' })
+    const label = (await title.boundingBox())!
+    const location = (await path.boundingBox())!
+    const button = (await action.boundingBox())!
+    expect(button.x).toBeGreaterThan(label.x + label.width)
+    expect(button.y).toBeLessThan(location.y + location.height)
+    await page.setViewportSize({ width: 360, height: 800 })
+    await row.locator('summary').click()
+    await expect(row.getByRole('button', { name: '计算占用' })).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   } finally { await page.close() }
 })
 

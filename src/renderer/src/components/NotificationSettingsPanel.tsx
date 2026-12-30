@@ -1,14 +1,16 @@
 import { SettingsSurface, SettingsSection, SettingsRow, Input as SettingsInput, Button as SettingsButton, SettingsFooter } from '@janusx/ui'
 import { SettingsCheckbox } from './ui/SettingsCheckbox'
+import { Select } from './ui/Select'
 import { useEffect, useState } from 'react'
-import type { DesktopNotificationSettings } from '../../../shared/ipc/settings'
-import { DEFAULT_AGENT_NOTIFICATION_SETTINGS } from '../../../shared/notifications'
+import type { DesktopNotificationSettings, MacNotificationPermission, MacNotificationTestResult, NotificationSettingsAPI } from '../../../shared/ipc/settings'
+import { DEFAULT_AGENT_NOTIFICATION_SETTINGS, type MacNotificationStyle } from '../../../shared/notifications'
 import { useI18n } from '@/i18n/useI18n'
 import { settingsStyles as styles } from '@janusx/ui'
 
 type StatusState = 'idle' | 'loading' | 'saving' | 'saved' | 'error'
 
 export function NotificationSettingsPanel({ openRemotePlugin }: { openRemotePlugin?: () => void }) {
+  const mac = window.electron.notificationSettings.mac
   const { t: pluginsText } = useI18n('plugins')
   const [hasRemoteConnection, setRemoteConnection] = useState(false)
   const { t } = useI18n('settings')
@@ -42,7 +44,7 @@ export function NotificationSettingsPanel({ openRemotePlugin }: { openRemotePlug
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [t])
 
   const updateDraft = <K extends keyof DesktopNotificationSettings>(
     key: K,
@@ -96,11 +98,17 @@ export function NotificationSettingsPanel({ openRemotePlugin }: { openRemotePlug
       <SettingsSection heading={t('settings:notification.section.desktop')}>
         <SettingSwitch
           label={t('settings:notification.toggle.desktop.label')}
-          hint={t('settings:notification.toggle.desktop.hint')}
+          hint={t(mac ? 'settings:notification.mac.desktopHint' : 'settings:notification.toggle.desktop.hint')}
           checked={draft.desktopEnabled}
           disabled={isBusy}
           onChange={(checked) => updateDraft('desktopEnabled', checked)}
         />
+        {mac && <MacNotificationControls
+          api={mac}
+          style={draft.macNotificationStyle}
+          disabled={isBusy || !draft.desktopEnabled}
+          onChange={value => updateDraft('macNotificationStyle', value)}
+        />}
         <SettingSwitch
           label={t('settings:notification.toggle.onComplete.label')}
           hint={t('settings:notification.toggle.onComplete.hint')}
@@ -205,6 +213,77 @@ export function NotificationSettingsPanel({ openRemotePlugin }: { openRemotePlug
       </SettingsFooter>
     </SettingsSurface>
   )
+}
+
+function MacNotificationControls({ api, style, disabled, onChange }: {
+  api: NonNullable<NotificationSettingsAPI['mac']>
+  style: MacNotificationStyle
+  disabled: boolean
+  onChange: (value: MacNotificationStyle) => void
+}) {
+  const { t } = useI18n('settings')
+  const [permission, setPermission] = useState<MacNotificationPermission | 'checking'>('checking')
+  const [openFailed, setOpenFailed] = useState(false)
+  const [test, setTest] = useState<{ style: MacNotificationStyle, result: MacNotificationTestResult | 'testing' }>()
+  const testing = test?.result === 'testing'
+  const system = style === 'system'
+  const blocked = system && (permission === 'denied' || permission === 'quiet')
+  const result = test?.style === style ? test.result : 'ready'
+  useEffect(() => {
+    if (!system || testing) return
+    let revision = 0
+    const refresh = async () => {
+      const id = ++revision
+      const status = await api.permission().catch(() => 'unknown' as const)
+      if (id === revision) setPermission(status)
+    }
+    void refresh()
+    window.addEventListener('focus', refresh)
+    return () => { revision++; window.removeEventListener('focus', refresh) }
+  }, [api, system, testing])
+  useEffect(() => { setTest(undefined) }, [style])
+
+  const sendTest = async () => {
+    setTest({ style, result: 'testing' })
+    const result = await api.test(style).catch(() => 'failed' as const)
+    setTest(current => current?.style === style ? { style, result } : current)
+  }
+  return <>
+    <SettingsRow className={styles.row}>
+      <div className={styles.label}>
+        <span className={styles.labelText}>{t('settings:notification.mac.style')}</span>
+        <span className={styles.hint}>{t(system ? 'settings:notification.mac.systemHint' : 'settings:notification.mac.popupHint')}</span>
+      </div>
+      <Select role="combobox" value={style} ariaLabel={t('settings:notification.mac.style')}
+        disabled={disabled || testing} onChange={value => onChange(value === 'popup' ? 'popup' : 'system')}
+        options={[
+          { value: 'system', label: t('settings:notification.mac.system') },
+          { value: 'popup', label: t('settings:notification.mac.popup') },
+        ]} />
+    </SettingsRow>
+    {system && <SettingsRow className={styles.row}>
+      <div className={styles.label} aria-live="polite">
+        <span className={styles.labelText}>{t('settings:notification.mac.permission')}</span>
+        <span className={blocked || openFailed ? `${styles.status} ${styles.statusError}` : styles.hint}>
+          {t(`settings:notification.mac.access.${permission}`)}
+          {openFailed && t('settings:notification.mac.openFailed')}
+        </span>
+      </div>
+      <SettingsButton disabled={testing} onClick={() => {
+        setOpenFailed(false)
+        void api.openSettings().catch(() => setOpenFailed(true))
+      }}>{t('settings:notification.mac.open')}</SettingsButton>
+    </SettingsRow>}
+    <SettingsRow className={styles.row}>
+      <div className={styles.label} aria-live="polite">
+        <span className={styles.labelText}>{t('settings:notification.mac.preview')}</span>
+        <span className={styles.hint}>{t(`settings:notification.mac.result.${blocked ? 'blocked' : result}`)}</span>
+      </div>
+      <SettingsButton disabled={disabled || testing || blocked || (system && permission === 'checking')} onClick={sendTest}>
+        {t(testing ? 'settings:notification.mac.testing' : 'settings:notification.mac.send')}
+      </SettingsButton>
+    </SettingsRow>
+  </>
 }
 
 function SettingSwitch({

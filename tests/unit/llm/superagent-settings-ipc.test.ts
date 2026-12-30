@@ -7,6 +7,8 @@ const state = vi.hoisted(() => ({
   handles: new Map<string, (event: unknown, value?: unknown) => Promise<unknown>>(),
   sender: { mainFrame: {} },
   destroyed: false,
+  status: vi.fn(),
+  probeModel: vi.fn(),
   save: vi.fn(),
   load: vi.fn(),
   probe: vi.fn(),
@@ -21,7 +23,7 @@ vi.mock('electron', () => ({
   BrowserWindow: { getAllWindows: () => [{ isDestroyed: () => state.destroyed, webContents: state.sender }] },
 }))
 vi.mock('../../../src/main/llm/ConfigStore', () => ({
-  llmConfigStore: { getSuperAgentDefault: state.load, setSuperAgentDefault: state.save },
+  llmConfigStore: { getTerminalDefaultSettings: state.status, getSuperAgentDefault: state.load, setSuperAgentDefault: state.save },
 }))
 vi.mock('../../../src/main/janus/superagent/codex-engine', () => ({
   codexStatus: state.probe,
@@ -30,7 +32,7 @@ vi.mock('../../../src/main/janus/superagent/codex-engine', () => ({
 vi.mock('../../../src/main/janus/superagent/codex-connection', () => ({ codexUsage: state.usage }))
 vi.mock('../../../src/main/llm/native-login', () => ({ startNativeLogin: state.login, stopNativeLogin: state.stop }))
 vi.mock('../../../src/main/llm/chat-orchestrator', () => ({}))
-vi.mock('../../../src/main/llm/LlmService', () => ({ llmService: {} }))
+vi.mock('../../../src/main/llm/LlmService', () => ({ llmService: { testConnection: state.probeModel } }))
 vi.mock('../../../src/main/llm/configuration-service', () => ({}))
 vi.mock('../../../src/main/agent/runtime/configured-mcp', () => ({}))
 vi.mock('../../../src/main/personal-profile/port', () => ({}))
@@ -48,6 +50,8 @@ beforeEach(() => {
 
 it('rejects iframes, foreign web contents, null frames and closed windows before probing or saving', async () => {
   for (const key of [
+    'testConnection',
+    'discoverModels',
     'getSuperAgentDefault',
     'applySuperAgentDefault',
     'getCodexUsage',
@@ -121,4 +125,13 @@ it('keeps unavailable usage separate from authentication and clears idle childre
   expect(await invoke('startNativeLogin', 'codex')).toEqual({ success: true })
   expect(state.clear).toHaveBeenCalledBefore(state.login)
   expect(state.save).not.toHaveBeenCalled()
+})
+
+it('reads Janus configuration locally and tests only the requested model and capability', async () => {
+  state.status.mockResolvedValue({ id: 'janus-default' })
+  expect(await invoke('runtimeStatus')).toMatchObject({ connection: { state: 'untested', providerId: 'janus-default' } })
+  expect(state.probeModel).not.toHaveBeenCalled()
+  const input = { id: 'selected', testModel: 'model-b', testKind: 'stream' }
+  await invoke('testConnection', input)
+  expect(state.probeModel).toHaveBeenCalledWith(input, 'model-b', 'stream')
 })

@@ -1,4 +1,4 @@
-// custom desktop toast delivery on Windows and Linux — see weave:workbench-island-notifications
+// custom desktop toast delivery — see weave:workbench-island-notifications
 // transparent toast needs pre-paint transparent page, solid card, shadowless window — see weave:workbench-island-notifications
 import { BrowserWindow, app, ipcMain, screen, type IpcMainEvent } from 'electron'
 import { join } from 'node:path'
@@ -6,6 +6,7 @@ import { SYSTEM_CHANNELS } from '../../shared/ipc/system'
 import { THEME_CHANNELS } from '../../shared/ipc/theme'
 import { configService } from '../config/service'
 import { loadRendererWindow } from '../windows/renderer-loader'
+import { localPlatform } from '../platform/local-platform'
 
 export interface DesktopToastPayload {
   id: string
@@ -83,7 +84,10 @@ class DesktopToastWindow {
     if (this.toastWindow && !this.toastWindow.isDestroyed()) return this.toastWindow
 
     this.rendererReady = false
+    const mac = localPlatform() === 'darwin'
     const win = new BrowserWindow({
+      // A non-activating panel follows the active Space, including full-screen apps.
+      ...(mac && { type: 'panel', acceptFirstMouse: true, hiddenInMissionControl: true }),
       width: TOAST_WIDTH,
       height: TOAST_HEIGHT,
       frame: false,
@@ -115,7 +119,9 @@ class DesktopToastWindow {
       },
     })
 
-    win.setAlwaysOnTop(true, 'screen-saver')
+    this.toastWindow = win
+    if (mac) win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true })
+    win.setAlwaysOnTop(true, mac ? 'pop-up-menu' : 'screen-saver')
     win.on('closed', () => {
       if (this.toastWindow === win) {
         this.clearDelivery()
@@ -134,7 +140,6 @@ class DesktopToastWindow {
       this.failWindow(win, reason)
     })
 
-    this.toastWindow = win
     void this.loadToastApp(win).catch((error) => {
       const message = error instanceof Error ? error.message : String(error)
       this.failWindow(win, message)

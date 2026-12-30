@@ -344,6 +344,37 @@
     "save": "保存"
   },
   "notification": {
+    "mac": {
+      "desktopHint": "在桌面上接收 Agent 终端任务的提醒。",
+      "style": "提醒方式",
+      "system": "macOS 系统通知",
+      "popup": "JanusX 独立弹窗",
+      "systemHint": "通过通知中心静音提醒，遵循系统的专注模式。",
+      "popupHint": "在当前屏幕右下角显示 8 秒，无需系统通知权限。专注模式下也会显示。",
+      "permission": "系统通知权限",
+      "open": "打开系统设置",
+      "openFailed": "请前往“系统设置 → 通知 → JanusX”。",
+      "access": {
+        "checking": "正在检查…",
+        "allowed": "已允许桌面提醒。",
+        "denied": "macOS 已关闭 JanusX 的通知。请打开“允许通知”，或改用独立弹窗。",
+        "quiet": "系统横幅已关闭。请在通知设置中勾选“桌面”，或改用独立弹窗。",
+        "undetermined": "尚未授权。发送测试通知时，请留意系统的授权提示。",
+        "unknown": "无法确认权限，请在系统设置中检查。"
+      },
+      "preview": "通知测试",
+      "send": "发送测试通知",
+      "testing": "正在发送…",
+      "result": {
+        "ready": "按当前选择立即测试，无需保存，也不受任务时长限制。",
+        "testing": "正在等待通知响应…",
+        "submitted": "已提交给 macOS。若未看到横幅，请检查专注模式和屏幕共享设置。",
+        "shown": "独立弹窗已显示。",
+        "blocked": "开启系统桌面提醒或切换到独立弹窗后即可测试。",
+        "failed": "通知发送失败，请重试或切换提醒方式。",
+        "timeout": "暂未收到显示确认，请检查桌面后重试。"
+      }
+    },
     "advanced": "高级设置",
     "section": {
       "desktop": "桌面通知",

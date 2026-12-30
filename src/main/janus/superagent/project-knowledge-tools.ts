@@ -1,27 +1,26 @@
 // weave:agent-superagent-project-knowledge
 import { realpath } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import type { ChatTurnPorts } from '@janus-agent/janus-agent'
 import { parseWorkerReport } from '@janus-agent/janus-agent/superagent/contracts/worker-report'
 import { blueprintViewTools, openWorkflowChat } from '../../plugins/workflow-chat'
 import { projectWorkflowLaunch, type McpLaunch } from '../../plugins/session-mcp'
 import type { AgentApprovalMode } from '../../../shared/ipc/agent-runtime'
+import type { WeaveChange, WeaveReceipt } from '../../../shared/weave-document'
+import { documentParameters, prepareDocument, verifyDocument } from './weave-document'
 import type { DesktopSuperAgentService } from './desktop-service'
 import type { CoordinatorTool } from './project-workflow-tools'
 
 type Scope = { path: string; command: McpLaunch }
-type Change = {
-  source: string
-  previous?: string
-  stage: 'active' | 'paused' | 'done' | 'cancelled' | 'pass' | 'fail'
-  detail: string
-}
 export interface KnowledgeTurn {
   ports: ChatTurnPorts
   service: DesktopSuperAgentService
   scenario: boolean
   mode: () => Promise<AgentApprovalMode>
-  confirm?: (preview: Change, signal: AbortSignal) => Promise<boolean>
+  confirm?: (preview: WeaveChange, signal: AbortSignal) => Promise<boolean>
+  documentRequest?: boolean
+  saved?: (receipt: WeaveReceipt) => void
 }
 
 const parameters = z.object({
@@ -52,10 +51,14 @@ async function workerCheck(service: DesktopSuperAgentService, id: string, path: 
   return { result: check.status === 'passed' ? 'pass' : 'fail', method } as const
 }
 
-function recordTool(turn: KnowledgeTurn, id: string, scope: Scope, lifetime: AbortSignal, authorize: () => Promise<void>): CoordinatorTool {
+function writeTool(turn: KnowledgeTurn, id: string, scope: Scope, lifetime: AbortSignal, authorize: () => Promise<void>, document = false): CoordinatorTool {
+  let reviewed = false
   return {
-    name: 'weave_record', parameters, executionMode: 'sequential', coordinatorAccess: 'coordinate',
-    description: 'Request confirmation to update one requirement. Supply progress for a topic, or evidence for topic#check from a current Worker report (zero-based checkIndex). Read weave_get first. Never record an unrun check.',
+    name: document ? 'weave_document' : 'weave_record',
+    parameters: document ? documentParameters : parameters, executionMode: 'sequential', coordinatorAccess: 'coordinate',
+    description: document
+      ? 'Preview and ask the user to save one requested idea, plan, decision or requirement in this project’s Weave. Search first. Append or replace in an existing topic using its current hash, or create in an existing module. Never use for progress or verification.'
+      : 'Request confirmation to update one requirement. Supply progress for a topic, or evidence for topic#check from a current Worker report (zero-based checkIndex). Read weave_get first. Never record an unrun check.',
     async execute(call, request) {
       const signal = AbortSignal.any([request, lifetime])
       let writer: Awaited<ReturnType<typeof openWorkflowChat>> | undefined
@@ -67,11 +70,8 @@ function recordTool(turn: KnowledgeTurn, id: string, scope: Scope, lifetime: Abo
         signal.throwIfAborted()
       }
       try {
-        const { ref, version, progress, evidence } = parameters.parse(call.arguments)
-        if (!!evidence === !!progress || ref.includes('#') !== !!evidence || !turn.confirm) throw Error('Choose one progress update or one executed check.')
+        if (!turn.confirm || reviewed) throw Error('No further document approval is available this turn.')
         await allowed()
-        const key = progress ? ref + '#work/progress' : ref
-        const check = evidence ? await workerCheck(turn.service, id, scope.path, evidence) : undefined
         // Open a short-lived, separate connection only for this proposal. Keep the turn and Workers read-only.
         writer = await openWorkflowChat(projectWorkflowLaunch(scope.command, scope.path), signal, allowed)
         const invoke = async (name: string, args: Record<string, unknown>) => {
@@ -81,13 +81,37 @@ function recordTool(turn: KnowledgeTurn, id: string, scope: Scope, lifetime: Abo
           if (reply.isError) throw Error(reply.content.slice(0, 300))
           return JSON.parse(reply.content)
         }
+        if (document) {
+          const args = documentParameters.parse(call.arguments)
+          const { path, text, change, title } = await prepareDocument(args, scope.path, invoke)
+          const plan = preview.parse(await invoke('weave_write', { path, text, expectedHash: args.version }))
+          if (plan.path !== path || plan.hash !== createHash('sha256').update(text).digest('hex'))
+            throw Error('Weave preview does not match the proposed document.')
+          await allowed()
+          reviewed = true
+          if (!await turn.confirm(change, signal)) return { content: 'Cancelled. Do not retry or save elsewhere.' }
+          await allowed()
+          if (args.version && (await invoke('weave_get', { ref: args.ref })).hash !== args.version)
+            throw Error('The topic changed during review. Ask for a new review of the current version.')
+          attempted = true
+          const saved = await invoke('weave_write', { path, previewId: plan.previewId })
+          if (saved.status !== 'applied' || saved.hash !== plan.hash) throw Error('Unexpected Weave receipt.')
+          await verifyDocument(invoke, args.ref, path, saved.hash, text)
+          await allowed()
+          turn.saved?.({ title, path, root: scope.path })
+          return { content: JSON.stringify({ ref: args.ref, title, path, hash: saved.hash, status: 'applied' }) }
+        }
+        const { ref, version, progress, evidence } = parameters.parse(call.arguments)
+        if (!!evidence === !!progress || ref.includes('#') !== !!evidence) throw Error('Choose one progress update or one executed check.')
+        const key = progress ? ref + '#work/progress' : ref
+        const check = evidence ? await workerCheck(turn.service, id, scope.path, evidence) : undefined
         const before = await invoke('weave_get', { ref: key })
         if (before.next || version !== (progress ? before.hash : before.basis) || before.status === 'draft')
           throw Error('Read the complete current requirement and recheck its version.')
         const old = JSON.parse(before.text)
         const plan = preview.parse(await invoke('weave_write', { ref, ...check, progress }))
-        const change: Change = {
-          source: [scope.path, plan.path, key, old.title ?? old.expect].join('\n'),
+        const change: WeaveChange = {
+          root: scope.path, path: plan.path, ref: key, title: old.title ?? old.expect ?? ref,
           previous: progress ? old.progress?.summary : old.proof?.method,
           stage: progress ? progress.stage : check!.result,
           detail: progress ? progress.summary : check!.method,
@@ -109,7 +133,7 @@ function recordTool(turn: KnowledgeTurn, id: string, scope: Scope, lifetime: Abo
         return { content: JSON.stringify({ ref, status: 'applied', current: after }) }
       } catch (error) {
         signal.throwIfAborted()
-        return { isError: true, content: attempted ? 'Update unconfirmed. Read the current requirement before any further action.' : String(error) }
+        return { isError: true, content: attempted ? 'Update unconfirmed. Read the current topic before any further action.' : String(error) }
       } finally { await writer?.close().catch(() => {}) }
     },
   }
@@ -151,8 +175,17 @@ export function projectKnowledgeTools(turn: KnowledgeTurn, id: string, scope: Sc
   }
   if (views.length) guidance.push('For multi-step changes or project status, start with blueprint_brief. Use confirmed sources, dependencies (needs), affected inputs and review gaps to plan and track delivery. Follow up only missing details via Weave. If Blueprint Plus is unavailable use Weave directly.')
   if (turn.confirm && !turn.scenario && !scope.command.env.WEAVE_NOTE_ROLE && scope.command.env.WEAVE_NOTE_ACCESS !== 'read-only') {
-    tools.push(recordTool(turn, id, scope, lifetime, authorize))
+    tools.push(writeTool(turn, id, scope, lifetime, authorize))
     guidance.push('Use weave_record only for requested progress or evidence updates. Check the original requirement and report first. Only an applied receipt confirms an update. A declined update must not be retried.')
+    if (turn.documentRequest && !scope.command.env.WEAVE_NOTE_ACCESS) {
+      tools.push(writeTool(turn, id, scope, lifetime, authorize, true))
+      guidance.push(
+        'When the user explicitly asks to save or revise a proposal, use weave_document directly in this conversation. Do not dispatch work or implement unless separately requested.',
+        'Search weave_list for related topics, read the relevant weave_get pages and prefer updating the original. Clarify ambiguous targets. For new topics find an existing module with weave_list view=modules.',
+        'Record the discussion in the user’s language, separating conclusions and open questions. Use idea for deferred ideas, draft for tentative plans, decision or requirement only when explicitly agreed.',
+        'The tool presents the approval. Do not ask twice. Report success only on applied. Stop on decline.',
+      )
+    }
   }
   return { tools, instructions: guidance.join('\n') }
 }

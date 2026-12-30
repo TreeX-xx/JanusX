@@ -10,6 +10,7 @@ import { blueprintBrief } from '../../plugins/blueprint/src/main/brief'
 import { DesktopSuperAgentService } from '../../src/main/janus/superagent/desktop-service'
 import { ProjectWorkflowKnowledge } from '../../src/main/janus/superagent/project-workflow-knowledge'
 import type { KnowledgeTurn } from '../../src/main/janus/superagent/project-knowledge-tools'
+import { requestsWeaveDocument } from '../../src/main/janus/superagent/weave-document'
 import { WeaveWorkbench } from '../../src/main/plugins/weave-workbench'
 import { configureBlueprintViews } from '../../src/main/plugins/workflow-chat'
 import { workflowReadTools } from '../../src/main/plugins/session-mcp'
@@ -72,6 +73,100 @@ async function fixture() {
   }
   return { open, source, policy, signal, scope, mcp, connect, confirm, report, root, store: f.store }
 }
+
+const idea = { action: 'create', module: 'network', ref: 'retry-strategy', title: '重试策略', kind: 'idea', body: '授权有效时，延迟重试。' }
+
+it('recognizes explicit Weave document requests and keeps discussion, implementation and opt-outs separate', () => {
+  for (const phrase of ['把刚才的想法记录一下', '这个方案先记录下来，暂不实施', '就采用这个方案，记录到脉络',
+    '把刚才讨论的内容补充到原方案', '记录下来，以后有时间再做', '更新 Weave 里的原方案', 'Save this plan in Weave',
+    '先不实施只把这个方案记录到脉络', '维护一下 Weave 中的方案文档'])
+    expect(requestsWeaveDocument(phrase), phrase).toBe(true)
+  for (const phrase of ['按这个方案实施', '聊聊刚才的方案', '先不要把这个方案记录下来', '怎么保存方案？',
+    'Do not save this idea', '帮我看看 Weave 的方案', '查一下最近的讨论记录', '只讨论如何保存方案', '查看方案记录'])
+    expect(requestsWeaveDocument(phrase), phrase).toBe(false)
+})
+
+it('saves Weave ideas, appends a decision and replaces only one reviewed body excerpt with a verified receipt', async () => {
+  const f = await fixture(), saved = vi.fn()
+  const open = () => f.open({ documentRequest: true, saved })
+  const first = await open()
+  expect(first.names).not.toContain('weave_write')
+  const result = await first.call('weave_document', idea)
+  expect(result.isError, result.content).toBeFalsy()
+  const path = '.weave/network/retry-strategy.md'
+  const original = await first.get(idea.ref)
+  expect(original.text).toContain('role: idea\nstate: draft')
+  expect(f.confirm).toHaveBeenCalledWith(expect.objectContaining({
+    stage: 'idea', path, root: f.root, title: idea.title, document: { action: 'create', text: original.text },
+  }), expect.anything())
+  expect(saved).toHaveBeenCalledWith({ path, title: idea.title, root: f.root })
+  const second = await open()
+  const append = await second.call('weave_document', {
+    ref: idea.ref, action: 'append', version: original.hash, kind: 'decision', body: '延迟 5 秒。',
+  })
+  expect(append.isError, append.content).toBeFalsy()
+  const adopted = await second.get(idea.ref)
+  expect(adopted.text).toContain('role: decision\nstate: confirmed')
+  expect(adopted.text).toContain(idea.body + '\n\n延迟 5 秒。')
+  const third = await open()
+  const change = { ref: idea.ref, action: 'replace', version: adopted.hash, original: '5 秒', body: '10 秒' }
+  const edit = await third.call('weave_document', change)
+  expect(edit.isError, edit.content).toBeFalsy()
+  expect((await third.get(idea.ref)).text).toBe(adopted.text.replace('5 秒', '10 秒'))
+  expect(f.confirm.mock.calls[2][0]).toMatchObject({ previous: '5 秒', detail: '10 秒' })
+  expect(saved).toHaveBeenCalledTimes(3)
+  const duplicate = await (await open()).call('weave_document', { ...idea, ref: 'other' })
+  expect(duplicate.isError).toBe(true)
+  expect(f.confirm).toHaveBeenCalledTimes(3)
+})
+
+it('saves an explicit Weave requirement and preserves a paginated topic’s header, checks and unrelated text', async () => {
+  const f = await fixture(), saved = vi.fn()
+  const create = await f.open({ documentRequest: true, saved })
+  const write = await create.call('weave_document', { ...idea, kind:'requirement' })
+  expect(write.isError, write.content).toBeFalsy()
+  expect((await create.get(idea.ref)).text).toContain('role: requirement\nstate: confirmed')
+  const path = join(f.root, '.weave/network/reconnect.md')
+  const original = await readFile(path, 'utf8') + '\n' + '保留本段。\n'.repeat(3500) + '\n## 边界\n\n只替换最后一句。\n'
+  await writeFile(path, original)
+  const edit = await f.open({ documentRequest: true, saved })
+  const { hash, next } = await edit.get('reconnect')
+  expect(next).toBeTruthy()
+  const result = await edit.call('weave_document', {
+    ref:'reconnect', version:hash, action:'replace', original:'只替换最后一句。', body:'先检查设备身份。',
+  })
+  expect(result.isError, result.content).toBeFalsy()
+  expect(await readFile(path, 'utf8')).toBe(original.replace('只替换最后一句。', '先检查设备身份。'))
+  expect(saved).toHaveBeenCalledTimes(2)
+}, 12000)
+
+it('keeps Weave document writes out of discussion and scenarios, and rejects cancellation, stale edits and revoked grants', async () => {
+  const f = await fixture(), saved = vi.fn()
+  for (const options of [{}, { scenario: true, documentRequest: true }, { confirm: undefined, documentRequest: true }])
+    expect((await f.open(options)).names).not.toContain('weave_document')
+  const cancel = vi.fn(async () => false)
+  const draft = await f.open({ documentRequest: true, saved, confirm: cancel })
+  const before = await draft.get('reconnect')
+  const edit = { ref: 'reconnect', action: 'append', version: before.hash, body: '避免重复重连。' }
+  const plan = await f.open({ documentRequest: true, saved, mode: async () => 'plan' })
+  expect((await plan.call('weave_document', idea)).isError).toBe(true)
+  for (const invalid of [{ ...edit, version: '0'.repeat(64) }, { ...edit, path: 'elsewhere' },
+    { ...edit, action: 'replace', original: 'role: requirement' }, { ...idea, ref: '../outside' }])
+    expect((await draft.call('weave_document', invalid)).isError).toBe(true)
+  expect(cancel).not.toHaveBeenCalled()
+  expect((await draft.call('weave_document', edit)).content).toContain('Cancelled')
+  expect((await draft.call('weave_document', edit)).isError).toBe(true)
+  expect(cancel).toHaveBeenCalledOnce()
+  expect((await draft.get(edit.ref)).text).toBe(before.text)
+  const file = join(f.root, before.path)
+  const changed = before.text + '\n其他人的修改。\n'
+  const conflict = await f.open({ documentRequest: true, saved, confirm: async () => { await writeFile(file, changed); return true } })
+  expect((await conflict.call('weave_document', edit)).isError).toBe(true)
+  expect(await readFile(file, 'utf8')).toBe(changed)
+  const revoke = await f.open({ documentRequest: true, saved, confirm: async () => { f.policy.granted = false; return true } })
+  expect((await revoke.call('weave_document', idea)).isError).toBe(true)
+  expect(saved).not.toHaveBeenCalled()
+})
 
 it('uses only installed, authorized capabilities and discards late replies after revocation or a checkout switch', async () => {
   const f = await fixture()

@@ -1,0 +1,104 @@
+@container (max-width: 500px) {
+  .restoreLabel { display: none; }
+}
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 0 0;
+  font-size: 13px;
+  color: var(--shell-text);
+}
+.filters label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  cursor: pointer;
+}
+.filters input[type=date][data-jx-control] {
+  font: inherit;
+  max-width: 100%;
+}
+.filters input[data-jx-control]:focus-visible {
+  outline: 1px solid var(--conversation-focus-ring);
+  outline-offset: 1px;
+}
+.results {
+  min-height: min(166px, 28vh);
+  box-sizing: border-box;
+  padding: 0 10px 8px;
+  overscroll-behavior: contain;
+}
+.results > [role=status] {
+  min-height: min(158px, calc(28vh - 8px));
+  box-sizing: border-box;
+}
+.results h3 { margin: 0 0 4px; }
+.results .hit,
+.sources .hit {
+  display: flex;
+  padding: 9px;
+  align-items: start;
+  flex-direction: column;
+  width: 100%;
+  height: auto;
+  text-align: start;
+  white-space: normal;
+  gap: 4px;
+  color: var(--shell-text);
+}
+.results .hit[data-jx-control] {
+  padding: 10px 8px;
+  border-radius: 9px;
+  font-size: 15px;
+  line-height: 1.5;
+}
+.results .hit:enabled:is(:hover, :focus-visible), .storage summary:is(:hover, :focus-visible), .action:enabled:is(:hover, :focus-visible) {
+  background: var(--shell-hover);
+  color: var(--shell-text);
+}
+.results .hit:enabled:active { background: color-mix(in srgb, var(--interaction-accent) 11%, transparent); }
+.results .hit[data-jx-control]:focus-visible, .storage summary:focus-visible, .action[data-jx-control]:focus-visible {
+  outline: 1px solid var(--conversation-focus-ring);
+  outline-offset: -1px;
+}
+.hit mark {
+  color: inherit;
+  font-weight: 550;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--interaction-accent) 16%, transparent);
+}
+.hit strong {
+  font-weight: 400;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.hit span, .storage, .sources { color: var(--shell-muted); font-size: 13px; }
+.storage {
+  flex: none;
+  border-top: 1px solid var(--shell-border-soft);
+}
+.storage summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  list-style: none;
+  min-height: 46px;
+  padding-inline: 18px;
+  color: var(--shell-text);
+  font-size: 14px;
+  font-weight: 500;
+}
+.storage summary svg { color: var(--shell-muted); }
+.storage[open] summary svg { transform: rotate(90deg); }
+.storage p { margin: 0 18px 4px; }
+.action[data-jx-control] { padding: 7px 8px; border-radius: 7px; color: var(--shell-muted); font-size: 13px; }
+.storage .action { margin: 0 10px 10px; }
+.sources { padding: 4px 0 6px; }
+.storage summary, .sources summary { cursor: pointer; }

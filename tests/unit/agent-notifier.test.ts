@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { notifyAgentEvent, notifyAgentAttention } from '../../src/main/notifications/agent-notifier'
+import { notifyAgentEvent, notifyAgentAttention, testMacNotification } from '../../src/main/notifications/agent-notifier'
+import { normalizeAgentNotificationSettings } from '../../src/shared/notifications'
 
 type ToastCallbacks = {
   onClick(): void
@@ -314,6 +315,68 @@ describe('macOS agent notifications', () => {
   beforeEach(() => {
     setPlatform('darwin')
     nativeMock.supported.mockReturnValue(true)
+  })
+
+  it('defaults old and invalid preferences to system delivery and keeps a saved popup choice', () => {
+    expect(normalizeAgentNotificationSettings().macNotificationStyle).toBe('system')
+    expect(normalizeAgentNotificationSettings({ macNotificationStyle: 'other' as never }).macNotificationStyle).toBe('system')
+    expect(normalizeAgentNotificationSettings({ macNotificationStyle: 'popup' }).macNotificationStyle).toBe('popup')
+  })
+
+  it('uses the selected popup for completed, failed and attention events, with click routing and no native fallback', () => {
+    const win = createWindowMock()
+    const context = { sessionId: 'mac', engine: 'codex' as const }
+    const settings = normalizeAgentNotificationSettings({ macNotificationStyle: 'popup' })
+    const options = { onClick: vi.fn(), terminalId: 'original' }
+    notifyAgentEvent(win as never, context, { type: 'done' }, settings, options)
+    notifyAgentEvent(win as never, context, { type: 'error', message: 'failed' }, settings, options)
+    notifyAgentAttention(win as never, context, 'approve', settings, options)
+    expect(desktopToastMock.show.mock.calls.map(([payload]) => (payload as { type: string }).type))
+      .toEqual(['completed', 'failed', 'attention'])
+    expect(win.focus).not.toHaveBeenCalled()
+    desktopToastMock.show.mock.calls[0][1].onClick()
+    expect(options.onClick).toHaveBeenCalledOnce()
+    desktopToastMock.show.mock.calls[2][1].onError('popup failed')
+    expect(win.webContents.send).toHaveBeenCalledOnce()
+    expect(nativeMock.created).not.toHaveBeenCalled()
+  })
+
+  it('retains the duration threshold in popup mode and previews the draft without waiting for a task', async () => {
+    const win = createWindowMock()
+    const settings = normalizeAgentNotificationSettings({ macNotificationStyle: 'popup' })
+    expect(notifyAgentEvent(win as never, {
+      sessionId: 'quick', engine: 'codex', startedAt: new Date(0).toISOString(), endedAt: new Date(29999).toISOString(),
+    }, { type: 'done' }, settings)).toBe(false)
+    const preview = testMacNotification(win as never, 'popup', 'zh-CN')
+    expect(desktopToastMock.show).toHaveBeenCalledOnce()
+    const [payload, options] = desktopToastMock.show.mock.calls[0]
+    expect(payload).toMatchObject({ title: 'JanusX 通知测试' })
+    options.onShown()
+    await expect(preview).resolves.toBe('shown')
+    expect(nativeMock.created).not.toHaveBeenCalled()
+  })
+
+  it('reports native submission separately from a visible popup, and never falls back for previews', async () => {
+    const win = createWindowMock()
+    const sent = testMacNotification(win as never, 'system', 'en')
+    nativeMock.created.mock.calls[0][1].emit('show')
+    await expect(sent).resolves.toBe('submitted')
+    const failed = testMacNotification(win as never, 'system', 'en')
+    nativeMock.created.mock.calls[1][1].emit('failed', {}, 'denied')
+    await expect(failed).resolves.toBe('failed')
+    desktopToastMock.show.mockReturnValueOnce(false)
+    await expect(testMacNotification(win as never, 'popup', 'en')).resolves.toBe('failed')
+    expect(win.webContents.send).not.toHaveBeenCalled()
+    expect(nativeMock.created).toHaveBeenCalledTimes(2)
+  })
+
+  it('times out an unconfirmed test without reporting success', async () => {
+    vi.useFakeTimers()
+    try {
+      const preview = testMacNotification(createWindowMock() as never, 'system', 'en')
+      await vi.advanceTimersByTimeAsync(5000)
+      await expect(preview).resolves.toBe('timeout')
+    } finally { vi.useRealTimers() }
   })
 
   it('delivers a native notification without activating JanusX and restores the terminal only on click', () => {

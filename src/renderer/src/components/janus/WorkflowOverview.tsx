@@ -1,6 +1,6 @@
 // weave:agent-superagent-entry
 import { useLayoutEffect, useRef, useState } from 'react'
-import { ArrowRight, CircleAlert, Clock3, CodeXml, Grid2X2, Images, List, MessageSquareText, Pause, RotateCcw, ScanLine, Search, ShieldCheck, Terminal, Workflow } from 'lucide-react'
+import { ChevronRight, CircleAlert, Clock3, CodeXml, Grid2X2, Images, List, MessageSquareText, Pause, RotateCcw, ScanLine, Search, ShieldCheck, Terminal, Workflow } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Button, Input, ScrollArea } from '@janusx/ui'
 import { projectWorkflowOrigin } from '../../../../shared/project-workflow'
@@ -8,9 +8,9 @@ import { useSuperAgentUIStore } from '../../stores/superagent-ui'
 import { useWorkContext } from './SuperAgentWork'
 import { activeWorker, boardStateKey, groupTitle, runNumber, type BoardGroup, type OverviewRow } from './workerBoard'
 import { workerHeadline } from './workerPresentation'
-import { usePreselectedHint } from './WorkflowDecision'
+import { usePreselectedHint, ProposalThumbnail } from './WorkflowDecision'
 import { WorkflowPreview } from './WorkflowPreview'
-import { repeatStep, WorkflowTrace } from './WorkflowTrace'
+import { repeatStep } from './WorkflowTrace'
 import styles from './WorkflowOverview.module.css'
 
 const buckets = ['needsYou', 'running', 'queued'] as const
@@ -74,10 +74,13 @@ function Run({ row, groups, show, grid, active, multiProject }: {
     </span>
     <span className={styles.hint} title={description}>{description}</span>
     <span className={styles.meta} data-workflow-preview={!grid || undefined}>
-      {!grid && (items.length > 1 || bucket === 'needsYou') && <WorkflowTrace row={row} />}
-      <span className={styles.state}>{label}<ArrowRight size={14} strokeWidth={1.5} aria-hidden="true" /></span>
+      {!grid && flow && row.gate?.options.length === 2 && <span className={styles.proposals} data-proposals="">
+        {row.gate.options.map((option, index) => <ProposalThumbnail key={option.key} index={index} className={styles.thumb}
+          item={items.find(item => item.node?.key === option.sourceKey)} conversationId={flow.conversationId} />)}
+      </span>}
+      <span className={styles.state}>{label}<ChevronRight size={14} strokeWidth={1.5} aria-hidden="true" /></span>
     </span>
-    {grid && flow && <WorkflowPreview nodes={flow.nodes} decisions={flow.decisions} flow={flow} items={items} />}
+    {grid && flow && <WorkflowPreview readOnly nodes={flow.nodes} decisions={flow.decisions} flow={flow} items={items} />}
     {grid && !flow && <span className={styles.independent} data-workflow-preview="">
       {items.map(item => <span key={item.id}><Terminal size={13} />{item.title}<small>{t(boardStateKey(item))}</small></span>)}
     </span>}

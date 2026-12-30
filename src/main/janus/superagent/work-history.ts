@@ -9,6 +9,7 @@ import { changedFiles, pinCheckout, pinVersion, registeredProject, sameCheckout,
 import type { DesktopSuperAgentService } from './desktop-service'
 import type { HistorySearch } from './plugin-orchestration'
 import type { WorkCheckpoint, WorkHit, WorkPage, WorkQuery, WorkRef, WorkReview } from '../../../shared/work-continuity'
+import { inHistoryList } from '../../../shared/work-continuity'
 import type { SuperAgentExecution, SuperAgentReport, SuperAgentWork, SuperAgentWorkDetail } from '../../../shared/superagent'
 
 export const workRef = z.object({ workspaceId: identity, workId: z.string().uuid() }).strict()
@@ -17,6 +18,13 @@ export const workQuery = z.object({
   offset: z.number().int().nonnegative().safe().optional(), since: z.number().nonnegative().optional(),
   before: z.number().nonnegative().optional(), backend: z.enum(['codex', 'claude']).optional(),
   status: z.enum(['open', 'closed', 'active', 'ready', 'attention']).optional(),
+}).strict()
+// Renderer preferences are not part of the coordinator's work_history tool.
+const desktopQuery = workQuery.extend({
+  list: z.object({
+    archived: z.record(z.string(), z.number().int().nonnegative()),
+    archivedOnly: z.boolean().optional(), unread: z.array(z.string()).optional(),
+  }).strict().optional(),
 }).strict()
 const capture = workRef.extend({
   reportId: identity, executionId: z.string().uuid(), assignmentRevision: z.number().optional(),
@@ -178,7 +186,7 @@ export class WorkHistory {
   }
 
   async search(value: WorkQuery, signal?: AbortSignal, size = 20): Promise<WorkPage> {
-    const { workspaceId, query = '', status, backend, since, before, offset = 0 } = workQuery.parse(value)
+    const { workspaceId, query = '', status, backend, since, before, offset = 0, list } = desktopQuery.parse(value)
     const projects = (await this.host.workspaceDirectory?.() ?? []).filter(p => !workspaceId || p.id === workspaceId)
     if (workspaceId && !projects.length) throw new Error('Project is not accessible')
     const plan = query.trim() ? await this.host.orchestration.history(query, signal) : undefined
@@ -202,6 +210,12 @@ export class WorkHistory {
         const inputs = new Map(data.inputs.map(row => [row.id, row]))
         const related = new Map<string, Set<string>>()
         const byWork = new Map<string, SuperAgentReport[]>()
+        const inputRuns = new Map<string, string>()
+        for (const report of data.reports) {
+          const items = byWork.get(report.workId) ?? []
+          items.push(report)
+          byWork.set(report.workId, items)
+        }
         const metadata = new Map<string, string[]>()
         const link = (work: string, id?: string) => {
           if (id) { const ids = related.get(work) ?? new Set(); ids.add(id); related.set(work, ids) }
@@ -216,22 +230,23 @@ export class WorkHistory {
           for (const row of data.executions) add(row.workId, [row.id, row.providerSessionId ?? '', row.cwd])
           for (const row of env?.environments ?? []) add(row.workId, [row.checkout.branch, row.checkout.head, row.baseCommit])
           const answers = new Set(data.works.flatMap(w => w.questionResponses?.map(a => a.inputId) ?? []))
-          for (const report of data.reports) {
-            link(report.workId, report.resourceId)
-            const items = byWork.get(report.workId) ?? []
-            items.push(report)
-            byWork.set(report.workId, items)
-          }
+          for (const report of data.reports.slice().reverse()) link(report.workId, report.resourceId)
           for (const delivery of data.deliveries) {
             const input = inputs.get(delivery.inputId)
-            if (input && !input.answerTo && !answers.has(input.id) && delivery.status !== 'cancelled') link(delivery.workId, input.resourceId)
+            if (!input || input.answerTo || answers.has(input.id) || delivery.status === 'cancelled') continue
+            link(delivery.workId, input.resourceId)
+            if (delivery.executionId) inputRuns.set(JSON.stringify([delivery.workId, input.resourceId]), delivery.executionId)
           }
         }
         for (const work of data.works) {
           if (!sameLocation(work.workspacePath, project.path)) continue
           const latest = reports.get(work.latestReportId ?? '')
           const row = workHit(work, project.name, latest, executions.get(work.latestExecutionId ?? ''))
+          const rounds = byWork.get(work.id) ?? []
+          row.rounds = rounds.length
+          if (latest && latest.executionId === work.latestExecutionId) row.result = latest.kind
           row.state = states.get(work.id)
+          if (!inHistoryList(row, list)) continue
           if ((since && row.updatedAt < since) || (before && row.updatedAt >= before) || (backend && row.backend !== backend)
             || (status === 'closed' && !row.closed) || (status && status !== 'closed' && row.closed)
             || (status === 'active' && !active.has(row.state ?? '')) || (status === 'ready' && row.state !== 'ready')
@@ -242,11 +257,25 @@ export class WorkHistory {
             ...(metadata.get(work.id) ?? []), row.summary ?? '']
           let rank = historyMatch(query, fields, plan)
           if (!rank) {
-            for (const report of byWork.get(work.id) ?? []) {
+            for (const report of rounds.slice().reverse()) {
               signal?.throwIfAborted()
               const fields = await this.searchableVersion(report).catch(() => { unavailable.add(scope); return [] })
               rank = historyMatch(query, fields, plan)
-              if (rank) { row.matched = 'version'; break }
+              if (rank) { row.matched = 'version'; row.matchedReportId = report.id; break }
+              // Only the desktop reader searches public answers. Do not scan
+              // diagnostic logs or forward their text through search results.
+              const run = executions.get(report.executionId)
+              if (!list || !run) continue
+              const reply = await this.host.replies.read({ work, reports: [report], executions: [run] }, report.id)
+                .catch(() => { unavailable.add(scope); return undefined })
+              if (!reply) continue
+              rank = historyMatch(query, [reply.text], plan)
+              if (rank) {
+                row.matched = 'reply'
+                row.matchedReportId = report.id
+                rank = Math.min(rank, plan?.contentLimit ?? 90)
+                break
+              }
             }
           }
           if (!rank) {
@@ -257,7 +286,13 @@ export class WorkHistory {
               if (!resource) continue
               const text = await this.original(scope, resourceId, resource.sha256).catch(() => { unavailable.add(scope); return '' })
               rank = historyMatch(query, [text], plan)
-              if (rank) { row.matched = resource.kind; rank = Math.min(rank, plan?.contentLimit ?? 90); break }
+              if (rank) {
+                row.matched = resource.kind
+                row.matchedReportId = resource.kind === 'report' ? rounds.find(r => r.resourceId === resourceId)?.id
+                  : rounds.find(r => r.executionId === inputRuns.get(JSON.stringify([work.id, resourceId])))?.id
+                rank = Math.min(rank, plan?.contentLimit ?? 90)
+                break
+              }
             }
           }
           if (rank) scored.push({ rank, row })

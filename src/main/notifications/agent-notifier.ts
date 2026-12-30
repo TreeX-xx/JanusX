@@ -7,7 +7,9 @@ import {
   DEFAULT_AGENT_NOTIFICATION_SETTINGS,
   normalizeAgentNotificationSettings,
   type AgentNotificationSettings,
+  type MacNotificationStyle,
 } from '../../shared/notifications'
+import type { MacNotificationTestResult } from '../../shared/ipc/settings'
 import { desktopToastWindow, type DesktopToastPayload } from './desktop-toast-window'
 import { AGENT_CHANNELS } from '../../shared/ipc/janus-runner'
 
@@ -79,6 +81,7 @@ function sendNativeNotification(
   mainWindow: BrowserWindow,
   payload: DesktopToastPayload,
   options: AgentNotificationOptions,
+  fallbackOnFailure = true,
 ): boolean {
   const { Notification: NativeNotification } = electron
   let notification: Notification | undefined
@@ -96,7 +99,7 @@ function sendNativeNotification(
     notice.once('failed', (_event, error) => {
       release()
       options.onDesktopToastFailure?.(String(error || 'native-notification-failed'))
-      sendRendererNotification(mainWindow, payload)
+      if (fallbackOnFailure) sendRendererNotification(mainWindow, payload)
     })
     activeNativeNotifications.add(notice)
     notice.show()
@@ -124,11 +127,11 @@ function showLocalNotification(
   mainWindow: BrowserWindow,
   input: AgentNotificationPayload,
   options: AgentNotificationOptions,
+  macStyle: MacNotificationStyle,
 ): boolean {
   const payload = createNotificationPayload(input)
-  // On macOS a separate BrowserWindow participates in Spaces. Leave display
-  // to Notification Center and activate JanusX only on a notification click.
-  if (localPlatform() === 'darwin') {
+  const mac = localPlatform() === 'darwin'
+  if (mac && macStyle === 'system') {
     return sendNativeNotification(mainWindow, payload, options) || sendRendererNotification(mainWindow, payload)
   }
 
@@ -136,7 +139,8 @@ function showLocalNotification(
   let fallbackDelivered: boolean | undefined
   const sendFallback = (): boolean => {
     if (fallbackDelivered !== undefined) return fallbackDelivered
-    if (sendNativeNotification(mainWindow, payload, options)) {
+    // A Mac user choosing the popup may have declined system notifications.
+    if (!mac && sendNativeNotification(mainWindow, payload, options)) {
       fallbackDelivered = true
       console.warn(`[notifications] using native fallback for ${payload.type}`)
     } else {
@@ -158,6 +162,38 @@ function showLocalNotification(
   })
 
   return desktopDelivered || sendFallback()
+}
+
+// Exercise only the selected channel. An in-app fallback would mask a broken test.
+export function testMacNotification(
+  mainWindow: BrowserWindow,
+  style: MacNotificationStyle,
+  language: 'zh-CN' | 'en',
+): Promise<MacNotificationTestResult> {
+  const zh = language === 'zh-CN'
+  const payload: DesktopToastPayload = {
+    id: `test:${Date.now()}`, createdAt: new Date().toISOString(), type: 'completed',
+    title: zh ? 'JanusX 通知测试' : 'JanusX notification test',
+    body: zh ? '任务完成时，你会看到这样的提醒。' : 'This is how completed tasks will appear.',
+  }
+  return new Promise(resolve => {
+    const timeout = setTimeout(() => resolve('timeout'), 5000)
+    const finish = (result: MacNotificationTestResult) => {
+      clearTimeout(timeout)
+      resolve(result)
+    }
+    const failed = () => finish('failed')
+    const accepted = style === 'popup'
+      ? desktopToastWindow.show(payload, {
+          onClick: () => focusMainWindow(mainWindow, {}),
+          onShown: () => finish('shown'), onError: failed,
+        })
+      : sendNativeNotification(mainWindow, payload, {
+          // Electron confirms submission, not that a banner was presented.
+          onDesktopToastShown: () => finish('submitted'), onDesktopToastFailure: failed,
+        }, false)
+    if (!accepted) failed()
+  })
 }
 
 export function notifyAgentEvent(
@@ -208,7 +244,7 @@ export function notifyAgentEvent(
     body,
     terminalId: options.terminalId,
     workspaceId: options.workspaceId,
-  }, options)
+  }, options, resolvedSettings.macNotificationStyle)
 }
 
 export function notifyAgentAttention(
@@ -235,5 +271,5 @@ export function notifyAgentAttention(
     body,
     terminalId: options.terminalId,
     workspaceId: options.workspaceId,
-  }, options)
+  }, options, resolvedSettings.macNotificationStyle)
 }

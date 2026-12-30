@@ -2,16 +2,16 @@ import { expect, test } from '@playwright/test'
 
 for (const theme of ['planche', 'dark']) {
   test(`docked panels reserve workspace space and animate exit in ${theme}`, async ({ page }) => {
-    await page.goto(`/tool-palette.html?theme=${theme}&panel=520`)
+    await page.goto(`/tool-palette.html?rail&theme=${theme}&panel=520`)
     const shell = page.getByTestId('right-tool-panel-shell')
     const dock = shell.locator('..')
-    const files = page.locator('#right-tool-rail-files')
-    const git = page.locator('#right-tool-rail-git')
+    const files = page.locator('[data-rail-tool="extension:fixture.rail/files"]')
+    const git = page.locator('[data-rail-tool="extension:fixture.rail/git"]')
     const center = page.locator('#preview-underlay').locator('..')
     await expect(shell).toHaveCSS('width', '520px')
     const beforeWidth = (await center.boundingBox())!.width
     await git.click()
-    await expect(page.locator('#right-tool-panel-git')).toBeVisible()
+    await expect(page.locator('[id="right-tool-panel-extension:fixture.rail/git"]')).toBeVisible()
     await expect(shell).toHaveAttribute('data-transient', 'false')
     await expect.poll(() => shell.evaluate(el => Math.round(el.getBoundingClientRect().width))).toBe(520)
     await expect.poll(async () => Math.round((await dock.boundingBox())!.width)).toBe(520)
@@ -23,7 +23,7 @@ for (const theme of ['planche', 'dark']) {
     // Contents survive the exit animation, but become inert immediately.
     await expect(shell).toHaveAttribute('inert', '')
     await expect.poll(() => shell.evaluate(el => Number(getComputedStyle(el).opacity))).toBe(0)
-    await expect(page.locator('#right-tool-panel-git')).toHaveAttribute('hidden', '')
+    await expect(page.locator('[id="right-tool-panel-extension:fixture.rail/git"]')).toHaveAttribute('hidden', '')
     await page.locator('.workbench-dock-trigger').click()
     await files.click()
     await expect(shell).toHaveAttribute('data-visible', 'true')
@@ -33,9 +33,9 @@ for (const theme of ['planche', 'dark']) {
 }
 
 test('panel resizing persists widths without reserving a shortcut column and tool switches preserve input', async ({ page }) => {
-  await page.goto('/tool-palette.html')
-  await page.locator('#right-tool-rail-git').click()
-  const commit = page.locator('#right-tool-panel-git').getByRole('textbox').first()
+  await page.goto('/tool-palette.html?rail')
+  await page.locator('[data-rail-tool="extension:fixture.rail/git"]').click()
+  const commit = page.locator('[id="right-tool-panel-extension:fixture.rail/git"]').getByRole('textbox').first()
   await commit.fill('保留提交说明')
   const shell = page.getByTestId('right-tool-panel-shell')
   await page.getByRole('button', { name: '固定在右侧' }).click()
@@ -48,9 +48,9 @@ test('panel resizing persists widths without reserving a shortcut column and too
   await page.mouse.move(box.x - 57, box.y + 100)
   await expect.poll(() => shell.evaluate(el => Math.round(el.getBoundingClientRect().width))).toBe(420)
   await page.mouse.up()
-  await page.locator('#right-tool-rail-files').click()
-  await expect(page.locator('#right-tool-panel-files')).toBeVisible()
-  await page.locator('#right-tool-rail-git').click()
+  await page.locator('[data-rail-tool="extension:fixture.rail/files"]').click()
+  await expect(page.locator('[id="right-tool-panel-extension:fixture.rail/files"]')).toBeVisible()
+  await page.locator('[data-rail-tool="extension:fixture.rail/git"]').click()
   await expect(commit).toHaveValue('保留提交说明')
   await expect.poll(() => shell.evaluate(el => Math.round(el.getBoundingClientRect().width))).toBe(420)
   await expect.poll(async () => Math.round((await shell.locator('..').boundingBox())!.width)).toBe(420)
@@ -58,21 +58,20 @@ test('panel resizing persists widths without reserving a shortcut column and too
 
 test('reduced motion disables card and selection transitions', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  await page.goto('/tool-palette.html?panel=520')
-  await page.locator('#right-tool-rail-git').click()
+  await page.goto('/tool-palette.html?rail&panel=520')
+  await page.locator('[data-rail-tool="extension:fixture.rail/git"]').click()
   await expect(page.getByTestId('right-tool-panel-shell')).toHaveCSS('transition-duration', '0s')
-  await expect(page.locator('#right-tool-panel-git')).toHaveCSS('animation-name', 'none')
+  await expect(page.locator('[id="right-tool-panel-extension:fixture.rail/git"]')).toHaveCSS('animation-name', 'none')
   await expect(page.getByTestId('right-tool-rail-indicator')).toHaveCSS('transition-duration', '0s')
 })
 
 test('a floating inspector moves and resizes without moving the workspace or losing the file query', async ({ page }) => {
   const viewport = { width: 1344, height: 1200 }
   await page.setViewportSize(viewport)
-  await page.goto('/onboarding.html?existing&theme=dark')
+  await page.goto('/tool-palette.html?rail&theme=dark')
   const shell = page.getByTestId('right-tool-panel-shell')
-  const workspace = page.getByRole('heading', { name: '新建会话' })
+  const workspace = page.getByRole('heading', { name: 'JanusX' })
   const before = await workspace.boundingBox()
-  await page.locator('.workbench-dock-trigger').click()
   await expect(shell).toHaveCSS('opacity', '1')
   const query = shell.getByRole('textbox').first()
   await query.fill('README')
@@ -100,10 +99,10 @@ test('a floating inspector moves and resizes without moving the workspace or los
   await expect(shell).toHaveCSS('width', '360px')
   await shell.getByRole('button', { name: '取消固定' }).click()
   await expect.poll(() => shell.boundingBox()).toEqual(resized)
-  await shell.locator('#right-tool-rail-git').click()
-  await expect(shell.locator('#right-tool-panel-git')).toBeVisible()
+  await shell.locator('[data-rail-tool="extension:fixture.rail/git"]').click()
+  await expect(shell.locator('[id="right-tool-panel-extension:fixture.rail/git"]')).toBeVisible()
   expect(await shell.boundingBox()).toEqual(resized)
-  await shell.locator('#right-tool-rail-files').click()
+  await shell.locator('[data-rail-tool="extension:fixture.rail/files"]').click()
   await expect(query).toHaveValue('README')
   await page.keyboard.press('Escape')
   await page.locator('.workbench-dock-trigger').click()
@@ -120,7 +119,7 @@ test('a floating inspector moves and resizes without moving the workspace or los
 })
 
 test('floating panel handles accept arrow keys and release capture when a gesture is cancelled', async ({ page }) => {
-  await page.goto('/tool-palette.html')
+  await page.goto('/tool-palette.html?rail')
   const shell = page.getByTestId('right-tool-panel-shell')
   const move = shell.getByRole('button', { name: /移动浮动面板/ })
   const size = shell.getByRole('button', { name: /调整浮动面板大小/ })

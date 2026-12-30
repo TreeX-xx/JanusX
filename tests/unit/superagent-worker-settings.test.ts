@@ -114,6 +114,7 @@ describe('Worker settings preferences and native execution boundary', () => {
     expect(resumed.args).toContain('features.image_generation=false')
     expect(resumed.args).toContainEqual(expect.stringContaining('network={enabled=false}'))
     expect((await resumed.configure({})).developerInstructions).toContain('labeled report artifact')
+    expect((await resumed.configure({})).developerInstructions).toContain('standalone answer')
     expect(await resumed.configure({})).toMatchObject({ permissions: 'janus-analysis', approvalPolicy: 'never' })
     options.worker!.lease.workspaceId = 'other'
     await expect(engine.startManaged(options)).rejects.toThrow('Invalid Worker access record')

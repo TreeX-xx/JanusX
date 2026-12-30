@@ -35,7 +35,7 @@ export const groupPlan = z.object({
   title, parentId: uuid.optional(), steps: z.array(step).min(1).max(8),
 }).strict()
 export type GroupPlan = z.infer<typeof groupPlan>
-export const groupControl = z.object({ id: uuid, revision: version, action: z.enum(['approve', 'refresh', 'restrict', 'cancel', 'resume', 'verify']) }).strict()
+export const groupControl = z.object({ id: uuid, revision: version, action: z.enum(['approve', 'refresh', 'restrict', 'cancel', 'resume', 'retry', 'verify']) }).strict()
 const outcome = z.object({
   reportId: identity, assignmentRevision: version, executionId: uuid, reportVersion: z.string().length(64),
   summary: z.string(), version: versionSchema, limitations: z.array(z.string()), checks: z.array(z.string()),
@@ -52,6 +52,8 @@ const material = workRef.extend({
 const member = step.extend({
   target: versionSchema, source: source.extend({ title: z.string().min(1) }).optional(), background: material.optional(),
   state: z.enum(['waiting', 'dispatching', 'active', 'done', 'blocked', 'unknown', 'stale', 'cancelled']),
+  previousInputs: z.array(uuid).optional(), failureRevision: version.optional(),
+  stopReason: z.literal('closed').optional(),
   result: outcome.optional(), workId: uuid.optional(), inputId: uuid.optional(), diagnostic: z.string().optional(),
   root: z.string(), sourceRoot: z.string().optional(),
 })

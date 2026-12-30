@@ -27,18 +27,21 @@ export interface WorkView {
   workspaceLabel?: string
 }
 
+export type WorkflowView = SuperAgentWorkflow & { sourceEventId?: string }
+
 interface ProjectWork {
+  results: WorkView[]
   views: WorkView[]
   advice?: WorkerAdvice[]
   workers: SuperAgentWorkerSnapshot[]
-  workflows: SuperAgentWorkflow[]
+  workflows: WorkflowView[]
   schedule?: SuperAgentScheduleSnapshot
   total: number
   error: string
   order: number
 }
 
-const emptyProject: ProjectWork = { views: [], workers: [], workflows: [], total: 0, error: '', order: 0 }
+const emptyProject: ProjectWork = { results: [], views: [], workers: [], workflows: [], total: 0, error: '', order: 0 }
 
 async function readProjectWork(api: SuperAgentAPI, workspaceId: string, limit: number, current: () => boolean) {
   const [snapshot, live, environments, scheduled, plans] = await Promise.all([
@@ -46,7 +49,14 @@ async function readProjectWork(api: SuperAgentAPI, workspaceId: string, limit: n
     api.workflows?.(workspaceId),
   ])
   if (!current()) return
-  const flows = plans?.workflows ?? []
+  // Workflow inputs are store IDs. The original event identifies the chat
+  // message, even after an amendment changes the authorization input.
+  const inputs = new Map(plans?.workflows.length ? snapshot.inputs?.map(input => [input.id, input]) : [])
+  const flows = (plans?.workflows ?? []).map(flow => {
+    const source = inputs.get(flow.sourceInputId)
+    return source && source.workspaceId === workspaceId && flow.workspaceId === workspaceId &&
+      source.conversationId === flow.conversationId ? { ...flow, sourceEventId: source.eventId } : flow
+  })
   const workflowWorkIds = new Set(flows.flatMap(flow => flow.nodes.flatMap(node => node.workId ? [node.workId] : [])))
   const { folded, history } = implementationHistory(snapshot, new Set([
     ...workflowWorkIds, ...live.filter(row => !row.stopConfirmed).map(row => row.workId),
@@ -75,7 +85,25 @@ async function readProjectWork(api: SuperAgentAPI, workspaceId: string, limit: n
       || live.some(row => row.workId === work.id && !row.restored && !row.stopConfirmed &&
         (row.conversation.approvals.length || row.conversation.questions?.some(question => question.status === 'pending')
           || row.commitRequest?.status === 'pending' || row.conversation.startup || row.conversation.needsTerminal)))
-  const project = selected.length ? indexWorkDetails(snapshot, workspaceId) : undefined
+  // Rehydrate settled work from this same snapshot. Results do not keep a
+  // process resident, consume a management page or turn on periodic polling.
+  const project = indexWorkDetails(snapshot, workspaceId)
+  const selectedIds = new Set(selected.map(row => row.id))
+  const ready = new Map(scheduled.entries.filter(row => row.status === 'ready').map(row => [row.workId, row]))
+  const completed = snapshot.works.filter(work => work.closedAt === null && work.latestReportId && ready.has(work.id) &&
+    !workflowWorkIds.has(work.id) && !folded.has(work.id) && !selectedIds.has(work.id))
+  const results: WorkView[] = []
+  for (const work of completed) {
+    const schedule = ready.get(work.id)
+    const detail = project ? project(work) : await api.workDetail(workspaceId, work.id)
+    if (!current()) return
+    const report = detail.reports.find(row => row.id === work.latestReportId)
+    if (report?.kind !== 'ready' || report.executionId !== work.latestExecutionId ||
+        (work.assignment && (work.assignment.revision !== report.assignmentRevision ||
+          !report.availableInputIds?.includes(work.assignment.inputId)))) continue
+    results.push({ detail, schedule, analysis: history.get(work.id),
+      environment: environments.environments?.find(row => row.workId === work.id && row.removedAt === null && row.releasedAt === undefined) })
+  }
   const cards = await Promise.all(selected.map(async work => {
     const detail = project ? project(work) : await api.workDetail(workspaceId, work.id)
     const report = detail.reports.find(row => row.id === work.latestReportId)
@@ -86,7 +114,7 @@ async function readProjectWork(api: SuperAgentAPI, workspaceId: string, limit: n
       operation: environments.operations.find(row => row.workId === work.id && row.status === 'pending'),
       schedule: scheduled.entries.find(row => row.workId === work.id) }
   }))
-  return { views: cards, workers: live, schedule: scheduled, workflows: flows, total: resident.length, error: plans?.diagnostic || scheduled.diagnostic || '' }
+  return { results, views: cards, workers: live, schedule: scheduled, workflows: flows, total: resident.length, error: plans?.diagnostic || scheduled.diagnostic || '' }
 }
 
 export function useSuperAgentWorkFeed(enabled: boolean) {
@@ -214,7 +242,7 @@ export function useSuperAgentWorkFeed(enabled: boolean) {
   }, [workFocus])
 
   const feed = useMemo(() => {
-    const views: WorkView[] = [], workflows: SuperAgentWorkflow[] = [], errors: string[] = []
+    const views: WorkView[] = [], results: WorkView[] = [], workflows: WorkflowView[] = [], errors: string[] = []
     const schedules = new Map<string, SuperAgentScheduleSnapshot>()
     const titleOwners = new Map<string, string>(), ambiguousTitles = new Set<string>()
     const trackTitle = (title: string, workspaceId: string) => {
@@ -227,6 +255,7 @@ export function useSuperAgentWorkFeed(enabled: boolean) {
       const data = projects.get(workspace.id)
       if (!data) continue
       const workspaceLabel = workspaces.length > 1 ? workspace.label : undefined
+      for (const result of data.results) results.push({ ...result, workspaceLabel })
       for (const view of data.views) {
         const worker = data.workers.find(row => row.workId === view.detail.work.id)
         const advice = data.advice?.filter(row => row.workId === view.detail.work.id)
@@ -246,7 +275,7 @@ export function useSuperAgentWorkFeed(enabled: boolean) {
       }
     }
     // Capacity is global in every scheduler response. Keep a single recent reading.
-    return { views, workflows, ambiguousTitles, schedules, schedule: latest?.schedule, total, settled, error: errors.join('\n') }
+    return { results, views, workflows, ambiguousTitles, schedules, schedule: latest?.schedule, total, settled, error: errors.join('\n') }
   }, [workspaces, projects])
   const loading = enabled && workspaceIds.length > 0 && (available === undefined || (!!api && !feed.views.length && !feed.workflows.length && !feed.error && feed.settled < workspaceIds.length))
   return { api, workspaces, loading, ...feed, setLimit, refresh }

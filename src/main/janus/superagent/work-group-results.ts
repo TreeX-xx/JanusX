@@ -20,8 +20,15 @@ async function settledReport(host: DesktopSuperAgentService, node: Member) {
   const [snapshot, schedule] = await Promise.all([host.snapshot(workspaceId), host.scheduleSnapshot(workspaceId)])
   const work = snapshot.works.find(w => w.id === workId)!
   const current = joinReports([workId], snapshot, schedule)
-  if (current?.status === 'failed') throw new Error(current.output)
+  if (current?.status === 'cancelled') return 'closed'
   const report = snapshot.reports.find(r => r.workId === workId && r.id === work.latestReportId)
+  if (current?.status === 'failed') {
+    const entry = schedule.entries.find(row => row.workId === workId)
+    const failed = entry?.status === 'failed' || current.reports.some(row => row.reportId === report?.id && report.kind === 'failure')
+    if (node.state === 'active' && failed && work.closedAt === null && entry?.inputId === node.inputId
+      && entry.executionId === work.latestExecutionId) node.failureRevision = work.revision
+    throw new Error(current.output)
+  }
   if (!current || !report || host.scheduler?.isSettling(workId)) return
   if (!snapshot.deliveries.some(d => d.inputId === node.inputId && d.workId === workId && ['incorporated', 'delivered'].includes(d.status)))
     throw new Error('Original request was not delivered')
@@ -33,21 +40,30 @@ async function settledReport(host: DesktopSuperAgentService, node: Member) {
   return report
 }
 
-export async function collectResult(host: DesktopSuperAgentService, node: Member, signal: AbortSignal): Promise<WorkOutcome | undefined> {
+export async function collectResult(host: DesktopSuperAgentService, node: Member, signal: AbortSignal): Promise<WorkOutcome | 'closed' | undefined> {
   const report = await settledReport(host, node)
+  if (report === 'closed') return report
   if (!report) return
-  const binding = (await host.environmentSnapshot(node.workspaceId)).environments.find(e =>
+  const [environment, { text, resource }] = await Promise.all([
+    host.environmentSnapshot(node.workspaceId), host.readResource(node.workspaceId, report.resourceId),
+  ])
+  const binding = environment.environments.find(e =>
     e.workId === node.workId && e.removedAt === null && e.releasedAt === undefined)
   if (!binding || !sameCheckout(node.target, binding.checkout)) throw new Error('Delivered checkout does not match this step')
-  const { text, resource } = await host.readResource(node.workspaceId, report.resourceId)
   const content = parseWorkerReport(text)
   if (content && content.kind !== 'ready')
     throw new Error('Failed report cannot release dependent work')
   const version = await pinVersion(node.target.path, signal)
   if (!sameCheckout(version, node.target)) throw new Error('Delivery branch changed')
   const artifacts = []
-  for (const path of node.outputs) artifacts.push(await artifactVersion(version.path, path, signal))
-  if ((await settledReport(host, node))?.id !== report.id) throw new Error('Report changed during handoff')
+  // Stream no more than two outputs at once, preserving declared order.
+  for (let i = 0; i < node.outputs.length; i += 2) {
+    signal.throwIfAborted()
+    artifacts.push(...await Promise.all(node.outputs.slice(i, i + 2).map(path => artifactVersion(version.path, path, signal))))
+  }
+  const latest = await settledReport(host, node)
+  if (latest === 'closed') return latest
+  if (latest?.id !== report.id) throw new Error('Report changed during handoff')
   return { reportId: report.id, executionId: report.executionId, assignmentRevision: report.assignmentRevision!,
     summary: report.summary.slice(0, 1000), reportVersion: resource.sha256, version, artifacts,
     limitations: content?.report.limitations.slice(0, 10).map(s => s.slice(0, 300)) ?? [],
@@ -60,7 +76,7 @@ export function dependencies(group: GroupRecord, step: Member) {
 
 // Plans are stored in topological order. A → B → C also pins A for C, without
 // forwarding A's original messages, report or paths to C.
-function ancestors(group: GroupRecord, step: Member) {
+export function ancestors(group: GroupRecord, step: Member) {
   const required = new Set(step.dependencies)
   for (const node of group.steps.slice().reverse()) {
     if (required.has(node.key)) for (const key of node.dependencies) required.add(key)
@@ -101,7 +117,7 @@ export async function verifyResults(host: DesktopSuperAgentService, prior: Membe
           throw new Error('Upstream output changed: ' + file.path)
       }
       const report = await settledReport(host, producer)
-      if (report?.id !== result.reportId || report.executionId !== result.executionId || report.assignmentRevision !== result.assignmentRevision)
+      if (report === 'closed' || report?.id !== result.reportId || report.executionId !== result.executionId || report.assignmentRevision !== result.assignmentRevision)
         throw new Error('Upstream report is no longer current: ' + producer.title)
       const { resource } = await host.readResource(producer.workspaceId, report.resourceId)
       if (resource.sha256 !== result.reportVersion) throw new Error('Upstream report version changed: ' + producer.title)

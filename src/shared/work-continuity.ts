@@ -11,6 +11,8 @@ export interface WorkQuery {
   before?: number
   backend?: WorkerBackend
   status?: 'open' | 'closed' | 'active' | 'ready' | 'attention'
+  /** Local list preferences. Apply before pagination, without changing work state. */
+  list?: { archived: Record<string, number>; archivedOnly?: boolean; unread?: string[] }
 }
 
 export interface WorkHit extends WorkRef {
@@ -24,6 +26,16 @@ export interface WorkHit extends WorkRef {
   state?: SuperAgentScheduleStatus
   summary?: string
   matched?: string
+  matchedReportId?: string
+  rounds?: number
+  result?: WorkCheckpoint['kind']
+}
+export function inHistoryList(row: Pick<WorkHit, 'workId' | 'workspaceId' | 'state' | 'revision'>, list: WorkQuery['list']) {
+  if (!list) return true
+  const key = JSON.stringify([row.workspaceId, row.workId])
+  const settled = !row.state || ['closed','ready','stopped','cancelled'].includes(row.state)
+  const archived = settled && list.archived[key] === row.revision
+  return archived === !!list.archivedOnly && (!list.unread || list.unread.includes(key))
 }
 export interface WorkPage { total: number; nextOffset: number | null; works: WorkHit[]; unavailable: string[] }
 
@@ -124,6 +136,7 @@ export interface WorkStep {
   schedule?: SuperAgentScheduleStatus
   queuePosition?: number
   state: 'waiting' | 'dispatching' | 'active' | 'done' | 'blocked' | 'unknown' | 'stale' | 'cancelled'
+  stopReason?: 'closed'
   diagnostic?: string
   result?: WorkOutcome
 }
@@ -142,13 +155,14 @@ export interface WorkGroup {
   conversationId: string
   title: string
   parentId?: string
+  retryable?: boolean
   revision: number
   createdAt: number
   updatedAt: number
   state: 'proposed' | 'running' | 'interrupted' | 'blocked' | 'completed' | 'cancelled' | 'stale'
   steps: WorkStep[]
 }
-export type WorkGroupControl = { id: string; revision: number; action: 'approve' | 'refresh' | 'restrict' | 'resume' | 'cancel' | 'verify' }
+export type WorkGroupControl = { id: string; revision: number; action: 'approve' | 'refresh' | 'restrict' | 'resume' | 'retry' | 'cancel' | 'verify' }
 
 export function canRestrictGroup(group: WorkGroup) {
   return group.state === 'proposed' && group.steps.some(n => n.accessMode !== 'read-only') &&

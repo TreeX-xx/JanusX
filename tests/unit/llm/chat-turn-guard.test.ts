@@ -65,7 +65,7 @@ import { answerChatQuestion, gateFromToolAllowlist, handleChatStream, prepareJan
 import { bindSuperAgentService } from '../../../src/main/janus/superagent/host'
 import { DesktopSuperAgentService } from '../../../src/main/janus/superagent/desktop-service'
 import { WorkerSettingsStore } from '../../../src/main/janus/superagent/worker-settings'
-import { superAgentFixture } from '../../helpers/superagent-fixture'
+import { createWork, recordExecution, superAgentFixture, workspace } from '../../helpers/superagent-fixture'
 import { createCoordinator } from '../../../plugins/superagent/src/coordinator'
 import { llmService } from '../../../src/main/llm/LlmService'
 import { configService } from '../../../src/main/config/service'
@@ -91,6 +91,45 @@ function immediateStream(text: string) {
 }
 
 describe('chat turn guard (S6-a)', () => {
+  it('answers a versioned report question without loading external tools or exposing dispatch', async () => {
+    const f = await superAgentFixture()
+    const { workspaceId, workspacePath } = workspace
+    const service = new DesktopSuperAgentService(f.store, async () => workspacePath)
+    service.relatedTopics = () => new Set(['conversation-a', 'inspection'])
+    const coordinator = createCoordinator(), signal = new AbortController().signal
+    service.activation = { active: true, signal, call: (method, value, lifetime) => coordinator.call(method, value, lifetime ?? signal) }
+    const unbind = bindSuperAgentService(() => service, id => id === 1)
+    const frame = {}, reply = vi.fn(), prepare = vi.fn()
+    try {
+      const work = await createWork(f.store, '延迟分析')
+      await f.store.prepareDispatch(workspaceId, work.id, work.sourceInputId, {
+        goal: work.goal, constraints: [], backgroundInputIds: [],
+      })
+      const execution = await recordExecution(f.store, work.id)
+      const delivery = await f.store.routeInput(workspaceId, work.sourceInputId, work.id)
+      await f.store.updateDelivery(workspaceId, { deliveryId: delivery.id, executionId: execution.id, status: 'delivered' })
+      const reportId = crypto.randomUUID(), text = '已测量首字延迟，尚未在桌面验证。'
+      await f.store.recordReport(workspaceId, { reportId, executionId: execution.id, kind: 'ready',
+        assignmentRevision: 1, summary: '已测量', text })
+      immediateStream('仅完成测量')
+      await handleChatStream({ reply, senderFrame: frame, sender: { id: 1, mainFrame: frame } } as never, {
+        requestId: 'inspect-report', conversationId: 'inspection', inputEventId: 'inspect-report', providerId: 'p',
+        agentMode: 'superagent', sourceTag: 'janus-chat', workspaceId, inspectOnly: true,
+        reportContext: { entries: [{ index: 2, reportId }], focus: reportId },
+        messages: [{ role: 'user', content: 'unrelated work' }, { role: 'user', content: '查一下' },
+          { role: 'assistant', content: 'Worker 报告\n\n' + text }, { role: 'user', content: '之前查得如何？' }],
+      }, prepare)
+      expect(reply.mock.calls.filter(([c]) => c === 'llm:chat:error')).toEqual([])
+      expect(prepare).not.toHaveBeenCalled()
+      expect(streamText).toHaveBeenCalledOnce()
+      const call = streamText.mock.calls[0][0]
+      expect(JSON.stringify(call.messages)).toContain(text)
+      expect(JSON.stringify(call.messages)).not.toContain('unrelated work')
+      expect(Object.keys(call.tools).sort()).toEqual(['context_read', 'context_search', 'work_read', 'work_read_resource'])
+      expect((await f.store.workDetail(workspaceId, work.id)).executions).toHaveLength(1)
+    } finally { unbind(); await service.close(); await f.dispose() }
+  })
+
   it('delivers Weave guidance on demand for edits and read-only design discussions', async () => {
     const root = await mkdtemp(join(tmpdir(), 'janus-chat-workflow-')), workspace = join(root, 'counter.js')
     const server = join(root, 'rules.cjs'), workspaceId = 'workflow-project', agentSessionId = 'session'
@@ -309,15 +348,30 @@ describe('chat turn guard (S6-a)', () => {
       expect(reply.mock.calls.some(([channel]) => channel === 'llm:chat:error')).toBe(false)
     } finally { unbind(); await service.close(); await f.dispose() }
   })
-  it('uses an isolated native summary, then finds an omitted original through the production SuperAgent host', async () => {
+  it.each([false,true])('finds an omitted original through the production SuperAgent host, disk archive %s', async (useHistory) => {
     const f = await superAgentFixture()
     const service = new DesktopSuperAgentService(f.store, async () => undefined)
     const unbind = bindSuperAgentService(() => service, id => id === 1)
-    const frame = {}, reply = vi.fn(), inputEventId = 'codex-history'
+    const frame = {}, reply = vi.fn(), inputEventId = useHistory?'archive-history':'codex-history'
     const rows = Array.from({length:130}, (_,i) => [
       {role:'user' as const, content: i === 0 ? '早期代号是青铜铃。' : '无关的细节'.repeat(48) + i},
       {role:'assistant' as const, content: '收到。'},
     ]).flat()
+    const current = {role:'user' as const,content:'当初的早期代号是什么？'}
+    const {ChatHistory}=await import('../../../src/main/janus/chat-history')
+    const {janusHistory}=await import('../../../src/main/janus/chat-store')
+    const archive=new ChatHistory(()=>join(f.root,'timeline.sqlite'),async()=>null)
+    const scope=vi.spyOn(janusHistory,'scope').mockImplementation(archive.scope.bind(archive))
+    if(useHistory){
+      const common={title:'Test',createdAt:1,updatedAt:2,attachedWorkspaceIds:[],toolTraces:[]}
+      await archive.replace({version:1,activeConversationId:'root',conversations:[
+        {...common,id:'root',messages:[]},
+        {...common,id:inputEventId,topic:{workspaceId:null,rootId:'root',state:'ready',inputs:[],base:[]},
+          messages:[...rows,current].map((m,i)=>({...m,id:i===rows.length?inputEventId:'msg-'+i,timestamp:i}))}
+      ]})
+      archive.close()
+      await archive.open()
+    }
     const sessions = new Set(), summaries = new Set()
     const outputs: string[] = []
     nativeStream.mockReset().mockImplementation(async (opts,engine) => {
@@ -339,23 +393,28 @@ describe('chat turn guard (S6-a)', () => {
     try {
       await handleChatStream({reply,senderFrame:frame,sender:{id:1,mainFrame:frame}} as never, {
         requestId:inputEventId,inputEventId,conversationId:inputEventId,providerId:'janusx:codex-chatgpt',modelId:'Codex · ChatGPT',
-        sourceTag:'janus-chat',domain:'project',agentMode:'superagent',messages:[...rows,{role:'user',content:'当初的早期代号是什么？'}],
+        sourceTag:'janus-chat',domain:'project',agentMode:'superagent',useHistory,messages:useHistory?[current]:[...rows,current],
       })
       expect(reply.mock.calls.filter(([c]) => c === 'llm:chat:error')).toEqual([])
-      expect(summaries.size).toBeGreaterThan(0)
+      if (!useHistory) expect(summaries.size).toBeGreaterThan(0)
       expect(sessions.size).toBe(1)
       expect(summaries.has([...sessions][0])).toBe(false)
       expect(outputs[0]).not.toContain('青铜铃')
       expect(outputs[2]).toContain('青铜铃')
       const events = reply.mock.calls.filter(([c]) => c === 'llm:chat:agent-event').map(([,e]) => e)
-      expect(events.filter(e => e.type === 'context_state').at(-1)?.state).toMatchObject({nativeCompacted:true, checkpoint:expect.any(Object)})
+      if (useHistory) {
+        expect(events.filter(e=>e.type==='history_source')).toEqual([{type:'history_source',requestId:inputEventId,key:expect.stringMatching(/^[0-9a-f]{64}$/)}])
+      } else expect(events.filter(e => e.type === 'context_state').at(-1)?.state).toMatchObject({nativeCompacted:true, checkpoint:expect.any(Object)})
+      const timings = Object.assign({}, ...events.filter(e => e.type === 'stage_timing').map(e => e.timingMs))
+      expect(timings).toMatchObject({ tools: expect.any(Number), context: expect.any(Number),
+        ...(!useHistory && {compaction: expect.any(Number)}), mainToFirstText: expect.any(Number) })
       const deltas = events.filter(e => e.type === 'text_delta')
       expect(deltas.map(e => e.delta).join('')).toBe('早期代号是青铜铃。')
       expect(deltas.length).toBeLessThan(9)
       expect(events.findIndex(e => e.type === 'stream_end')).toBeGreaterThan(events.indexOf(deltas.at(-1)))
       expect(streamText).not.toHaveBeenCalled()
       expect(llmService.getProviderSettings).not.toHaveBeenCalled()
-    } finally { unbind(); await service.close(); await f.dispose() }
+    } finally { scope.mockRestore();archive.close();unbind(); await service.close(); await f.dispose() }
   })
 
   it('offers authorized project knowledge directly to SuperAgent and isolates explicit scenarios and confirmations', async () => {
@@ -375,9 +434,10 @@ describe('chat turn guard (S6-a)', () => {
     const reply = vi.fn((_channel, event) => {
       if (event.type !== 'question_requested') return
       ask(event.questions[0].question)
+      expect(answerChatQuestion({ requestId: event.requestId, callId: event.callId, answer: { status: 'cancelled' } }, {}).accepted).toBe(false)
       answerChatQuestion({ requestId: event.requestId, callId: event.callId, answer: {
         status: 'answered', answers: [{ header: event.questions[0].header, selected: ['Apply update'] }],
-      } })
+      } }, frame)
     })
     let turn = 0
     const send = async (content: string, inspectOnly = false) => {
@@ -408,12 +468,14 @@ describe('chat turn guard (S6-a)', () => {
       expect(weave).toHaveProperty('weave_list')
       expect(weave).not.toHaveProperty('blueprint_brief')
       expect(weave).not.toHaveProperty('weave_record')
+      expect(weave).not.toHaveProperty('weave_document')
       configureBlueprintViews((id, path) => id === workspaceId && path === root ? run : undefined)
       streamText.mockImplementationOnce(async () => step('blueprint_brief', { question: '重连' }))
       const plus = await send('修复设备重连')
       expect(plus).toHaveProperty('blueprint_brief')
       expect(plus).not.toHaveProperty('blueprint_view_preview')
       expect(plus).not.toHaveProperty('weave_write')
+      expect(plus).not.toHaveProperty('weave_document')
       expect(run).toHaveBeenCalledOnce()
       const inspection = await send('进度如何？', true)
       expect(inspection).toHaveProperty('blueprint_brief')
@@ -429,7 +491,26 @@ describe('chat turn guard (S6-a)', () => {
       await send('更新重连需求进度')
       expect(ask).toHaveBeenCalledWith(expect.stringContaining('Rechecking device access'))
       expect(await readFile(join(root, '.weave/network/reconnect.md'), 'utf8')).toContain('Rechecking device access')
+      streamText.mockImplementationOnce(async () => step('weave_document', {
+        action: 'create', module: 'network', ref: 'retry-plan', title: '重连方案', body: '先确认授权，再重连。',
+      }))
+      const save = await send('把刚才讨论的方案记录下来，暂不实施')
+      expect(save).toHaveProperty('weave_document')
+      expect(save).not.toHaveProperty('weave_write')
+      expect(save).not.toHaveProperty('work_route')
+      expect(save).not.toHaveProperty('weave_record')
+      expect(reply.mock.calls.map(([, value]) => value)).toEqual(expect.arrayContaining([
+        expect.objectContaining({ type: 'question_requested', weaveApproval: expect.objectContaining({ stage: 'draft', detail: '先确认授权，再重连。' }) }),
+        expect.objectContaining({ type: 'weave_saved', receipt: expect.objectContaining({ title: '重连方案', path: '.weave/network/retry-plan.md' }) }),
+      ]))
+      expect(await readFile(join(root, '.weave/network/retry-plan.md'), 'utf8')).toContain('先确认授权，再重连。')
+      const combined = await send('记录这个方案到脉络，然后按方案实施')
+      expect(combined).toHaveProperty('work_route')
+      expect(combined).toHaveProperty('weave_document')
       await policy.updatePolicy({ ...await policy.policy(), weave: false })
+      const disabled = await send('把刚才的想法保存到脉络')
+      expect(disabled).not.toHaveProperty('weave_document')
+      expect(disabled).not.toHaveProperty('work_route')
       expect(await send('修复设备重连')).not.toHaveProperty('blueprint_brief')
     } finally {
       settings.mockRestore()

@@ -196,4 +196,11 @@ it('joins selected current reports only after confirmed settlement and exposes t
   expect(read()).toBeUndefined()
   schedule.entries[1].status = 'interrupted'
   expect(read()?.status).toBe('failed')
+  schedule.entries[1].status = 'closed'
+  schedule.entries[1].occupiesSlot = true
+  expect(read()).toBeUndefined()
+  schedule.entries[1].occupiesSlot = false
+  expect(read()?.status).toBe('cancelled')
+  schedule.entries[0].status = 'failed'
+  expect(read()?.status).toBe('failed')
 })

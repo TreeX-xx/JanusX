@@ -15,6 +15,7 @@ import type {
 import { AuthType } from '../../core/types'
 import { validateAnthropicSettings } from '../../utils/validation'
 import { ModelCreationError, wrapError } from '../../utils/errors'
+import { probeModel, type ModelProbe, providerFetch } from '../../utils/model-probe'
 import { withAiSdkV1StreamCompatibility } from '../../utils/stream-compat'
 import { applyModelMetadata } from '../../registry/model-registry'
 
@@ -22,10 +23,9 @@ export const ANTHROPIC_DEFAULT_BASE_URL = 'https://api.anthropic.com'
 export const ANTHROPIC_DEFAULT_MODEL = 'claude-sonnet-4-20250514'
 export const ANTHROPIC_VERSION_HEADER = '2023-06-01'
 
-function resolveMessagesUrl(baseURL?: string): string {
+function messagesBase(baseURL?: string): string {
   const root = (baseURL?.trim() || ANTHROPIC_DEFAULT_BASE_URL).replace(/\/+$/, '')
-  if (root.endsWith('/v1')) return `${root}/messages`
-  return `${root}/v1/messages`
+  return root.endsWith('/v1') ? root : root + '/v1'
 }
 
 /**
@@ -51,11 +51,12 @@ export class AnthropicAdapter implements ProviderExtension {
     speech: false,
   }
 
-  async createLanguageModel(settings: ProviderSettings, modelId: string): Promise<LanguageModelV1> {
+  async createLanguageModel(settings: ProviderSettings, modelId: string, probe = false): Promise<LanguageModelV1> {
     try {
       const { createAnthropic } = await import('@ai-sdk/anthropic')
       const anthropic = createAnthropic({
-        baseURL: settings.baseURL?.trim() || ANTHROPIC_DEFAULT_BASE_URL,
+        baseURL: messagesBase(settings.baseURL),
+        fetch: providerFetch({ probe }),
         apiKey: settings.apiKey!,
       })
       const model = anthropic(modelId) as any
@@ -145,46 +146,9 @@ export class AnthropicAdapter implements ProviderExtension {
     }
   }
 
-  async testConnection(
-    settings: ProviderSettings,
-    testModel?: string,
-  ): Promise<ValidationResult & { latency?: number }> {
-    const startTime = Date.now()
-    try {
-      const modelToTest = testModel || this.getDefaultModel(settings)
-      const url = resolveMessagesUrl(settings.baseURL)
-      const headers: Record<string, string> = {
-        'Content-Type': 'application/json',
-        'anthropic-version': ANTHROPIC_VERSION_HEADER,
-      }
-      if (settings.apiKey) headers['x-api-key'] = settings.apiKey
-      const resp = await fetch(url, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          model: modelToTest,
-          max_tokens: 1,
-          messages: [{ role: 'user', content: 'hi' }],
-        }),
-        signal: AbortSignal.timeout(15_000),
-      })
-      const latency = Date.now() - startTime
-      if (resp.ok) return { valid: true, latency }
-      const text = await resp.text().catch(() => '')
-      let detail = text
-      try {
-        const json = JSON.parse(text) as { error?: { message?: string } }
-        detail = json?.error?.message || text
-      } catch {}
-      if (resp.status === 401) return { valid: false, errors: ['API Key 无效'] }
-      if (resp.status === 404) return { valid: false, errors: [`模型 '${modelToTest}' 未找到，请检查 model 配置`] }
-      return { valid: false, errors: [`API 返回错误 (${resp.status}): ${detail.substring(0, 200)}`] }
-    } catch (error: any) {
-      if (error?.name === 'TimeoutError' || error?.name === 'AbortError') {
-        return { valid: false, errors: ['连接超时，请检查网络或 base_url'] }
-      }
-      return { valid: false, errors: [`连接测试失败: ${error?.message || String(error)}`] }
-    }
+  testConnection(settings: ProviderSettings, testModel?: string, kind?: ModelProbe) {
+    const id = testModel || settings.defaultModelId || settings.modelId || this.getDefaultModel(settings)
+    return probeModel(() => this.createLanguageModel(settings, id, true), kind)
   }
 
   getDefaultModel(settings: ProviderSettings): string {

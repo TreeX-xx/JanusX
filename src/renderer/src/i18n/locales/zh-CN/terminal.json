@@ -412,6 +412,11 @@
   "tab": {
     "closeTerminal": "关闭终端",
     "paneActions": "窗格操作",
+    "pairAgent": "与当前会话并排",
+    "pairAgentHint": "拖到会话边缘分屏，或按住 Shift 点击并排打开",
+    "hideAgent": "收起 SuperAgent，保留会话",
+    "collapseAgent": "收起 SuperAgent",
+    "expandAgent": "仅显示 SuperAgent",
     "paneHint": "拖动可移动，点按打开窗格操作",
     "reorderHint": "拖动排序，也可按 Alt＋上或下方向键调整。",
     "paneContents": "此窗格中的内容",

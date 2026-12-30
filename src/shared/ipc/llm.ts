@@ -2,12 +2,13 @@ import type {
   ModelCatalogRefreshResult,
   ModelCatalogSnapshot,
   ModelInfo,
+  ModelProbe,
   ProviderSettings,
 } from '@janusx/llm-core'
 import type { KnowledgeRecallTrace } from '../knowledge'
 import type { BlueprintMaintenanceTask } from '../../../plugins/blueprint/src/shared/janus/maintenance-types'
 import type { MemoBinding } from '../memo'
-import type { AgentModelBinding, LlmConfiguration } from '../llm-configuration'
+import type { ApplyBindingInput, LlmConfiguration } from '../llm-configuration'
 import type { NativeLoginState } from '../native-login'
 import type { CodexStatus, CodexUsageWindow, SuperAgentSelection } from '../superagent-engine'
 
@@ -35,6 +36,11 @@ export const LLM_CHANNELS = {
   answerQuestion: 'llm:chat:answer-question',
 } as const
 
+export interface ReportContext {
+  entries: Array<{ index: number; reportId: string }>
+  focus?: string
+}
+
 export interface ChatMessage { role: 'user' | 'assistant' | 'system'; content: string }
 export interface ChatWorkspaceResource {
   workspaceId: string
@@ -47,7 +53,9 @@ export interface ChatRequest {
   workerBackend?: 'codex' | 'claude'
   projectWorkflow?: import('../project-workflow').ProjectWorkflowSelection
   agentMode?: 'ordinary' | 'superagent'
+  useHistory?: boolean
   inspectOnly?: boolean
+  reportContext?: ReportContext
   inputEventId?: string
   memoBinding?: MemoBinding
   /** Originating user message, including turns with no bound memo yet. */
@@ -137,6 +145,8 @@ export interface ChatAnswerQuestionPayload {
  * alignment trade-offs live with the contract — see weave:agent-runtime
  */
 export type ChatAgentEvent =
+  | { type: 'history_source'; requestId: string; key: string }
+  | { type: 'stage_timing'; requestId: string; timingMs: import('../chat-timeline').ChatTimings }
   | { type: 'memo_created'; requestId: string; conversationId: string; binding: MemoBinding }
   | { type: 'context_state'; requestId: string; state: import('../chat-context').ChatContextStatus }
   | { type: 'context_diagnostic'; requestId: string; data: import('@janus-agent/chat-core').ContextDiagnostic }
@@ -158,7 +168,8 @@ export type ChatAgentEvent =
   | { type: 'model_error'; requestId: string; code: string; retryable: boolean }
   | { type: 'steering_consumed'; requestId: string; keys: string[] }
   | { type: 'todo_update'; requestId: string; todos: ChatTodoItem[] }
-  | { type: 'question_requested'; requestId: string; callId: string; questions: ChatAskQuestion[]; allowCustom: boolean; forkApproval?: import('../conversation-fork').ForkApproval }
+  | { type: 'question_requested'; requestId: string; callId: string; questions: ChatAskQuestion[]; allowCustom: boolean; forkApproval?: import('../conversation-fork').ForkApproval; weaveApproval?: import('../weave-document').WeaveApproval }
+  | { type: 'weave_saved'; requestId: string; receipt: import('../weave-document').WeaveReceipt }
   | { type: 'question_resolved'; requestId: string; callId: string; status: 'answered' | 'cancelled' }
   | { type: 'stream_end'; requestId: string; cancelled: boolean }
   | { type: 'stream_error'; requestId: string; error: string }
@@ -215,7 +226,7 @@ export interface LlmRuntimeStatus {
     error?: string
   }
   connection: {
-    state: 'checking' | 'available' | 'unavailable' | 'unconfigured'
+    state: 'untested' | 'checking' | 'available' | 'unavailable' | 'unconfigured'
     providerId?: string
     checkedAt?: string
     latency?: number
@@ -233,14 +244,14 @@ export interface LlmAPI {
   getCodexStatus(refresh?: boolean): Promise<CodexStatus>
   getCodexUsage(): Promise<CodexUsageWindow[]>
   saveProvider(settings: ProviderSettings): Promise<{ success: boolean; error?: string }>
-  applyBinding(terminal: LlmTerminalConsumer, binding: AgentModelBinding): Promise<{ success: boolean; error?: string }>
+  applyBinding(terminal: LlmTerminalConsumer, binding: ApplyBindingInput): Promise<{ success: boolean; error?: string }>
   getNativeLoginStatus(terminal: LlmTerminalConsumer): Promise<NativeLoginState>
   startNativeLogin(terminal: LlmTerminalConsumer): Promise<{ success: boolean; error?: string }>
   stopNativeLogin(terminal: LlmTerminalConsumer): Promise<void>
   getTerminalProviders(terminal: LlmTerminalConsumer): Promise<ProviderSettings[]>
   getRuntimeStatus(): Promise<LlmRuntimeStatus>
   saveTerminalProvider(terminal: LlmTerminalConsumer, settings: ProviderSettings): Promise<{ success: boolean; error?: string }>
-  testConnection(settings: ProviderSettings & { testModel?: string }): Promise<{ success: boolean; latency?: number; error?: string }>
+  testConnection(settings: ProviderSettings & { testModel?: string; testKind?: ModelProbe }): Promise<{ success: boolean; latency?: number; error?: string }>
   discoverModels(settings: ProviderSettings): Promise<string[]>
   removeTerminalProvider(terminal: LlmTerminalConsumer, providerId: string): Promise<{ success: boolean; error?: string }>
   setTerminalDefault(terminal: LlmTerminalConsumer, providerId: string): Promise<{ success: boolean }>

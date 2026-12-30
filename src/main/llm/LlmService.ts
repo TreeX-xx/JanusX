@@ -12,7 +12,7 @@ import {
   validateSettings,
   getProxyManager
 } from '@janusx/llm-core'
-import type { ProviderSettings, LanguageModelV1, ModelInfo } from '@janusx/llm-core'
+import type { ProviderSettings, LanguageModelV1, ModelInfo, ModelProbe } from '@janusx/llm-core'
 import { llmConfigStore } from './ConfigStore'
 import type { LlmTerminalConsumer } from './ConfigStore'
 import { AuthType } from '@janusx/llm-core'
@@ -202,8 +202,13 @@ class LlmService {
    */
   async testConnection(
     settings: ProviderSettings,
-    testModel?: string
+    testModel?: string,
+    kind: ModelProbe = 'text',
   ): Promise<{ success: boolean; latency?: number; error?: string }> {
+    // Explicit channel tests must never fall back to a key from the host environment.
+    if (settings.authType !== AuthType.VERTEX_AI && settings.authType !== AuthType.NONE && !settings.apiKey?.trim()) {
+      return { success: false, error: 'credentials' }
+    }
     await this.initialize()
 
     try {
@@ -211,7 +216,7 @@ class LlmService {
 
       // 检查适配器是否有 testConnection 方法
       if ('testConnection' in adapter && typeof adapter.testConnection === 'function') {
-        const result = await (adapter as any).testConnection(settings, testModel)
+        const result = await adapter.testConnection(settings, testModel, kind)
         return {
           success: result.valid,
           latency: result.latency,
@@ -219,12 +224,7 @@ class LlmService {
         }
       }
 
-      // 降级：仅验证配置
-      const validation = await adapter.validateSettings(settings)
-      return {
-        success: validation.valid,
-        error: validation.errors?.join(', ')
-      }
+      return { success: false, error: 'unsupported' }
     } catch (error: any) {
       return {
         success: false,

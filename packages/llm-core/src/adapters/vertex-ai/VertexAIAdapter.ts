@@ -14,6 +14,7 @@ import { ModelCreationError, wrapError } from '../../utils/errors'
 import { EnvHttpProxyAgent, ProxyAgent } from 'undici'
 import { macProxyEnvironment } from '../../utils/mac-system-proxy'
 import { getProxyManager } from '../../utils/proxy'
+import { probeModel, type ModelProbe } from '../../utils/model-probe'
 import { withAiSdkV1StreamCompatibility } from '../../utils/stream-compat'
 
 /**
@@ -188,27 +189,9 @@ export class VertexAIAdapter implements ProviderExtension {
     return validateVertexAISettings(settings.vertexAI)
   }
 
-  async testConnection(
-    settings: ProviderSettings,
-    testModel?: string
-  ): Promise<ValidationResult & { latency?: number }> {
-    const startTime = Date.now()
-    try {
-      const model = await this.createLanguageModel(settings, testModel || this.getDefaultModel(settings))
-      const { generateText } = await import('ai')
-      await generateText({
-        model: model as any,
-        messages: [{ role: 'user', content: 'hi' }],
-        maxTokens: 1,
-      })
-      return { valid: true, latency: Date.now() - startTime }
-    } catch (error: any) {
-      return {
-        valid: false,
-        latency: Date.now() - startTime,
-        errors: [error.message || String(error)]
-      }
-    }
+  testConnection(settings: ProviderSettings, testModel?: string, kind?: ModelProbe) {
+    const id = testModel || settings.defaultModelId || settings.modelId || this.getDefaultModel(settings)
+    return probeModel(() => this.createLanguageModel(settings, id), kind)
   }
 
   getDefaultModel(settings: ProviderSettings): string {

@@ -16,6 +16,7 @@ export interface JanusToolActivity {
 
 export interface JanusPendingQuestion {
   forkApproval?: import('../../../../shared/conversation-fork').ForkApproval
+  weaveApproval?: import('../../../../shared/weave-document').WeaveApproval
   requestId: string
   callId: string
   questions: ChatAskQuestion[]
@@ -104,6 +105,7 @@ export function reduceChatAgentEvent(state: JanusRuntimeState, event: ChatAgentE
       questions: event.questions,
       allowCustom: event.allowCustom,
       ...(event.forkApproval ? { forkApproval: event.forkApproval } : {}),
+      ...(event.weaveApproval ? { weaveApproval: event.weaveApproval } : {}),
     }
     return {
       ...state,

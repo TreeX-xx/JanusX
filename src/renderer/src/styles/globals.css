@@ -954,6 +954,7 @@ html[data-sidebar-material] .workbench-shell:has(.window-controls[data-platform=
 .workbench-panel-toggle[aria-expanded='false'] .workbench-panel-toggle-fill { transform: scaleX(0); }
 .workbench-location { position: absolute; left: max(46px, calc(var(--sidebar-live-width) + 18px)); max-width: min(25vw, 320px); display: flex; align-items: center; color: var(--shell-text); font-size: 12px; font-weight: 500; }
 .workbench-location [data-session-name] { display: inline-flex; align-items: center; min-width: 0; gap: 7px; }
+.workbench-location [data-superagent-title] { font-size: 13px; font-weight: 600; }
 .workbench-location [data-preset] { flex: none; width: 14px; height: 14px; }
 .workbench-shell:has([data-pane-heading]) .workbench-location [data-session-name] { display: none; }
 .workbench-location span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

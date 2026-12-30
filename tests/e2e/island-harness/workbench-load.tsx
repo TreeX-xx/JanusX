@@ -42,6 +42,7 @@ export function installWorkbenchLoad() {
           conversationInitialView: 'conversation', contextTokens: i + 1000, contextWindowTokens: 200000,
         })
       }
+      store.setActiveTerminal('load-0')
       if (tools) {
         setTree(Array.from({ length: files }, (_, i) => {
           const name = 'sample-' + i + '.html'
@@ -51,7 +52,6 @@ export function installWorkbenchLoad() {
         store.openExtensionView(GIT_VIEW)
         store.openExtensionView(FILES_VIEW)
       }
-      store.setActiveTerminal('load-0')
     },
     telemetry(index: number, tokens: number) {
       useWorkspaceStore.getState().updateTerminal('load-' + index, { contextTokens: tokens })

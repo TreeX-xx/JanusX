@@ -76,9 +76,12 @@ describe('Agent connection projection', () => {
     await put(path, JSON.stringify({ ...original, defaultModel: 'manual-change' }))
     expect(await projector.isCurrent('pi')).toBe(false)
     const save = vi.fn()
+    await expect(projector.apply('pi', provider, 'another-model', save)).rejects.toThrow('EXTERNAL_CONNECTION_CHANGED')
     await expect(projector.apply('pi', null, '', save)).rejects.toThrow('outside JanusX')
     expect(save).not.toHaveBeenCalled()
     expect(JSON.parse(await readFile(path, 'utf8')).defaultModel).toBe('manual-change')
+    await projector.apply('pi', provider, 'another-model', commit, true)
+    expect(JSON.parse(await readFile(path, 'utf8')).defaultModel).toBe('another-model')
   })
   it('refuses malformed files, existing reserved namespaces, and executable Pi key expressions', async () => {
     await put(join(root, '.codex', 'config.toml'), '[broken')

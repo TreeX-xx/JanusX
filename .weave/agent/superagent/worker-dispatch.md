@@ -3,6 +3,9 @@ id: agent-superagent-worker-dispatch
 role: decision
 state: confirmed
 inputs:
+  - src/renderer/src/components/janus/chatPersistence.ts
+  - src/main/ipc/janus-chat-handlers.ts
+  - src/main/janus/superagent/work-group-results.ts
   - src/main/janus/chat-store.ts
   - src/main/janus/superagent/worker-access.ts
   - src/shared/superagent.ts
@@ -71,3 +74,9 @@ SuperAgent 可以查询所有工作区共用的并发上限、各引擎的默认
 本次派工可单独设置一项任务、整份计划或其中一个步骤。宿主先校验整份计划，再按工作 ID 保存选择并入队。已保存的流程模板保持原样。重复派工保留原选择，任务卡回执说明是否匹配本次要求。
 
 排队和等待依赖的工作按工作版本修改。已经启动的 Worker 按项目、工作和执行实例核对身份。当前轮及其中的补充输入继续使用原配置。下一轮投递前校验原生模型和强度，收到原生回读后才能认定新设置已生效。
+
+## 投递前的保存与校验
+
+2026-12-28。调度与自动保存共用同一份状态的写入回执，等待接收记录写入后才执行。未变的会话可以引用上次写入确认的版本，主进程拒绝过期引用，磁盘继续写入能独立恢复的完整快照。
+
+创建工作时，若顶层遗漏目标，宿主可以复用同次调用明确提供的 context.goal。独立目标原文和从只读分析转入实施所需的授权仍须校验。交接时可同时读取报告和环境记录，每次至多核对两个输出文件。交付前继续检查执行、版本与报告是否变化。

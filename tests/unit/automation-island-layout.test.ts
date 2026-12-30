@@ -5,6 +5,7 @@ import { usePluginSnapshot } from '../../src/renderer/src/extensions/plugin-snap
 import { layoutAutomationIsland } from '../../src/renderer/src/components/automations/automationIslandLayout'
 import { useIslandStore } from '../../src/renderer/src/stores/island'
 import { useSuperAgentUIStore } from '../../src/renderer/src/stores/superagent-ui'
+import { useWorkbenchNavigation } from '../../src/renderer/src/stores/workbench-navigation'
 import { useGlobalToolsStore } from '../../src/renderer/src/stores/global-tools'
 import { openSuperAgent } from '../../src/renderer/src/lib/superagent-navigation'
 
@@ -86,7 +87,7 @@ describe('Island companion lifetime', () => {
     useIslandStore.getState().dispatch({ type: 'dismiss' })
     expect(useIslandStore.getState()).toMatchObject({ stage: 'expanded', automationLocked: true, companionToolId: null })
   })
-  it('opens Island Chat while a SuperAgent tab exists', () => {
+  it('opens Island Chat independently of the SuperAgent workspace', () => {
     usePluginSnapshot.setState({ plugins: [{
       manifest: parsePluginManifest(JSON.stringify(superAgentManifest)), source: { kind: 'official', directory: 'fixture' },
       enabled: true, state: 'active', projects: [], projectScope: 'all', failures: 0, digest: 'fixture',
@@ -94,15 +95,14 @@ describe('Island companion lifetime', () => {
     openSuperAgent()
     useIslandStore.getState().openChat('', 'automations')
     expect(useIslandStore.getState()).toMatchObject({ stage: 'expanded', companionToolId: 'automations', chatRequest: { prefill: '' } })
-    expect(useGlobalToolsStore.getState()).toMatchObject({ focusedTabId: 'superagent', collapsed: false })
+    expect(useWorkbenchNavigation.getState().superAgent).toBe(true)
+    expect(useGlobalToolsStore.getState().paneTree).toBeNull()
     useIslandStore.getState().dispatch({ type: 'dismiss' })
     expect(useIslandStore.getState().companionToolId).toBe('automations')
     useIslandStore.getState().releaseCompanion()
     expect(useIslandStore.getState().companionToolId).toBeNull()
-    expect(useGlobalToolsStore.getState().focusedTabId).toBe('superagent')
-
-    const tools = useGlobalToolsStore.getState()
-    tools.closePaneTab(tools.focusedPaneId!, 'superagent')
+    expect(useWorkbenchNavigation.getState().superAgent).toBe(true)
+    useWorkbenchNavigation.getState().navigate('workspace', 'terminal')
     expect(useSuperAgentUIStore.getState()).toMatchObject({ started: true, restoreTab: false })
     useIslandStore.getState().openChat('', 'automations')
     expect(useIslandStore.getState()).toMatchObject({ stage: 'expanded', companionToolId: 'automations' })

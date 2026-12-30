@@ -29,7 +29,7 @@ it('uses explicit current task steps for the heading and never promotes recent o
   expect(workerHeadline('Original task', { ...current, restored: true })).toBe('Original task')
   current.phase = 'ready'; current.executionId = 'run'
   current.report = { executionId: 'run', summary: 'Keyboard checks passed' } as NonNullable<SuperAgentWorkerSnapshot['report']>
-  expect(workerHeadline('Original task', current)).toBe('Keyboard checks passed')
+  expect(workerHeadline('Original task', current)).toBe('Original task')
   current.phase = 'running'
   expect(workerHeadline('Original task', current)).toBe('Original task')
 })

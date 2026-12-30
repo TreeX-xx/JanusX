@@ -1,12 +1,12 @@
-.startup { position: relative; isolation: isolate; flex: 1; min-width: 0; min-height: 0; width: 100%; display: flex; background: var(--startup-background); color: var(--startup-text); container: startup / size; }
-.field { position: absolute; inset: 0; display: block; width: 100%; height: 100%; pointer-events: none; mask-image: radial-gradient(ellipse 65% 70% at 50% 48%, transparent 18%, var(--startup-mask-faint) 50%, var(--startup-mask-soft) 78%, var(--startup-mask-solid)); }
+.startup { position: relative; isolation: isolate; flex: 1; overflow: hidden; pointer-events: none; user-select: none; min-width: 0; min-height: 0; width: 100%; display: flex; background: var(--pane-surface, var(--shell-canvas)); color: var(--startup-text); container: startup / size; }
+.field { position: absolute; inset: 0; display: block; width: 100%; height: 100%; pointer-events: none; mask-image: radial-gradient(ellipse 65% 70% at 50% 48%, transparent 18%, var(--startup-mask-faint) 50%, var(--startup-mask-soft) 78%, var(--startup-mask-solid)), linear-gradient(to bottom, black 80%, transparent); mask-composite: intersect; }
 .identity { position: relative; z-index: 1; width: min(100% - 40px, 420px); margin: auto; text-align: center; animation: reveal 800ms cubic-bezier(.22, 1, .36, 1) 200ms both; }
 .overline { margin-bottom: 22px; color: var(--startup-overline); font: 10px Consolas, monospace; letter-spacing: 3px; }
 .name { width: clamp(176px, 28cqi, 280px); max-width: 100%; margin-inline: auto; position: relative; isolation: isolate; margin-block: 0; aspect-ratio: 420 / 80; line-height: 0; --logo-reveal: 0%; --logo-scan-opacity: 0; }
 .logoGhost, .logoFace, .logoAccent, .logoScan { position: absolute; inset: 0; mask-size: 100% 100%; mask-repeat: no-repeat; }
 .name .logoGhost { background: var(--startup-text); opacity: .13; }
-.logoFace { background: var(--startup-text); clip-path: inset(0 calc(100% - var(--logo-reveal)) 0 0); }
-.logoAccent { background: var(--wordmark-accent); }
+.name .logoFace { background: var(--startup-text); clip-path: inset(0 calc(100% - var(--logo-reveal)) 0 0); }
+.name .logoAccent { background: var(--wordmark-accent); }
 .logoScan { pointer-events: none; background: linear-gradient(90deg, transparent calc(var(--logo-scan-x) - 3%), var(--startup-scan) var(--logo-scan-x), transparent calc(var(--logo-scan-x) + 7%)); opacity: var(--logo-scan-opacity); }
 .subtitle { margin: 20px 0 44px; color: var(--startup-dot); font-size: 14px; line-height: 1.6; letter-spacing: 2px; }
 .status { margin: 0 0 14px; color: var(--startup-muted); font-size: 11px; line-height: 1.6; }
@@ -18,7 +18,6 @@
 @keyframes scan { from { transform: translateX(-100%); } to { transform: translateX(350%); } }
 @keyframes reveal { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes leave { to { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .identity, .startup[data-settled='true'] { animation: none; } .track span { animation: none; width: 100%; opacity: .5; } .logoFace { clip-path: none; } .name .logoGhost, .logoScan { display: none; } }
 
 @container startup (max-width: 520px) {
   .overline { font-size: 8px; letter-spacing: 2px; margin-bottom: 18px; }
@@ -28,6 +27,12 @@
   .overline, .subtitle { display: none; }
   .status { margin: 22px 0 10px; }
 }
+@container startup (max-height: 158px) {
+  .status, .track { display: none; }
+  .name { width: min(176px, 390cqh); }
+}
+@container startup (max-height: 46px) { .identity { display: none; } }
+
 .standby {
   position: relative;
   flex: 1;
@@ -50,7 +55,6 @@
   width: min(72cqi, 140cqh, clamp(146px, 28cqi, 246px));
   aspect-ratio: 420 / 80;
   color: var(--shell-text);
-  animation: settle 360ms ease-out;
 }
 .mark .logoFace {
   clip-path: none;
@@ -70,12 +74,8 @@
   stroke: currentColor;
   stroke-width: .8;
   mask-image: radial-gradient(ellipse 50% 48% at center, var(--surface-shade) 32%, transparent 96%);
-  animation: trace 740ms cubic-bezier(.22,1,.36,1);
 }
 .guides path { vector-effect: non-scaling-stroke; }
 .announcement { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-@keyframes settle { from { opacity: 0; } }
-@keyframes trace { from { opacity: 0; clip-path: inset(45% 35%); } to { opacity: 1; clip-path: inset(0); } }
 @container standby (max-height: 196px) { .guides { display: none; } }
 @container standby (max-height: 46px) { .mark { display: none; } }
-@media (prefers-reduced-motion: reduce) { .mark, .guides { animation: none; } }

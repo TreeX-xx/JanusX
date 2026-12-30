@@ -1,7 +1,5 @@
 .overview {
   --muted: color-mix(in srgb, var(--shell-muted) 84%, var(--shell-text));
-  --warm: color-mix(in srgb, var(--status-warning) 64%, var(--shell-text));
-  --fix: color-mix(in srgb, var(--status-warning) 56%, var(--status-danger));
   --wash: linear-gradient(104deg, var(--tile-fill), var(--wf-surface) 44%, transparent);
   display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0;
   width: min(100%, 1010px); margin-inline: auto; padding: clamp(8px, 3.2vh, 36px) 14px 5px; box-sizing: border-box;
@@ -11,7 +9,7 @@
   display: flex; align-items: center; min-width: 0;
 }
 .overview > header { flex: none; gap: 12px; padding: 6px 14px clamp(12px, 3.25vh, 32px); flex-wrap: wrap; row-gap: 6px; }
-.overview h2 { gap: 10px; font-size: 22px; font-weight: 600; margin: 0 auto 0 0; letter-spacing: .01em; }
+.overview h2 { gap: 10px; font-size: var(--sa-heading); line-height:24px; font-weight: 600; margin: 0 auto 0 0; letter-spacing: .01em; }
 .capacity { gap: 8px; font-size: 12px; white-space: nowrap; color: var(--muted); font-variant-numeric: tabular-nums; }
 .capacity span { gap: 3px; color: var(--shell-muted); }
 .capacity i { width: 4px; height: 12px; border-radius: 3px; background: color-mix(in srgb, var(--shell-muted) 32%, transparent); }
@@ -34,10 +32,10 @@
 }
 .overview .filter { margin: 0 8px 2px; font-size: 12px; font-weight: 500; }
 .overview small {
-  color: var(--shell-muted); font-size: 11.5px; font-weight: 400; font-variant-numeric: tabular-nums; white-space: nowrap;
+  color: var(--shell-muted); font-size: var(--sa-caption); font-weight: 400; font-variant-numeric: tabular-nums; white-space: nowrap;
 }
 .overview h2 small { font-size: 14px; }
-.filter[data-workflow-filter=needsYou] small { color: var(--warm); }
+.filter[data-workflow-filter=needsYou] small { color: var(--shell-text); }
 .view { flex: 1; min-height: 0; container: runs / inline-size; }
 .view section + section { margin-top: clamp(10px, 2.2vh, 23px); }
 .runs { display: grid; grid-template-columns: minmax(0,1fr); align-content: start; }
@@ -51,14 +49,15 @@
 .heading { gap: 9px; line-height: 21px; }
 .heading svg, .trace { color: var(--shell-muted); }
 .heading > :not(strong), .state svg { flex: none; }
-.heading strong { font-size: 15px; font-weight: 550; }
+.heading strong { font-size: var(--sa-title); line-height:20px; font-weight: 550; }
 .heading strong, .hint, .step > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .hint { grid-column: 1; min-width: 0; margin-inline-start: 25px; line-height: 20px; font-size: 13px; color: var(--muted); }
 .meta { grid-column: 2; grid-row: 1/3; justify-content: flex-end; gap: clamp(12px, 3cqi, 36px); font-size: 12px; }
 .state { flex: none; gap: 8px; justify-content: flex-end; min-width: 86px; color: var(--muted); white-space: nowrap; }
 .state svg { color: var(--shell-muted); }
-.run[data-state=needsYou] :is(.state,.heading svg), .segment[data-phase=decision] { color: var(--warm); }
-.run[data-repair=true] .state { color: var(--fix); }
+.run[data-state=needsYou] :is(.state,.heading svg), .segment[data-phase=decision] { color: var(--shell-text); }
+.run[data-state=needsYou] .state { font-size: var(--sa-action); font-weight: 550; }
+.run[data-repair=true] .state { color: var(--shell-text); }
 .run:is(:hover,:focus-visible) .state svg { color: currentColor; transform: translateX(2px); }
 .trace { gap: 9px; max-width: 43cqi; }
 .segment { gap: 9px; }
@@ -75,7 +74,7 @@
   background: linear-gradient(132deg, color-mix(in srgb, var(--status-success) 15%, transparent), transparent);
 }
 .segment:is([data-phase=running],[data-phase=checking],[data-phase=starting]) { color: var(--wf-accent); }
-.segment:is([data-phase=blocked],[data-repair=true]):not([data-phase=done],[data-phase=waiting],[data-phase=queued]) { color: var(--fix); }
+.segment:is([data-phase=blocked],[data-repair=true]):not([data-phase=done],[data-phase=waiting],[data-phase=queued]) { color: var(--shell-text); }
 .segment:is([data-phase=decision],[data-phase=blocked],[data-phase=running],[data-phase=starting],[data-phase=checking]) .step i {
   background: radial-gradient(ellipse at 32% 18%, color-mix(in srgb, currentColor 20%, transparent), transparent 110%);
   box-shadow: 0 0 12px color-mix(in srgb, currentColor 9%, transparent);
@@ -94,13 +93,10 @@
   position: absolute; content: ''; right: 0; top: -2px; width: 4px; height: 4px; transform: rotate(45deg);
   border-top: 1px solid; border-right: 1px solid;
 }
-.segment:is([data-phase=done],[data-phase=running],[data-phase=checking]) .link {
-  background: linear-gradient(to right, color-mix(in srgb, var(--status-success) 38%, transparent), currentColor);
+.segment:is([data-phase=done],[data-phase=running],[data-phase=checking],[data-phase=decision]) .link {
+  background: currentColor;
 }
-.segment[data-phase=running] .link::before {
-  content: ''; position: absolute; left: 54%; top: -1px; width: 3px; height: 3px; border-radius: 50%;
-  background: var(--wf-accent); box-shadow: 0 0 6px var(--wf-accent);
-}
+.trace:hover .link { color: var(--shell-muted); }
 .proposals { padding-inline: 2px; }
 .thumb {
   width: 42px; height: 29px; display: grid; place-items: center; object-fit: cover; border-radius: 5px;
@@ -145,7 +141,7 @@
   .hint { grid-column: 1/-1; margin-inline-start: 23px; line-height: 18px; font-size: 12px; }
   .runs[data-grid=false] .hint { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; overflow-wrap: anywhere; }
   .meta { grid-row: 1; }
-  .state { min-width: 0; gap: 4px; font-size: 11.5px; }
+  .state { min-width: 0; gap: 4px; font-size: var(--sa-caption); }
   .heading strong { font-size: 14px; }
   .view section + section { margin-top: 10px; }
 }
@@ -160,7 +156,7 @@
 }
 @container (max-width: 660px) {
   .overview { padding: 5px 10px 4px; }
-  .overview h2 { font-size: 18px; gap: 7px; }
+  .overview h2 { font-size: var(--sa-heading); gap: 7px; }
   .overview > header { padding: 6px 8px 10px; gap: 7px; }
   .overview label { order: 1; width: 100%; margin: 0; }
   .overview .filter { margin-inline-start: 2px; }
@@ -179,3 +175,5 @@
   .overview .run { padding-block: 9px; }
   .view section + section { margin-top: 6px; }
 }
+.run[data-state=needsYou] .hint { color:var(--shell-text); }
+@container (max-width:640px) { .meta .proposals { display:none; } }

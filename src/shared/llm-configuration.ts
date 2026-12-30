@@ -14,7 +14,10 @@ export interface AgentModelBinding {
   appliedFingerprint?: string
   /** Read-time status, never a persisted receipt. */
   needsApply?: boolean
+  fileChanged?: boolean
 }
+/** Explicit consent belongs only to the current write, never to a saved binding. */
+export type ApplyBindingInput = AgentModelBinding & { confirmOverwrite?: boolean }
 export interface LlmConfiguration {
   version: string
   providers: Record<string, ProviderSettings>

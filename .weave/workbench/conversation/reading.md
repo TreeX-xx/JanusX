@@ -12,6 +12,15 @@ inputs:
   - src/renderer/src/components/viewers/reading.css
   - src/renderer/src/components/janus/PlanCard.module.css
   - src/renderer/src/components/janus/SuperAgentWork.module.css
+  - src/renderer/src/components/janus/SuperAgentWork.tsx
+  - src/renderer/src/components/janus/SuperAgentWorkspace.tsx
+  - src/renderer/src/components/janus/SuperAgentTopics.tsx
+  - src/renderer/src/components/janus/SuperAgentReply.tsx
+  - src/renderer/src/components/janus/SuperAgentHistory.tsx
+  - src/renderer/src/components/janus/useSuperAgentWorkFeed.ts
+  - src/renderer/src/components/janus/JanusChat.tsx
+  - tests/unit/superagent-presentation.test.ts
+  - tests/unit/conversation-topics-ui.test.ts
   - src/renderer/src/stores/conversation-preferences.ts
 ---
 # 对话阅读与 SuperAgent 编排计划
@@ -20,7 +29,9 @@ inputs:
 
 对话表格用横向分隔线和行悬停提示，保留 Markdown 的列对齐。普通表格优先适配分屏宽度，超宽内容只在表格内横向滚动。内嵌与浮窗 Markdown 预览、工具箱文稿和对话共用阅读样式。段落间距为 12px，粗体沿用正文色，行内代码跟随主题强调色。HTML 页面保留自己的样式。
 
-SuperAgent 工作组确认卡和编排记录卡共用图标列，标题、说明、步骤和底部操作文字起点对齐。步骤编号在标记内独立居中。编排计划按依赖顺序展示目标、步骤和等待原因。并行步骤宽屏并列，窄屏纵排，当前步骤与待决策状态保持可辨认。保留计划折叠选择、键盘操作和关联 Worker 的双向高亮。
+SuperAgent 主对话把编排放在发起它的那轮回复下。回复尚未出现时先放在原输入下，折叠回答仍能查看编排。按项目和会话核对原始输入及消息标识，后续授权、同名任务和 Worker 报告不改变归属。已完成、已停止的编排默认收为一行，可用「查看编排」展开步骤。无法定位原消息的历史编排保留在「已有记录」中，发新消息或刷新时不追加到对话末尾。完成时的短暂提示单独处理。
+
+SuperAgent 工作组确认卡和展开的编排记录卡共用图标列，标题、说明、步骤和底部操作文字起点对齐。步骤编号在标记内独立居中。编排计划按依赖顺序展示目标、步骤和等待原因。并行步骤宽屏并列，窄屏纵排，当前步骤与待决策状态保持可辨认。保留计划折叠选择、键盘操作和关联 Worker 的双向高亮。
 
 ## 对话内的 Mermaid 图表
 

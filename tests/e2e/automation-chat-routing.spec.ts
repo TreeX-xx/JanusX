@@ -2,9 +2,9 @@ import { expect, test, type Page } from '@playwright/test'
 test.setTimeout(60_000)
 
 type FixtureWindow = Window & { automationChatFixture: {
-  state(): { loaded: boolean; resources: string[]; conversationId: string; messages: string[]; isStreaming: boolean; activeTool: string | null; automationSelected: boolean; companionToolId: string | null; superAgentTab: string | null; superAgentCollapsed: boolean; saveCount: number; topicCount: number };
+  state(): { loaded: boolean; resources: string[]; conversationId: string; messages: string[]; isStreaming: boolean; activeTool: string | null; gitSelected: boolean; gitOpen: boolean; automationSelected: boolean; companionToolId: string | null; superAgentSelected: boolean; superAgentCollapsed: boolean; saveCount: number; topicCount: number };
   selectWorkspace(id: string | null): void; showGit(): void; showAutomations(): void; closeAutomations(): void; draft(): void; queuePreviousRunFocus(): void;
-  makeSuperAgentAvailable(): void; enableSuperAgent(): void; hideSuperAgent(): void; closeSuperAgent(): void; send(text: string): void; finish(): void;
+  makeSuperAgentAvailable(): void; enableSuperAgent(): void; hideSuperAgent(): void; leaveSuperAgent(): void; send(text: string): void; finish(): void;
   requests: Array<{ islandChat?: true; agentMode?: string; workerBackend?: string; workspaceId?: string; workspaceResources: Array<{ workspaceId: string; agentSessionId: string }> }>;
 } }
 const state = (page: Page) => page.evaluate(() => (window as FixtureWindow).automationChatFixture.state())
@@ -36,7 +36,7 @@ for (const width of [1280, 680]) {
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await open(page)
     await page.evaluate(() => (window as FixtureWindow).automationChatFixture.showGit())
-    await expect.poll(async () => (await state(page)).activeTool).toBe('git')
+    await expect.poll(async () => (await state(page)).gitSelected).toBe(true)
     await send(page, '生成一个自动化流程，每一分钟提醒我检查一下手机，以通知的形式')
     const automation = page.locator('.automation-panel')
     const island = page.locator('.janus-island-shell')
@@ -49,7 +49,7 @@ for (const width of [1280, 680]) {
     }).toBe(true)
     await expect.poll(async () => page.evaluate(() => (window as FixtureWindow).automationChatFixture.requests.length)).toBe(1)
     expect(await page.evaluate(() => (window as FixtureWindow).automationChatFixture.requests[0].workspaceResources[0])).toMatchObject({ workspaceId: 'workspace-1', agentSessionId: 'agent-workspace-1' })
-    expect(await state(page)).toMatchObject({ activeTool: 'git', automationSelected: true, saveCount: 0 })
+    expect(await state(page)).toMatchObject({ gitSelected: false, gitOpen: true, automationSelected: true, saveCount: 0 })
     await page.screenshot({ path: `artifacts/automations/automatic-routing-${width}.png`, animations: 'disabled' })
     await page.keyboard.press('Escape')
     await expect(automation).toHaveAttribute('data-island-linked', 'true')
@@ -72,7 +72,7 @@ test('manual automation browsing leaves Island collapsed until the eye is clicke
   await expect(panel).toHaveAttribute('data-island-linked', 'false')
   await expect(island).toHaveAttribute('data-stage', 'collapsed')
   const initial = await state(page)
-  expect(initial).toMatchObject({ companionToolId: null, superAgentTab: null, saveCount: 0 })
+  expect(initial).toMatchObject({ companionToolId: null, superAgentSelected: false, saveCount: 0 })
   await panel.getByRole('button', { name: 'New card', exact: true }).click()
   const dialog = page.getByRole('dialog')
   await expect(dialog).toBeVisible()
@@ -97,12 +97,12 @@ test('manual automation browsing leaves Island collapsed until the eye is clicke
   await expect(eye).toBeEnabled()
   await expect(panel).toHaveAttribute('data-island-linked', 'false')
   await expect(island).toHaveAttribute('data-stage', 'collapsed')
-  expect(await state(page)).toMatchObject({ conversationId: initial.conversationId, messages: initial.messages, superAgentTab: null, saveCount: 0 })
+  expect(await state(page)).toMatchObject({ conversationId: initial.conversationId, messages: initial.messages, superAgentSelected: false, saveCount: 0 })
   await page.evaluate(() => (window as FixtureWindow).automationChatFixture.closeAutomations())
   await expect.poll(async () => (await state(page)).companionToolId).toBeNull()
 })
 
-test('only the eye reveals an existing SuperAgent tab and manual closure survives reload', async ({ page }) => {
+test('the eye links the selected SuperAgent workspace and navigating away survives reload', async ({ page }) => {
   await page.goto('/automation-chat.html')
   await expect.poll(async () => (await state(page)).loaded).toBe(true)
   await page.evaluate(() => {
@@ -116,24 +116,24 @@ test('only the eye reveals an existing SuperAgent tab and manual closure survive
   const island = page.locator('.janus-island-shell')
   await expect(panel).toHaveAttribute('data-island-linked', 'false')
   await expect.poll(async () => (await state(page)).companionToolId).toBeNull()
-  expect(await state(page)).toMatchObject({ superAgentTab: 'superagent', automationSelected: true, superAgentCollapsed: false, saveCount: 0 })
+  expect(await state(page)).toMatchObject({ superAgentSelected: true, automationSelected: true, superAgentCollapsed: false, saveCount: 0 })
   await eye.click()
   await expect(panel).toHaveAttribute('data-island-linked', 'true')
-  expect(await state(page)).toMatchObject({ superAgentTab: 'superagent', superAgentCollapsed: false })
+  expect(await state(page)).toMatchObject({ superAgentSelected: true, superAgentCollapsed: false })
   await expect(island).toHaveAttribute('data-stage', 'collapsed')
   await page.evaluate(() => (window as FixtureWindow).automationChatFixture.closeAutomations())
   await expect.poll(async () => (await state(page)).companionToolId).toBeNull()
-  expect((await state(page)).superAgentTab).toBe('superagent')
+  expect((await state(page)).superAgentSelected).toBe(true)
 
   await page.evaluate(() => {
     const fixture = (window as FixtureWindow).automationChatFixture
+    fixture.leaveSuperAgent()
     fixture.showAutomations()
-    fixture.closeSuperAgent()
   })
   await expect(island).toHaveAttribute('data-stage', 'collapsed')
   await expect(panel).toHaveAttribute('data-island-linked', 'false')
   await expect(panel.getByRole('button', { name: 'Open Island', exact: true })).toBeEnabled()
-  expect((await state(page)).superAgentTab).toBeNull()
+  expect((await state(page)).superAgentSelected).toBe(false)
 
   await page.reload()
   await expect.poll(async () => (await state(page)).loaded).toBe(true)
@@ -144,7 +144,7 @@ test('only the eye reveals an existing SuperAgent tab and manual closure survive
   })
   await panel.getByRole('button', { name: 'Open Island', exact: true }).click()
   await expect(island).toHaveAttribute('data-stage', 'expanded')
-  expect(await state(page)).toMatchObject({ superAgentTab: null, saveCount: 0 })
+  expect(await state(page)).toMatchObject({ superAgentSelected: false, saveCount: 0 })
 })
 
 test('ordinary chat stays in place and a returned automation draft activates the panel', async ({ page }) => {
@@ -172,7 +172,7 @@ test('opening without a selected workspace does not invent a project', async ({ 
   expect(await page.evaluate(() => (window as FixtureWindow).automationChatFixture.requests[0].workspaceResources)).toEqual([])
 })
 
-test('Island sends read-only ordinary turns even with a legacy SuperAgent preference and open tab', async ({ page }) => {
+test('Island sends read-only ordinary turns even with a legacy SuperAgent preference and selected workspace', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('janus:superagent-view', JSON.stringify({ modeVersion: 1, agentMode: 'superagent' })))
   await page.goto('/automation-chat.html')
   await expect.poll(async () => (await state(page)).loaded).toBe(true)
@@ -185,7 +185,7 @@ test('Island sends read-only ordinary turns even with a legacy SuperAgent prefer
   const request = () => page.evaluate(() => (window as FixtureWindow).automationChatFixture.requests[0])
   await expect.poll(request).toMatchObject({ islandChat: true, agentMode: 'ordinary', workspaceId: 'workspace-2', workspaceResources: [{ workspaceId: 'workspace-1' }] })
   expect((await request()).workerBackend).toBeUndefined()
-  expect(await state(page)).toMatchObject({ topicCount: 0, superAgentTab: 'superagent' })
+  expect(await state(page)).toMatchObject({ topicCount: 0, superAgentSelected: true })
 })
 
 test('the Island # shortcut selects Automations and opens the panel without a model request', async ({ page }) => {

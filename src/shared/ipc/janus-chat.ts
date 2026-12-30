@@ -7,6 +7,11 @@ import { normalizeMessageContext, type MessageContext } from '../conversation-co
 export { JANUS_CHAT_CHANNELS } from './janus-chat-channels'
 
 export interface JanusChatMessage {
+  /** Opaque immutable body version for unloaded SuperAgent messages. */
+  archived?: string
+  bodyKey?: string
+  remaining?: boolean
+  sources?: string[]
   context?: MessageContext
   /** Captured when sent; later workspace navigation never retargets this input. */
   workspaceId?: string | null
@@ -73,10 +78,42 @@ export interface JanusChatStorageSnapshot {
   conversations: PersistedJanusConversation[]
 }
 
+/** Ordered snapshot. Only a row from the acknowledged revision may be sent by id. */
+export interface JanusChatChanges {
+  baseId: string | null
+  activeConversationId: string
+  conversations: Array<string | PersistedJanusConversation>
+}
+
+export type HistoryChange = { row: PersistedJanusConversation; keep: number; keepBase: number }
+export interface HistoryCommit {
+  revision: string | null
+  active: string
+  rows: Array<string | HistoryChange>
+}
+export interface HistoryReceipt {
+  revision: string
+  keys: Array<{ id: string; messages: string[]; base: string[] }>
+}
+export type HistoryQuery = { root: string; topics: string[] } & (
+  | { kind: 'read'; keys: string[]; offset?: number; preview?: boolean }
+  | { kind: 'search'; query: string; userOnly?: boolean; day?: string; before?: string }
+  | { kind: 'usage' | 'clear' }
+)
+export interface HistoryPage {
+  items: JanusChatMessage[]
+  next?: string
+  usage?: { original: number; index: number; cache: number; disk: number }
+}
+
 export interface JanusChatAPI {
+  openHistory?(): Promise<{ revision: string | null; snapshot: JanusChatStorageSnapshot | null }>
+  commitHistory?(change: HistoryCommit): Promise<HistoryReceipt>
+  history?(query: HistoryQuery): Promise<HistoryPage>
   routeTopic(request: TopicRouteRequest): Promise<TopicRoute>
   load(): Promise<JanusChatStorageSnapshot | null>
   save(snapshot: JanusChatStorageSnapshot): Promise<void>
+  saveChanges?(changes: JanusChatChanges): Promise<string>
 }
 
 const MAX_TOOL_TRACES = 48
@@ -166,7 +203,7 @@ function normalizeEngineeringContext(value: unknown): EngineeringContext | undef
   }
 }
 
-function normalizeConversation(value: unknown): PersistedJanusConversation | null {
+export function normalizeConversation(value: unknown): PersistedJanusConversation | null {
   if (!value || typeof value !== 'object') return null
   const source = value as Record<string, unknown>
   const id = boundedString(source.id, MAX_ID_LENGTH)
@@ -189,7 +226,9 @@ function normalizeConversation(value: unknown): PersistedJanusConversation | nul
     const workspaceId = message.workspaceId === null ? null : boundedString(message.workspaceId, MAX_ID_LENGTH) ?? undefined
     const workerReportId = message.role === 'assistant' && /^worker-(report|review):/.test(messageId) ? boundedString(message.workerReportId, MAX_ID_LENGTH) : undefined
     const context = message.role === 'user' ? normalizeMessageContext(message.context) : undefined
-    return [{ id: messageId, role: message.role, content, timestamp, ...(workerReportId ? { workerReportId } : {}), ...(context ? { context } : {}), ...(workspaceId !== undefined ? { workspaceId } : {}), ...(timeline && (timeline.blocks.length || timeline.truncated) ? { timeline } : {}) }]
+    const sources = message.role === 'assistant' && Array.isArray(message.sources)
+      ? message.sources.filter((key): key is string => typeof key === 'string' && /^[a-f0-9]{64}$/.test(key)).slice(0, 24) : []
+    return [{ id: messageId, role: message.role, content, timestamp, ...(sources.length ? { sources } : {}), ...(workerReportId ? { workerReportId } : {}), ...(context ? { context } : {}), ...(workspaceId !== undefined ? { workspaceId } : {}), ...(timeline && (timeline.blocks.length || timeline.truncated || timeline.weaveReceipt) ? { timeline } : {}) }]
   })
 
   const attachedWorkspaceIds = Array.isArray(source.attachedWorkspaceIds)

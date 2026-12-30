@@ -1,7 +1,8 @@
 import { localPlatform } from '../platform/local-platform'
 import { computerActivities, endComputerTurn, updateComputerConfiguration } from '../computer/control'
 import type { ControlKind } from '../../shared/ipc/control'
-import { ipcMain, shell, type BrowserWindow } from 'electron'
+import { app, ipcMain, shell, type BrowserWindow, type IpcMainInvokeEvent } from 'electron'
+import { getMacNotificationPermission } from '../notifications/macos-notifications'
 import { configService } from '../config/service'
 import { BROWSER_CLIENTS, CONTROL_CHANNELS } from '../../shared/ipc/control'
 import { browserTerminalClients } from '../browser/terminal-service'
@@ -15,8 +16,13 @@ import { AGENT_SETTINGS_CHANNELS, NOTIFICATION_SETTINGS_CHANNELS } from '../../s
 import { EXPERIMENTAL_CHANNELS, type ExperimentalFeatures } from '../../shared/ipc/experimental'
 
 export function registerSettingsHandlers(getAllowedWindows: () => readonly BrowserWindow[] = () => []): void {
+  const settingsWindow = (event: IpcMainInvokeEvent) => {
+    const sender = getAllowedWindows().find(window => !window.isDestroyed() && window.webContents === event.sender)
+    if (!sender || event.senderFrame !== event.sender.mainFrame) throw new Error('Control settings request is not authorized')
+    return sender
+  }
   const controlHandle = (channel: string, operation: (...args: any[]) => unknown) => ipcMain.handle(channel, (event, ...args) => {
-    if (event.senderFrame !== event.sender.mainFrame || !getAllowedWindows().some(window => !window.isDestroyed() && window.webContents === event.sender)) throw new Error('Control settings request is not authorized')
+    settingsWindow(event)
     return operation(...args)
   })
   controlHandle(CONTROL_CHANNELS.clients, (kind?: ControlKind) => browserTerminalClients(kind).status())
@@ -74,6 +80,23 @@ export function registerSettingsHandlers(getAllowedWindows: () => readonly Brows
     const { remote: _remote, ...desktop } = await configService.updateNotificationSettings(patch)
     return desktop
   })
+  if (localPlatform() === 'darwin') {
+    controlHandle(NOTIFICATION_SETTINGS_CHANNELS.macPermission, getMacNotificationPermission)
+    controlHandle(NOTIFICATION_SETTINGS_CHANNELS.openMacSettings, () => {
+      const id = app.isPackaged ? 'com.janusx.app' : 'com.github.Electron'
+      return shell.openExternal('x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=' + id)
+    })
+    ipcMain.handle(NOTIFICATION_SETTINGS_CHANNELS.testMac, async (event, style: unknown) => {
+      const sender = settingsWindow(event)
+      if (style !== 'system' && style !== 'popup') throw new Error('Unsupported notification style')
+      if (style === 'system') {
+        const permission = await getMacNotificationPermission()
+        if (permission === 'denied' || permission === 'quiet') return 'blocked'
+      }
+      const { testMacNotification } = await import('../notifications/agent-notifier')
+      return testMacNotification(sender, style, await configService.getResolvedLanguage())
+    })
+  }
 
   ipcMain.handle(KNOWLEDGE_CHANNELS.getPersonalSettings, () => configService.getPersonalMemorySettings())
   ipcMain.handle(KNOWLEDGE_CHANNELS.updatePersonalSettings, async (_event, settings) => {

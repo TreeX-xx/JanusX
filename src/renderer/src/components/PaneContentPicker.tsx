@@ -8,13 +8,9 @@ import { useGitStore, normalizeGitCwd } from '@/stores/git'
 import { getActiveScopePath } from '@/features/workspace/actions'
 import { FILES_VIEW, FORK_REVIEW_VIEW, GIT_VIEW, type PaneContent, type WorkspacePaneLeaf } from '@/lib/workspace-pane'
 import type { Terminal } from '@/types'
-import { pluginViewIcons } from '@/extensions/plugin-icons'
-import { JanusIcon } from './ui/JanusIcon'
 import { MarkdownIcon } from './ui/MarkdownIcon'
 import { TerminalPresetIcon } from './ui/TerminalPresetIcon'
 import styles from './TerminalArea.module.css'
-
-const SuperAgentIcon = pluginViewIcons.get('official.superagent') ?? JanusIcon
 
 function BrowserContentLabel({ surfaceId, isActive }: { surfaceId: string; isActive: boolean }) {
   const surface = useBrowserStore((s) => s.surfaces[surfaceId])
@@ -69,8 +65,6 @@ export function PaneContentLabel({ tab, terminal, isActive, toolTab = false }: {
           {t('terminal:tab.view.note')}
         </span>
       </span>
-    ) : tab.type === 'superagent' ? (
-      <span className="flex min-w-0 flex-1 items-center gap-1.5"><SuperAgentIcon size={16} /><span className="truncate">{toolTab ? 'SuperAgent' : 'Janus'}</span></span>
     ) : (
       <span className="min-w-0 flex-1 truncate" style={{ color: isActive ? 'var(--shell-text)' : 'inherit' }}>
         {terminal?.name || (terminal ? providerLabel(terminal.preset, t) : tab.type === 'terminal' ? tab.terminalId.slice(0, 8) : '')}

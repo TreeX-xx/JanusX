@@ -255,6 +255,7 @@ files:
 asarUnpack:
   - node_modules/node-pty/**/*
   - out/main/workbench-glass.node
+  - out/main/macos-notifications.node
   - scripts/design-preview.mjs
 
 publish:

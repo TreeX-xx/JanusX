@@ -252,6 +252,14 @@ export function registerSuperAgentHandlers(options: SuperAgentHandlerOptions, in
   ipcMain.handle(SUPERAGENT_CHANNELS.workers, async (event, workspaceId) => { authorize(event); return getService(workspaceId).workerSnapshots(workspaceId) })
   ipcMain.handle(SUPERAGENT_CHANNELS.controlWorker, async (event, control) => { authorize(event); return getService(control).controlWorker(control) })
   ipcMain.handle(SUPERAGENT_CHANNELS.workerLog, async (event, workspaceId, executionId) => { authorize(event); return getService(workspaceId).workerLog(workspaceId, executionId) })
+  ipcMain.handle(SUPERAGENT_CHANNELS.workerReply, async (event, workspaceId, workId, reportId) => {
+    authorize(event)
+    const current = getService(identity.parse(workspaceId))
+    if (current instanceof DesktopSuperAgentService) {
+      return current.replies.read(await current.workDetail(workspaceId, identity.parse(workId)), identity.parse(reportId),
+        executionId => current.workerLog(workspaceId, executionId))
+    }
+  })
   ipcMain.handle(SUPERAGENT_CHANNELS.schedule, async (event, workspaceId) => { authorize(event); return getService(workspaceId).scheduleSnapshot(workspaceId) })
   const projectService = async (event: IpcMainInvokeEvent, workspaceId: string) => {
     authorize(event)

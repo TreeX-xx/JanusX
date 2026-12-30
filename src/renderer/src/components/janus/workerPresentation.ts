@@ -1,3 +1,4 @@
+import { internalWorkerEvent } from '../../../../shared/worker-reply'
 import type { SuperAgentWorkDetail } from '../../../../shared/superagent'
 import type { SuperAgentWorkerSnapshot } from '../../../../shared/superagent-worker'
 import { isUserFacingReportSummary } from '@janus-agent/janus-agent/superagent/contracts/worker-report'
@@ -7,7 +8,7 @@ export function workerHeadline(title: string, worker?: SuperAgentWorkerSnapshot)
   if (!worker || worker.restored) return title
   const { conversation } = worker
   const turnId = conversation.turnId ?? conversation.items.at(-1)?.turnId
-  if (worker.phase === 'ready' && worker.report?.executionId === worker.executionId && isUserFacingReportSummary(worker.report.summary)) return worker.report.summary
+  if (worker.phase === 'ready') return title
   if (!turnId || (['starting', 'running'].includes(worker.phase) && !conversation.turnId)) return title
   const plan = conversation.plans?.filter(row => row.turnId === turnId).at(-1)
   const step = plan?.outcome === 'running' && plan.steps.find(row => row.status === 'inProgress')?.step
@@ -39,7 +40,7 @@ export function formatWorkerElapsed(seconds: number) {
 export function workerStream(worker?: SuperAgentWorkerSnapshot) {
   if (!worker || worker.restored || worker.stopConfirmed || worker.conversation.connection === 'disconnected'
     || !['running', 'starting'].includes(worker.phase)) return { text: '', running: false, truncated: false }
-  const items = worker.conversation.items.filter(item => item.type !== 'userMessage'
+  const items = worker.conversation.items.filter(item => item.type !== 'userMessage' && !internalWorkerEvent(item)
     && (!worker.conversation.turnId || item.turnId === worker.conversation.turnId))
   const pending = worker.conversation.turnId ? items.filter(item => item.status === 'inProgress' && (item.activity || item.type === 'commandExecution')).at(-1) : undefined
   const item = pending
@@ -50,7 +51,7 @@ export function workerStream(worker?: SuperAgentWorkerSnapshot) {
 /** Keep the latest assistant reply visible independently of command activity. */
 export function workerReply(worker?: SuperAgentWorkerSnapshot) {
   const turn = worker?.conversation.turnId
-  const item = worker?.conversation.items.filter(item => item.type === 'agentMessage' && (!turn || item.turnId === turn) && item.text.trim()).at(-1)
+  const item = worker?.conversation.items.filter(item => item.type === 'agentMessage' && (!turn || item.turnId === turn) && item.text.trim() && !internalWorkerEvent(item)).at(-1)
   return { text: item?.text || '', truncated: !!item?.truncated, streaming: !!turn && item?.status === 'inProgress' }
 }
 

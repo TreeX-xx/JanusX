@@ -1,6 +1,6 @@
 import { groupTerminalsByWorktree, selectWorkspaceTerminal } from '@/lib/select-workspace-terminal'
 import { prepareSessionHistory } from '@/lib/preload-session-history'
-import { ScrollArea } from '@janusx/ui'
+import { Button, ScrollArea } from '@janusx/ui'
 import { isExternalWorkspaceRuntime } from '../../../shared/workspace-runtime'
 // weave:workbench-navigation
 // Workspace row icons: weave:workspace-worktrees-scope
@@ -20,6 +20,11 @@ import { BranchIcon } from './ui/BranchIcon'
 import { useExtensionViews } from '@/extensions/react'
 import { openExtensionView } from '@/extensions/workbench'
 import { openGlobalTool } from '@/lib/global-tool-entry'
+import { useSuperAgentEnabled } from '@/lib/superagent-plugin'
+import { openSuperAgent, splitSuperAgent, SUPERAGENT_DRAG_TYPE } from '@/lib/superagent-navigation'
+import { JanusIcon } from './ui/JanusIcon'
+import { useWorkContext } from './janus/SuperAgentWork'
+import { boardState, workerRequest } from './janus/workerBoard'
 import { useGlobalToolsStore } from '@/stores/global-tools'
 import { useAuxiliaryPanelsStore } from '@/stores/auxiliary-panels'
 import { WorkbenchIcon } from './ui/WorkbenchIcon'
@@ -65,6 +70,11 @@ import { SidebarRecentSessions, SidebarSessionPreview, useSidebarForkGuides, use
 import { orderedSidebarSessions, sidebarSessionLabel, type ForkGuide } from '@/lib/sidebar-session'
 import { providerLabel } from '@/lib/terminal-labels'
 import styles from './Sidebar.module.css'
+
+function showProjectWorkspace() {
+  useWorkbenchNavigation.getState().navigate('workspace')
+  useWorkbenchNavigation.setState({ superAgent: false, superAgentSide: null })
+}
 
 const WORKSPACE_DRAG_TYPE = 'application/x-janus-workspace'
 const GROUP_HOVER_DELAY = 300
@@ -459,7 +469,7 @@ function WorktreeSubList({
         const count = <WorktreeTerminalBadge terminals={groupTerminals} />
         const selectBranch = () => {
           setFolded(state => ({ ...state, [worktree.path]: focused && expanded }))
-          useWorkbenchNavigation.getState().navigate('workspace')
+          showProjectWorkspace()
           void activateWorkspaceScope(workspaceId, worktree.path)
         }
         return (
@@ -578,6 +588,42 @@ function WorkspaceChildren({ id, open, children }: { id: string; open: boolean; 
   </div>
 }
 
+// weave:agent-superagent-entry — keep work feed updates local to this row.
+function SuperAgentEntry({ current, compact, onSelect }: { current: boolean; compact: boolean; onSelect?: () => void }) {
+  const { t } = useI18n()
+  const activeSession = useWorkspaceStore(s => !!s.activeTerminalId && !!s.paneTree)
+  const paired = useWorkbenchNavigation(s => !!s.superAgentSide)
+  const canSplit = activeSession && !paired && !current
+  const work = useWorkContext()
+  let pending = 0
+  let running = false
+  for (const view of work?.views ?? []) {
+    const state = boardState(view)
+    if (workerRequest({ state, view })) pending++
+    if (state === 'running' || state === 'starting' || state === 'checking') running = true
+  }
+  const label = pending ? 'SuperAgent · ' + t('janus:board.awaiting', { count: pending }) : 'SuperAgent'
+  return <ThemedTooltip label={canSplit ? t('terminal:tab.pairAgentHint') : label} placement="left" disabled={!compact && !canSplit}>
+    <Button variant="plain" className={styles.navRow} data-superagent-entry="" aria-label={label}
+      draggable={canSplit} data-in-split={paired || undefined}
+      onDragStart={event => {
+        if (!canSplit) return
+        event.stopPropagation()
+        event.dataTransfer.effectAllowed = 'move'
+        event.dataTransfer.setData(SUPERAGENT_DRAG_TYPE, 'superagent')
+      }}
+      data-state={pending ? 'pending' : running ? 'running' : 'idle'} aria-current={current ? 'page' : undefined}
+      onClick={event => {
+        if (canSplit && event.shiftKey) splitSuperAgent('right')
+        else openSuperAgent()
+        onSelect?.()
+      }}>
+      <JanusIcon /><span data-sidebar-label>SuperAgent</span>
+      {pending > 0 && <span className={styles.agentCount} aria-hidden="true">{pending}</span>}
+    </Button>
+  </ThemedTooltip>
+}
+
 export function Sidebar({ layout }: { layout?: WorkspaceSidebarLayout }) {
   const visible = layout?.visible ?? true
   const compact = layout?.compact ?? false
@@ -618,12 +664,17 @@ export function Sidebar({ layout }: { layout?: WorkspaceSidebarLayout }) {
   }, [])
   const setLoadState = useAppStore((s) => s.setLoadState)
   const page = useWorkbenchNavigation(s => s.page)
+  const superAgentEnabled = useSuperAgentEnabled()
+  const superAgent = useWorkbenchNavigation(s => s.superAgent) && superAgentEnabled
   const settingsOpen = useWorkbenchNavigation(s => s.settings !== null)
   const { navigate, openSettings, closeSettings } = useWorkbenchNavigation.getState()
   const launcher = useSessionLauncherRequest(activeWorkspaceId)
   const compactLauncher = launcher?.compact
   const hasWorkspacePanes = useWorkspaceStore(s => s.paneTree !== null)
-  const splitTerminalIds = useWorkspaceStore(useShallow(s => getVisibleSplitTerminalIds(s.paneTree)))
+  const paired = useWorkbenchNavigation(s => !!s.superAgentSide)
+  const splitTerminalIds = useWorkspaceStore(useShallow(s =>
+    paired && s.paneTree?.type === 'leaf' && s.activeTerminalId
+      ? new Set([s.activeTerminalId]) : getVisibleSplitTerminalIds(s.paneTree)))
   const splitWorkspaceIds = useMemo(() => new Set(
     sidebarTerminals.filter(terminal => splitTerminalIds.has(terminal.id)).map(terminal => terminal.workspaceId)
   ), [sidebarTerminals, splitTerminalIds])
@@ -633,7 +684,7 @@ export function Sidebar({ layout }: { layout?: WorkspaceSidebarLayout }) {
   const blueprintSelected = useGlobalToolsStore(state => !state.collapsed && hasSelectedExtension(state.paneTree, WORKSPACE_BLUEPRINT))
   const toolsCompact = useAuxiliaryPanelsStore(state => state.toolsCompact)
   const detailOpen = settingsOpen || runConfigOpen || readerOpen
-  const visibleTerminalId = page === 'workspace' && !detailOpen ? activeTerminalId : null
+  const visibleTerminalId = page === 'workspace' && !superAgent && !detailOpen && !launcher?.besideAgent ? activeTerminalId : null
   useEffect(() => {
     if (visibleTerminalId) useRecentSessions.getState().visit(terminalRecentKey(visibleTerminalId))
   }, [visibleTerminalId])
@@ -729,7 +780,7 @@ export function Sidebar({ layout }: { layout?: WorkspaceSidebarLayout }) {
     try {
       const workspace = await chooseAndCreateWorkspace()
       if (!workspace) return
-      useWorkbenchNavigation.getState().navigate('workspace')
+      showProjectWorkspace()
       addWorkspace(workspace)
       setActiveWorkspace(workspace.id)
       setLoadState('no-terminal')
@@ -799,7 +850,7 @@ export function Sidebar({ layout }: { layout?: WorkspaceSidebarLayout }) {
         suppressClickRef.current = null
         return
       }
-      useWorkbenchNavigation.getState().navigate('workspace')
+      showProjectWorkspace()
       if (revealChildren) setExpandedWorkspaceIds(current => current.includes(id) ? current : [...current, id])
       setActiveWorkspace(id)
       // 根据目标工作区是否有终端来设置状态
@@ -1215,10 +1266,14 @@ export function Sidebar({ layout }: { layout?: WorkspaceSidebarLayout }) {
       <nav className={styles.mainNav} aria-label={t('common:navigation.label')}>
         <ThemedTooltip label={t('common:navigation.newSession')} placement="left" disabled={!compact}>
           <button type="button" className={styles.navRow} aria-label={t('common:navigation.newSession')}
-            data-new-session-entry="" data-onboarding="new-terminal" aria-haspopup={terminals.some(item => item.workspaceId === activeWorkspaceId) ? 'dialog' : undefined}
-            aria-expanded={compactLauncher || undefined}
-            aria-current={!detailOpen && page === 'workspace' && !hasWorkspacePanes && (launcher || !blueprintSelected || toolsCompact) ? 'page' : undefined}
-            onClick={() => { if (compactLauncher) navigate('workspace'); else openSessionLauncher(); closeOverlay?.() }}>
+            data-new-session-entry="" data-onboarding="new-terminal" aria-haspopup={!superAgent && !paired && terminals.some(item => item.workspaceId === activeWorkspaceId) ? 'dialog' : undefined}
+            aria-expanded={compactLauncher || launcher?.besideAgent || undefined}
+            aria-current={!superAgent && !launcher?.besideAgent && !detailOpen && page === 'workspace' && !hasWorkspacePanes && (launcher || !blueprintSelected || toolsCompact) ? 'page' : undefined}
+            onClick={() => {
+              if (compactLauncher) navigate('workspace')
+              else openSessionLauncher()
+              closeOverlay?.()
+            }}>
             <SquarePen aria-hidden="true" /><span data-sidebar-label>{t('common:navigation.newSession')}</span>
           </button>
         </ThemedTooltip>
@@ -1236,6 +1291,7 @@ export function Sidebar({ layout }: { layout?: WorkspaceSidebarLayout }) {
             <History aria-hidden="true" /><span data-sidebar-label>{t('common:navigation.history')}</span>
           </button>
         </ThemedTooltip>
+        {superAgentEnabled && <SuperAgentEntry current={superAgent && !detailOpen && page === 'workspace'} compact={!!compact} onSelect={closeOverlay} />}
       </nav>
       <div className="workspace-sidebar__expanded" aria-hidden={!visible} aria-busy={visible && !treeMounted || undefined} {...(!visible ? { inert: '' } : {})}>
         {treeMounted && <>

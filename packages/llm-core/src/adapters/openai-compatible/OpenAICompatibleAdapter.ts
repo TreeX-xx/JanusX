@@ -16,6 +16,7 @@ import type {
 import { AuthType } from '../../core/types'
 import { validateApiKeySettings } from '../../utils/validation'
 import { ModelCreationError, wrapError } from '../../utils/errors'
+import { probeModel, type ModelProbe, providerFetch } from '../../utils/model-probe'
 import { withAiSdkV1StreamCompatibility } from '../../utils/stream-compat'
 import { applyModelMetadata, getOpenRouterModelInfos } from '../../registry/model-registry'
 
@@ -62,7 +63,8 @@ export class OpenAICompatibleAdapter implements ProviderExtension {
    */
   async createLanguageModel(
     settings: ProviderSettings,
-    modelId: string
+    modelId: string,
+    probe = false,
   ): Promise<LanguageModelV1> {
     try {
       // 动态导入 @ai-sdk/openai（避免打包体积）
@@ -73,6 +75,7 @@ export class OpenAICompatibleAdapter implements ProviderExtension {
         baseURL: settings.baseURL,
         apiKey: settings.authType === AuthType.NONE ? '' : settings.apiKey!,
         organization: settings.organization,
+        fetch: providerFetch({ noAuth: settings.authType === AuthType.NONE, probe }),
       })
 
       // 创建语言模型
@@ -111,6 +114,7 @@ export class OpenAICompatibleAdapter implements ProviderExtension {
         baseURL: settings.baseURL,
         apiKey: settings.authType === AuthType.NONE ? '' : settings.apiKey!,
         organization: settings.organization,
+        fetch: providerFetch({ noAuth: settings.authType === AuthType.NONE }),
       })
 
       // 创建嵌入模型
@@ -278,93 +282,11 @@ export class OpenAICompatibleAdapter implements ProviderExtension {
     }
   }
 
-  /**
-   * 测试连接（深度验证）
-   *
-   * @param settings Provider 配置
-   * @param testModel 可选的测试模型 ID，如果不提供则使用默认模型
-   * @returns 验证结果，包含延迟信息
-   *
-   * @remarks
-   * 直接向 /chat/completions 发送最小请求，验证完整链路可用
-   */
-  async testConnection(
-    settings: ProviderSettings,
-    testModel?: string
-  ): Promise<ValidationResult & { latency?: number }> {
-    const startTime = Date.now()
-
-    try {
-      const modelToTest = testModel || settings.defaultModelId || settings.modelId || this.getDefaultModel(settings)
-      const baseURL = settings.baseURL?.replace(/\/+$/, '') || 'https://api.openai.com/v1'
-      const responses = settings.extra?.protocol === 'responses'
-      const url = `${baseURL}/${responses ? 'responses' : 'chat/completions'}`
-
-      const headers: Record<string, string> = {
-        'Content-Type': 'application/json',
-      }
-      if (settings.authType !== AuthType.NONE && settings.apiKey) {
-        headers['Authorization'] = `Bearer ${settings.apiKey}`
-      }
-
-      const payload = responses ? { model: modelToTest, input: 'hi', max_output_tokens: 16, store: false } : {
-        model: modelToTest,
-        messages: [{ role: 'user', content: 'hi' }],
-      }
-
-      const resp = await fetch(url, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify(payload),
-        signal: AbortSignal.timeout(15_000),
-      })
-
-      const latency = Date.now() - startTime
-
-      if (resp.ok) {
-        await resp.body?.cancel()
-        return { valid: true, latency }
-      }
-
-      const text = await resp.text().catch(() => '')
-      let detail = text
-      try {
-        const json = JSON.parse(text)
-        detail = json?.error?.message || text
-      } catch { /* Non-JSON errors retain the response text. */ }
-
-      if (resp.status === 401) {
-        return { valid: false, errors: ['API Key 无效'] }
-      }
-      if (resp.status === 404) {
-        return { valid: false, errors: [`模型 '${modelToTest}' 未找到，请检查 model 配置`] }
-      }
-
-      return {
-        valid: false,
-        errors: [`API 返回错误 (${resp.status}): ${detail.substring(0, 200)}`]
-      }
-
-    } catch (error: unknown) {
-      const errorMessage = error instanceof Error ? error.message : String(error)
-
-      if (error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError')) {
-        return { valid: false, errors: ['连接超时，请检查网络或 base_url'] }
-      }
-
-      return {
-        valid: false,
-        errors: [`连接测试失败: ${errorMessage}`]
-      }
-    }
+  testConnection(settings: ProviderSettings, testModel?: string, kind?: ModelProbe) {
+    const id = testModel || settings.defaultModelId || settings.modelId || this.getDefaultModel(settings)
+    return probeModel(() => this.createLanguageModel(settings, id, true), kind)
   }
 
-  /**
-   * 获取默认模型
-   *
-   * @param settings Provider 配置
-   * @returns 默认模型 ID
-   */
   getDefaultModel(settings: ProviderSettings): string {
     // 根据 baseURL 推断默认模型
     const baseURL = settings.baseURL?.toLowerCase() || ''

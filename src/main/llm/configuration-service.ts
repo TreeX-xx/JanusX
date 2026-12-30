@@ -2,14 +2,25 @@ import { app } from 'electron'
 import { join } from 'node:path'
 import { createHash } from 'node:crypto'
 import type { ProviderSettings } from '@janusx/llm-core'
-import { LLM_CONSUMERS, channelModel, supportsChannel, type AgentModelBinding, type LlmConfiguration, type LlmConsumer } from '../../shared/llm-configuration'
+import { LLM_CONSUMERS, channelModel, channelModels, channelProtocol, supportsChannel, type AgentModelBinding, type ApplyBindingInput, type LlmConfiguration, type LlmConsumer } from '../../shared/llm-configuration'
 import { llmConfigStore } from './ConfigStore'
 import { llmService } from './LlmService'
 import { ConnectionProjector } from './connection-projector'
 import { SerialQueue } from '../lib/atomic-file'
 
-function fingerprint(provider: ProviderSettings, model: string): string {
-  return createHash('sha256').update(JSON.stringify({ provider, model })).digest('hex')
+function digest(value: unknown): string {
+  return createHash('sha256').update(JSON.stringify(value)).digest('hex')
+}
+
+// Only changes that affect the target CLI require a new write. A channel default
+// is a suggestion for future selections, not an override for existing bindings.
+function fingerprint(consumer: LlmConsumer, provider: ProviderSettings, model: string): string {
+  const writesModels = consumer === 'pi' || consumer === 'opencode'
+  return digest({
+    model, protocol: channelProtocol(provider), baseURL: provider.baseURL, apiKey: provider.apiKey,
+    name: consumer === 'codex' || consumer === 'opencode' ? provider.name : undefined,
+    models: writesModels ? [...new Set([...channelModels(provider), model])].sort() : undefined,
+  })
 }
 class ConfigurationService {
   private queue = new SerialQueue()
@@ -23,15 +34,26 @@ class ConfigurationService {
       const binding = config.bindings[consumer]
       const provider = binding.providerId ? config.providers[binding.providerId] : undefined
       if (binding.mode !== 'provider' || !provider || consumer === 'janus') continue
-      binding.needsApply = binding.appliedFingerprint !== fingerprint(provider, binding.modelId || channelModel(provider))
-        || !(await this.connections().isCurrent(consumer))
+      const model = binding.modelId || channelModel(provider)
+      const matches = binding.appliedFingerprint === fingerprint(consumer, provider, model)
+        || binding.appliedFingerprint === digest({ provider, model }) // existing v3 receipts
+      binding.fileChanged = !!binding.appliedFingerprint && !await this.connections().isCurrent(consumer)
+      binding.needsApply = !matches || binding.fileChanged
     }
     return config
   }
   async save(provider: ProviderSettings) {
-    return this.queue.run(() => llmService.saveSharedProvider(provider))
+    return this.queue.run(async () => {
+      const { bindings } = await llmConfigStore.get()
+      const affected = LLM_CONSUMERS.filter(id => bindings[id].providerId === provider.id && !supportsChannel(id, provider))
+      const coordinator = bindings.superagent
+      if (affected.length || (provider.enabled === false && coordinator && 'providerId' in coordinator && coordinator.providerId === provider.id)) {
+        return { success: false, error: 'Switch agents to another channel before disabling or changing the protocol.' }
+      }
+      return llmService.saveSharedProvider(provider)
+    })
   }
-  async apply(consumer: LlmConsumer, input: AgentModelBinding): Promise<void> {
+  async apply(consumer: LlmConsumer, input: ApplyBindingInput): Promise<void> {
     return this.queue.run(async () => {
       if (!LLM_CONSUMERS.includes(consumer)) throw new Error('Unknown Agent')
       if (!input || !['provider', 'native', 'unconfigured'].includes(input.mode)) throw new Error('Invalid selection')
@@ -44,11 +66,12 @@ class ConfigurationService {
         if (!provider || !supportsChannel(consumer, provider)) throw new Error('Channel protocol is incompatible with this Agent')
         const model = (input.modelId || channelModel(provider)).trim()
         if (!model || model.length > 256 || /[\r\n\0]/.test(model)) throw new Error('A valid model ID is required')
-        binding = { mode: 'provider', providerId: provider.id, modelId: model, appliedFingerprint: fingerprint(provider, model) }
+        binding = { mode: 'provider', providerId: provider.id, modelId: model, appliedFingerprint: fingerprint(consumer, provider, model) }
       }
       const commit = () => llmConfigStore.setBinding(consumer, binding)
       if (consumer === 'janus') await commit()
-      else await this.connections().apply(consumer, provider, binding.modelId || '', commit)
+      else if (provider) await this.connections().apply(consumer, provider, binding.modelId!, commit, input.confirmOverwrite === true)
+      else await this.connections().apply(consumer, null, '', commit)
     })
   }
 }

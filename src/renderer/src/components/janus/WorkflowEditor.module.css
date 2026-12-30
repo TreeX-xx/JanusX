@@ -1,12 +1,12 @@
 .editor { min-width: 0; min-height: 0; display: flex; flex: 1; flex-direction: column; padding: 0 18px; color: var(--shell-text); }
 .editor > header { padding: 9px 2px 12px; border-bottom: 1px solid var(--shell-border-soft); }
-.editor > header strong { font-size: 14px; }
-.editor small { color: var(--shell-muted); font-size: 11.5px; line-height: 1.6; }
+.editor > header strong { font-size: var(--sa-heading); font-weight: 600; line-height: 24px; }
+.editor small { color: var(--shell-muted); font-size: var(--sa-caption); line-height: 1.6; }
 .editor :is(button,input,textarea) { font: inherit; }
 .editor button { display: inline-flex; align-items: center; gap: 6px; justify-content: center; min-height: 29px; padding: 4px 8px; border-radius: 7px; background: transparent; color: inherit; }
 .editor button:hover:not(:disabled) { background: var(--shell-hover); }
-.editor button.primary { padding-inline: 13px; background: var(--wf-accent); color: var(--shell-canvas); font-weight: 550; }
-.editor button.primary:hover:not(:disabled) { background: color-mix(in srgb,var(--wf-accent) 85%,var(--shell-text)); }
+.editor > header button.primary[data-jx-control] { padding-inline: 13px; background: var(--shell-text); color: var(--shell-canvas); font-weight: 550; }
+.editor > header button.primary:hover:not(:disabled) { background: color-mix(in srgb,var(--shell-text) 90%,var(--shell-canvas)); }
 .row { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .row > span { flex: 1; }
 .row > button { flex-shrink: 0; }
@@ -65,3 +65,5 @@
 
 .form .toggle input[role='switch'][data-jx-control] { display: block; min-height: 17px; }
 .form .toggle input[role='switch'][data-jx-control]::before { display: none; }
+.confirm { display:flex; flex-wrap:wrap; gap:8px; align-items:center; padding:10px 0; border-bottom:1px solid var(--shell-border); }
+.confirm > button:first-of-type { margin-inline-start:auto; }

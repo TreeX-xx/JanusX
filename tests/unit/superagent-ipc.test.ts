@@ -117,6 +117,24 @@ describe('SuperAgent host admission and IPC', () => {
     await host.close()
   })
 
+  it('authorizes saved reply reads and binds them to the exact project, work and report', async () => {
+    const desktop = new DesktopSuperAgentService(fixture.store, async () => workspace.workspacePath)
+    service = desktop
+    const { handlers, event } = register()
+    const read = handlers.get(SUPERAGENT_CHANNELS.workerReply)!
+    const work = await createWork(fixture.store), execution = await recordExecution(fixture.store, work.id)
+    const report = await fixture.store.recordReport(scope, { executionId: execution.id, reportId: randomUUID(),
+      kind: 'ready', summary: 'Internal summary', text: 'Private evidence' })
+    desktop.replies.observe({ workspaceId: scope, workId: work.id, executionId: execution.id, phase: 'ready', report,
+      conversation: { threadId: execution.providerSessionId, turnId: null, items: [
+        { id: 'final', type: 'agentMessage', text: 'Public reply', phase: 'final_answer', status: 'completed', turnId: execution.nativeTurnId },
+      ] } } as never)
+    await expect(read({ ...event, senderFrame: {} }, scope, work.id, report.id)).rejects.toThrow('main frames')
+    await expect(read(event, otherWorkspace.workspaceId, work.id, report.id)).rejects.toThrow()
+    await expect(read(event, scope, work.id, randomUUID())).resolves.toBeUndefined()
+    await expect(read(event, scope, work.id, report.id)).resolves.toEqual({ text: 'Public reply', truncated: false, progress: [] })
+  })
+
   it('limits activity listing and approval to the authorized project and displayed identity', async () => {
     service = new DesktopSuperAgentService(fixture.store, async () => workspace.workspacePath)
     const { handlers, event } = register()
@@ -203,7 +221,7 @@ describe('SuperAgent host admission and IPC', () => {
       SUPERAGENT_CHANNELS.inbox, SUPERAGENT_CHANNELS.acknowledgeInbox,
       SUPERAGENT_CHANNELS.environments, SUPERAGENT_CHANNELS.decideEnvironmentOperation,
       SUPERAGENT_CHANNELS.prepareWorker, SUPERAGENT_CHANNELS.startWorker, SUPERAGENT_CHANNELS.appendWorker, SUPERAGENT_CHANNELS.continueWorker,
-      SUPERAGENT_CHANNELS.workers, SUPERAGENT_CHANNELS.controlWorker, SUPERAGENT_CHANNELS.workerLog,
+      SUPERAGENT_CHANNELS.workers, SUPERAGENT_CHANNELS.controlWorker, SUPERAGENT_CHANNELS.workerLog, SUPERAGENT_CHANNELS.workerReply,
       SUPERAGENT_CHANNELS.schedule, SUPERAGENT_CHANNELS.advice, SUPERAGENT_CHANNELS.parallel, SUPERAGENT_CHANNELS.controlParallel,
       SUPERAGENT_CHANNELS.projectWorkflows, SUPERAGENT_CHANNELS.projectWorkflow,
       SUPERAGENT_CHANNELS.saveProjectWorkflow, SUPERAGENT_CHANNELS.deleteProjectWorkflow,

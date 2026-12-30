@@ -42,6 +42,25 @@ describe('shared configuration application', () => {
     fake.isCurrent.mockResolvedValue(false)
     expect((await configurationService.get()).bindings.pi.needsApply).toBe(true)
   })
+  it('ignores unrelated default changes and distinguishes external edits from channel drift', async () => {
+    const provider = config.providers.relay!
+    provider.models = ['a', 'b']
+    provider.defaultModelId = 'a'
+    await configurationService.apply('pi', { mode: 'provider', providerId: 'relay', modelId: 'b' })
+    provider.defaultModelId = 'b'
+    expect((await configurationService.get()).bindings.pi.needsApply).toBe(false)
+    provider.models.push('new')
+    expect((await configurationService.get()).bindings.pi).toMatchObject({ needsApply: true, fileChanged: false })
+    fake.isCurrent.mockResolvedValue(false)
+    expect((await configurationService.get()).bindings.pi.fileChanged).toBe(true)
+  })
+  it('protects live bindings if a channel is disabled or its protocol changed', async () => {
+    const provider = config.providers.relay!
+    config.bindings.codex = { mode: 'provider', providerId: 'relay', modelId: 'b' }
+    expect((await configurationService.save(provider)).success).toBe(false)
+    expect((await configurationService.save({ ...provider, enabled: false })).success).toBe(false)
+    expect(fake.save).not.toHaveBeenCalled()
+  })
   it('uses independent model choices and keeps Janus entirely internal', async () => {
     await configurationService.apply('janus', { mode: 'provider', providerId: 'relay', modelId: 'model-a' })
     expect(fake.apply).not.toHaveBeenCalled()

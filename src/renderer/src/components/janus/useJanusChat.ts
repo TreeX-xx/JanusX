@@ -75,7 +75,9 @@ import {
   type JanusToolActivity,
 } from './janusRuntimeState'
 
-import { completedInspections, TopicScheduler, recoverTopics } from './topicScheduler'
+import { eligibleTopic, routingText, topicBrief } from './topicIndex'
+import { ChatPersistence } from './chatPersistence'
+import { completedInspections, preparationTimings, TopicScheduler, recoverTopics } from './topicScheduler'
 import { isSuperAgentEnabled } from '@/lib/superagent-plugin'
 
 export type Message = JanusChatMessage
@@ -136,7 +138,7 @@ export interface JanusResourceController {
   detachWorkspace: (workspaceId: string) => void
   activities: JanusToolActivity[]
   pendingApprovals: ApprovalRequest[]
-  resolveApproval: (approvalId: string, approved: boolean) => void
+  resolveApproval: (approvalId: string, approved: boolean) => Promise<boolean>
 }
 
 export interface UseJanusChatReturn {
@@ -326,6 +328,7 @@ export function useJanusChat(): UseJanusChatRegistryReturn {
   const [superAgentDefaultError, setSuperAgentDefaultError] = useState<string>()
   const catalogRequest = useRef<symbol>()
   const [persistenceReady, setPersistenceReady] = useState(false)
+  const [chatPersistence] = useState(() => new ChatPersistence())
   const [defaultApprovalMode, setDefaultApprovalMode] = useState<AgentApprovalMode>('per-action')
 
   const conversationsRef = useRef(conversations)
@@ -568,7 +571,7 @@ export function useJanusChat(): UseJanusChatRegistryReturn {
       setPersistenceReady(true)
       return
     }
-    void persistence.load().then((snapshot) => {
+    void chatPersistence.load(persistence).then((snapshot) => {
       if (cancelled || !snapshot?.conversations.length) return
       // Discard old panel snapshots on restart and always retain a personal
       // fallback; an ephemeral panel must never become the island controller.
@@ -581,23 +584,31 @@ export function useJanusChat(): UseJanusChatRegistryReturn {
       conversationsRef.current = visible
       setConversations(visible)
       setIslandConversationId(activeId)
-    }).catch(() => undefined).finally(() => {
+    }).catch((error:unknown) => {
+      if (!cancelled) setRuntime(initialRef.current!.activeConversationId, current => ({
+        ...current,error:error instanceof Error ? error.message : String(error),
+      }))
+    }).finally(() => {
       if (!cancelled) setPersistenceReady(true)
     })
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [chatPersistence,setRuntime])
 
   useEffect(() => {
-    if (!persistenceReady) return
+    if (!persistenceReady || conversationsRef.current !== conversations) return
     const snapshot: JanusChatStorageSnapshot = {
       version: 1,
       activeConversationId: islandConversationId,
       conversations: conversations.filter((conversation) => !ephemeralIdsRef.current.has(conversation.id)),
     }
-    void window.electron.janusChat?.save(snapshot).catch(() => undefined)
-  }, [conversations, islandConversationId, persistenceReady])
+    if (window.electron.janusChat) void chatPersistence.save(window.electron.janusChat, snapshot).then(() => {
+      if (conversationsRef.current !== conversations || !window.electron.janusChat?.commitHistory) return
+      const cooled = chatPersistence.cool(conversations)
+      if (cooled !== conversations) { conversationsRef.current = cooled; setConversations(cooled) }
+    }).catch(() => undefined)
+  }, [chatPersistence, conversations, islandConversationId, persistenceReady])
 
   const loadConfiguredModels = useCallback(async (): Promise<ChatModelOption[]> => {
     const generation = Symbol()
@@ -764,16 +775,20 @@ export function useJanusChat(): UseJanusChatRegistryReturn {
     return resolved.filter((resource): resource is ChatWorkspaceResource => resource !== null)
   }, [defaultApprovalMode, getHandles])
 
+  const sources = useRef(new Map<string, Set<string>>())
   const commitAssistant = useCallback((id: string, content: string, messageId?: string, cancelled = false) => {
+    const verified = [...sources.current.get(id) ?? []]
+    sources.current.delete(id)
     const timeline = settleChatTimeline(getHandles(id).timeline, Date.now(), cancelled)
-    if (!content.trim() && !timeline.blocks.length) return
+    if (!content.trim() && !timeline.blocks.length && !timeline.weaveReceipt) return
     const assistantMessageId = messageId ?? crypto.randomUUID()
     updateConversation(id, (conversation) => {
       const appended = [...conversation.messages, {
         id: assistantMessageId,
+        ...(verified.length ? { sources:verified } : {}),
         role: 'assistant' as const,
         content,
-        ...(timeline.blocks.length || timeline.truncated ? { timeline } : {}),
+        ...(timeline.blocks.length || timeline.truncated || timeline.weaveReceipt ? { timeline } : {}),
         timestamp: Date.now(),
       }]
       const messages = ephemeralIdsRef.current.has(id) ? appended : capChatMessages(appended)
@@ -789,6 +804,7 @@ export function useJanusChat(): UseJanusChatRegistryReturn {
     const conversation = conversationsRef.current.find((item) => item.id === id)
     const handles = getHandles(id)
     if (!conversation || (!recovery && runtime?.isStreaming) || handles.active) return
+    sources.current.delete(id)
     const agentMode = conversation.topic ? 'superagent' : 'ordinary'
     const islandChat = !conversation.topic && !ephemeralIdsRef.current.has(id)
     const conversationFork = !compact && !recovery && !conversation.topic?.inspect && forkChatIntent.test(userMessage.content)
@@ -806,6 +822,8 @@ export function useJanusChat(): UseJanusChatRegistryReturn {
     handles.reasoning = emptyReasoning()
 
     handles.timeline = emptyChatTimeline()
+    const timingMs = preparationTimings.get(userMessage)
+    if (timingMs) handles.timeline.timingMs = { ...timingMs }
     handles.usingAgentEvents = false
 
     // plugin-specific turns run in the plugin — see weave:blueprint-install
@@ -831,10 +849,11 @@ export function useJanusChat(): UseJanusChatRegistryReturn {
 
     // Only these host tools are known to be safe to replay. Unknown tools fail closed.
     let replaySafe = true
-    const visibleHistory = [...(conversation.topic?.base ?? []), ...history]
+    const useHistory = !!(conversation.topic && !compact && window.electron.janusChat?.commitHistory)
+    const visibleHistory = useHistory ? [] : [...(conversation.topic?.base ?? []), ...history]
     const seenHistory = new Set(visibleHistory.map(message => message.id))
     const inspections = completedInspections(conversation, conversationsRef.current)
-    if (inspections.length) {
+    if (!useHistory && inspections.length) {
       for (const sibling of inspections) for (const message of sibling.messages) {
         if (message.timestamp > userMessage.timestamp || seenHistory.has(message.id)) continue
         visibleHistory.push(message)
@@ -844,14 +863,18 @@ export function useJanusChat(): UseJanusChatRegistryReturn {
     }
     // Direct messages may arrive while this topic is busy; expose them on the
     // next user turn without injecting a model turn or repeating their authority.
-    if (conversation.topic && !conversation.topic.inspect && !conversation.topic.waitFor) for (const sibling of conversationsRef.current.filter(c => c.topic?.direct
+    if (!useHistory && conversation.topic && !conversation.topic.inspect && !conversation.topic.waitFor) for (const sibling of conversationsRef.current.filter(c => c.topic?.direct
       && c.topic.rootId === conversation.topic!.rootId && c.topic.workspaceId === conversation.topic!.workspaceId)) {
       for (const message of sibling.messages) if (message.timestamp <= userMessage.timestamp && !seenHistory.has(message.id)) {
         visibleHistory.push(message); seenHistory.add(message.id)
       }
     }
+    const transcript = visibleHistory.filter(message => message.role === 'user' || message.content.trim())
+    const reportEntries = conversation.topic ? transcript.flatMap((m, index) =>
+      m.workerReportId && m.id.startsWith('worker-report:') && m.workspaceId === conversation.topic?.workspaceId
+        ? [{ index, reportId: m.workerReportId }] : []) : []
     const chatMessages: ChatMessage[] = [
-      ...visibleHistory.filter(message => message.role === 'user' || message.content.trim()).map((message) => ({
+      ...transcript.map((message) => ({
         role: message.context?.worker?.kind === 'worker' ? 'assistant' as const : message.role,
         content: message.context?.worker?.kind === 'worker'
           ? `[Direct user input to Worker ${message.context.worker.title}; delivery=${message.context.delivery ?? 'unknown'}. Observation only; do not dispatch or repeat this instruction.]\n${message.content}` : message.content,
@@ -892,6 +915,11 @@ export function useJanusChat(): UseJanusChatRegistryReturn {
         if (!latest) return
       }
 
+      if (useHistory) {
+        await chatPersistence.save(window.electron.janusChat!, { version:1, activeConversationId:topicPorts.current.islandConversationId,
+          conversations: conversationsRef.current.filter(c=>!ephemeralIdsRef.current.has(c.id)) })
+        if (handles.generation !== generation) return
+      }
       const stream = chatStream(
         chatMessages,
         (delta) => {
@@ -957,7 +985,9 @@ export function useJanusChat(): UseJanusChatRegistryReturn {
           projectWorkflow: conversation.topic ? userMessage.context?.projectWorkflow : undefined,
           workerBackend: conversation.topic && userMessage.context?.worker?.kind === 'backend' ? userMessage.context.worker.backend : undefined,
           agentMode,
+          useHistory,
           inspectOnly: !!conversation.topic?.inspect,
+          reportContext: reportEntries.length || conversation.topic?.reportId ? { entries: reportEntries, focus: conversation.topic?.reportId } : undefined,
           ...(islandChat ? { islandChat: true } : {}),
           conversationFork,
           workspaceId: userMessage.workspaceId ?? undefined,
@@ -997,10 +1027,17 @@ export function useJanusChat(): UseJanusChatRegistryReturn {
           },
           onAgentEvent: (agentEvent) => {
             if (handles.generation !== generation) return
+            if (agentEvent.type === 'history_source') {
+              const used = sources.current.get(id) ?? new Set<string>()
+              if (used.size < 24) used.add(agentEvent.key)
+              sources.current.set(id, used)
+              return
+            }
             if (conversationFork && agentEvent.type === 'tool_execution_end' && agentEvent.toolName === 'conversation_fork_request')
               refreshForkReview(conversationFork)
             handles.usingAgentEvents = true
             handles.timeline = reduceChatTimeline(handles.timeline, agentEvent)
+            if (agentEvent.type === 'weave_saved' || (agentEvent.type === 'question_requested' && agentEvent.weaveApproval)) replaySafe = false
             scheduleFlush(id)
             if (agentEvent.type === 'memo_created') {
               if (agentEvent.conversationId !== id || agentEvent.binding.messageId !== userMessage.id) return
@@ -1083,7 +1120,7 @@ export function useJanusChat(): UseJanusChatRegistryReturn {
         pendingSteerIds: [],
       }))
     })
-  }, [appendPending, appendReasoning, clearFlushTimer, commitAssistant, ensureAgentSessions, flushPending, getHandles, routeIslandRequest, scheduleFlush, setRuntime, snapshotReasoning, updateConversation])
+  }, [appendPending, appendReasoning, chatPersistence, clearFlushTimer, commitAssistant, ensureAgentSessions, flushPending, getHandles, routeIslandRequest, scheduleFlush, setRuntime, snapshotReasoning, updateConversation])
 
   const stop = useCallback((id: string) => {
     topicSettlements.current.get(id)?.reject(new Error('Stopped'))
@@ -1222,7 +1259,7 @@ export function useJanusChat(): UseJanusChatRegistryReturn {
     const target = conversation.messages[index]
     updateConversation(id, (current) => ({ ...current, toolTraces: [] }))
     updateConversation(id, current => ({ ...current, contextCheckpoint: undefined, contextEpoch: (current.contextEpoch ?? 0) + 1 }))
-    startRequest(id, conversation.messages.slice(0, index), { ...target, content: trimmed })
+    startRequest(id, conversation.messages.slice(0, index), { ...target, archived: undefined, bodyKey:undefined, content: trimmed })
   }, [startRequest, updateConversation])
 
   const retry = useCallback((id: string) => {
@@ -1302,10 +1339,13 @@ export function useJanusChat(): UseJanusChatRegistryReturn {
     }))
   }, [updateConversation])
 
-  const resolveApproval = useCallback((id: string, approvalId: string, approved: boolean) => {
+  const resolveApproval = useCallback(async (id: string, approvalId: string, approved: boolean) => {
     const request = runtimesRef.current[id]?.agent.pendingApprovals.find((item) => item.id === approvalId)
-    if (!request) return
-    void window.electron.agentRuntime.resolveApproval({
+    if (!request) return false
+    // Topic approvals show an error on the request itself. A transient IPC
+    // failure must not leave the whole topic flagged after a successful retry.
+    const isTopic = !!conversationsRef.current.find(row => row.id === id)?.topic
+    return window.electron.agentRuntime.resolveApproval({
       approvalId,
       approved,
       workspaceId: request.workspaceId,
@@ -1314,15 +1354,17 @@ export function useJanusChat(): UseJanusChatRegistryReturn {
       toolName: request.toolName,
       actionRisk: request.actionRisk,
     }).then((resolved) => {
-      if (!resolved) setRuntime(id, (current) => ({
+      if (!resolved && !isTopic) setRuntime(id, (current) => ({
         ...current,
         error: 'Workspace action approval is no longer active',
       }))
+      return resolved
     }).catch((reason: unknown) => {
-      setRuntime(id, (current) => ({
+      if (!isTopic) setRuntime(id, (current) => ({
         ...current,
         error: reason instanceof Error ? reason.message : 'Workspace action approval failed',
       }))
+      return false
     })
   }, [setRuntime])
 
@@ -1622,22 +1664,37 @@ export function useJanusChat(): UseJanusChatRegistryReturn {
       }
       if (!workspaces.length) return null
       if (workspacesRef.current.length === 1 && (!focusedId || focusedId === workspaces[0].id)) return workspaces[0].id
-      const recent = conversationsRef.current.filter(row => row.topic?.rootId === root.id && !row.topic.resolvingWorkspace)
+      const accessible = conversationsRef.current.filter(row => row.topic?.rootId === root.id && !row.topic.resolvingWorkspace &&
+        (!row.topic.workspaceId || workspaces.some(w => w.id === row.topic?.workspaceId)))
+      const recent = accessible
         .flatMap(row => {
           const scoped = row.topic!.workspaceId
-          if (scoped && !workspaces.some(item => item.id === scoped)) return []
-          const recorded = new Set(row.messages.map(message => message.id))
-          return [...row.messages, ...row.topic!.inputs.map(input => input.message).filter(message => !recorded.has(message.id))]
-            .slice(-6).map(message => ({ workspaceId: scoped, role: message.role, content: message.content.slice(0, 600), timestamp: message.timestamp }))
+          const pending = row.topic!.inputs.map(input => input.message).filter(m => !row.messages.some(row => row.id === m.id))
+          return [...row.messages.slice(-6), ...pending]
+            .slice(-6).map(message => ({ workspaceId: scoped, role: message.role, content: routingText(message).slice(0, 600), timestamp: message.timestamp }))
         }).sort((a, b) => a.timestamp - b.timestamp).slice(-6)
         .map(({ workspaceId, role, content }) => ({ workspaceId, role, content }))
       const model = await getSuperAgentModel(root.superAgentModel)
       const api = window.electron.superAgent
       if (!api) throw new Error(i18n.t('janus:superagent.workspaceUnavailable'))
-      const result = await api.routeWorkspace({ text, focusedId, recent, ...model })
+      const rows = accessible.filter(c => c.topic?.workspaceId && eligibleTopic(c))
+        .sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 12)
+      const topics = rows.map(c => {
+        const brief = topicBrief(c)
+        const pending = c.topic!.inputs.at(-1)?.message
+        if (pending && !c.messages.some(m => m.id === pending.id))
+          brief.messages.push({ role: 'user', content: routingText(pending).slice(0, 320) })
+        const reply = handlesRef.current.get(c.id)?.pendingBuffer
+        if (reply && c.topic!.inputs.length) brief.messages.push({ role: 'assistant', content: reply.slice(-320) })
+        brief.messages = brief.messages.slice(-4)
+        return { ...brief, workspaceId: c.topic!.workspaceId! }
+      })
+      const result = await api.routeWorkspace({ text, focusedId, recent, ...model, ...(topics.length ? { topics } : {}) })
       if (result.kind === 'global') return null
       if (result.kind === 'clarify') throw new Error(i18n.t('janus:superagent.clarifyWorkspace'))
       if (!registered().some(item => item.id === result.workspaceId)) throw new Error(i18n.t('janus:superagent.workspaceUnavailable'))
+      if (result.topic) return { workspaceId: result.workspaceId, route: result.topic,
+        seen: new Map(rows.filter(row => row.topic?.workspaceId === result.workspaceId).map(row => [row.id, row])) }
       return result.workspaceId
     },
     direct: async (conversation, message) => {
@@ -1653,10 +1710,11 @@ export function useJanusChat(): UseJanusChatRegistryReturn {
         approvalMode: runtimesRef.current[root.id]?.approvalMode ?? topicPorts.current.defaultApprovalMode }
     },
     read: () => conversationsRef.current,
+    sameBody: (a, b) => chatPersistence.sameBody(a, b),
     update: updateConversations,
     save: async () => {
       if (!window.electron.janusChat) throw new Error('Chat storage unavailable')
-      await window.electron.janusChat.save({ version: 1, activeConversationId: topicPorts.current.islandConversationId,
+      await chatPersistence.save(window.electron.janusChat, { version: 1, activeConversationId: topicPorts.current.islandConversationId,
         conversations: conversationsRef.current.filter(c => !ephemeralIdsRef.current.has(c.id)) })
     },
     pendingReply: id => getHandles(id).pendingBuffer,
@@ -1710,7 +1768,7 @@ export function useJanusChat(): UseJanusChatRegistryReturn {
   })
   const streamingIds = useMemo(() => new Set(Object.keys(runtimeStates).filter(id => runtimeStates[id].isStreaming)), [runtimeStates])
   const attentionIds = useMemo(() => new Set(Object.keys(runtimeStates).filter(id =>
-    runtimeStates[id].agent.pendingQuestions.length > 0 || runtimeStates[id].error)), [runtimeStates])
+    runtimeStates[id].agent.pendingApprovals.length > 0 || runtimeStates[id].agent.pendingQuestions.length > 0 || runtimeStates[id].error)), [runtimeStates])
   return { islandConversationId, getController, getProjectController, bindProject, bindPanelProject, persistenceReady, streamingIds, attentionIds,
     topicContext: id => runtimeStates[id]?.contextStatus,
     topicConversations: conversations.filter(c => c.topic), topics: topicSchedulerRef.current }

@@ -4,12 +4,12 @@ import { isExternalWorkspaceRuntime } from '../../../shared/workspace-runtime'
 import { extensionRegistry } from '@/extensions/registry'
 import { openExtensionView } from '@/extensions/workbench'
 import { findTerminalInState, useWorkspaceStore } from '@/stores/workspace'
-import { isSuperAgentEnabled } from '@/lib/superagent-plugin'
+import { hasOpenSuperAgent, isSuperAgentEnabled } from '@/lib/superagent-plugin'
 import { openBesideSuperAgent, revealSuperAgent } from '@/lib/superagent-navigation'
 import { designSessionKey, setDesignSession, useDesignSessions, useSuperAgentDesignTarget, superAgentDesignSessionKey, type SuperAgentDesignTarget } from './session-state'
 
 export function openSuperAgentDesign(target: SuperAgentDesignTarget, source: string): boolean {
-  if (!isSuperAgentEnabled(target.workspaceId) || !useWorkspaceStore.getState().workspaces.some(row => row.id === target.workspaceId) || !extensionRegistry.getView(DESIGN_VIEW)) return false
+  if (!hasOpenSuperAgent() || !isSuperAgentEnabled(target.workspaceId) || !useWorkspaceStore.getState().workspaces.some(row => row.id === target.workspaceId) || !extensionRegistry.getView(DESIGN_VIEW)) return false
   if (source && isProjectPage(source)) {
     try { if (!readManagedPage(source)) source = localPageUrl(source).href } catch { return false }
   }
@@ -32,7 +32,6 @@ export function openTerminalDesign(terminalId: string, source?: string): boolean
   }
   const key = designSessionKey({ workspaceId: project.id, worktree: terminal.cwd }, terminal.id)
   const selected = source ?? useDesignSessions.getState().sessions[key]?.source
-  useSuperAgentDesignTarget.setState({ target: undefined })
   setDesignSession(key, selected ? { page: 'preview', source: selected } : { page: 'home' })
   return openExtensionView(DESIGN_VIEW)
 }

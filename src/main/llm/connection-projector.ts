@@ -165,7 +165,7 @@ export class ConnectionProjector {
     } catch { return false }
   }
   /** Commit selection only after every file verifies. Restore pre-operation bytes on failure. */
-  async apply(tool: ExternalAgent, provider: ProviderSettings | null, model: string, commit: () => Promise<void>): Promise<void> {
+  async apply(tool: ExternalAgent, provider: ProviderSettings | null, model: string, commit: () => Promise<void>, confirmOverwrite = false): Promise<void> {
     return this.queue.run(async () => {
       const journalPath = this.journalPath(tool)
       const previousRaw = await readOptional(journalPath)
@@ -183,8 +183,11 @@ export class ConnectionProjector {
         const current = await readOptional(path)
         snapshots.set(path, current)
         const parsed = parse(current || '', format)
-        // Refuse to erase a connection changed outside JanusX.
-        if (old && !provider && old.applied.some(field => !equal(getAt(parsed, field.path), field.value))) throw new Error('Agent connection changed outside JanusX; explicitly reapply a channel before restoring the original configuration')
+        // Check at write time too: the CLI may have edited its file while settings was open.
+        if (old && old.applied.some(field => !equal(getAt(parsed, field.path), field.value))) {
+          if (!provider) throw new Error('Agent connection changed outside JanusX; explicitly reapply a channel before restoring the original configuration')
+          if (!confirmOverwrite) throw new Error('EXTERNAL_CONNECTION_CHANGED')
+        }
         const fields = plan?.fields || old!.original
         const original = plan ? plan.fields.map(field => {
           const prior = old?.original.find(entry => equal(entry.path, field.path))

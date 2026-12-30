@@ -13,19 +13,61 @@ import { changedFiles, sameVersion, pinVersion } from './work-versions'
 import { analysisRoute, isAnalysis } from './worker-access'
 import { assertIdle, groupControl, groupPlan, groupRecord, historyAction, prepareGroupSteps, validateSteps,
   type GroupRecord, type Member } from './work-group-plan'
-import { checkAccess, collectResult, dependencies, followsLocalFiles, instruction, previousWriter, StaleResult, verifyHandoff, verifyResults } from './work-group-results'
+import { ancestors, checkAccess, collectResult, dependencies, followsLocalFiles, instruction, previousWriter, StaleResult, verifyHandoff, verifyResults } from './work-group-results'
 import type { ReportReviewer } from '@janus-agent/janus-agent/superagent/reviews'
 import type { DesktopSuperAgentService } from './desktop-service'
+import type { SuperAgentWork } from '../../../shared/superagent'
 import { canRestrictGroup, type WorkGroup } from '../../../shared/work-continuity'
 
 const disk = z.object({ version: z.literal(1), groups: z.array(groupRecord) }).strict()
-const eventKey = (group: GroupRecord, step: Member) => 'work-group:' + group.id + ':' + step.key
+const eventKey = (group: GroupRecord, step: Member) => 'work-group:' + group.id + ':' + step.key + (step.previousInputs?.length ? ':' + step.previousInputs.length : '')
 type Origin = { conversationId: string; eventId: string; text: string; workspaceId?: string; inputId?: string }
+const dependencyBlocked = 'Required work did not produce a current result.'
+
+function closeStep(step: Member) {
+  step.state = 'cancelled'
+  step.stopReason = 'closed'
+  delete step.diagnostic
+}
+
+// Steps are in dependency order. Only skip unstarted descendants of a close.
+// An independent failure must still reach the user.
+function skipClosedBranches(group: GroupRecord) {
+  if (!group.steps.some(step => step.stopReason === 'closed')) return
+  for (const step of group.steps) {
+    const unstarted = step.state === 'waiting' || (step.state === 'blocked' && step.diagnostic === dependencyBlocked)
+    if (!unstarted || step.workId || step.inputId) continue
+    const prior = dependencies(group, step)
+    if (prior.some(n => n.state === 'cancelled') && !prior.some(n => ['blocked', 'unknown', 'stale'].includes(n.state))) {
+      step.state = 'cancelled'
+      delete step.diagnostic
+    }
+  }
+  if (group.steps.every(n => n.state === 'done' || n.state === 'cancelled')) group.state = 'cancelled'
+}
+
+function legacyClose(step: Member) {
+  return step.state === 'blocked' && step.workId && step.failureRevision === undefined &&
+    step.diagnostic?.trimEnd().endsWith(' · closed')
+}
+
+// Only an explicitly failed launch and its unstarted dependents may be retried.
+// Missing receipts, superseded evidence and other blocked branches need review.
+function failedStep(group: GroupRecord) {
+  if (group.state !== 'blocked' || group.steps.some(step => !['done','blocked'].includes(step.state))) return
+  const blocked = group.steps.filter(step => step.state === 'blocked')
+  const failed = blocked.find(step => step.failureRevision !== undefined)
+  if (!failed?.workId || !failed.inputId || !['new','reference'].includes(failed.action)) return
+  if (blocked.some(step => step !== failed &&
+    (step.inputId || step.workId || !ancestors(group, step).includes(failed)))) return
+  return failed
+}
 
 function view(record: GroupRecord): WorkGroup {
   const { id, title, revision, conversationId, updatedAt, createdAt, state, parentId } = record
   return { id, title, revision, conversationId, updatedAt, createdAt, state, parentId, review: structuredClone(record.review),
-    steps: record.steps.map(({ inputId: _id, root: _root, sourceRoot: _source, ...step }) => structuredClone(step)) }
+    ...(failedStep(record) && { retryable: true }),
+    steps: record.steps.map(({ inputId: _id, root: _root, sourceRoot: _source, previousInputs: _previous, failureRevision: _failure, ...step }) => structuredClone(step)) }
 }
 
 function markStale(group: GroupRecord, error: StaleResult) {
@@ -117,17 +159,33 @@ export class WorkGroups {
       && (!n.source || visible(n.source.workspaceId, n.sourceRoot))))
     // A later supplement supersedes a delivered result without erasing its original
     // evidence. This read-only projection survives restart and never starts a scheduler.
-    const scopes = new Set(groups.filter(row => row.state === 'completed').flatMap(row => row.steps.map(n => n.workspaceId)))
-    const latest = new Map<string, string>()
+    const scopes = new Set(groups.flatMap(row => row.steps.filter(step => row.state === 'completed' || legacyClose(step))
+      .map(n => n.workspaceId)))
+    const latest = new Map<string, SuperAgentWork>()
     for (const scope of scopes) {
       for (const work of (await this.host.store.snapshot(scope)).works)
-        latest.set(JSON.stringify([scope, work.id]), JSON.stringify([work.latestExecutionId, work.latestReportId, work.assignment?.revision]))
+        latest.set(JSON.stringify([scope, work.id]), work)
     }
     const result = groups.map(value => {
+      // Older hosts saved the join output as an Error. Match its exact format
+      // against the original work, which may have a different title from the step.
+      if (value.state === 'blocked' && value.steps.some(legacyClose)) {
+        const group = structuredClone(value)
+        for (const step of group.steps) {
+          if (!legacyClose(step)) continue
+          const work = latest.get(JSON.stringify([step.workspaceId, step.workId]))
+          if (work && step.diagnostic?.trimEnd() === 'Error: ' + work.title + ' · closed') closeStep(step)
+        }
+        skipClosedBranches(group)
+        return view(group)
+      }
       if (value.state !== 'completed') return view(value)
       const group = structuredClone(value)
-      for (const n of group.steps) if (n.result && latest.get(JSON.stringify([n.workspaceId, n.workId])) !==
-        JSON.stringify([n.result.executionId, n.result.reportId, n.result.assignmentRevision])) {
+      for (const n of group.steps) {
+        if (!n.result) continue
+        const work = latest.get(JSON.stringify([n.workspaceId, n.workId]))
+        if (work?.latestExecutionId === n.result.executionId && work.latestReportId === n.result.reportId &&
+            work.assignment?.revision === n.result.assignmentRevision) continue
         markStale(group, new StaleResult(n.key, 'This work has a newer assignment or report.'))
         group.state = 'stale'
       }
@@ -343,7 +401,9 @@ export class WorkGroups {
         if (!['proposed','running','interrupted','blocked'].includes(group.state)) throw new Error('Work group has ended')
         return this.cancel(group)
       }
-      if (request.action === 'resume' ? group.state !== 'interrupted' : group.state !== 'proposed')
+      const retry = request.action === 'retry' ? failedStep(group) : undefined
+      const canStart = request.action === 'retry' ? !!retry : request.action === 'resume' ? group.state === 'interrupted' : group.state === 'proposed'
+      if (!canStart)
         throw new Error('Work group cannot be started in this state')
       const signal = this.signal(group)
       this.host.removal?.assertAccepting()
@@ -354,15 +414,38 @@ export class WorkGroups {
         signal.throwIfAborted()
         return this.save(group)
       }
-      if (request.action === 'resume') {
+      if (request.action === 'resume' || retry) {
         await this.host.scheduler?.initialize()
-        await this.reconcile(group)
+        if (retry) {
+          const detail = await this.host.workDetail(retry.workspaceId, retry.workId!)
+          if (detail.work.revision !== retry.failureRevision ||
+              !detail.inputs.some(input => input.id === retry.inputId && input.eventId === eventKey(group, retry)))
+            throw new Error('The failed work changed. Review it before retrying.')
+          await this.host.checkWorkerIdle(detail)
+          await verifyHandoff(this.host, group, retry, signal, true)
+          // Retain the goal lookup for earlier attempts without allowing those inputs to launch again.
+          retry.previousInputs = [...retry.previousInputs ?? [], retry.inputId!]
+          delete retry.inputId
+          delete retry.workId
+          delete retry.failureRevision
+          for (const step of group.steps) if (step.state === 'blocked') {
+            step.state = 'waiting'
+            delete step.diagnostic
+          }
+        } else await this.reconcile(group)
         for (const node of group.steps.filter(n => n.state === 'waiting')) {
           if (node.source) this.assertTransferFree(node.source.workspaceId, node.source.workId, group.id)
           await this.recheck(node)
           await this.host.parallelBackend(node.workerBackend)
           if (!previousWriter(group, node) && !sameVersion(node.target, await pinVersion(node.target.path, signal)))
             throw new Error('Checkout changed. Prepare a new plan for the current version.')
+        }
+        if (retry) {
+          const original = row.steps.find(step => step.key === retry.key)!
+          const latest = await this.host.workDetail(original.workspaceId, original.workId!)
+          if (latest.work.revision !== original.failureRevision) throw new Error('The failed work changed.')
+          signal.throwIfAborted()
+          await this.host.checkWorkerIdle(latest, true)
         }
       } else {
         if (!await this.reviewProposal(group, request.action === 'refresh', signal)) return
@@ -444,7 +527,7 @@ export class WorkGroups {
 
   inputGoal(scope: string, id: string) {
     for (const group of this.rows ?? []) {
-      const step = group.steps.find(n => n.inputId === id && n.workspaceId === scope)
+      const step = group.steps.find(n => n.workspaceId === scope && (n.inputId === id || n.previousInputs?.includes(id)))
       if (step) return step.goal
     }
   }
@@ -492,11 +575,16 @@ export class WorkGroups {
         await checkAccess(this.host, member)
         const result = await collectResult(this.host, member, signal)
         if (!result) continue
+        if (result === 'closed') {
+          closeStep(member)
+          continue
+        }
         await verifyHandoff(this.host, group, member, signal)
         member.result = result
         member.state = 'done'
       } catch (error) { fail(member, error) }
     }
+    skipClosedBranches(group)
     // Each retry consumes at least one newly blocked step. A successful batch
     // always waits for a scheduler notification before requesting more work.
     while (group.steps.some(member => member.state === 'waiting')) {
@@ -516,7 +604,7 @@ export class WorkGroups {
       for (const index of decision.blocked) {
         const member = group.steps[index]
         member.state = 'blocked'
-        member.diagnostic = 'Required work did not produce a current result.'
+        member.diagnostic = dependencyBlocked
       }
       let failed = false
       for (const index of decision.ready) {
@@ -528,7 +616,7 @@ export class WorkGroups {
       if (!failed) break
     }
     if (group.steps.every(node => node.state === 'done')) group.state = 'completed'
-    else if (!group.steps.some(n => n.state === 'active')) group.state = 'blocked'
+    else if (group.state !== 'cancelled' && !group.steps.some(n => n.state === 'active')) group.state = 'blocked'
     if (initial !== JSON.stringify(group)) await this.save(group)
   }
   async close() {

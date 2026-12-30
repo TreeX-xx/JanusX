@@ -27,21 +27,27 @@ export function WorkerModelControls({ worker }: { worker: SuperAgentWorkerSnapsh
     if (!open) return
     const button = trigger.current, panel = dialog.current
     if (!button || !panel) return
+    const host = button.closest('[data-history-manager]')
     const place = () => {
+      const bounds = host?.getBoundingClientRect()
+      if (bounds) panel.style.maxWidth = Math.max(0, bounds.width - 16) + 'px'
       const anchor = button.getBoundingClientRect(), width = panel.getBoundingClientRect().width
       const viewportWidth = document.documentElement.clientWidth, viewportHeight = window.innerHeight
-      const edge = 12, gap = 6
-      if (anchor.bottom <= 0 || anchor.top >= viewportHeight || anchor.right <= 0 || anchor.left >= viewportWidth) { close(false); return }
+      const left = bounds ? bounds.left + 8 : 12, right = bounds ? bounds.right - 8 : viewportWidth - 12
+      const top = bounds ? bounds.top + 8 : 12, bottom = bounds ? bounds.bottom - 8 : viewportHeight - 12
+      const gap = 6
+      if (anchor.bottom <= top || anchor.top >= bottom || anchor.right <= left || anchor.left >= right) { close(false); return }
       const naturalHeight = (panel.querySelector('header')?.getBoundingClientRect().height ?? 0) + (panel.querySelector('[data-worker-model-body]')?.scrollHeight ?? 0) + 2
-      const below = Math.max(0, viewportHeight - anchor.bottom - gap - edge), above = Math.max(0, anchor.top - gap - edge)
+      const below = Math.max(0, bottom - anchor.bottom - gap), above = Math.max(0, anchor.top - gap - top)
       const up = below < naturalHeight && above > below
-      const maxHeight = Math.min(viewportHeight - edge * 2, up ? above : below)
-      const next = { left: Math.max(edge, Math.min(anchor.right - width, viewportWidth - width - edge)),
-        top: up ? Math.max(edge, anchor.top - gap - Math.min(naturalHeight, maxHeight)) : anchor.bottom + gap, maxHeight }
+      const maxHeight = Math.min(bottom - top, up ? above : below)
+      const next = { left: Math.max(left, Math.min(anchor.right - width, right - width)),
+        top: up ? Math.max(top, anchor.top - gap - Math.min(naturalHeight, maxHeight)) : anchor.bottom + gap, maxHeight }
       setPosition(current => current && current.left === next.left && current.top === next.top && current.maxHeight === next.maxHeight ? current : next)
     }
     place()
     const resize = new ResizeObserver(place); resize.observe(panel); resize.observe(button)
+    if (host) resize.observe(host)
     const onScroll = (event: Event) => { if (!(event.target instanceof Node) || !panel.contains(event.target)) place() }
     window.addEventListener('resize', place); window.addEventListener('scroll', onScroll, true)
     return () => { resize.disconnect(); window.removeEventListener('resize', place); window.removeEventListener('scroll', onScroll, true) }

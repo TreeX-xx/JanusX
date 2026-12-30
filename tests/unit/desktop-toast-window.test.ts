@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => {
     isDestroyed: vi.fn(() => false),
     isVisible: vi.fn(() => false),
     setAlwaysOnTop: vi.fn(),
+    setVisibleOnAllWorkspaces: vi.fn(),
     setBounds: vi.fn(),
     showInactive: vi.fn(),
     hide: vi.fn(),
@@ -28,9 +29,11 @@ vi.mock('electron', () => ({
   },
 }))
 vi.mock('../../src/main/config/service', () => ({ configService: { getCachedTheme: () => 'dark' } }))
+vi.mock('../../src/main/platform/local-platform', () => ({ localPlatform: vi.fn(() => 'win32') }))
 vi.mock('../../src/main/windows/renderer-loader', () => ({ loadRendererWindow: vi.fn(async () => {}) }))
 
 import { desktopToastWindow } from '../../src/main/notifications/desktop-toast-window'
+import { localPlatform } from '../../src/main/platform/local-platform'
 
 const payload = (id: string) => ({ id, type: 'completed' as const, title: id, body: 'Done', createdAt: '' })
 const emit = (channel: string, value?: unknown, sender: unknown = mocks.win.webContents) => {
@@ -49,6 +52,20 @@ describe('desktop toast presentation', () => {
     vi.useRealTimers()
   })
 
+  it('uses a non-activating panel on the current Mac Space without transforming the app', () => {
+    vi.mocked(localPlatform).mockReturnValueOnce('darwin')
+    desktopToastWindow.show(payload('mac'))
+    expect(mocks.BrowserWindow).toHaveBeenCalledWith(expect.objectContaining({
+      type: 'panel', focusable: false, show: false, acceptFirstMouse: true, hiddenInMissionControl: true,
+    }))
+    expect(mocks.win.setVisibleOnAllWorkspaces).toHaveBeenCalledWith(true, {
+      visibleOnFullScreen: true, skipTransformProcessType: true,
+    })
+    emit(SYSTEM_CHANNELS.toastReady)
+    emit(SYSTEM_CHANNELS.toastPainted, delivery())
+    expect(mocks.win.showInactive).toHaveBeenCalledOnce()
+  })
+
   it('keeps the window hidden until the themed card acknowledges painting', () => {
     const onShown = vi.fn()
     desktopToastWindow.show(payload('first'), { onShown })
@@ -56,6 +73,7 @@ describe('desktop toast presentation', () => {
     expect(mocks.win.webContents.send.mock.calls.slice(0, 2).map(([channel]) => channel))
       .toEqual([THEME_CHANNELS.changed, SYSTEM_CHANNELS.toastShow])
     expect(mocks.win.showInactive).not.toHaveBeenCalled()
+    expect(mocks.win.setVisibleOnAllWorkspaces).not.toHaveBeenCalled()
     expect(onShown).not.toHaveBeenCalled()
     expect(mocks.BrowserWindow).toHaveBeenCalledWith(expect.objectContaining({
       show: false, transparent: true, backgroundMaterial: 'none',

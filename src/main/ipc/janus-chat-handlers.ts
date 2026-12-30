@@ -1,7 +1,8 @@
 import { CODEX_ENGINE } from '../../shared/superagent-engine'
 import { ipcMain } from 'electron'
 import { JANUS_CHAT_CHANNELS, type JanusChatStorageSnapshot } from '../../shared/ipc/janus-chat'
-import { janusChatStore } from '../janus/chat-store'
+import { superAgentAvailable } from '../janus/superagent/host'
+import { janusHistory } from '../janus/chat-store'
 import { topicRoutingPrompt } from '../janus/superagent/routing-prompt'
 import { parseTopicRoute, TOPIC_ROUTE_SYSTEM, type TopicRouteRequest } from '../../shared/conversation-topics'
 import { llmService } from '../llm/LlmService'
@@ -31,9 +32,20 @@ export function registerJanusChatHandlers(): void {
       : '话题归属判断未返回有效结果，请手动选择归属。')
     return route
   })
-  ipcMain.handle(JANUS_CHAT_CHANNELS.load, () => janusChatStore.load())
+  ipcMain.handle(JANUS_CHAT_CHANNELS.openHistory, () => janusHistory.open())
+  ipcMain.handle(JANUS_CHAT_CHANNELS.commitHistory, (_, change) => janusHistory.commit(change))
+  ipcMain.handle(JANUS_CHAT_CHANNELS.history, (event, query) => {
+    if (!event.senderFrame || event.senderFrame !== event.sender.mainFrame) throw Error('Invalid history request')
+    return janusHistory.query(query, workspace => superAgentAvailable(event.sender.id, workspace))
+  })
+  ipcMain.handle(JANUS_CHAT_CHANNELS.load, async () => (await janusHistory.open(true)).snapshot)
+  ipcMain.handle(JANUS_CHAT_CHANNELS.saveChanges, async (_, changes: import('../../shared/ipc/janus-chat').JanusChatChanges) => {
+    const current = await janusHistory.open()
+    return janusHistory.commit({revision:changes.baseId ?? current.revision, active:changes.activeConversationId,
+      rows:changes.conversations.map(row=>typeof row==='string'?row:{row,keep:0,keepBase:0})}).revision
+  })
   ipcMain.handle(JANUS_CHAT_CHANNELS.save, async (_, snapshot: JanusChatStorageSnapshot) => {
-    await janusChatStore.save(snapshot)
+    await janusHistory.replace(snapshot)
     return { success: true }
   })
 }

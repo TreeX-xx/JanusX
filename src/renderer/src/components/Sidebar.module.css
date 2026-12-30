@@ -365,21 +365,29 @@
 .navRow > svg { width: 15px; height: 15px; stroke-width: 1.6; flex: none; }
 .mainNav button > svg { color: var(--shell-muted); }
 .mainNav button:is(:hover, :focus-visible, [aria-current='page'], [aria-expanded='true']) > svg { color: var(--shell-text); }
+.navRow[data-superagent-entry] { position: relative; }
+.mainNav .navRow[data-state='pending'] > svg { color: var(--interaction-accent); }
+.agentCount { margin-inline-start: auto; color: var(--interaction-accent); font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.sidebar[data-compact] .agentCount { position: absolute; top: 0; right: 1px; font-size: 9px; }
+@keyframes agentWorking { 50% { opacity: .48; } }
+@media (prefers-reduced-motion: no-preference) {
+  .navRow[data-state='running'] > svg { animation: agentWorking 2.6s ease-in-out infinite; }
+}
 .navRow[aria-current='page'], .terminalRow[aria-current='true'] {
   color: var(--shell-text);
   background: color-mix(in srgb, var(--shell-text) 8%, transparent);
   font-weight: 550;
 }
 .navRow[aria-current='page']:active, .terminalRow[aria-current='true']:active { background: color-mix(in srgb, var(--shell-text) 13%, transparent); }
-.terminalRow[data-in-split] {
+:is(.navRow, .terminalRow)[data-in-split] {
   color: color-mix(in srgb, var(--shell-muted) 60%, var(--shell-text));
   background-color: color-mix(in srgb, var(--sidebar-split-ink) 10%, transparent);
 }
-.terminalRow[data-in-split]:is(:hover, :focus-within) {
+:is(.navRow, .terminalRow)[data-in-split]:is(:hover, :focus-within) {
   color: var(--shell-text);
   background-color: color-mix(in srgb, var(--sidebar-split-ink) 15%, transparent);
 }
-.terminalRow[data-in-split][aria-current='true'] {
+.navRow[data-in-split][aria-current='page'], .terminalRow[data-in-split][aria-current='true'] {
   color: var(--shell-text);
   background-color: color-mix(in srgb, var(--sidebar-split-ink) 20%, transparent);
 }

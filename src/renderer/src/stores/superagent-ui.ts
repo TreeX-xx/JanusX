@@ -9,7 +9,12 @@ export function inboxPhase(item: WorkerInboxItem) {
 }
 
 const preferenceKey = 'janus:superagent-view'
-interface Preferences { started: boolean; restoreTab: boolean; readWorkerReports: Record<string, string> }
+interface Preferences {
+  started: boolean
+  restoreTab: boolean
+  readWorkerReports: Record<string, string>
+  archivedWork: Record<string, number>
+}
 function readPreferences(): Preferences {
   try {
     const value = JSON.parse(localStorage.getItem(preferenceKey) ?? '{}')
@@ -18,12 +23,13 @@ function readPreferences(): Preferences {
     const started = explicit && value.started === true
     // An explicit legacy mode may have produced Worker reports without opening a tab.
     return { started: started || (explicit && value.agentMode === 'superagent'), restoreTab: started && value.restoreTab !== false,
+      archivedWork: Object.fromEntries(Object.entries(value.archivedWork ?? {}).filter(([, v]) => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0)) as Record<string, number>,
       readWorkerReports: Object.fromEntries(Object.entries(value.readWorkerReports ?? {}).filter(([, id]) => typeof id === 'string').slice(-200)) as Record<string, string> }
-  } catch { return { started: false, restoreTab: false, readWorkerReports: {} } }
+  } catch { return { started: false, restoreTab: false, readWorkerReports: {}, archivedWork: {} } }
 }
 function savePreferences(value: Preferences) {
   try { localStorage.setItem(preferenceKey, JSON.stringify({ modeVersion: 1, started: value.started, restoreTab: value.restoreTab,
-    readWorkerReports: value.readWorkerReports })) } catch { /* Session preference remains usable. */ }
+    readWorkerReports: value.readWorkerReports, archivedWork: value.archivedWork })) } catch { /* Session preference remains usable. */ }
 }
 
 export interface SuperAgentNotice {
@@ -39,7 +45,6 @@ export interface SuperAgentNotice {
 }
 interface SuperAgentUI extends Preferences {
   historyOpen: boolean
-  terminalLauncher: boolean
   workFocus: { workspaceId: string; workId: string; target?: 'decisions'; handled?: boolean } | null
   notices: SuperAgentNotice[]
   inbox: WorkerInboxItem[]
@@ -47,18 +52,27 @@ interface SuperAgentUI extends Preferences {
   readInbox(ids: string[]): void
   retryInbox(workspaceId: string): void
   start(): void
-  rememberTabClosed(): void
+  rememberSessionSelected(): void
   markWorkerReportRead(workspaceId: string, workId: string, resourceId: string): void
+  archiveWork(key: string, revision?: number): void
   addNotice(notice: SuperAgentNotice): void
 }
 
 export const useSuperAgentUIStore = create<SuperAgentUI>((set, get) => ({
-  ...readPreferences(), historyOpen: false, terminalLauncher: false, workFocus: null, notices: [],
+  ...readPreferences(), historyOpen: false, workFocus: null, notices: [],
   inbox: [], inboxErrors: [], readInbox: () => {}, retryInbox: () => {},
   start: () => { set({ started: true, restoreTab: true }); savePreferences(get()) },
-  rememberTabClosed: () => { set({ restoreTab: false, historyOpen: false, workFocus: null }); savePreferences(get()) },
+  rememberSessionSelected: () => { set({ restoreTab: false }); savePreferences(get()) },
+  archiveWork: (key, revision) => {
+    const archivedWork = { ...get().archivedWork }
+    if (revision === undefined) delete archivedWork[key]
+    else archivedWork[key] = revision
+    set({ archivedWork })
+    savePreferences(get())
+  },
   markWorkerReportRead: (workspaceId, workId, resourceId) => {
     const key = JSON.stringify([workspaceId, workId])
+    if (get().readWorkerReports[key] === resourceId) return
     set(state => ({ readWorkerReports: Object.fromEntries([...Object.entries(state.readWorkerReports).filter(([id]) => id !== key), [key, resourceId]].slice(-200)) }))
     savePreferences(get())
     const row = get().inbox.find(item => item.workspaceId === workspaceId && item.workId === workId && item.resourceId === resourceId)

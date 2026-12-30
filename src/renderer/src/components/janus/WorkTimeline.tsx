@@ -1,56 +1,64 @@
 // weave:agent-superagent-continuity
-import { useEffect, useRef, useState } from 'react'
-import { ArrowRight, GitBranch, Search } from 'lucide-react'
-import { Button, Input, Select, Textarea } from '@janusx/ui'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { ArrowRight, GitBranch } from 'lucide-react'
+import { Button, Select, Textarea } from '@janusx/ui'
 import { useTranslation } from 'react-i18next'
 import { useSuperAgentWorkspaces } from '@/lib/superagent-plugin'
 import type { SuperAgentWorkDetail } from '../../../../shared/superagent'
 import type { WorkGroup, WorkQuery, WorkReview, HistoryAction, HistoryRecipe } from '../../../../shared/work-continuity'
 import { GroupCard, Version } from './WorkGroups'
+import { useWorkflowDraft } from './WorkflowDrafts'
+import { RecordSearch } from './RecordPanel'
 import styles from './WorkContinuity.module.css'
 
-export function HistoryFilters({ query, change, total }: { query: WorkQuery; change: (query: WorkQuery) => void; total: number }) {
+export type Collection = 'all' | 'unread' | 'archived'
+
+export function HistoryFilters({ query, change, collection, choose }: {
+  query: WorkQuery; change: (query: WorkQuery) => void; collection: Collection; choose(value: Collection): void
+}) {
   const { t } = useTranslation('janus')
   const workspaces = useSuperAgentWorkspaces()
   const update = (values: Partial<WorkQuery>) => change({ ...query, ...values, offset: 0 })
+  const count = [query.workspaceId, query.status, query.backend, query.since, collection !== 'all'].filter(Boolean).length
   return <div className={styles.filters}>
-    <label className={styles.search}>
-      <Search size={15} aria-hidden="true" />
-      <Input type="search" aria-label={t('continuity.search')} placeholder={t('continuity.search')}
-        value={query.query ?? ''} onChange={e => update({ query: e.target.value })} maxLength={500} />
-      <span role="status">{t('continuity.count', { count: total })}</span>
-    </label>
-    <div className={styles.actions}>
-      <Select value={query.workspaceId ?? ''} onChange={id => update({ workspaceId: id || undefined })}
-        ariaLabel={t('continuity.project')} options={[{ value: '', label: t('continuity.project') },
-          ...workspaces.map(p => ({ label: p.label, value: p.id }))]} />
-      <Select value={query.status ?? ''} onChange={status => update({ status: (status || undefined) as WorkQuery['status'] })}
-        ariaLabel={t('continuity.status')} options={[{ value: '', label: t('continuity.status') },
-          ...['active','attention','ready','open','closed'].map(value => ({ value, label: t('continuity.filter.' + value) }))]} />
-      <Select value={query.backend ?? ''} onChange={backend => update({ backend: (backend || undefined) as WorkQuery['backend'] })}
-        ariaLabel={t('continuity.backend')} options={[{ value: '', label: t('continuity.backend') },
-          { value: 'codex', label: 'Codex' }, { value: 'claude', label: 'Claude' }]} />
-      <Select value={query.since ? String(Math.round((Date.now() - query.since) / 86400000)) : ''}
-        onChange={days => update({ since: days ? Date.now() - Number(days) * 86400000 : undefined })} ariaLabel={t('continuity.time')}
-        options={[{ value: '', label: t('continuity.time') }, ...[7,30,90].map(n => ({ value: String(n), label: t('continuity.days', { count: n }) }))]} />
-      {(query.query || query.workspaceId || query.since || query.status || query.backend) &&
-        <Button size="small" variant="plain" onClick={() => change({})}>{t('continuity.reset')}</Button>}
-    </div>
+    <RecordSearch label={t('continuity.search')} value={query.query ?? ''} change={value => update({ query: value })}
+      maxLength={500} count={count}>
+      <div className={styles.actions}>
+        <Select value={query.workspaceId ?? ''} onChange={id => update({ workspaceId: id || undefined })}
+          ariaLabel={t('continuity.project')} options={[{ value: '', label: t('continuity.project') },
+            ...workspaces.map(p => ({ label: p.label, value: p.id }))]} />
+        <Select value={collection === 'all' ? query.status ?? '' : collection} onChange={status => {
+          choose(status === 'archived' || status === 'unread' ? status : 'all')
+          update({ status: (!status || status === 'archived' || status === 'unread' ? undefined : status) as WorkQuery['status'] })
+        }} ariaLabel={t('continuity.status')} options={[{ value: '', label: t('continuity.status') },
+            { value: 'unread', label: t('board.unread') }, { value: 'archived', label: t('records.archived') },
+            ...['active','attention','ready','open','closed'].map(value => ({ value, label: t('continuity.filter.' + value) }))]} />
+        <Select value={query.backend ?? ''} onChange={backend => update({ backend: (backend || undefined) as WorkQuery['backend'] })}
+          ariaLabel={t('continuity.backend')} options={[{ value: '', label: t('continuity.backend') },
+            { value: 'codex', label: 'Codex' }, { value: 'claude', label: 'Claude' }]} />
+        <Select value={query.since ? String(Math.round((Date.now() - query.since) / 86400000)) : ''}
+          onChange={days => update({ since: days ? Date.now() - Number(days) * 86400000 : undefined })} ariaLabel={t('continuity.time')}
+          options={[{ value: '', label: t('continuity.time') }, ...[7,30,90].map(n => ({ value: String(n), label: t('continuity.days', { count: n }) }))]} />
+      </div>
+    </RecordSearch>
   </div>
 }
 
-export function WorkTimeline({ detail, conversationId, groups, showPlan }: {
+export function WorkTimeline({ detail, conversationId, groups, showPlan, latest, renderReply, tools, full }: {
   detail: SuperAgentWorkDetail; conversationId: string; groups: WorkGroup[]; showPlan: (group: WorkGroup) => void
+  latest: boolean; full: boolean; renderReply: (review?: WorkReview) => ReactNode; tools: ReactNode
 }) {
-  const { work, executions, reports } = detail
+  const { work, executions } = detail
   const { t, i18n } = useTranslation('janus')
   const [review, setReview] = useState<WorkReview>()
-  const [selection, select] = useState<HistoryAction['action'] | HistoryRecipe>()
+  const draft = JSON.stringify(['history', conversationId, work.workspaceId, work.id])
+  const [expanded, expand] = useWorkflowDraft(draft + '/expanded', false)
+  const [selection, select] = useWorkflowDraft<HistoryAction['action'] | HistoryRecipe | undefined>(draft + '/action', undefined)
   const recipe = typeof selection === 'object' ? selection : undefined
   const action = typeof selection === 'string' ? selection : recipe?.action
   const language = i18n.language.startsWith('zh') ? 'zh-CN' : 'en'
-  const [target, setTarget] = useState<HistoryAction['target']>()
-  const [instruction, setInstruction] = useState('')
+  const [target, setTarget] = useWorkflowDraft<HistoryAction['target'] | undefined>(draft + '/target', undefined)
+  const [instruction, setInstruction] = useWorkflowDraft(draft + '/text', '')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [inspectError, setInspectError] = useState('')
@@ -62,6 +70,7 @@ export function WorkTimeline({ detail, conversationId, groups, showPlan }: {
   const handoff = related.some(g => g.state === 'running' && g.steps.some(s => s.action === 'handoff'
     && s.source?.workspaceId === workspaceId && s.source.workId === workId && ['dispatching', 'active'].includes(s.state)))
   useEffect(() => {
+    if (!api?.inspectHistory) return
     let generation = 0
     let timer: ReturnType<typeof setTimeout> | undefined
     mounted.current = true
@@ -81,7 +90,7 @@ export function WorkTimeline({ detail, conversationId, groups, showPlan }: {
     })
     refresh()
     return () => { generation++; clearTimeout(timer); off?.(); mounted.current = false }
-  }, [api, workspaceId, workId, work.revision, handoff])
+  }, [api, workspaceId, workId, work.revision, handoff, setTarget])
   const nextEngine = (work.workerBackend ?? executions.at(-1)?.backend) === 'claude' ? 'codex' : 'claude'
   const choices: HistoryAction['action'][] = [work.closedAt === null ? 'continue' : 'reopen', 'fix', 'extend', 'handoff']
   const unavailable = (value: HistoryAction['action']) => busy || !!inspectError || review?.source.revision !== work.revision ||
@@ -98,39 +107,36 @@ export function WorkTimeline({ detail, conversationId, groups, showPlan }: {
       const group = await api.planHistory({ conversationId, eventId: crypto.randomUUID(), workspaceId, workId, action,
         revision: work.revision, target: checkout, instruction: instruction.trim(), workerBackend: action === 'handoff' ? nextEngine : undefined,
         ...(recipe && { recipe: { id: recipe.id, version: recipe.version, language } }) })
-      if (mounted.current) { showPlan(group); select(undefined) }
+      if (mounted.current) { select(undefined); setInstruction(''); expand(false); showPlan(group) }
     } catch (reason) { if (mounted.current) setError(String(reason)) }
     finally { if (mounted.current) setBusy(false) }
   }
   return <section className={styles.timeline} aria-label={t('continuity.history')}>
-    {!!executions.length && <details className={styles.evidence}>
-      <summary>{t('continuity.executions', { count: executions.length })}</summary>
-      {executions.slice().reverse().map(execution => <div key={execution.id}>
-        <b>{execution.backend === 'claude' ? 'Claude' : 'Codex'}</b> · {new Date(execution.recordedAt).toLocaleString(i18n.language)}
-        <div className={styles.path}>{execution.cwd}</div>
-        {reports.filter(row => row.executionId === execution.id).map(report => {
-          const point = review?.checkpoints.find(item => item.reportId === report.id)
-          return <div key={report.id}>
-            <span>{report.summary}</span> {point?.version && <Version value={point.version} />}
-            {point?.changedFiles?.length ? <div className={styles.meta}>{point.changedFiles.join(', ')}</div> : null}
-          </div>
-        })}
-      </div>)}
-    </details>}
-    {related.length > 0 && <details className={styles.evidence}>
+    {renderReply(review)}
+    {related.length > 0 && (full || expanded) && <details className={styles.evidence}>
       <summary>{t('continuity.related')} · {related.length}</summary>
       {related.map(item => <GroupCard key={item.id} group={item} parent={groups.find(g => g.id === item.parentId)?.title} />)}
     </details>}
-    {review && <>
-      {review.original && <div>{t(review.versionSource === 'environment' ? 'continuity.environment' : 'continuity.previous')} <Version value={review.original} /></div>}
-      {review.current && <div>{t('continuity.current')} <Version value={review.current} /></div>}
-      {review.original && !review.originalAvailable && <p>{t('continuity.noOriginal')}</p>}
-      {!!review.changes.length && <details className={styles.evidence}>
-        <summary><GitBranch size={13} aria-hidden="true" /> {t('continuity.changes', { count: review.changes.length })}</summary>
-        <pre>{review.changes.join('\n')}</pre>
+    {review && latest && <>
+      {(full || expanded) && (review.original || review.current || review.changes.length > 0) && <details className={styles.evidence}>
+        <summary>{t('records.compare')}</summary>
+        {review.original && <div>{t(review.versionSource === 'environment' ? 'continuity.environment' : 'continuity.previous')} <Version value={review.original} /></div>}
+        {review.current && <div>{t('continuity.current')} <Version value={review.current} /></div>}
+        {review.original && !review.originalAvailable && <p>{t('continuity.noOriginal')}</p>}
+        {!!review.changes.length && <details className={styles.evidence}>
+          <summary><GitBranch size={13} aria-hidden="true" /> {t('continuity.changes', { count: review.changes.length })}</summary>
+          <pre>{review.changes.join('\n')}</pre>
+        </details>}
       </details>}
-      {review.diagnostic && <p className={styles.issue}>{review.diagnostic}</p>}
-      {review.transferBusy && <p>{t('continuity.busy')}</p>}
+      {(full || expanded) && review.diagnostic && <p className={styles.issue}>{review.diagnostic}</p>}
+      {expanded && review.transferBusy && <p>{t('continuity.busy')}</p>}
+    </>}
+    <div className={styles.actions}>
+      {tools}
+      {latest && review && <Button size="small" variant="secondary" data-history-continue="" aria-expanded={expanded}
+        onClick={() => expand(!expanded)}><ArrowRight size={13} />{t('records.continue')}</Button>}
+    </div>
+    {latest && review && expanded && <>
       <div className={styles.actions}>
         {choices.map(value => <Button size="small" variant={value === selection ? 'primary' : 'secondary'} key={value}
           disabled={unavailable(value)}

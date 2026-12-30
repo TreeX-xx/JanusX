@@ -93,15 +93,24 @@ export function ConversationContext({ inputRef, terminalId, workspacePath, refer
     if (!editor) return
     const element = editor.element
     const insertionRange = editor.captureInsertionRange()
-    const imported: ConversationReference[] = []
+    const results: ConversationReference[] = []
     importLock.current = true; setImporting(true); onImporting(true); setError('')
     try {
-      for (const file of files) {
-        try { imported.push(await window.electron.file.importConversationAttachment(file)) }
-        catch { setError(t('conversation.context.importFailed', { name: file.name })) }
+      // Keep at most two file streams open. Insert in selection order even
+      // when a large first item finishes after the rest.
+      let next = 0
+      const importNext = async () => {
+        while (next < files.length) {
+          const index = next++
+          const file = files[index]
+          try { results[index] = await window.electron.file.importConversationAttachment(file) }
+          catch { setError(t('conversation.context.importFailed', { name: file.name })) }
+        }
       }
+      await Promise.all([importNext(), importNext()])
     } finally {
       const range = insertionRange()
+      const imported = results.filter(Boolean)
       if (imported.length && element?.isConnected && inputRef.current?.element === element) addReferences(imported, range)
       importLock.current = false; setImporting(false); onImporting(false)
     }

@@ -21,3 +21,6 @@
 @media (prefers-reduced-motion: reduce) {
   .layout, .tools[data-visible='false'] { transition: none; }
 }
+
+.switchSide { flex: none; align-self: flex-end; padding: 5px 10px; font-size: 12px; color: var(--shell-text); border-radius: 6px; }
+.switchSide:hover { background: var(--shell-hover); }

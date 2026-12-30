@@ -1,8 +1,10 @@
 // weave:agent-superagent-continuity
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { ApprovalOptions } from './SuperAgentApproval'
 import { useTranslation } from 'react-i18next'
-import { Button, ScrollArea } from '@janusx/ui'
-import { ArrowRight, Check, ChevronDown, ChevronRight, Folder, GitBranch, History, Info, ListChecks, Pencil, RefreshCw, ShieldCheck, TriangleAlert } from 'lucide-react'
+import { Button } from '@janusx/ui'
+import { AlertCircle, ArrowRight, Check, ChevronDown, ChevronRight, Folder, GitBranch, History, Info, ListChecks, Pencil, RefreshCw, ShieldCheck, TriangleAlert, X } from 'lucide-react'
+import { ThemedTooltip } from '../ui/ThemedTooltip'
 import { canRestrictGroup, type WorkGroup, type WorkGroupControl, type WorkStep, type WorkVersion, type WorkMaterial } from '../../../../shared/work-continuity'
 import { useSuperAgentWorkspaceIds, useSuperAgentWorkspaces } from '@/lib/superagent-plugin'
 import { useSuperAgentPresentation } from './SuperAgentPresentation'
@@ -39,8 +41,9 @@ export function useWorkGroups() {
     void update()
     return () => { disposed = true; clearTimeout(timer); stop?.(); off?.() }
   }, [api, projects])
-  return { groups: rows.filter(g => g.steps.every(n => projects.includes(n.workspaceId)
-    && (!n.source || projects.includes(n.source.workspaceId)))), error }
+  const groups = useMemo(() => rows.filter(g => g.steps.every(n => projects.includes(n.workspaceId)
+    && (!n.source || projects.includes(n.source.workspaceId)))), [rows, projects])
+  return { groups, error }
 }
 
 export function Version({ value }: { value: WorkVersion }) {
@@ -87,7 +90,8 @@ function Step({ node, project, index, after, linked, proposal, shared, commonMod
     <span className={styles.stepName}>{node.title}</span>
     {!proposal && <span className={styles.status} data-warning={warning}>
       {warning && <TriangleAlert size={13} aria-hidden="true" />}
-      {node.queuePosition ? t('superagent.queue.position', { position: node.queuePosition })
+      {node.stopReason === 'closed' ? t('superagent.phase.closed')
+        : node.queuePosition ? t('superagent.queue.position', { position: node.queuePosition })
         : node.schedule ? t('superagent.phase.' + node.schedule) : t('continuity.state.' + node.state)}
     </span>}
   </>
@@ -186,13 +190,36 @@ function SharedHistory({ value }: { value: WorkMaterial }) {
   </details>
 }
 
-export function GroupCard({ group, parent, initialOpen = false }: { group: WorkGroup; parent?: string; initialOpen?: boolean }) {
+// Keep the complete diagnostic in the step details. The compact notice
+// already names the affected step and its state.
+function FailureSummary({ group }: { group: WorkGroup }) {
+  const { t } = useTranslation('janus')
+  const failed = group.steps.find(node => node.state !== 'cancelled' && node.diagnostic)
+  const text = failed?.diagnostic?.trim().replace(/^Error:\s*/, '') ?? ''
+  const schedule = text.match(/^.+ · (failed|blocked|stopped|cancelled|interrupted)(?:\s+([\s\S]*))?$/)
+  const summary = text.replace(/^.+ · failure · v\d+ · /, '')
+  const reason = text === 'Required work did not produce a current result.' ? t('board.groupDependencyBlocked')
+    : schedule ? schedule[2]?.replace(/^Error:\s*/, '') || t('superagent.phase.' + schedule[1])
+    : summary || t(group.state === 'interrupted' ? 'continuity.restartHint' : 'board.groupNoReason')
+  return <div role="alert" className={styles.failureSummary}>
+    <AlertCircle size={16} aria-hidden="true" />
+    <strong>{t(group.state === 'blocked' ? 'board.groupFailed' : 'continuity.state.' + group.state)}</strong>
+    <span className={styles.failureTitle}>{failed?.title || group.title}</span>
+    <span className={styles.failureReason}>{reason}</span>
+  </div>
+}
+
+export function GroupCard({ group, parent, initialOpen = false, dock }: {
+  group: WorkGroup; parent?: string; initialOpen?: boolean
+  dock?: { back: ReactNode; close(): void }
+}) {
   const { t, i18n } = useTranslation('janus')
   const workspaces = useSuperAgentWorkspaces()
   const [busy, setBusy] = useState(false)
   const [verified, setVerified] = useState<number>()
   const [error, setError] = useState('')
   const [expanded, setExpanded] = useState(initialOpen)
+  const [details, showDetails] = useState(false)
   const proposal = group.state === 'proposed'
   const canResume = group.state === 'interrupted'
   const canCancel = proposal || canResume || group.state === 'running' || group.state === 'blocked'
@@ -211,7 +238,7 @@ export function GroupCard({ group, parent, initialOpen = false }: { group: WorkG
     !i || (n.dependencies.length === 1 && n.dependencies[0] === group.steps[i - 1].key))
   const created = new Date(group.createdAt).toLocaleString(i18n.language)
   const project = (node: WorkStep) => workspaces.find(p => p.id === node.workspaceId)?.label ?? node.workspaceId
-  const next = needsReview ? 'refresh' : proposal ? 'approve' : 'resume'
+  const next = needsReview ? 'refresh' : proposal ? 'approve' : group.retryable ? 'retry' : 'resume'
   useEffect(() => { setError('') }, [group.revision])
   useEffect(() => { if (group.state === 'running') setExpanded(false) }, [group.state])
   const act = async (action: WorkGroupControl['action']) => {
@@ -223,14 +250,42 @@ export function GroupCard({ group, parent, initialOpen = false }: { group: WorkG
       if (action === 'verify') setVerified(group.revision)
     } catch (e) {
       console.error('[superagent] Work group control failed', e)
-      setError(t(action === 'verify' ? 'continuity.verifyFailed' : action === 'refresh' ? 'continuity.refreshFailed' : 'continuity.controlFailed'))
+      setError(t(action === 'retry' ? 'board.groupRetryFailed' : action === 'verify' ? 'continuity.verifyFailed' : action === 'refresh' ? 'continuity.refreshFailed' : 'continuity.controlFailed'))
     } finally { setBusy(false) }
   }
+  const confirm = t(next === 'retry' ? 'board.groupRetry' : next === 'approve' && readOnly ? 'continuity.startAnalysis' : 'continuity.' + next)
+  if (dock && !proposal) {
+    return <section className={styles.requestBox + ' ' + styles.failure} data-work-group={group.state}>
+      <div className={styles.failureRow}>
+        <FailureSummary group={group} />
+        <div className={styles.failureActions}>
+          {dock.back}
+          <Button variant="plain" aria-expanded={details} onClick={() => showDetails(!details)}>
+            {t(details ? 'board.groupHideDetail' : 'board.groupDetail')}<ChevronDown size={13} aria-hidden="true" /></Button>
+          {(canResume || group.retryable) && <Button size="small" variant="primary" disabled={busy} onClick={() => void act(next)}>
+            {busy ? t('continuity.checking') : confirm}</Button>}
+          <ThemedTooltip label={t('board.groupDismiss') + ' · Esc'}>
+            <Button variant="plain" disabled={busy} aria-label={t('board.groupDismiss')} aria-keyshortcuts="Escape" onClick={dock.close}>
+              <X size={15} aria-hidden="true" /></Button>
+          </ThemedTooltip>
+        </div>
+      </div>
+      {error && <p className={styles.issue} role="alert">{error}</p>}
+      {details && <ol className={styles.steps}>{group.steps.map((node, index) =>
+        <Step key={node.key} node={node} index={index} project={project(node)} shared={false} proposal={false} commonMode={false}
+          commonEngine={false} commonReference={false} sequential={false} linked={!!group.steps[index+1]?.dependencies.includes(node.key)}
+          after={node.dependencies.map(dep => group.steps.findIndex(item => item.key === dep) + 1)} />)}</ol>}
+    </section>
+  }
+  const Icon = dock ? ShieldCheck : ListChecks
   return <article className={card.frame + ' ' + styles.group} data-work-group={group.state}>
-    <Button variant="plain" className={card.heading + ' ' + styles.summary} aria-expanded={expanded} title={created} onClick={() => setExpanded(value => !value)}>
-      <span className={card.leading}><ListChecks size={17} aria-hidden="true" /></span>
+    <Button variant="plain" className={card.heading + ' ' + styles.summary} aria-expanded={expanded} title={created}
+      onClick={() => dock && expanded ? dock.close() : setExpanded(value => !value)}>
+      <span className={card.leading}><Icon size={17} aria-hidden="true" /></span>
       <span className={card.title}>{group.title}</span>
-      <span className={card.state} data-warning={!!alert}>{t(needsReview ? 'continuity.reviewRequired' : 'continuity.state.' + group.state)}</span>
+      {(!dock || needsReview) && <span className={card.state} data-warning={!!alert}>
+        {group.state === 'cancelled' && group.steps.some(step => step.stopReason === 'closed') ? t('superagent.phase.closed')
+          : t(needsReview ? 'continuity.reviewRequired' : 'continuity.state.' + group.state)}</span>}
       {!proposal && <span className={styles.counter}>{done}/{group.steps.length}</span>}
       <ChevronDown size={15} aria-hidden="true" />
     </Button>
@@ -263,7 +318,7 @@ export function GroupCard({ group, parent, initialOpen = false }: { group: WorkG
         {canResume && <p className={styles.meta}>{t('continuity.restartHint')}</p>}
         {error && <p className={styles.issue} role="alert">{error}</p>}
       </div>
-      {canCancel && <footer className={styles.footer}>
+      {(canCancel || dock) && <footer className={styles.footer}>
         {proposal && <details className={styles.terms}>
           <summary title={t('continuity.terms')}>
             <span className={card.leading}>{commonMode ? readOnly ? <ShieldCheck size={15} /> : <Pencil size={14} /> : <Info size={14} />}</span>
@@ -274,27 +329,26 @@ export function GroupCard({ group, parent, initialOpen = false }: { group: WorkG
           <p>{t(group.steps.some(n => n.dependencies.length) ? 'continuity.reviewHint' : 'continuity.singleHint')}</p>
           {group.steps.some(n => n.accessMode === 'read-only') && <p>{t('continuity.liveFiles')}</p>}
         </details>}
+        {dock?.back}
+        {dock && !needsReview ? <ApprovalOptions title={group.title} disabled={busy} initial="approve"
+          draftKey={JSON.stringify(['group',group.id,group.revision])} status={t('board.groupApproval')}
+          options={[
+            { id:'approve', label:t(readOnly ? 'board.groupReadOnce' : 'board.groupRunOnce'), confirm },
+            ...canRestrictGroup(group) ? [{ id:'restrict', label:t('continuity.restrict'), confirm:t('continuity.restrict') }] : [],
+            { id:'cancel', label:t('board.groupDeny'), confirm:t('continuity.dismiss') },
+          ]} onConfirm={id => void act(id === 'approve' ? 'approve' : id === 'restrict' ? 'restrict' : 'cancel')} /> : <>
         {canRestrictGroup(group) && !replaced && <Button variant="plain" className={styles.restrict} disabled={busy}
           onClick={() => void act('restrict')}>{t('continuity.restrict')}</Button>}
         <div className={styles.controls}>
-          <Button size="small" variant="ghost" disabled={busy} onClick={() => void act('cancel')}>{t(proposal ? 'continuity.dismiss' : 'continuity.cancel')}</Button>
-          {(proposal || canResume) && !replaced && <Button size="small" variant="primary" disabled={busy} onClick={() => void act(next)}>
+          {dock && <Button variant="plain" disabled={busy} onClick={dock.close}>{t('approvalUI.later')}<kbd>Esc</kbd></Button>}
+          {canCancel && <Button size="small" variant="ghost" disabled={busy} onClick={() => void act('cancel')}>{t(proposal ? 'continuity.dismiss' : 'continuity.cancel')}</Button>}
+          {(proposal || canResume || group.retryable) && !replaced && <Button size="small" variant="primary" disabled={busy} onClick={() => void act(next)}>
             {needsReview && <RefreshCw size={14} aria-hidden="true" />}
-            {busy ? t('continuity.checking') : t(next === 'approve' && readOnly ? 'continuity.startAnalysis' : 'continuity.' + next)}
+            {busy ? t('continuity.checking') : confirm}
           </Button>}
-        </div>
+        </div></>
+        }
       </footer>}
     </>}
   </article>
-}
-
-export function ConversationGroups({ groups, conversationIds }: { groups: WorkGroup[]; conversationIds: string[] }) {
-  const { t } = useTranslation('janus')
-  const recent = groups.filter(row => conversationIds.includes(row.conversationId) && row.state !== 'cancelled')
-  const current = recent.filter((row, index) => index === 0 || !['completed', 'stale'].includes(row.state))
-  if (!current.length) return null
-  return <ScrollArea axis="y" className={styles.inline} aria-label={t('continuity.groups')}>
-    {current.map(group => <GroupCard key={group.id} group={group} parent={groups.find(g => g.id === group.parentId)?.title}
-      initialOpen={group.state === 'proposed'} />)}
-  </ScrollArea>
 }

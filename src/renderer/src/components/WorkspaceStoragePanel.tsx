@@ -1,4 +1,5 @@
 import { ScrollArea, SettingsSurface, Button as SettingsButton } from '@janusx/ui'
+import { ChevronRight, Copy, RefreshCw } from 'lucide-react'
 import { SettingsCheckbox } from './ui/SettingsCheckbox'
 // weave:workspace-storage
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -28,7 +29,13 @@ function list(): Promise<WorkspaceMigrationView> {
 
 function Location({ label, path }: { label: string; path: string }) {
   const { t } = useI18n('storage')
-  return <div className={styles.location}><span>{label}</span><code>{path}</code><SettingsButton type="button" onClick={() => { void navigator.clipboard.writeText(path) }}>{t('storage:copy')}</SettingsButton></div>
+  return <div className={styles.location}>
+    <span>{label}</span>
+    <code dir="auto">{path}</code>
+    <SettingsButton size="small" variant="ghost" onClick={() => void navigator.clipboard.writeText(path)}>
+      <Copy size={13} aria-hidden="true" />{t('storage:copy')}
+    </SettingsButton>
+  </div>
 }
 
 function MigrationDetails({ item }: { item: WorkspaceMigrationItem }) {
@@ -48,6 +55,9 @@ export function WorkspaceStoragePanel() {
   const [selected, setSelected] = useState<string[]>([])
   const [busy, setBusy] = useState<string | null>(null)
   const [migrationOpen, setMigrationOpen] = useState(false)
+  const [workspacesReady, setWorkspacesReady] = useState(false)
+  const onWorkspacesReady = useCallback(() => setWorkspacesReady(true), [])
+  const migrationSummary = useRef<HTMLElement>(null)
   const refresh = useCallback(async () => {
     setError('')
     try {
@@ -63,14 +73,20 @@ export function WorkspaceStoragePanel() {
     return () => window.removeEventListener('janusx:workspace-data-changed', refresh)
   }, [refresh])
   useEffect(() => {
+    // The workspace list above the target can push it off screen as it loads.
+    if (!workspacesReady) return
     const focus = () => {
-      const section = document.getElementById('workspace-data-migration')
-      if (section) { section.scrollIntoView({ block: 'start' }); focusPending = false }
+      const summary = migrationSummary.current
+      if (!summary) return
+      if (!migrationOpen) { setMigrationOpen(true); return }
+      summary.focus({ preventScroll: true })
+      summary.scrollIntoView({ block: 'start' })
+      focusPending = false
     }
     window.addEventListener(OPEN_STORAGE_SETTINGS, focus)
     if (focusPending) focus()
     return () => window.removeEventListener(OPEN_STORAGE_SETTINGS, focus)
-  }, [])
+  }, [workspacesReady, migrationOpen])
   const migrate = async () => {
     if (busy || !selected.length) return
     setError('')
@@ -85,39 +101,51 @@ export function WorkspaceStoragePanel() {
     finally { setBusy(null) }
   }
   const candidates = view?.items.filter(canMigrate) ?? []
-  return <SettingsSurface as="section" layout="form" className={styles.panel} id="workspace-data-migration" aria-label={t('storage:dataManagement')}>
-    <h3>{t('storage:dataManagement')}</h3>
-    <WorkspaceDataPanel />
+  return <SettingsSurface as="section" layout="form" className={styles.panel} aria-label={t('storage:dataManagement')}>
+    <WorkspaceDataPanel onReady={onWorkspacesReady} />
+    <h3 className={styles.legacyTitle}>{t('storage:legacy')}</h3>
     <LegacyHooksCleanup />
-    <details className={styles.maintenanceSection} open={migrationOpen} onToggle={event => setMigrationOpen(event.currentTarget.open)}>
-    <summary className={styles.sectionSummary}><span>{t('storage:title')}</span></summary>
-    <div className={styles.sectionBody}>
-    <div className={styles.explanation}>
-      <p className={styles.muted}>{t('storage:scope')}</p>
-      <StorageHelp label={t('storage:retentionPolicy')} paragraphs={[t('storage:cleanup'), t('storage:retention'), t('storage:closeTasks')]} />
-    </div>
-    {view && <Location label={t('storage:destinationRoot')} path={view.root} />}
-    <div className={styles.toolbar}>
-    <div className={styles.actions}>
-      <SettingsButton type="button" disabled={busy !== null} onClick={() => { void refresh() }}>{t('storage:check')}</SettingsButton>
-      <SettingsButton type="button" disabled={busy !== null || !candidates.length} onClick={() => setSelected(candidates.map(item => item.id))}>{t('storage:selectAll')}</SettingsButton>
-    </div>
-    <SettingsButton variant="primary" type="button" className={styles.primary} disabled={busy !== null || !selected.length} onClick={() => { void migrate() }}>{t('storage:migrate')}</SettingsButton>
-    </div>
-    {error && <p role="alert">{error}</p>}
-    {!view && !error && <p role="status">{t('storage:checking')}</p>}
-    {view && !candidates.length && <p>{t('storage:noPending')}</p>}
-    {view?.items.map(item => <article key={item.id} className={styles.item}>
-      <div className={styles.heading}><label className={styles.itemLabel}>
-        <span className={styles.workspaceName} title={item.name}>{item.name}</span>
-        <span className={styles.status} data-status={item.status} title={busy === item.id ? t('storage:migrating') : t(`storage:status.${item.status}`)} role="status">{busy === item.id ? t('storage:migrating') : t(`storage:status.${item.status}`)}</span>
-        <SettingsCheckbox aria-label={item.name} disabled={busy !== null || !candidates.some(candidate => candidate.id === item.id)} checked={selected.includes(item.id)} onChange={event => setSelected(current => event.target.checked ? [...current, item.id] : current.filter(id => id !== item.id))} />
-      </label></div>
-      <details className={styles.details} open={selected.includes(item.id) || busy === item.id || !!item.error}>
-        <summary>{t('storage:bulk.details')}</summary><MigrationDetails item={item} />
-      </details>
-    </article>)}
-    </div>
+    <details id="workspace-data-migration" className={styles.maintenanceSection} open={migrationOpen} onToggle={event => setMigrationOpen(event.currentTarget.open)}>
+      <summary ref={migrationSummary} className={styles.sectionSummary}>
+        <span>
+          <strong>{t('storage:title')}</strong>
+          <span className={styles.description}>{t('storage:description')}</span>
+        </span>
+        <ChevronRight size={16} aria-hidden="true" />
+      </summary>
+      <div className={styles.sectionBody}>
+        <div className={styles.explanation}>
+          <p className={styles.muted}>{t('storage:scope')}</p>
+          <StorageHelp label={t('storage:retentionPolicy')} paragraphs={[t('storage:cleanup'), t('storage:retention'), t('storage:closeTasks')]} />
+        </div>
+        {view && <Location label={t('storage:destinationRoot')} path={view.root} />}
+        <div className={styles.toolbar}>
+          <div className={styles.actions}>
+            <SettingsButton size="small" disabled={busy !== null} onClick={() => void refresh()}>
+              <RefreshCw size={13} aria-hidden="true" />{t('storage:check')}
+            </SettingsButton>
+            {candidates.length > 0 && <SettingsButton size="small" disabled={busy !== null} onClick={() => setSelected(candidates.map(item => item.id))}>{t('storage:selectAll')}</SettingsButton>}
+          </div>
+          {candidates.length > 0 && <SettingsButton variant="primary" disabled={busy !== null || !selected.length} onClick={() => void migrate()}>{t('storage:migrate')}</SettingsButton>}
+        </div>
+        {error && <p role="alert">{error}</p>}
+        {!view && !error && <p role="status">{t('storage:checking')}</p>}
+        {view && !candidates.length && <p className={styles.muted}>{t('storage:noPending')}</p>}
+        {view?.items.map(item => {
+          const status = busy === item.id ? t('storage:migrating') : t(`storage:status.${item.status}`)
+          return <article key={item.id} className={styles.item}>
+            <label className={styles.itemLabel}>
+              <span className={styles.workspaceName} title={item.name}>{item.name}</span>
+              <span className={styles.status} data-status={item.status} title={status} role="status">{status}</span>
+              <SettingsCheckbox aria-label={item.name} disabled={busy !== null || !canMigrate(item)} checked={selected.includes(item.id)} onChange={event => setSelected(current => event.target.checked ? [...current, item.id] : current.filter(id => id !== item.id))} />
+            </label>
+            <details className={styles.details} open={selected.includes(item.id) || busy === item.id || !!item.error}>
+              <summary><ChevronRight size={13} aria-hidden="true" />{t('storage:bulk.details')}</summary>
+              <MigrationDetails item={item} />
+            </details>
+          </article>
+        })}
+      </div>
     </details>
   </SettingsSurface>
 }

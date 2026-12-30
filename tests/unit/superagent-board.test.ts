@@ -1,3 +1,4 @@
+import { arrangeWorkers, foldCard, putBack, type WorkerLayout } from '../../src/renderer/src/components/janus/workerCanvas'
 import { randomUUID } from 'node:crypto'
 import { expect, it } from 'vitest'
 import type { WorkView } from '../../src/renderer/src/components/janus/useSuperAgentWorkFeed'
@@ -67,6 +68,20 @@ it('groups by source and delivery without promoting background references, inclu
   const groups = groupsForConversation(new Set(['alpine','other']), [left, right], [])
   expect(new Set(groups.map(group => group.id)).size).toBe(2)
   expect(new Set(groups.flatMap(group => group.items.map(item => item.id))).size).toBe(2)
+})
+
+it('draws only declared group dependencies scoped to the correct conversation and project', () => {
+  const first = view(), second = view('docs'), unrelated = view('other')
+  const group = { id: 'publish', title: 'Publish', conversationId: 'alpine', createdAt: 1, state: 'running',
+    steps: [{ key: 'a', workspaceId: 'studio', workId: 'hero', dependencies: [] },
+      { key: 'b', workspaceId: 'docs', workId: 'hero', dependencies: ['a'] }] } as import('../../src/shared/work-continuity').WorkGroup
+  const groups = (conversationId: string) => groupsForConversation(new Set(['alpine']), [first, second, unrelated], [],
+    [{ ...group, conversationId }])
+  expect(groups('elsewhere').every(row => !row.plan)).toBe(true)
+  const linked = groups('alpine').find(row => row.plan)!
+  expect(groupTitle(linked, '')).toBe('Publish')
+  expect(linked.items.map(item => item.dependencies)).toEqual([[], [linked.items[0].id]])
+  expect(groups('alpine').filter(row => !row.plan).flatMap(row => row.items).map(item => item.view)).toEqual([unrelated])
 })
 
 it('keeps one stable board group with the previous analysis and never suppresses a pending request', () => {
@@ -248,4 +263,77 @@ it('keeps delivery visible after a reviewer fault, without suppressing genuine g
   expect(boardStateKey(item())).toBe('board.state.done')
   worker.detail.reports[0].kind = 'failure'
   expect(item().state).toBe('blocked')
+})
+
+// weave:agent-superagent-worker-results
+
+const card = (id: string, state: BoardItem['state'], retired = false): BoardItem => {
+  const result = view()
+  result.detail.executions = []
+  result.detail.reports[0].receivedAt = 100
+  if (retired) result.worker = undefined
+  return { id, title: id, state, dependencies: [], view: result }
+}
+const layout = (items: BoardItem[], previous?: WorkerLayout, protect: string[] = [], capacity = 3) =>
+  arrangeWorkers([{ id: 'source', items, createdAt: 1 }], previous, capacity, new Set(protect), item => item.id.startsWith('read'))
+const order = (result: WorkerLayout) => result.cards.map(c => c.id)
+
+it('makes room only at launch, preferring a read card and keeping its siblings in place', () => {
+  const siblings = [card('working', 'running'), card('unread', 'done'), card('read', 'done')]
+  const base = layout(siblings)
+  const queued = layout([...siblings, card('next', 'queued')], base)
+  const starting = layout([...siblings, card('next', 'starting')], queued)
+  expect(queued.recent).toEqual([])
+  expect(starting.recent).toEqual([])
+  const running = [...siblings, card('next', 'running')]
+  const joined = layout(running, starting)
+  expect(order(joined)).toEqual(['working', 'unread', 'next'])
+  expect(joined.recent).toEqual(['read'])
+  expect(order(layout(running, joined))).toEqual(order(joined))
+  expect(order(layout(running, base, [], 4))).toEqual(['working','unread','read','next'])
+  expect(order(layout([...siblings.slice(0, 2), card('read', 'running')], base))).toEqual(order(base))
+  const resuming = layout([...siblings.slice(0, 2), card('read', 'queued')], base)
+  expect(layout([...siblings.slice(0, 2), card('read', 'running')], resuming, [], 2).recent).toEqual([])
+  expect(canSupplement(siblings[1])).toBe(true)
+})
+
+it('protects reading, zoom, pin and directed drafts, even when nothing else can fold', () => {
+  const siblings = ['reading','zoom','draft','pinned'].map(id => card(id, 'done'))
+  const initial = { ...layout(siblings), pins: ['pinned'] }
+  const all = [...siblings, card('next', 'running')]
+  const next = layout(all, initial, ['reading','zoom','draft'])
+  expect(order(next)).toEqual(['reading','zoom','draft','pinned','next'])
+  expect(next.recent).toEqual([])
+  const released = layout(all, { ...initial, pins: [] }, ['reading','zoom','draft'])
+  expect(released.recent).toEqual(['pinned'])
+  expect(order(putBack(released, siblings[3]))).toContain('pinned')
+})
+
+it('folds only a read unprotected retirement while another task runs, and remembers the last group', () => {
+  const tasks = [card('a', 'running'), card('read', 'done'), card('unread', 'done'), card('read-pinned', 'done')]
+  const before = { ...layout(tasks), pins: ['read-pinned'] }
+  const retired = tasks.map(item => card(item.id, item.state, true))
+  const mixed = layout(retired, before)
+  expect(mixed.recent).toEqual(['read'])
+  expect(order(mixed)).toEqual(['a','unread','read-pinned'])
+  expect(layout(retired, before, ['read']).recent).toEqual([])
+  const finished = tasks.map(item => card(item.id, 'done', true))
+  const last = layout(finished, before)
+  expect(order(last)).toEqual(order(before))
+  let folded = last
+  for (const task of tasks) folded = foldCard(folded, task.id)
+  const restored = layout(finished, JSON.parse(JSON.stringify(folded)))
+  expect(restored.cards).toEqual([])
+  expect(restored.recent).toEqual(['read-pinned', 'unread', 'read'])
+  expect(restored.folded).toEqual(['read-pinned', 'unread', 'read', 'a'])
+  expect(order(putBack(restored, tasks[0]))).toEqual(['a'])
+  const back = [...finished].reverse().reduce((state, item) => putBack(state, item), restored)
+  expect(order(back)).toEqual(order(last))
+  expect(back.folded).toEqual([])
+  const old = layout(finished, { ...restored, folded: undefined })
+  expect(old.folded).toContain('a')
+  const resumed = layout([{ ...finished[0], state:'running' }, ...finished.slice(1)], old)
+  expect(resumed.folded).not.toContain('a')
+  expect(order(resumed)).toEqual(['a'])
+  expect(putBack(old, tasks[0], true).cards).toEqual([])
 })

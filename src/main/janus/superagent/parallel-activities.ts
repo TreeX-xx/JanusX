@@ -46,18 +46,21 @@ export function joinReports(ids: string[], data: SuperAgentSnapshot, schedule: S
   const rows: string[] = []
   const reports: NonNullable<ParallelActivity['reports']> = []
   let failed = false
+  let closed = false
   for (const id of ids) {
     const work = data.works.find((item) => item.id === id)
     if (!work) throw new Error('Unknown work in this project')
     const state = schedule.entries.find((entry) => entry.workId === id)
     const report = data.reports.find((item) => item.id === work.latestReportId && item.workId === id)
     if (state?.occupiesSlot && (work.closedAt !== null || ['stopped', 'closed', 'cancelled'].includes(state.status))) return
-    if (
-      work.closedAt !== null ||
-      (state && ['failed', 'closed', 'cancelled', 'interrupted', 'stopped', 'blocked'].includes(state.status))
-    ) {
+    if (work.closedAt !== null || state?.status === 'closed') {
+      closed = true
+      rows.push(work.title + ' · closed')
+      continue
+    }
+    if (state && ['failed', 'cancelled', 'interrupted', 'stopped', 'blocked'].includes(state.status)) {
       failed = true
-      rows.push(work.title + ' · ' + (state?.status ?? 'closed') + ' ' + (state?.diagnostic ?? ''))
+      rows.push(work.title + ' · ' + state.status + ' ' + (state.diagnostic ?? ''))
       continue
     }
     if (
@@ -86,7 +89,8 @@ export function joinReports(ids: string[], data: SuperAgentSnapshot, schedule: S
     rows.push(work.title + ' · ' + report.kind + ' · v' + report.assignmentRevision + ' · ' + report.summary)
     reports.push({ workId: id, reportId: report.id, executionId: report.executionId, revision: work.assignment.revision })
   }
-  return { status: failed ? ('failed' as const) : ('done' as const), output: rows.join('\n\n'), reports }
+  const status = failed ? 'failed' : closed ? 'cancelled' : 'done'
+  return { status, output: rows.join('\n\n'), reports } as const
 }
 
 /** Read-only project inventory. No shell, source contents, ignored files, or user-provided command. */

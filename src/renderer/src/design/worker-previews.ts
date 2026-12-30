@@ -4,6 +4,7 @@ import { parseWorkerReport } from '@janus-agent/janus-agent/superagent/contracts
 import { readWorkerPreview, superAgentDesignViewRequest, workerPreviewReference } from '../../../shared/conversation-capabilities'
 import { DESIGN_VIEW } from '../../../shared/design/plugin'
 import type { SuperAgentWorkerSnapshot } from '../../../shared/superagent-worker'
+import { workerEvidenceText } from '@/lib/worker-evidence'
 import { isSuperAgentEnabled } from '@/lib/superagent-plugin'
 import { getLeafPanes } from '@/lib/workspace-pane'
 import { useGlobalToolsStore } from '@/stores/global-tools'
@@ -35,8 +36,7 @@ export function reportPreviewArtifacts(text: string) {
 export async function workerReportPreviews(workspaceId: string, workId: string, resourceId: string, conversationId: string, verifyInput = false): Promise<WorkerPreview[]> {
   const api = window.electron.superAgent
   if (!api) return []
-  const resource = await api.readResource(workspaceId, resourceId)
-  const artifacts = reportPreviewArtifacts(resource.text)
+  const artifacts = reportPreviewArtifacts(await workerEvidenceText(workspaceId, resourceId))
   if (!artifacts.length) return []
   const detail = await api.workDetail(workspaceId, workId)
   const report = detail.reports.find(row => row.resourceId === resourceId && row.workId === workId)
@@ -95,8 +95,8 @@ export function useWorkerPreviews(conversationId: string, focusedId: string | nu
     if (next.target !== previous.target) for (const ticket of tickets.current.values()) ticket.automatic = false
   }), [])
   useEffect(() => useGlobalToolsStore.subscribe((next, previous) => {
-    if (next.collapsed && !previous.collapsed || previous.focused && !next.focused ||
-      next.focusedTabId !== previous.focusedTabId && next.focusedTabId !== 'superagent' ||
+    if (next.sessionId !== previous.sessionId || next.collapsed && !previous.collapsed || next.focused && !previous.focused ||
+      next.focusedTabId !== previous.focusedTabId ||
       next.paneTree !== previous.paneTree && hasDesign(previous.paneTree) && !hasDesign(next.paneTree)) {
       for (const ticket of tickets.current.values()) ticket.automatic = false
     }
@@ -120,7 +120,7 @@ export function useWorkerPreviews(conversationId: string, focusedId: string | nu
       if (ticket?.automatic) {
         ticket.automatic = false
         const tools = useGlobalToolsStore.getState()
-        if (latest.current.visible && !tools.collapsed && (!tools.focusedTabId || tools.focused && tools.focusedTabId === 'superagent')) {
+        if (latest.current.visible && !tools.focused && !tools.collapsed) {
           openSuperAgentDesign(first.target, first.source)
         }
       }

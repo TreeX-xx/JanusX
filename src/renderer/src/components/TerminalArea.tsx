@@ -1,15 +1,14 @@
-import { dividerHighlight } from '@/lib/divider-highlight'
+import { useDividerDrag } from '@/hooks/useDividerDrag'
 import { useReducedMotion } from '@/lib/motion-preference'
 import { Button, ScrollArea } from '@janusx/ui'
-import { memo, useState, useCallback, useEffect, useLayoutEffect, useMemo, useRef, type Dispatch, type SetStateAction, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
+import { memo, useState, useCallback, useEffect, useLayoutEffect, useMemo, useRef, type Dispatch, type SetStateAction, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useShallow } from 'zustand/react/shallow'
 import { QuickSplitSizes, useQuickSplitContent } from './QuickSplit'
-import { ArrowLeftRight, ChevronDown, ChevronUp, Ellipsis, Maximize, Minimize2, PanelsTopLeft, Plus, Puzzle, SquareTerminal, X } from 'lucide-react'
-import { SuperAgentWorkspace } from './janus/SuperAgentWorkspace'
-import { returnToSuperAgent } from '@/design/open-preview'
-import { findSuperAgentPreviewSplit, SUPERAGENT_PREVIEW_MIN_WIDTH, superAgentPreviewSplitElementId } from '@/lib/superagent-preview-split'
-import { PANEL_RESTORE_MARGIN } from '@/lib/auxiliary-layout'
+import { ArrowLeftRight, ChevronDown, ChevronUp, Ellipsis, Maximize, Minimize2, PanelsTopLeft, Pin, PinOff, Plus, Puzzle, SquareTerminal, X } from 'lucide-react'
+import { PaneDivider } from './PaneDivider'
+import { SuperAgentPanes } from './SuperAgentPanes'
+import { useHasOpenSuperAgent, useSuperAgentEnabled } from '@/lib/superagent-plugin'
 import { PaneContentLabel, PaneContentPicker, type PaneContentPickerProps } from './PaneContentPicker'
 import { useSuperAgentUIStore } from '@/stores/superagent-ui'
 import { AuxiliaryPanelCollapseButton } from './ui/AuxiliaryPanelCollapseButton'
@@ -18,7 +17,7 @@ import { FileEditor } from './FileEditor'
 import { useEditorStore } from '@/stores/editor'
 import { GlobalToolsLayout } from './GlobalToolsLayout'
 import { openSessionLauncher } from '@/lib/session-launcher'
-import { useSessionLauncherRequest } from '@/stores/workbench-navigation'
+import { useSessionLauncherRequest, useWorkbenchNavigation } from '@/stores/workbench-navigation'
 import { TerminalSelector } from './TerminalSelector'
 import { canRestoreQuickSplit, useWorkspaceStore } from '@/stores/workspace'
 import { useWorktreeStore } from '@/stores/worktree'
@@ -67,7 +66,7 @@ import {
   activePaneTab,
   findTerminalPane,
   getLeafPanes,
-  hasSelectedBlueprint,
+  hasSelectedBlueprint, isBlueprintView,
   type PaneDropEdge,
   type ExtensionPaneContent,
   type PaneContent,
@@ -164,19 +163,18 @@ interface ToolPaneLocation {
   paneId: string
   visible: boolean
   focused: boolean
-  toolbarHost: HTMLDivElement | null
 }
 
-function ToolPaneSlot({ register, paneId, active, visible, focused, toolbarHost }: Omit<ToolPaneLocation, 'element'> & {
+function ToolPaneSlot({ register, paneId, active, visible, focused }: Omit<ToolPaneLocation, 'element'> & {
   active: boolean
   register: Dispatch<SetStateAction<ToolPaneLocation | null>>
 }) {
   const root = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const element = root.current!
-    register({ element, paneId, visible, focused, toolbarHost })
+    register({ element, paneId, visible, focused })
     return () => register(current => current?.element === element ? null : current)
-  }, [register, paneId, visible, focused, toolbarHost])
+  }, [register, paneId, visible, focused])
   return <div ref={root} className="absolute inset-0" hidden={!active} aria-hidden={!active} {...(!active ? { inert: '' } : {})} />
 }
 
@@ -209,7 +207,6 @@ interface PaneTreeViewProps {
   toolsRegion?: boolean
   inlineToolsToggle?: boolean
   setFilePane?: Dispatch<SetStateAction<ToolPaneLocation | null>>
-  setSuperAgentPane?: Dispatch<SetStateAction<ToolPaneLocation | null>>
   node: WorkspacePaneNode | null
   workspaceVisible: boolean
   terminalsById: Map<string, Terminal>
@@ -286,7 +283,6 @@ const PaneTab = memo(function PaneTab({ tab, terminal, isActive, paneId, tabNode
     ? `${providerLabel(terminal.preset, t)} · ${tabStatusLabel} · ${terminal.cwd}`
     : tab.type === 'browser' ? t('common:toolGroup.browser')
     : tab.type === 'file-preview' ? t('editor:fileEditor.previewTab')
-    : tab.type === 'superagent' ? 'Janus SuperAgent'
     : tab.type === 'markdown' ? t('terminal:tab.view.note')
     : tab.type === 'extension' ? extensionRegistry.getView(tab.viewId)?.title ?? tab.viewId
     : tab.terminalId
@@ -296,7 +292,7 @@ const PaneTab = memo(function PaneTab({ tab, terminal, isActive, paneId, tabNode
       role={toolTab ? 'tab' : 'button'}
       id={toolTab ? `tool-tab-${tab.id}` : undefined}
       aria-controls={toolTab ? `tool-panel-${paneId}` : undefined}
-      aria-label={toolTab ? (tab.type === 'superagent' ? 'SuperAgent' : tooltipLabel) : undefined}
+      aria-label={toolTab ? tooltipLabel : undefined}
       tabIndex={toolTab && !isActive ? -1 : 0}
       draggable={false}
       data-tab-id={tab.id}
@@ -347,108 +343,27 @@ function PaneTreeView(props: PaneTreeViewProps) {
 }
 
 function SplitPaneNode({ split, onResize, ...props }: PaneTreeViewProps & { split: WorkspacePaneSplit }) {
-  const { t } = useI18n('terminal')
   const containerRef = useRef<HTMLDivElement>(null)
-  const [resizing, setResizing] = useState(false)
-  const pairedId = useGlobalToolsStore(s => props.toolsRegion ? s.superAgentPreviewSplitId : null)
-  const pair = findSuperAgentPreviewSplit(split, pairedId === split.id ? pairedId : null)
-  const focusedPaneId = useGlobalToolsStore(s => pair ? s.focusedPaneId : null)
-  const previousSide = useRef(false)
-  const [compact, setCompact] = useState(false)
-  const adapt = pair !== null
-  useLayoutEffect(() => {
-    if (!adapt) { setCompact(false); return }
-    const element = containerRef.current!
-    const measure = () => {
-      if (element.clientWidth) setCompact(previous => element.clientWidth < SUPERAGENT_PREVIEW_MIN_WIDTH + (previous ? PANEL_RESTORE_MARGIN : 0))
-    }
-    const observer = new ResizeObserver(measure)
-    observer.observe(element)
-    measure()
-    return () => observer.disconnect()
-  }, [adapt])
-  const selectedSide = pair && focusedPaneId === pair.second.id ? true : pair && focusedPaneId === pair.first.id ? false : previousSide.current
-  useLayoutEffect(() => { previousSide.current = selectedSide }, [selectedSide])
-  const singlePane = adapt && compact
-  const hideConversation = singlePane && selectedSide
-  const hidePreview = singlePane && !selectedSide
   const isHorizontal = split.direction === 'horizontal'
-
-  const resizeFromPointer = (event: ReactPointerEvent<HTMLDivElement>) => {
-    const container = containerRef.current
-    if (!container || !event.currentTarget.hasPointerCapture(event.pointerId)) return
-    const rect = container.getBoundingClientRect()
-    const dividerSize = isHorizontal ? event.currentTarget.offsetWidth : event.currentTarget.offsetHeight
-    const offset = isHorizontal ? event.clientX - rect.left : event.clientY - rect.top
-    const length = isHorizontal ? rect.width : rect.height
-    onResize(split.id, props.quickSplit
-      ? (offset + dividerSize / 2) / (length + dividerSize)
-      : (offset - dividerSize / 2) / (length - dividerSize))
-  }
-
-  const endResize = (event: ReactPointerEvent<HTMLDivElement>) => {
-    setResizing(false)
-    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId)
-  }
-
   return (
     <div
       ref={containerRef}
-      id={adapt ? superAgentPreviewSplitElementId(split.id) : undefined}
-      data-companion-compact={adapt ? singlePane : undefined}
-      className={`flex h-full w-full min-h-0 min-w-0 ${isHorizontal && !singlePane ? 'flex-row' : 'flex-col'}`}
+      className={`flex h-full w-full min-h-0 min-w-0 ${isHorizontal ? 'flex-row' : 'flex-col'}`}
     >
-      {singlePane && pair && <div className={styles.companionSwitch}>
-        <button type="button" onClick={() => {
-          if (selectedSide) returnToSuperAgent()
-          else if (pair.second.activeTabId) props.onTabSelect(pair.second.id, pair.second.activeTabId)
-        }}>{t(selectedSide ? 'conversation.capabilities.returnToChat' : 'conversation.capabilities.openPreview')}</button>
-      </div>}
-      <div hidden={hideConversation} className={`min-h-0 min-w-0 ${singlePane ? 'flex-1' : ''}`}
-        style={singlePane ? undefined : {
+      <div className="min-h-0 min-w-0"
+        style={{
           // Include a trailing gutter in each cell, including the last cell of an odd row.
           flexBasis: props.quickSplit
             ? `calc((100% + var(--pane-divider-size)) * ${split.ratio} - var(--pane-divider-size))`
             : `calc((100% - var(--pane-divider-size)) * ${split.ratio})`,
           flexGrow: 0, flexShrink: 0,
         }}>
-        <PaneTreeView {...props} workspaceVisible={props.workspaceVisible && !hideConversation} node={split.first} onResize={onResize} />
+        <PaneTreeView {...props} node={split.first} onResize={onResize} />
       </div>
-      <div className={styles.divider} data-direction={split.direction} style={singlePane ? { display: 'none' } : undefined}>
-        <div
-          role="separator"
-          aria-orientation={isHorizontal ? 'vertical' : 'horizontal'}
-          aria-valuemin={15}
-          aria-valuemax={85}
-          aria-valuenow={Math.round(split.ratio * 100)}
-          tabIndex={0}
-          className={styles.resize}
-          {...dividerHighlight} data-resize-axis={isHorizontal ? 'x' : 'y'}
-          data-resizing={resizing}
-          onPointerDown={(event) => {
-            if (event.button !== 0) return
-            event.stopPropagation()
-            event.currentTarget.setPointerCapture(event.pointerId)
-            setResizing(true)
-          }}
-          onPointerMove={resizeFromPointer}
-          onPointerUp={endResize}
-          onPointerCancel={endResize}
-          onLostPointerCapture={() => setResizing(false)}
-          onDoubleClick={() => onResize(split.id, 0.5)}
-          onKeyDown={(event) => {
-            const decrease = isHorizontal ? 'ArrowLeft' : 'ArrowUp'
-            const increase = isHorizontal ? 'ArrowRight' : 'ArrowDown'
-            if (![decrease, increase, 'Home', 'End'].includes(event.key)) return
-            event.preventDefault()
-            event.stopPropagation()
-            onResize(split.id, event.key === 'Home' ? 0.15 : event.key === 'End' ? 0.85
-              : split.ratio + (event.key === decrease ? -0.05 : 0.05))
-          }}
-        />
-      </div>
-      <div hidden={hidePreview} className="min-h-0 min-w-0 flex-1">
-        <PaneTreeView {...props} workspaceVisible={props.workspaceVisible && !hidePreview} node={split.second} onResize={onResize} />
+      <PaneDivider containerRef={containerRef} direction={split.direction} ratio={split.ratio}
+        quickSplit={props.quickSplit} onResize={value => onResize(split.id, value)} />
+      <div className="min-h-0 min-w-0 flex-1">
+        <PaneTreeView {...props} node={split.second} onResize={onResize} />
       </div>
     </div>
   )
@@ -890,10 +805,17 @@ function PaneActionsMenu({
   )
 }
 
-function FigmaCompanionReturn() {
-  const companion = useGlobalToolsStore(s => s.figmaCompanion && getLeafPanes(s.paneTree).some(pane => pane.tabs.some(tab => tab.type === 'superagent')))
-  const { t } = useI18n('terminal')
-  return companion ? <button type="button" data-companion-return="" className="shrink-0 px-2 text-xs" onClick={returnToSuperAgent}>{t('conversation.capabilities.returnToChat')}</button> : null
+function ToolPin({ tab }: { tab: PaneContent }) {
+  const { t } = useI18n()
+  const pinned = useGlobalToolsStore(s => s.pinnedTool?.id === tab.id)
+  const label = t(pinned ? 'common:toolGroup.unpinAcrossSessions' : 'common:toolGroup.pinAcrossSessions')
+  const Icon = pinned ? PinOff : Pin
+  return <ThemedTooltip label={label}>
+    <Button variant="plain" aria-label={label} aria-pressed={pinned} className={styles.action}
+      onClick={() => useGlobalToolsStore.getState().pinTool(pinned ? null : tab)}>
+      <Icon size={13} aria-hidden="true" />
+    </Button>
+  </ThemedTooltip>
 }
 
 // Keep the close callback and extension subtree local to this tab. Draft and
@@ -922,7 +844,7 @@ function LeafPane({
   sessionActionsHost,
   toolsRegion = false,
   inlineToolsToggle = false,
-  setSuperAgentPane, setFilePane,
+  setFilePane,
   leaf,
   workspaceVisible,
   terminalsById,
@@ -951,7 +873,6 @@ function LeafPane({
   useExtensionViews()
   const [preview] = useState(createPaneDropPreview)
   const [quickToolbar, setQuickToolbar] = useState<HTMLDivElement | null>(null)
-  const [superAgentToolbar, setSuperAgentToolbar] = useState<HTMLDivElement | null>(null)
   /*-- tab 条排序占位：插入位是摘除拖拽 tab 后的数组下标，与 reorderPaneTab 语义一致 --*/
   const [tabInsertIndex, setTabInsertIndex] = useState<number | null>(null)
   const tabNodeRefs = useRef(new Map<string, HTMLDivElement>())
@@ -1235,7 +1156,14 @@ function LeafPane({
       className={styles.pane}
       data-focused={isFocused}
       data-split={showFocusChrome}
-      onPointerDownCapture={e => { if (!isFocused && !(e.target as Element).closest('[data-quick-swap]')) onPaneFocus(leaf.id) }}
+      onPointerDownCapture={e => {
+        // A different session's tools can resize this pane before the pointer is
+        // released. Let the button receive its click at the original coordinates.
+        if (!isFocused && (toolsRegion || !(e.target as Element).closest('button'))) onPaneFocus(leaf.id)
+      }}
+      onClickCapture={e => {
+        if (!toolsRegion && !isFocused && (e.target as Element).closest('button:not([data-quick-swap])')) onPaneFocus(leaf.id)
+      }}
       // As the composer gives way Chromium can retarget the drop to this
       // section with only a dragenter before release.
       onDragEnter={handleDragOver}
@@ -1337,9 +1265,9 @@ function LeafPane({
           <div data-tab-drag-spacer="" aria-hidden="true" style={{ width: 0, flexShrink: 0 }} />
           <div data-tab-drag-slot="" aria-hidden="true" className={styles.slot} />
         </ScrollArea>
-        {activeTab?.type === 'superagent' && <div ref={setSuperAgentToolbar} className={styles.headingAccessory} />}
-        {activeTab?.type === 'extension' && activeTab.viewId === 'extension:official.figma/design' && <FigmaCompanionReturn />}
         <div className={styles.controls}>
+          {toolsRegion && (activeTab?.type === 'browser' || (activeTab?.type === 'extension' && isBlueprintView(activeTab.viewId)))
+            && <ToolPin tab={activeTab} />}
           {inlineToolsToggle && <AuxiliaryPanelCollapseButton label={t('common:toolGroup.collapseTools')}
             onCollapse={() => useGlobalToolsStore.getState().setCollapsed(true)} />}
           {showFocusChrome && !toolsRegion && (
@@ -1416,11 +1344,11 @@ function LeafPane({
               workspaceId={projectId} workspacePath={workspace?.path ?? null} onClose={onCloseMarkdownTab} />
           }
 
-          const register = tab.type === 'superagent' ? setSuperAgentPane : tab.type === 'file-preview' ? setFilePane : undefined
+          const register = tab.type === 'file-preview' ? setFilePane : undefined
           if (register) {
             const isActive = tab.id === activeTabId
             return <ToolPaneSlot key={tab.id} register={register} paneId={leaf.id} active={isActive}
-              visible={workspaceVisible && isActive} focused={workspaceVisible && isActive && isFocused} toolbarHost={superAgentToolbar} />
+              visible={workspaceVisible && isActive} focused={workspaceVisible && isActive && isFocused} />
           }
           if (tab.type !== 'terminal') return null
           const terminal = terminalsById.get(tab.terminalId)
@@ -1533,7 +1461,10 @@ export function TerminalArea({ auxiliaryControls = false, visible = true, workbe
   useCodexQuotaEvents()
   const reducedMotion = useReducedMotion()
   const memorySaver = useThemeStore(s => s.preferences.memorySaver)
-  const terminalLauncher = useSuperAgentUIStore(state => state.terminalLauncher)
+  const hasSuperAgent = useHasOpenSuperAgent()
+  const started = useSuperAgentUIStore(state => state.started)
+  const keepSuperAgent = useSuperAgentEnabled() && started
+  const pairedSide = useWorkbenchNavigation(s => keepSuperAgent ? s.superAgentSide : null)
   const { t } = useI18n('terminal')
   // Geometry and collapse are owned by GlobalToolsLayout. Subscribing to them
   // here rerenders every terminal/editor on each outer splitter movement.
@@ -1661,14 +1592,10 @@ export function TerminalArea({ auxiliaryControls = false, visible = true, workbe
     observer.observe(panel)
     return () => observer.disconnect()
   }, [drawerMounted])
-  const [drawerResizing, setDrawerResizing] = useState(false)
-  const drawerResizeRef = useRef<{ pointerId: number; target: HTMLDivElement; startY: number; startHeight: number; maximum: number } | null>(null)
-  const drawerBodyStyleRef = useRef<{ cursor: string; userSelect: string } | null>(null)
   const drawerKeyboardResizeUntilRef = useRef(0)
   const [paneMenuOwner, setPaneMenuOwner] = useState<string | null>(null)
   const fileCloseRef = useRef<(() => void) | null>(null)
   const [filePane, setFilePane] = useState<ToolPaneLocation | null>(null)
-  const [superAgentPane, setSuperAgentPane] = useState<ToolPaneLocation | null>(null)
   const cancelTabDragRef = useRef<(() => void) | null>(null)
   // AC7: launching guard for handlePresetSelect, mirroring TerminalSelector's
   // launchingPreset pattern. Prevents double-click / rapid preset selection
@@ -1747,13 +1674,13 @@ export function TerminalArea({ auxiliaryControls = false, visible = true, workbe
   }, [closePaneMenu, paneMenuOwner])
 
   useEffect(() => {
-    if (paneTree) return
+    if (hasSuperAgent || paneTree) return
     if (terminals.length <= 1) {
       setLoadState('no-terminal')
       return
     }
     setActiveTerminal(activeTerminalId ?? terminals[0].id)
-  }, [activeTerminalId, paneTree, setActiveTerminal, setLoadState, terminals])
+  }, [activeTerminalId, hasSuperAgent, paneTree, setActiveTerminal, setLoadState, terminals])
 
   const handleKillTerminal = useCallback(
     async (id: string, e?: React.MouseEvent) => {
@@ -1819,7 +1746,7 @@ export function TerminalArea({ auxiliaryControls = false, visible = true, workbe
       const result = await popOutBrowserSurface(surfaceId, project && { id: project.id, name: project.name })
       if (!result.success) return
       useBrowserStore.getState().markCarrier(surfaceId, 'window')
-      if (useGlobalToolsStore.getState().browserSurfaceId === surfaceId) useGlobalToolsStore.getState().closePaneTab(paneId, tabId)
+      if (useGlobalToolsStore.getState().browserSurfaceId === surfaceId) useGlobalToolsStore.getState().forgetBrowser(surfaceId, true)
       else closePaneTab(paneId, tabId)
     },
     [closePaneTab]
@@ -1994,57 +1921,14 @@ export function TerminalArea({ auxiliaryControls = false, visible = true, workbe
     return Math.max(DRAWER_MIN_HEIGHT, Math.min(window.innerHeight * .6, areaHeight - DRAWER_MIN_PANE_HEIGHT))
   }, [])
 
-  const finishDrawerResize = useCallback(() => {
-    const session = drawerResizeRef.current
-    if (session?.target.hasPointerCapture(session.pointerId)) {
-      session.target.releasePointerCapture(session.pointerId)
-    }
-    drawerResizeRef.current = null
-    if (session) setDrawerResizing(false)
-    if (drawerBodyStyleRef.current) {
-      document.body.style.cursor = drawerBodyStyleRef.current.cursor
-      document.body.style.userSelect = drawerBodyStyleRef.current.userSelect
-      drawerBodyStyleRef.current = null
-    }
-  }, [])
-
-  useEffect(() => finishDrawerResize, [finishDrawerResize])
-
-  useEffect(() => {
-    if (!drawerOpen) finishDrawerResize()
-  }, [drawerOpen, finishDrawerResize])
-
-  const handleDrawerResizeStart = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (event.button !== 0) return
-    finishDrawerResize()
-    const maximum = getDrawerMaxHeight()
-    drawerResizeRef.current = {
-      pointerId: event.pointerId,
-      target: event.currentTarget,
-      startY: event.clientY,
-      startHeight: Math.min(drawerPanelRef.current?.getBoundingClientRect().height || 360, maximum),
-      maximum,
-    }
-    drawerBodyStyleRef.current = {
-      cursor: document.body.style.cursor,
-      userSelect: document.body.style.userSelect,
-    }
-    document.body.style.cursor = 'row-resize'
-    document.body.style.userSelect = 'none'
-    event.currentTarget.setPointerCapture(event.pointerId)
-    setDrawerResizing(true)
-    event.preventDefault()
-  }
-
-  const handleDrawerResizeMove = (event: ReactPointerEvent<HTMLDivElement>) => {
-    const session = drawerResizeRef.current
-    if (!session || session.pointerId !== event.pointerId) return
-    setDrawerHeight(clampDrawerHeight(session.startHeight + session.startY - event.clientY, session.maximum))
-  }
-
-  const handleDrawerResizeEnd = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (drawerResizeRef.current?.pointerId === event.pointerId) finishDrawerResize()
-  }
+  const { resizing: drawerResizing, handlers: drawerDrag } = useDividerDrag({
+    axis: 'y', enabled: drawerOpen,
+    start() {
+      const maximum = getDrawerMaxHeight()
+      const height = Math.min(drawerPanelRef.current?.getBoundingClientRect().height || 360, maximum)
+      return delta => setDrawerHeight(clampDrawerHeight(height - delta, maximum))
+    },
+  })
 
   const handleDrawerResizeKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     const maximum = getDrawerMaxHeight()
@@ -2071,20 +1955,23 @@ export function TerminalArea({ auxiliaryControls = false, visible = true, workbe
 
   const toolPanes = getLeafPanes(globalTools.paneTree)
   const hasFilePreview = toolPanes.some(leaf => leaf.tabs.some(tab => tab.type === 'file-preview'))
-  const hasSuperAgent = toolPanes.some(leaf => leaf.tabs.some(tab => tab.type === 'superagent'))
   const blueprintSelected = hasSelectedBlueprint(globalTools.paneTree)
   const launcherRequest = useSessionLauncherRequest(activeWorkspaceId)
-  const hasProject = !!launcherRequest || paneTree !== null
-    || (activeWorkspaceId !== null && (terminalLauncher || globalTools.collapsed || !(hasSuperAgent || blueprintSelected)))
+  // A launcher beside SuperAgent is temporary. Cancelling it restores the
+  // original layout without inserting an empty pane in a project's tree.
+  const side = pairedSide ?? (hasSuperAgent && launcherRequest?.besideAgent ? 'right' : null)
+  const agentOnly = hasSuperAgent && !side
+  const hasProject = hasSuperAgent || !!launcherRequest || paneTree !== null
+    || (activeWorkspaceId !== null && (globalTools.collapsed || !blueprintSelected))
   return (
       <div
         ref={terminalAreaRef}
         className={styles.area}
     >
-      <GlobalToolsLayout hasProject={hasProject} projectTree={layout ? layout.paneTree : paneTree} externalControls={auxiliaryControls}
+      <GlobalToolsLayout hasProject={hasProject} superAgent={hasSuperAgent} projectTree={hasSuperAgent ? null : layout ? layout.paneTree : paneTree} externalControls={auxiliaryControls}
         tools={(toolsVisible) => <PaneTreeView
           inlineToolsToggle={!auxiliaryControls}
-          toolsRegion menuScope="tools" setFilePane={setFilePane} setSuperAgentPane={setSuperAgentPane} node={globalTools.paneTree} workspaceVisible={visible && toolsVisible}
+          toolsRegion menuScope="tools" setFilePane={setFilePane} node={globalTools.paneTree} workspaceVisible={visible && toolsVisible}
           terminalsById={terminalsById} focusedPaneId={globalTools.focused ? globalTools.focusedPaneId : null}
           activeTerminalId={null} showFocusChrome={getLeafPanes(globalTools.paneTree).length > 1}
           onCollapseLayout={globalTools.collapsePaneLayout} onPaneFocus={globalTools.setFocusedPane}
@@ -2097,17 +1984,19 @@ export function TerminalArea({ auxiliaryControls = false, visible = true, workbe
           onResize={globalTools.resizePane} paneMenuOwner={visible && toolsVisible ? paneMenuOwner : null} onTogglePaneMenu={togglePaneMenu}
           onClosePaneMenu={closePaneMenu} onCreateTerminal={handlePresetSelect} terminalMenuItems={terminalMenuItems}
         />}
-        project={(projectVisible, toolsVisible) => <>
+        project={(projectVisible, toolsVisible) => <SuperAgentPanes side={side} resident={keepSuperAgent}
+          selected={hasSuperAgent} visible={visible && projectVisible} toolsFocused={globalTools.focused}
+          titleHost={agentOnly ? sessionActionsHost : null} hasSession={!!activeTerminal && !!paneTree && !launcherRequest}>
       <div className={styles.paneHost} data-pane-host="" data-launcher-boundary="">
-        {(launcherRequest || !paneTree && activeWorkspaceId) && <TerminalSelector key={activeWorkspaceId} compact={!!launcherRequest?.compact} />}
+        {!agentOnly && (launcherRequest || !paneTree && activeWorkspaceId) && <TerminalSelector key={activeWorkspaceId} compact={!!launcherRequest?.compact} />}
         {workspaceSurfaces.map((surface) => {
           // 无项目时活动 surface 的宿主是全局哨兵，可见性按哨兵判；
           // 有项目时仍按真实 workspaceId 判。
-          const workspaceVisible = projectVisible && !(launcherRequest && !launcherRequest.compact) && (activeWorkspaceId === null
+          const workspaceVisible = !agentOnly && projectVisible && !(launcherRequest && !launcherRequest.compact) && (activeWorkspaceId === null
             ? surface.workspaceId === GLOBAL_PANE_SCOPE
             : surface.workspaceId === activeWorkspaceId)
           const quickSplit = quickActive && visible && !launcherRequest && workspaceVisible
-          const titlebarHost = visible && workspaceVisible && activeWorkspaceId && !toolsVisible
+          const titlebarHost = !side && visible && workspaceVisible && activeWorkspaceId && !toolsVisible
             && surface.paneTree?.type === 'leaf' && surface.paneTree.tabs.every(tab => tab.type === 'terminal')
             ? sessionActionsHost : null
           return (
@@ -2131,7 +2020,7 @@ export function TerminalArea({ auxiliaryControls = false, visible = true, workbe
                 sessionActionsHost={titlebarHost}
                 workspaceVisible={workspaceVisible}
                 terminalsById={terminalsById}
-                focusedPaneId={visible && !launcherRequest && !globalTools.focused ? surface.focusedPaneId : null}
+                focusedPaneId={visible && !hasSuperAgent && !launcherRequest && !globalTools.focused ? surface.focusedPaneId : null}
                 activeTerminalId={surface.activeTerminalId}
                 showFocusChrome={workspaceVisible && panes.length > 1}
                 onCollapseLayout={collapsePaneLayout}
@@ -2163,7 +2052,7 @@ export function TerminalArea({ auxiliaryControls = false, visible = true, workbe
         {visible && projectVisible && onInstallStatusHostChange && <div ref={onInstallStatusHostChange}
           className={drawerMounted ? styles.installAbovePanel : undefined}
           style={drawerMounted ? { bottom: drawerMeasuredHeight } : undefined} />}
-        <div data-runtime-drawer="" data-open={drawerOpen} className={styles.drawer}>
+        <div data-runtime-drawer="" hidden={launcherRequest?.besideAgent} data-open={drawerOpen} className={styles.drawer}>
           <div className={styles.drawerBar} onClick={(event) => {
             if (!(event.target as Element).closest('button')) setDrawerOpen(value => !value)
           }}>
@@ -2203,8 +2092,7 @@ export function TerminalArea({ auxiliaryControls = false, visible = true, workbe
             {drawerOpen && (
             <div
               className="term-drawer-resize"
-              {...dividerHighlight} data-resize-axis="y"
-              data-resizing={drawerResizing}
+              {...drawerDrag} data-resize-axis="y"
               role="separator"
               aria-label={t('terminal:tab.drawerResizeAria')}
               aria-orientation="horizontal"
@@ -2212,11 +2100,6 @@ export function TerminalArea({ auxiliaryControls = false, visible = true, workbe
               aria-valuemax={Math.round(getDrawerMaxHeight())}
               aria-valuenow={drawerMeasuredHeight || Math.round(Math.min(drawerHeight ?? 360, getDrawerMaxHeight()))}
               tabIndex={0}
-              onPointerDown={handleDrawerResizeStart}
-              onPointerMove={handleDrawerResizeMove}
-              onPointerUp={handleDrawerResizeEnd}
-              onPointerCancel={handleDrawerResizeEnd}
-              onLostPointerCapture={handleDrawerResizeEnd}
               onKeyDown={handleDrawerResizeKeyDown}
               onBlur={handleDrawerResizeBlur}
             />
@@ -2237,12 +2120,8 @@ export function TerminalArea({ auxiliaryControls = false, visible = true, workbe
         </div>
       </div>
 
-        </>}
+        </SuperAgentPanes>}
       />
-      {hasSuperAgent && <ResidentToolPane location={superAgentPane}>
-        <SuperAgentWorkspace visible={superAgentPane?.visible ?? false} focused={superAgentPane?.focused ?? false}
-          toolbarHost={superAgentPane?.toolbarHost ?? null} />
-      </ResidentToolPane>}
       {hasFilePreview && <ResidentToolPane location={filePane}>
         <FileEditor active={filePane?.visible ?? false} focused={filePane?.focused ?? false} closeRef={fileCloseRef} />
       </ResidentToolPane>}

@@ -8,7 +8,7 @@ export interface JanusComposerContext {
   id: string
   workspacePath?: string
   extraMenu?: (close: () => void) => ReactNode
-  insertDraft?: MutableRefObject<((text: string) => void) | null>
+  insertDraft?: MutableRefObject<((text: string, options?: { requireEmpty: boolean }) => boolean) | null>
 }
 
 export function JanusContextComposer({ context, inputRef, references, draft, setDraft, onImporting, pickerActive, children }: {
@@ -22,13 +22,16 @@ export function JanusContextComposer({ context, inputRef, references, draft, set
   const insert = context?.insertDraft
   useEffect(() => {
     if (!insert) return
-    insert.current = text => {
+    insert.current = (text, options) => {
+      if (options?.requireEmpty && (draft || references.length)) return false
+      if (options && draft.endsWith(text)) return true
       const value = draft ? draft + '\n' + text : text
       setDraft(value)
       requestAnimationFrame(() => { inputRef.current?.focus(); inputRef.current?.setSelectionRange(value.length, value.length) })
+      return true
     }
     return () => { insert.current = null }
-  }, [insert, draft, inputRef, setDraft])
+  }, [insert, draft, inputRef, setDraft, references])
   useEffect(() => { if (pickerActive) setOpen(false) }, [pickerActive])
   if (!context) return children()
   return <ConversationContext inputRef={inputRef} terminalId={context.id} workspacePath={context.workspacePath} references={references}

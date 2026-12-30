@@ -1,4 +1,4 @@
-import { dividerHighlight } from '@/lib/divider-highlight'
+import { useDividerDrag } from '@/hooks/useDividerDrag'
 import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type CSSProperties, type MutableRefObject, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
@@ -212,7 +212,6 @@ export const ConversationClips = forwardRef<ClipHandle, Props>(function Conversa
   const shelf = useRef<HTMLElement>(null)
   const list = useRef<HTMLDivElement>(null)
   const moving = useRef<Point>()
-  const [resizeOrigin, setResizeOrigin] = useState<number>()
   const sorting = useRef<number>()
   const body = main.current?.parentElement
   const { selection, select } = files
@@ -323,6 +322,14 @@ export const ConversationClips = forwardRef<ClipHandle, Props>(function Conversa
     if (body) setWidth(Math.max(274, Math.min(pixels, body.clientWidth * .55)))
   }
 
+  const { handlers } = useDividerDrag({
+    axis: 'x', enabled: !hidden && !floating, resetKey: terminalId,
+    start() {
+      const initial = shelf.current!.offsetWidth
+      return delta => changeWidth(initial - delta)
+    },
+  })
+
   const position = floating ? { '--clip-x': floating.x + 'px', '--clip-y': floating.y + 'px' }
     : { width }
   const count = <span className={styles.count}>{clips.length}</span>
@@ -340,17 +347,8 @@ export const ConversationClips = forwardRef<ClipHandle, Props>(function Conversa
         if (context) setContext(undefined)
         else collapse()
       }}>
-      {!floating && <Button variant="plain" className={styles.divider} {...dividerHighlight} data-resize-axis="x"
-        data-resizing={resizeOrigin !== undefined} aria-label={t('clips.resize')}
-        onPointerDown={event => {
-          if (event.button !== 0 || !event.isPrimary) return
-          event.currentTarget.setPointerCapture(event.pointerId)
-          setResizeOrigin(event.clientX + shelf.current!.offsetWidth)
-        }} onPointerMove={event => {
-          if (resizeOrigin !== undefined && event.currentTarget.hasPointerCapture(event.pointerId)) {
-            changeWidth(resizeOrigin - event.clientX)
-          }
-        }} onLostPointerCapture={() => setResizeOrigin(undefined)}
+      {!floating && <Button variant="plain" className={styles.divider} {...handlers} data-resize-axis="x"
+        aria-label={t('clips.resize')}
         onKeyDown={event => {
           if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') changeWidth(shelf.current!.offsetWidth + (event.key === 'ArrowLeft' ? 20 : -20))
         }} />}

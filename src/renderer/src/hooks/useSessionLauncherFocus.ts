@@ -11,6 +11,13 @@ export function useSessionLauncherFocus(request: LauncherRequest | null, choosin
     if (navigation.sessionEntry !== request) return
     navigation.navigate('workspace')
     if (!restoreFocus) return
+    if (request?.besideAgent && navigation.superAgent) {
+      const composer = document.querySelector<HTMLElement>('[data-superagent-workspace] .janus-chat-input')
+      if (composer?.checkVisibility({ visibilityProperty: true })) {
+        composer.focus({ preventScroll: true })
+        return
+      }
+    }
     const id = useWorkspaceStore.getState().activeTerminalId
     const panes = id ? `[data-session-terminal="${CSS.escape(id)}"]` : null
     const input = panes && Array.from(document.querySelectorAll<HTMLElement>(`${panes} :is([data-conversation-input], .xterm-helper-textarea)`))
@@ -22,7 +29,7 @@ export function useSessionLauncherFocus(request: LauncherRequest | null, choosin
     if (request) (start.current ?? root.current)?.focus({ preventScroll: true })
   }, [request])
   useEffect(() => {
-    if (!request?.compact) return
+    if (!request?.compact && !request?.besideAgent) return
     const outside = (event: PointerEvent | FocusEvent) => {
       const target = event.target
       if (choosingFolder.current || !(target instanceof Element) || root.current?.contains(target)
@@ -32,6 +39,7 @@ export function useSessionLauncherFocus(request: LauncherRequest | null, choosin
       dismiss(false)
     }
     const escape = (event: KeyboardEvent) => {
+      if (!request.compact && !root.current?.contains(event.target as Node)) return
       if (!choosingFolder.current && event.key === 'Escape' && !event.defaultPrevented && !event.isComposing && !document.querySelector('[aria-modal="true"], dialog[open]')) {
         event.preventDefault()
         dismiss(true)
@@ -39,10 +47,12 @@ export function useSessionLauncherFocus(request: LauncherRequest | null, choosin
     }
     // A click inside an iframe or a native guest transfers focus out of the renderer.
     const blur = () => { if (!choosingFolder.current) dismiss(false) }
-    document.addEventListener('pointerdown', outside, true)
-    document.addEventListener('focusin', outside)
+    if (request.compact) {
+      document.addEventListener('pointerdown', outside, true)
+      document.addEventListener('focusin', outside)
+      window.addEventListener('blur', blur)
+    }
     window.addEventListener('keydown', escape)
-    window.addEventListener('blur', blur)
     return () => {
       document.removeEventListener('pointerdown', outside, true)
       document.removeEventListener('focusin', outside)

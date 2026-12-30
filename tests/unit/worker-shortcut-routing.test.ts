@@ -61,6 +61,14 @@ async function setup() {
   return { ...f, scope, service, policy, engines, turn }
 }
 
+it('dispatches a new goal supplied in the structured context without asking the model to repeat it', async () => {
+  const f = await setup()
+  const first = await f.turn(undefined, '分析工作流转耗时')
+  const work = await first.call('work_route', { action: 'new', inputId: first.inputId, key: 'latency',
+    title: '耗时', accessMode: 'read-only', context: { goal: '分析工作流转耗时' } })
+  expect((await f.service.snapshot(f.scope)).works.find(w => w.id === work.workId)?.goal).toBe('分析工作流转耗时')
+})
+
 it('keeps questions, negative instructions and hidden capability prompts out of implementation authorization', () => {
   expect(implementationRequested('计划如何调整呢？', '调整')).toBe(false)
   expect(implementationRequested('先不改分割线，只改模型提示', '只改模型提示')).toBe(true)

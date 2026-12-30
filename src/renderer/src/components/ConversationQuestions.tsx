@@ -11,7 +11,8 @@ import styles from './ConversationQuestions.module.css'
 type Draft = ConversationQuestionAnswer['answers'][number] & { custom: boolean }
 
 // weave:workbench-conversation-native-chat — answer the waiting native request, never enqueue a prompt.
-export function ConversationQuestions({ request, disabled, answer, petKey, showingReply, draftKey, inline, hint }: {
+export function ConversationQuestions({ request, disabled, answer, petKey, showingReply, draftKey, inline, hint, actions }: {
+  actions?: React.ReactNode
   hint?: (fill?: (text: string) => void) => React.ReactNode
   draftKey?: string
   inline?: boolean
@@ -99,6 +100,7 @@ export function ConversationQuestions({ request, disabled, answer, petKey, showi
         </div>}
       </fieldset>
       <div className={styles.actions}>
+        {actions}
         {request.cancelable && <button type="button" className={styles.cancel} disabled={locked || composing}
           onClick={() => answer({ cancelled: true, answers: [] })}>{t('conversation.question.cancel')}</button>}
         {step > 0 && <button type="button" disabled={locked || composing} onClick={() => go(step - 1)}>

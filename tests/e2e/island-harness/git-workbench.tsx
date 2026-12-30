@@ -131,6 +131,7 @@ function renderGit(open: boolean) {
 }
 Object.assign((window as any).gitWorkbenchFixture, {
   renderGit,
+  selectSession: (id: string) => useWorkspaceStore.setState({ activeTerminalId: id }),
   selectTurn: (paths: string[]) => {
     useWorkspaceStore.setState({ activeTerminalId: 'review', terminals: [{ id: 'review', cwd: 'C:/palette' } as any] })
     registerProjectSession({ id: 'review', cwd: 'C:/palette', turn: 't1', paths, canAttach: true })

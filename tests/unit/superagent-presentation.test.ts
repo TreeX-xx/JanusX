@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { messageRounds } from '../../src/renderer/src/components/janus/SuperAgentReply'
+import { messageRounds, placeWorkflowPlans } from '../../src/renderer/src/components/janus/SuperAgentReply'
+import type { WorkflowView } from '../../src/renderer/src/components/janus/useSuperAgentWorkFeed'
 import { linkedHighlight } from '../../src/renderer/src/components/janus/SuperAgentPresentation'
 import { normalizeMessageContext } from '../../src/shared/conversation-context'
 import { normalizeJanusChatSnapshot, type JanusChatMessage } from '../../src/shared/ipc/janus-chat'
@@ -18,6 +19,28 @@ describe('SuperAgent presentation identities and persisted context', () => {
     expect(linkedHighlight({roundId:'a',workIds:['work']},{roundId:'c',workIds:['work']})).toBe(false)
     expect(linkedHighlight({workIds:['work']},{roundId:'c',workIds:['work']})).toBe(true)
     expect(linkedHighlight({roundId:'a',workIds:[]},{roundId:'a',workIds:[]})).toBe(true)
+  })
+  it('places workflows by the original conversation and input, even with steering, reports and reused ids', () => {
+    const user = { ...message('u', 'user'), workspaceId: 'project' }
+    const steer = message('steer', 'user'), answer = message('a', 'assistant'), next = message('next', 'user')
+    const root = { conversationId: 'root', messages: [user, steer, answer,
+      { ...message('notification', 'assistant'), workerReportId: 'report' }, next] }
+    const branch = { id: 'other', title: 'Review', createdAt: 1, updatedAt: 2, toolTraces: [], attachedWorkspaceIds: [],
+      messages: [{ ...user }, { ...answer }] }
+    const plan: WorkflowView = { workspaceId: 'project', conversationId: 'root', sourceInputId: 'original', sourceEventId: 'u',
+      authorizationInputId: 'edit', id: 'one', key: 'once', title: 'Review', goal: 'Check', fingerprint: 'v1', nodes: [],
+      state: 'completed', repairRound: 0, maxRepairRounds: 0, revision: 1, createdAt: 1, updatedAt: 2, history: [] }
+    const placed = placeWorkflowPlans([plan, { ...plan, id: 'two', sourceEventId: 'steer' },
+      { ...plan, id: 'branch', conversationId: branch.id }, { ...plan, id: 'last', sourceEventId: 'next' },
+      { ...plan, id: 'different', workspaceId: 'another' }, { ...plan, id: 'absent', sourceEventId: 'deleted' },
+      { ...plan, id: 'paused', sourceEventId: undefined, state: 'paused' },
+      { ...plan, id: 'outside', conversationId: 'unrelated' }], root, [branch])
+    expect(placed.byMessage.size).toBe(3)
+    expect(placed.byMessage.get(answer)?.map(p => p.id)).toEqual(['one', 'two'])
+    expect(placed.byMessage.get(branch.messages[1])?.map(p => p.id)).toEqual(['branch'])
+    expect(placed.byMessage.get(next)?.map(p => p.id)).toEqual(['last'])
+    expect(placed.history.map(p => p.id)).toEqual(['different', 'absent'])
+    expect(placed.pending.map(p => p.id)).toEqual(['paused'])
   })
   it('preserves compact context on reload and excludes it from assistant messages', () => {
     const user = {...message('a','user'),content:'Check this file: /repo/file.ts',context}

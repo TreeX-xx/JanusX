@@ -20,7 +20,7 @@ export function QuickSplit({ layout }: { layout: WorkspaceSidebarLayout }) {
   const workspaceId = useWorkspaceStore(s => s.activeWorkspaceId)
   const multiple = useWorkspaceStore(s => s.terminals.length > 1)
   const restore = useWorkspaceStore(canRestoreQuickSplit)
-  const project = useWorkbenchNavigation(s => s.page === 'workspace' && !s.settings && !s.runConfig && !s.sessionReader)
+  const project = useWorkbenchNavigation(s => s.page === 'workspace' && !s.superAgent && !s.settings && !s.runConfig && !s.sessionReader)
   const launcher = useSessionLauncherRequest(workspaceId)
   if (!project || !workspaceId || !multiple || launcher) return null
 

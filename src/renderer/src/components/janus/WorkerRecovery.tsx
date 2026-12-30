@@ -3,13 +3,14 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Code2, LoaderCircle, Play, RotateCcw } from 'lucide-react'
 import { Button } from '@janusx/ui'
-import { parseWorkerReport, type WorkerReportDocument } from '@janus-agent/janus-agent/superagent/contracts/worker-report'
+import { useWorkerDocument } from '@/lib/worker-evidence'
+import type { WorkerReportDocument } from '@janus-agent/janus-agent/superagent/contracts/worker-report'
 import { currentReport, type BoardItem } from './workerBoard'
 import type { WorkView } from './useSuperAgentWorkFeed'
 import { conversationFileChanges } from '../../../../shared/conversation-file-changes'
 import { DiffCounts } from '../shared/DiffCounts'
 import { currentWorkerTurn } from './WorkerInspection'
-import { WorkerReportCard } from './WorkerReportCard'
+import { internalWorkerEvent } from '../../../../shared/worker-reply'
 import styles from './SuperAgentBoard.module.css'
 
 function hasPendingDelivery(detail: WorkView['detail']) {
@@ -41,18 +42,7 @@ export function useWorkerEvidence(item: BoardItem, details: boolean) {
   // Inspect the same report without marking it read or changing recovery eligibility.
   const inspect = details && ['done', 'checking', 'blocked'].includes(state)
   const resource = (verification || interrupted || inspect) && report?.kind !== 'question' && report?.resourceId
-  const [saved, setSaved] = useState<{ workspaceId: string; resource: string; doc: WorkerReportDocument }>()
-  const workspaceId = work?.workspaceId
-  useEffect(() => {
-    if (!resource || !workspaceId || !window.electron.superAgent?.readResource) return
-    let ignore = false
-    void window.electron.superAgent!.readResource(workspaceId, resource).then(({ text }) => {
-      const doc = parseWorkerReport(text)
-      if (!ignore && doc && doc.kind === report?.kind) setSaved({ workspaceId, resource, doc })
-    }).catch(() => { /* The report reader owns retry and error details. */ })
-    return () => { ignore = true }
-  }, [resource, workspaceId, report?.kind])
-  const doc = saved && saved.resource === resource && saved.workspaceId === workspaceId && saved.doc.kind === report?.kind ? saved.doc : undefined
+  const doc = useWorkerDocument(work?.workspaceId, resource || undefined, report?.kind)
   if (eligible && hasPendingDelivery(view.detail) && archivedFailure(view)) return { kind: 'archived', doc } as const
   if (interrupted) return { kind: 'interrupted', doc } as const
   if (verification) return { kind: 'verification', doc } as const
@@ -80,18 +70,6 @@ export function RecoveryChanges({ item, doc, viewChanges }: {
     </Button>
     {error && <span className={styles.recoveryError} role="alert" title={error}>{error}</span>}
   </>
-}
-
-export function RecoveryReport({ doc, view, id }: { doc: WorkerReportDocument; view: WorkView; id: string }) {
-  const { t } = useTranslation('janus')
-  const { work } = view.detail, report = currentReport(view)!
-  return <section className={styles.recoveryReport} id={id}>
-    <strong>{t('superagent.report')}</strong>
-    <p>{doc.report.completed[0] || doc.summary}</p>
-    {doc.report.limitations.slice(0, 2).map((message, index) => <p key={index} title={message}>{message}</p>)}
-    <WorkerReportCard title={work.title} workId={work.id} workspaceId={work.workspaceId}
-      summary={report.summary} resourceId={report.resourceId} buttonOnly="icon" />
-  </section>
 }
 
 export function RecoveryAction({ kind, view, conversationId, refresh }: {
@@ -161,7 +139,7 @@ export function SavedWorkerTurn({ view }: { view: WorkView }) {
         try {
           const { method, params } = JSON.parse(line)
           if (method === 'item/completed' && params?.threadId === thread && params.turnId === turn &&
-              params.item?.type === 'agentMessage' && typeof params.item.text === 'string') texts.push(params.item.text)
+              params.item?.type === 'agentMessage' && typeof params.item.text === 'string' && !internalWorkerEvent(params.item)) texts.push(params.item.text)
         } catch { /* The first retained log line can be truncated. */ }
       }
       if (!ignore) setMessages(texts)

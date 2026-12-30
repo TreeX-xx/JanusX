@@ -1,6 +1,6 @@
 // weave:agent-superagent-continuity
 import { randomUUID } from 'node:crypto'
-import { mkdir, readFile, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, symlink, unlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { ChatTurnPorts } from '@janus-agent/janus-agent'
@@ -71,11 +71,45 @@ it('resolves matching titles across projects and searches originals with no side
   }
   const result = await host.history.search({ query: '登录页面' }, undefined, 1)
   expect(result).toMatchObject({ total: 2, nextOffset: 1 })
+  const first = result.works[0]
+  const key = JSON.stringify([first.workspaceId, first.workId])
+  const archived = { [key]: first.revision }
+  const rest = await host.history.search({ list: { archived } }, undefined, 1)
+  expect(rest).toMatchObject({ total: 1, nextOffset: null })
+  expect(rest.works[0].workspaceId).not.toBe(first.workspaceId)
+  expect((await host.history.search({ list: { archived, archivedOnly: true } })).works).toEqual([first])
+  expect((await host.history.search({ list: { archived: {}, unread: [key] } })).works).toEqual([first])
+  expect((await host.history.search({ list: { archived: { [key]: first.revision + 1 } } })).total).toBe(2)
   expect((await host.history.search({ query: '通知岛动画' })).total).toBe(2)
   expect((await host.history.search({ query: 'alpha通知岛动效' })).works[0]).toMatchObject({ workspaceId: 'alpha', matched: 'input' })
   const stale = [...projects]
   host.workspaceDirectory = vi.fn().mockResolvedValueOnce(stale).mockResolvedValue([projects[1]])
   expect((await host.history.search({ query: '登录页面' })).works.map(w => w.workspaceId)).toEqual(['beta'])
+  expect(engines).toHaveLength(0)
+})
+
+it('locates the matching published reply without returning its text or reading a worker log', async () => {
+  const { host, repo, engines } = await setup()
+  const workspaceId = 'alpha'
+  const { input } = await host.submitInput({ workspaceId, text:'Review navigation', conversationId:'topic', eventId: randomUUID() })
+  const work = await host.store.createWork(workspaceId, { sourceInputId:input.id, creationId:input.id, title:'Navigation', goal:'Review layout' })
+  const run = await host.store.recordExecution(workspaceId, { executionId:randomUUID(), workId:work.id,
+    expectedRevision:work.revision, instanceId:randomUUID(), cwd:repo, providerSessionId:'thread', nativeTurnId:'first' })
+  const report = await host.store.recordReport(workspaceId, { reportId:randomUUID(), executionId:run.id,
+    kind:'ready', summary:'Done', text:'Evidence' })
+  host.replies.observe({ workspaceId, workId:work.id, executionId:run.id, report, phase:'ready', conversation:{
+    threadId:'thread', turnId:null, items:[
+      { id:'a', turnId:'first', type:'reasoning', status:'completed', text:'PRIVATE_THOUGHT' },
+      { id:'b', turnId:'first', type:'agentMessage', status:'completed', text:'ResponsiveToolbar is ready' },
+    ],
+  } } as Parameters<typeof host.replies.observe>[0])
+  const log = vi.spyOn(host,'workerLog')
+  const list = { archived:{} }
+  const result = await host.history.search({ query:'ResponsiveToolbar', list })
+  expect(result.works).toMatchObject([{ workId:work.id, matched:'reply', matchedReportId:report.id, rounds:1 }])
+  expect(JSON.stringify(result)).not.toContain('ResponsiveToolbar')
+  expect((await host.history.search({ query:'PRIVATE_THOUGHT', list })).total).toBe(0)
+  expect(log).not.toHaveBeenCalled()
   expect(engines).toHaveLength(0)
 })
 
@@ -167,6 +201,8 @@ it('rejects cycles, unapproved paths, code changes, or permission loss before di
   if (process.platform !== 'win32') {
     await symlink('feature.txt', join(repo, 'link'))
     await expect(artifactVersion(repo, 'link')).rejects.toThrow(/Linked/)
+    // The next assertion compares the complete list of changed files.
+    await unlink(join(repo, 'link'))
   }
   const plan = await host.groups.propose(origin(), request())
   await writeFile(join(repo, 'feature.txt'), 'unexpected change')
@@ -478,6 +514,94 @@ async function third(f: Awaited<ReturnType<typeof setup>>) {
   return { key: 'docs', workspaceId: 'gamma', action: 'new', title: 'Write guidance', goal: 'Document installation' }
 }
 
+it('settles a closed producer silently and reads the legacy closed diagnostic without rewriting history', async () => {
+  const { host, group, engines, root } = await setup()
+  const draft = await host.groups.propose(origin(), request())
+  await host.groups.control(approve(draft))
+  await expect.poll(() => engines[0]?.inputs.length, poll).toBe(1)
+  const workId = (await group()).steps[0].workId!
+  const { work } = await host.workDetail('alpha', workId)
+  await host.controlWork({ workspaceId: 'alpha', workId, action: 'close', conversationId: 'root', expectedRevision: work.revision })
+  await expect.poll(async () => (await group()).state, poll).toBe('cancelled')
+  const closed = await group()
+  expect(closed.steps.map(step => step.state)).toEqual(['cancelled', 'cancelled'])
+  expect(closed.steps[0].stopReason).toBe('closed')
+  expect(closed.steps[1].workId).toBeUndefined()
+  expect(closed.retryable).toBeUndefined()
+  expect(engines).toHaveLength(1)
+
+  const file = join(root, 'work-groups.json')
+  const saved = JSON.parse(await readFile(file, 'utf8'))
+  const row = saved.groups[0]
+  row.state = 'blocked'
+  for (const step of row.steps) step.state = 'blocked'
+  delete row.steps[0].stopReason
+  row.steps[0].title = 'Different step label'
+  row.steps[0].diagnostic = 'Error: ' + work.title + ' · closed '
+  row.steps[1].diagnostic = 'Required work did not produce a current result.'
+  const other = structuredClone(row)
+  other.id = randomUUID()
+  other.steps[0].diagnostic = 'Error: connection · closed'
+  saved.groups.push(other)
+  const legacy = JSON.stringify(saved)
+  await writeFile(file, legacy)
+  const reopened = new WorkGroups(host)
+  try {
+    const rows = await reopened.list()
+    const restored = rows.find(item => item.id === draft.id)!
+    expect(restored.state).toBe('cancelled')
+    expect(restored.steps[0].stopReason).toBe('closed')
+    expect(restored.steps.every(step => !step.diagnostic)).toBe(true)
+    expect(rows.find(item => item.id === other.id)?.state).toBe('blocked')
+    expect(await readFile(file, 'utf8')).toBe(legacy)
+  } finally { await reopened.close() }
+})
+
+it('keeps an independent failure visible when a sibling is closed', async () => {
+  const { host, group, engines, repo } = await setup()
+  const draft = await host.groups.propose(origin(), request(false))
+  await host.groups.control(approve(draft))
+  await expect.poll(() => engines.filter(e => e.inputs.length).length, poll).toBe(2)
+  const workId = (await group()).steps[0].workId!
+  const { work } = await host.workDetail('alpha', workId)
+  await host.controlWork({ workspaceId: 'alpha', workId, action: 'close', conversationId: 'root', expectedRevision: work.revision })
+  await expect.poll(async () => (await group()).steps[0].stopReason, poll).toBe('closed')
+  expect((await group()).state).toBe('running')
+  const sibling = engines.find(engine => engine.options?.cwd !== repo)!
+  await sibling.tool('report_work', { reportId: randomUUID(), kind: 'failure', summary: 'Connection closed', text: 'Unavailable' })
+  sibling.end()
+  await expect.poll(async () => (await group()).state, poll).toBe('blocked')
+  expect((await group()).steps.map(step => step.state)).toEqual(['cancelled', 'blocked'])
+})
+
+it('retries a confirmed failed step exactly once and preserves completed siblings', async () => {
+  const { host, group, engines, repo } = await setup()
+  const draft = await host.groups.propose(origin(), request(false))
+  await host.groups.control(approve(draft))
+  await expect.poll(() => engines.filter(e => e.inputs.length).length, poll).toBe(2)
+  for (const engine of engines) {
+    if (engine.options?.cwd !== repo) await done(engine)
+    else {
+      await engine.tool('report_work', { reportId: randomUUID(), kind: 'failure', summary: 'Try later', text: 'Unavailable' })
+      engine.end()
+    }
+  }
+  await expect.poll(async () => (await group()).state, poll).toBe('blocked')
+  const failed = await group()
+  expect(failed.retryable).toBe(true)
+  const failedWork = await host.workDetail('alpha', failed.steps[0].workId!)
+  const retry = { ...approve(failed), action: 'retry' }
+  await host.groups.control(retry)
+  await expect(host.groups.control(retry)).rejects.toThrow(/changed/)
+  await expect.poll(() => engines[2]?.inputs.length, poll).toBe(1)
+  await done(engines[2])
+  await expect.poll(async () => (await group()).state, poll).toBe('completed')
+  expect((await group()).steps[1].workId).toBe(failed.steps[1].workId)
+  expect((await group()).steps[0].workId).not.toBe(failed.steps[0].workId)
+  expect(host.groups.inputGoal('alpha', failedWork.work.sourceInputId)).toBe(failed.steps[0].goal)
+  expect(engines).toHaveLength(3)
+})
+
 it('blocks dependents of an explicit failure while an independent project still finishes', async () => {
   const f = await setup()
   const { host, group, engines, repo } = f
@@ -501,6 +625,7 @@ it('blocks dependents of an explicit failure while an independent project still 
   expect((await group()).steps[0].diagnostic).toContain('Missing required test')
   expect((await host.snapshot('beta')).works).toHaveLength(0)
   expect(reviewer).not.toHaveBeenCalled()
+  await expect(host.groups.control({ ...approve(await group()), action: 'retry' })).rejects.toThrow(/changed/)
   expect(engines).toHaveLength(2)
 })
 

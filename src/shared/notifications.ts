@@ -1,8 +1,11 @@
 import { DEFAULT_REMOTE_NOTIFICATION_SETTINGS, normalizeRemoteNotificationSettings, type RemoteNotificationSettings } from '@janusx/plugin-sdk/remote-notifications'
 export * from '@janusx/plugin-sdk/remote-notifications'
 
+export type MacNotificationStyle = 'system' | 'popup'
+
 export interface AgentNotificationSettings {
   desktopEnabled: boolean
+  macNotificationStyle: MacNotificationStyle
   notifyOnSuccess: boolean
   notifyOnFailure: boolean
   minDurationSeconds: number
@@ -13,6 +16,7 @@ export interface AgentNotificationSettings {
 
 export const DEFAULT_AGENT_NOTIFICATION_SETTINGS: AgentNotificationSettings = {
   desktopEnabled: true,
+  macNotificationStyle: 'system',
   notifyOnSuccess: true,
   notifyOnFailure: true,
   minDurationSeconds: 30,
@@ -32,6 +36,7 @@ export function normalizeAgentNotificationSettings(
   const source = input ?? {}
 
   return {
+    macNotificationStyle: source.macNotificationStyle === 'popup' ? 'popup' : 'system',
     desktopEnabled:
       typeof source.desktopEnabled === 'boolean'
         ? source.desktopEnabled

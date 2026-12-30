@@ -180,6 +180,28 @@ test('history pages, match navigation, filters, detail failure and keyboard tabs
   await expect(panel.getByTestId('git-commit-detail')).toContainText('GitPanel.tsx')
 })
 
+test('Git filters and tabs follow a session while the commit draft follows its worktree', async ({ page }) => {
+  const { panel } = await open(page)
+  const select = (id: string) => page.evaluate(id => (window as any).gitWorkbenchFixture.selectSession(id), id)
+  const draft = panel.getByRole('textbox', { name: '提交标题…' })
+  const search = panel.getByRole('textbox', { name: '搜索文件…' })
+  const history = panel.getByRole('tab', { name: '历史', exact: true })
+  await select('first')
+  await draft.fill('Shared commit')
+  await expect(draft).toHaveValue('Shared commit')
+  await search.fill('file-099')
+  await history.click()
+  await select('second')
+  await expect(search).toHaveValue('')
+  await expect(draft).toHaveValue('Shared commit')
+  await draft.fill('Updated commit')
+  await select('first')
+  await expect(history).toHaveAttribute('aria-selected', 'true')
+  await panel.getByRole('tab', { name: /变更/ }).click()
+  await expect(search).toHaveValue('file-099')
+  await expect(draft).toHaveValue('Updated commit')
+})
+
 test('workspace drafts and selected views stay separate, with retained loaded history', async ({ page }) => {
   const { panel } = await open(page)
   await panel.getByRole('textbox', { name: '提交标题…' }).fill('Palette draft')

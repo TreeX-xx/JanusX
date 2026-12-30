@@ -25,7 +25,7 @@
   height: calc((100% + var(--pane-divider-size)) * var(--quick-rows) / var(--quick-visible-rows) - var(--pane-divider-size));
   min-height: calc(var(--quick-rows) * 210px - var(--pane-divider-size));
 }
-.pane[data-split=true]:not([data-tool-pane]) {
+.pane[data-split=true]:not([data-tool-pane]), .pair[data-agent-pair] .sessionHost .pane {
   container: session-pane / size;
 }
 [data-quick-split-layout] .pane {
@@ -168,26 +168,20 @@ body:has(> [data-tab-drag-overlay]) .pane iframe { pointer-events: none; }
 .headingCount { flex: none; color: var(--shell-muted); font-size: 10px; font-variant-numeric: tabular-nums; }
 .headingMore { flex: none; opacity: .55; }
 .headingButton:hover .headingMore, .headingButton:focus-visible .headingMore { opacity: 1; }
-.headingAccessory { flex: none; }
-
-.companionSwitch {
-  display: flex;
-  flex: none;
-  align-items: center;
-  justify-content: flex-end;
-  padding: 4px 8px;
-  border-bottom: 1px solid var(--shell-border-soft);
-  color: var(--shell-text);
-  font-size: 12px;
+.pair { display: flex; flex: 1; min-width: 0; min-height: 0; }
+.agentHost:not([hidden]), .sessionHost:not([hidden]) {
+  position: relative; display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden;
 }
-.companionSwitch button { padding: 3px 8px; border-radius: 6px; }
-.companionSwitch button:hover { background: var(--shell-hover); }
-:global([data-companion-compact="true"] [data-companion-return]) { display: none; }
-
-.headingAccessory [data-superagent-toolbar] {
-  padding-inline-end: 8px;
-  margin-inline-end: 4px;
-  border-inline-end: 1px solid var(--shell-border);
+.agentToolbar { display: flex; flex: none; align-items: center; justify-content: flex-end; min-height: 30px; padding-inline: 10px; container-type: inline-size; }
+/* Portal controls share the same row as the standalone and split actions. */
+.agentToolbar [data-superagent-toolbar] { max-width: 100%; min-height: 0; }
+.agentTab { display: inline-flex; align-items: center; margin-inline-end: auto; min-width: 0; height: 28px; }
+.agentToolbar .agentTab { padding-inline-end: 2px; border-radius: 7px; }
+.agentToolbar .agentTab[data-active='true'] { background: color-mix(in srgb, var(--shell-text) 8%, var(--shell-canvas)); }
+.agentTab .pairTitle { display: inline-flex; align-items: center; gap: 6px; font-weight: 550; color: var(--shell-text); min-width: 0; }
+.agentTab .pairTitle span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+@container (max-width: 335px) {
+  .agentToolbar .pairTitle span { display: none; }
 }
 
 .contentChoices { display: grid; gap: 2px; }
@@ -290,21 +284,6 @@ body:has(> [data-tab-drag-overlay]) .pane iframe { pointer-events: none; }
   [data-tool-pane] .tab [data-tab-close] { opacity: 0.65; }
 }
 
-/* Keep SuperAgent and its two companion tools reachable in a narrow split. */
-@container tool-pane (max-width: 480px) {
-  [data-tool-pane] .strip:has([data-tab-id="superagent"]) .tab[role="tab"] {
-    flex-shrink: 1;
-    min-width: min(76px, 100%);
-    padding: 0 3px;
-    gap: 3px;
-  }
-}
-@container tool-pane (max-width: 380px) {
-  [data-tool-pane] > .header:has([data-superagent-toolbar]) { flex-wrap: wrap; height: auto; }
-  .headingAccessory:has([data-superagent-toolbar]) { order: 1; flex-basis: 100%; }
-  .headingAccessory [data-superagent-toolbar] { justify-content: flex-end; border: 0; margin: 0; }
-}
-
 .tab:hover:not([data-active='true']) {
   color: var(--shell-text);
   background: color-mix(in srgb, var(--shell-text) 5%, var(--shell-canvas));
@@ -340,20 +319,20 @@ body:has(> [data-tab-drag-overlay]) .pane iframe { pointer-events: none; }
 .placeholder { justify-content: center; }
 
 /* The hit box stays still. Only the contents move, accounting for the real splitter. */
-.pane[data-pane-preview] {
+:is(.pane, .agentHost, .sessionHost)[data-pane-preview] {
   box-sizing: border-box;
   --give-x: calc(var(--preview-half-width) + var(--pane-divider-size) / 2);
   --give-y: calc(var(--preview-half-height) + var(--pane-divider-size) / 2);
 }
-.pane[data-preview-motion='true'] { transition: padding 135ms ease-out; }
-.pane[data-pane-preview='left'] { padding-left: var(--give-x); }
-.pane[data-pane-preview='right'] { padding-right: var(--give-x); }
-.pane[data-pane-preview='top'] { padding-top: var(--give-y); }
-.pane[data-pane-preview='bottom'] { padding-bottom: var(--give-y); }
+:is(.pane, .agentHost, .sessionHost)[data-preview-motion='true'] { transition: padding 135ms ease-out; }
+:is(.pane, .agentHost, .sessionHost)[data-pane-preview='left'] { padding-left: var(--give-x); }
+:is(.pane, .agentHost, .sessionHost)[data-pane-preview='right'] { padding-right: var(--give-x); }
+:is(.pane, .agentHost, .sessionHost)[data-pane-preview='top'] { padding-top: var(--give-y); }
+:is(.pane, .agentHost, .sessionHost)[data-pane-preview='bottom'] { padding-bottom: var(--give-y); }
 /* A moving strip must not recapture a stationary pointer and start a reorder. */
 .pane[data-pane-preview='top'] .strip,
 .pane[data-pane-preview='top'] .strip * { pointer-events: none; }
-.pane[data-pane-preview] [data-pty-viewport] {
+:is(.pane, .sessionHost)[data-pane-preview] [data-pty-viewport] {
   width: var(--preview-pty-width);
   height: var(--preview-pty-height);
   top: auto;

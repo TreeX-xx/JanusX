@@ -150,11 +150,11 @@ describe('workbench extension integration', () => {
     expect(tabs()).toEqual([first])
   })
 
-  it('keeps a global view outside all project snapshots', () => {
+  it('restores global tool tabs separately from the project snapshots', () => {
     openExtensionView('extension:test.tools/global')
     const global = globalTabs()[0]
     useWorkspaceStore.getState().setActiveWorkspace('two')
-    expect(globalTabs()).toEqual([global])
+    expect(globalTabs()).toEqual([])
     expect(tabs()).toEqual([])
     expect(useWorkspaceStore.getState().terminalSnapshots.one.paneTree).toBeNull()
     useWorkspaceStore.getState().setActiveWorkspace('one')

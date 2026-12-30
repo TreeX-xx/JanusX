@@ -82,9 +82,9 @@
 @media (prefers-reduced-motion: reduce) { .card, .transcript :global(.superagent-reply::details-content), .transcript :global(.superagent-reply > summary), .transcript :global(.superagent-reply > summary .superagent-reply-chevron), .transcript :global(.superagent-reply-preview), .transcript :global(.janus-chat-message.assistant[data-round-id]::before), :global([data-superagent-workspace]) .topics[data-single] .transcript :global(.janus-chat[data-conversation-style] .janus-chat-message.user > .janus-chat-message-content) { transition: none; } }
 
 .state::before { content: ''; width: 5px; height: 5px; border-radius: 50%; background: currentColor; flex-shrink: 0; }
-.card:is([data-topic-state='routing'], [data-topic-state='queued'], [data-topic-state='question'], [data-topic-state='paused']) .state { color: var(--status-warning); }
-.card[data-topic-state='done'] .state { color: var(--status-info); }
-.iconButton { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 4px; }
+.card:is([data-topic-state='routing'], [data-topic-state='queued'], [data-topic-state='question'], [data-topic-state='paused']) .state { color: var(--shell-text); }
+.card[data-topic-state='done'] .state { color:var(--shell-muted); }
+.iconButton { width: auto; min-height: 28px; display: inline-flex; align-items: center; padding: 0 6px; gap: 5px; white-space: nowrap; font-size: 12px; color:var(--shell-muted); border-radius: 4px; }
 .iconButton:hover { background: var(--shell-hover); }
 :global([data-superagent-workspace]) .topics[data-single] .transcript :global(.janus-chat[data-conversation-style]) { position: relative; inset: auto; width: 100%; height: auto; flex: none; min-height: 0; overflow: visible; background: transparent; }
 :global([data-superagent-workspace]) .topics[data-single] .transcript :global(.janus-chat[data-conversation-style] .janus-chat-main) { height: auto; min-height: 0; overflow: visible; background: transparent; }
@@ -110,3 +110,26 @@
 :global([data-superagent-workspace]) .topics[data-single="true"] .transcript :global(.janus-chat[data-conversation-style] .janus-chat-messages) { padding: 22px 0 10px; }
 @container (max-width: 540px) { .input { max-width: 92%; } }
 @container (max-width: 500px) { :global([data-superagent-workspace]) .topics[data-single] .transcript :global(.janus-chat[data-conversation-style] .janus-question-gate) { margin: 15px 0 12px; padding: 13px; } }
+/* Keep the same transcript mounted across focus, comparison and the final read-through. */
+.topics [data-parallel-stage][data-view='conversation'] .card { overflow:visible; }
+.topics [data-parallel-stage][data-view='conversation'] .footer { padding:0; margin-top:-4px; }
+.topics [data-parallel-stage][data-view='conversation'] .footer button { opacity:0; transition:opacity .12s; }
+.topics [data-parallel-stage][data-view='conversation'] .card:is(:hover,:focus-within) .footer button { opacity:1; }
+@media (hover:none) { .topics [data-parallel-stage][data-view='conversation'] .footer button { opacity:1; } }
+.topics [data-parallel-stage] .card[data-topic-state='approval'] .state { color:var(--shell-text); }
+.topics [data-parallel-stage][data-layout='focus'][data-view='panes'] .header { padding-block:6px; }
+.topics [data-parallel-stage][data-layout='focus'][data-view='panes'] .branchTitle { font-size:12px; color:var(--shell-muted); }
+
+/* The request follows the reply inside the topic, before the shared composer.
+   Keep its question in view by removing the nested chat's composer spacing. */
+.topics[data-single] .card[data-topic-state='approval'] .transcript :global(.janus-chat[data-conversation-style] .janus-chat-messages) { padding-bottom:0!important; }
+.topics[data-single] .card[data-topic-state='approval'] .transcript :global(.janus-chat-message.assistant.streaming .janus-chat-streaming-cursor) { display:none; }
+:global([data-superagent-workspace]) .topics[data-single] .card[data-topic-state='approval'] .transcript :global(.janus-chat[data-conversation-style] .janus-chat-message.assistant.streaming) {
+  margin-top:10px; padding:4px 0; gap:5px;
+}
+.topics [data-layout='focus'][data-view='panes'] .card[data-topic-state='approval'] .state { display:none; }
+.topics [data-layout='focus'][data-view='panes'] .card > .header { padding:2px 10px; }
+
+/* The unified conversation has one outer scroller and one input area. */
+.topics[data-single] [data-parallel-stage][data-view='conversation'] .transcript :global(.janus-chat[data-conversation-style] .janus-chat-messages) { padding-bottom:0!important; }
+.topics[data-single] [data-parallel-stage][data-view='conversation'] .transcript :global(.janus-chat[data-conversation-style] .janus-chat-message.assistant) { margin-top:12px; }

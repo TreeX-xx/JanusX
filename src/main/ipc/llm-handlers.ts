@@ -18,7 +18,7 @@ import {
   recordUserMemoryAccessBestEffort,
 } from '../personal-profile/port'
 import { llmService } from '../llm/LlmService'
-import type { ProviderSettings } from '@janusx/llm-core'
+import type { ProviderSettings, ModelProbe } from '@janusx/llm-core'
 import { getModelCatalogService } from '../llm/ModelCatalogService'
 import { LLM_CHANNELS } from '../../shared/ipc/llm'
 import type { ChatAnswerQuestionPayload, ChatWorkspaceResource, LlmRuntimeStatus } from '../../shared/ipc/llm'
@@ -28,7 +28,7 @@ import { ensureAgentMcp } from '../agent/runtime/configured-mcp'
 import { configurationService } from '../llm/configuration-service'
 import { discoverProviderModels } from '../llm/discover-provider-models'
 import { nativeLoginService, startNativeLogin, stopNativeLogin } from '../llm/native-login'
-import type { AgentModelBinding, LlmConsumer } from '../../shared/llm-configuration'
+import type { ApplyBindingInput, LlmConsumer } from '../../shared/llm-configuration'
 import {
   abortChatStream,
   answerChatQuestion,
@@ -58,31 +58,13 @@ interface ChatRequest {
   toolAllowlist?: string[]
 }
 
-let connectionStatus: LlmRuntimeStatus['connection'] = { state: 'checking' }
-
-export async function refreshLlmRuntimeStatus(): Promise<LlmRuntimeStatus> {
-  try {
-    const configured = await llmService.getDefaultModel()
-    if (!configured) {
-      connectionStatus = { state: 'unconfigured', checkedAt: new Date().toISOString() }
-    } else {
-      const result = await llmService.testConnection(configured.provider, configured.modelId)
-      connectionStatus = {
-        state: result.success ? 'available' : 'unavailable',
-        providerId: configured.provider.id,
-        checkedAt: new Date().toISOString(),
-        ...(result.latency !== undefined ? { latency: result.latency } : {}),
-        ...(!result.success && result.error ? { error: result.error.slice(0, 500) } : {}),
-      }
-    }
-  } catch (error) {
-    connectionStatus = {
-      state: 'unavailable',
-      checkedAt: new Date().toISOString(),
-      error: (error instanceof Error ? error.message : String(error)).slice(0, 500),
-    }
+// Configuration reads must never generate a billable model request.
+async function readRuntimeStatus(): Promise<LlmRuntimeStatus> {
+  const configured = await llmConfigStore.getTerminalDefaultSettings('janus')
+  return {
+    profileSync: getDevelopmentLlmSyncStatus(),
+    connection: configured && configured.enabled !== false ? { state: 'untested', providerId: configured.id } : { state: 'unconfigured' },
   }
-  return { profileSync: getDevelopmentLlmSyncStatus(), connection: { ...connectionStatus } }
 }
 
 function requireSettingsWindow(event: IpcMainInvokeEvent) {
@@ -129,7 +111,7 @@ export function registerLlmHandlers(): void {
         }
         if (channel === LLM_CHANNELS.getNativeLoginStatus) return await nativeLoginService.getStatus(first as LlmConsumer)
         if (channel === LLM_CHANNELS.saveProvider) return await configurationService.save(first as ProviderSettings)
-        await configurationService.apply(first as LlmConsumer, second as AgentModelBinding)
+        await configurationService.apply(first as LlmConsumer, second as ApplyBindingInput)
         return { success: true }
       } catch (error) {
         if (channel === LLM_CHANNELS.getConfiguration || channel === LLM_CHANNELS.getSuperAgentDefault) throw error
@@ -149,7 +131,7 @@ export function registerLlmHandlers(): void {
     requireSettingsWindow(event)
     stopNativeLogin(consumer)
   })
-  ipcMain.handle(LLM_CHANNELS.runtimeStatus, () => refreshLlmRuntimeStatus())
+  ipcMain.handle(LLM_CHANNELS.runtimeStatus, () => readRuntimeStatus())
   ipcMain.handle(LLM_CHANNELS.getCatalog, () => getModelCatalogService().getCatalog())
   ipcMain.handle(LLM_CHANNELS.getChatModelBudget, async (_event, providerId: string, modelId: string) =>
     providerId === CODEX_ENGINE ? (await import('../janus/superagent/codex-engine')).codexBudget(modelId)
@@ -190,16 +172,18 @@ export function registerLlmHandlers(): void {
   })
 
   // 测试连接
-  ipcMain.handle(LLM_CHANNELS.testConnection, async (_, payload: ProviderSettings & { testModel?: string }) => {
+  ipcMain.handle(LLM_CHANNELS.testConnection, async (event, payload: ProviderSettings & { testModel?: string; testKind?: ModelProbe }) => {
+    requireSettingsWindow(event)
     try {
-      return await llmService.testConnection(payload, payload.testModel)
+      return await llmService.testConnection(payload, payload.testModel, payload.testKind)
     } catch (error: any) {
       console.error('[IPC] llm:test-connection error:', error)
       return { success: false, error: error.message }
     }
   })
 
-  ipcMain.handle(LLM_CHANNELS.discoverModels, async (_, provider: ProviderSettings) => {
+  ipcMain.handle(LLM_CHANNELS.discoverModels, async (event, provider: ProviderSettings) => {
+    requireSettingsWindow(event)
     return discoverProviderModels(provider, (input, init) => net.fetch(String(input), init))
   })
 

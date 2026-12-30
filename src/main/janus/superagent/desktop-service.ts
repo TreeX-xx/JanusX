@@ -2,6 +2,7 @@ import { analysisRoute, implementationRoute, isAnalysis } from './worker-access'
 import { implementationFor } from './worker-dispatch-intent'
 import { checkCodexHistory } from './codex-history-health'
 import { WorkerAdviceService } from './worker-advice'
+import { WorkerReplies } from './worker-replies'
 import { ParallelActivities } from './parallel-activities'
 import { WorkHistory } from './work-history'
 import { WorkGroups } from './work-groups'
@@ -29,12 +30,14 @@ export class DesktopSuperAgentService extends SuperAgentService {
   readonly advice = new WorkerAdviceService(this)
   readonly parallel = new ParallelActivities(this)
   readonly history = new WorkHistory(this)
+  readonly replies = new WorkerReplies(this.store.directory)
   readonly groups = new WorkGroups(this)
   relatedTopics = (_workspaceId: string, conversationId: string) => new Set([conversationId])
   private readonly lookup: ConstructorParameters<typeof SuperAgentService>[1]
   constructor(...args: ConstructorParameters<typeof SuperAgentService>) {
     super(...args)
     this.lookup = args[1]
+    this.workers?.subscribe(snapshot => this.replies.observe(snapshot))
     if (this.store instanceof SuperAgentStore) {
       this.store.beforeExecution = (scope, entry) => this.groups.beforeLaunch(scope, entry.workId, entry.cwd, entry.backend)
       this.store.beforeImplementation = async (scope, id, revision) => {
@@ -42,7 +45,7 @@ export class DesktopSuperAgentService extends SuperAgentService {
         if (next) throw Error('Continue the existing implementation with workId=' + next.id)
         const detail = await this.store.workDetail(scope, id)
         if (detail.work.revision !== revision || detail.work.closedAt !== null) throw Error('Analysis changed. Read its current card.')
-        await this.checkAnalysisIdle(detail, true)
+        await this.checkWorkerIdle(detail, true)
       }
       this.store.groupInput = (scope, id) => !!this.groups.inputGoal(scope, id)
       this.store.reportPublished = report => this.history.published(report)
@@ -90,7 +93,7 @@ export class DesktopSuperAgentService extends SuperAgentService {
   override async close() {
     this.advice.close()
     try { await this.groups.close(); await this.parallel.close(); await this.history.close(); await super.close() }
-    finally { await this.workerPreviews?.close() }
+    finally { await Promise.all([this.replies.flush(), this.workerPreviews?.close()]) }
   }
   async parallelBackend(backend?: WorkerBackend) {
     const selected = this.workerPolicy ? await this.workerPolicy.resolveBackend(backend) : backend
@@ -164,7 +167,7 @@ export class DesktopSuperAgentService extends SuperAgentService {
     }
     return resolved
   }
-  private async checkAnalysisIdle(detail: SuperAgentWorkDetail, release = false) {
+  async checkWorkerIdle(detail: SuperAgentWorkDetail, release = false) {
     const { workspaceId, id, latestExecutionId, latestReportId, review } = detail.work
     const entry = (await this.scheduler?.ledger.snapshot())?.entries.find(row => row.workId === id && row.workspaceId === workspaceId)
     const worker = this.workers?.snapshots(workspaceId).find(row => row.workId === id)
@@ -174,7 +177,7 @@ export class DesktopSuperAgentService extends SuperAgentService {
     if (this.scheduler?.isSettling(id) || detail.deliveries.some(d => d.status === 'pending' || d.status === 'unknown') ||
       (entry && !['ready', 'idle', 'failed'].includes(entry.status)) || (worker && !worker.stopConfirmed && !idleFailure) ||
       (review && ['pending', 'reviewing', 'repairing', 'changes_requested'].includes(review.state)))
-      throw Error('Analysis is still active or awaiting a decision. Check its current card before implementing.')
+      throw Error('Work is still active or awaiting a decision. Check its current card before continuing.')
     // A failed native turn can be fully idle but still occupy the only slot.
     // Release only that exact finished instance. Never cancel live work.
     if (release && idleFailure && !worker.stopConfirmed) await this.workers!.stopWork(workspaceId, id)
@@ -203,7 +206,7 @@ export class DesktopSuperAgentService extends SuperAgentService {
         throw Error('Read the current standalone analysis before continuing to implementation.')
       const next = implementationFor(records, workId)
       if (next && next.sourceInputId !== inputId) throw Error('Continue the existing implementation with workId=' + next.id)
-      if (!next) await this.checkAnalysisIdle(detail)
+      if (!next) await this.checkWorkerIdle(detail)
       // Historical questions and environment consent are private to the analysis.
       // The engine only accepts background IDs from this exact internal topic.
       const background = new Set(context.backgroundInputIds)

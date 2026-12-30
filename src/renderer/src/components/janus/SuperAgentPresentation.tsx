@@ -1,11 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useState, type FocusEvent, type PointerEvent, type ReactNode } from 'react'
 import type { SuperAgentWorkDetail } from '../../../../shared/superagent'
-import { usePendingWorkFocus, useSuperAgentUIStore } from '../../stores/superagent-ui'
+import { useSuperAgentUIStore } from '../../stores/superagent-ui'
 
-export interface ReportTarget { title: string; summary: string; content?: string; workspaceId?: string; resourceId?: string }
 export const scopedWorkKey = (workspaceId: string, id: string) => JSON.stringify([workspaceId, id])
-export const workerReportKey = (workId: string, target: ReportTarget) => JSON.stringify([target.workspaceId, workId, target.resourceId ?? target.content ?? target.title])
-type ReportSource = { workId: string; workspaceId: string; resourceId: string }
+type ReportSource = { title: string; kind: string; workId: string; workspaceId: string; resourceId: string }
 interface Link { roundId?: string; inputIds?: string[]; workIds: string[] }
 type Highlight = { owner: string; link: Link } | null
 interface Presentation {
@@ -16,9 +14,6 @@ interface Presentation {
   releaseHighlight(owner: string): void
   worksForInputs(ids: string[]): string[]
   reportSource(reportId: string, workspaceId?: string): ReportSource | undefined
-  report: { workId: string; target: ReportTarget; trigger: HTMLElement; origin: HTMLElement | null } | null
-  openReport(workId: string, target: ReportTarget, trigger: HTMLElement): void
-  closeReport(): void
 }
 const Context = createContext<Presentation | null>(null)
 export const useSuperAgentPresentation = () => useContext(Context)
@@ -26,12 +21,6 @@ export const useSuperAgentPresentation = () => useContext(Context)
 /** Only explicit source/delivery identities link a round to work; never infer from log text. */
 export function SuperAgentPresentationProvider({ details, children, revealConversation, workspaces }: { details: SuperAgentWorkDetail[]; children: ReactNode; revealConversation?(): void; workspaces: readonly { id: string }[] }) {
   const [hovered, hover] = useState<Highlight>(null), [focused, focus] = useState<Highlight>(null)
-  const [report, setReport] = useState<Presentation['report']>(null)
-  const workRequest = usePendingWorkFocus()
-  useEffect(() => { if (workRequest) setReport(null) }, [workRequest])
-  useEffect(() => {
-    setReport(current => current?.target.workspaceId && !workspaces.some(row => row.id === current.target.workspaceId) ? null : current)
-  }, [workspaces])
   useEffect(() => {
     const clear = () => { hover(null); focus(null) }
     window.addEventListener('blur', clear)
@@ -62,7 +51,7 @@ export function SuperAgentPresentationProvider({ details, children, revealConver
       }
       for (const row of detail.reports) {
         const sources = reports.get(row.id) ?? []
-        sources.push({ workId: detail.work.id, workspaceId: detail.work.workspaceId, resourceId: row.resourceId })
+        sources.push({ title: detail.work.title, kind: row.kind, workId: detail.work.id, workspaceId: detail.work.workspaceId, resourceId: row.resourceId })
         reports.set(row.id, sources)
       }
     }
@@ -74,30 +63,12 @@ export function SuperAgentPresentationProvider({ details, children, revealConver
   return <Context.Provider value={{ active, highlight, refreshHighlight, releaseHighlight, worksForInputs,
     focusWork: (workspaceId, workId, target) => {
       if (!workspaces.some(row => row.id === workspaceId)) return
-      setReport(null)
       revealConversation?.()
       useSuperAgentUIStore.setState({ workFocus: { workspaceId, workId, target } })
     },
     reportSource: (id, workspaceId) => {
       const matches = links.reports.get(id)
       return workspaceId ? matches?.find(row => row.workspaceId === workspaceId) : matches?.length === 1 ? matches[0] : undefined
-    }, report,
-    openReport: (workId, target, trigger) => {
-      // The inbox can remove its row as soon as a report is marked read.
-      // Keep the selected resource and its return location above the row.
-      const origin = trigger.closest<HTMLElement>('[data-superagent-workspace]')
-      setReport({ workId, target, trigger, origin })
-    },
-    closeReport: () => {
-      setReport(null)
-      if (!report) return
-      const { trigger, origin } = report
-      requestAnimationFrame(() => {
-        const visible = trigger.isConnected && trigger.checkVisibility() && !trigger.closest('[inert]')
-        const fallback = origin?.querySelector<HTMLElement>('[data-history-back], [data-board-open=true] [data-selected][data-board-key], [data-board-open=true] nav button[aria-pressed=true]')
-          ?? origin?.querySelector<HTMLElement>('.janus-chat-input')
-        ;(visible ? trigger : fallback)?.focus({ preventScroll: true })
-      })
     },
   }}>{children}</Context.Provider>
 }

@@ -4,8 +4,7 @@ import type { PluginHostSnapshot } from '../../../shared/ipc/plugins'
 import { useMemo } from 'react'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { usePluginSnapshot } from '@/extensions/plugin-snapshot'
-import { useGlobalToolsStore } from '@/stores/global-tools'
-import { getPaneContentById, type WorkspacePaneNode } from './workspace-pane'
+import { useWorkbenchNavigation } from '@/stores/workbench-navigation'
 
 function enabled(snapshot: Pick<PluginHostSnapshot, 'plugins'>, workspaceId: string | null) {
   return snapshot.plugins.some(plugin =>
@@ -38,15 +37,13 @@ export function useSuperAgentWorkspaceIds(workspaces: readonly { id: string }[])
   return useMemo<string[]>(() => JSON.parse(membership), [membership])
 }
 
-const hasSuperAgentTab = (tree: WorkspacePaneNode | null) => getPaneContentById(tree, 'superagent')?.type === 'superagent'
-
-// weave:workbench-island-island — the SuperAgent tab is independent of Island Chat.
+// weave:agent-superagent-entry — the primary workspace and Island chat are independent.
 export function hasOpenSuperAgent() {
-  return isSuperAgentEnabled() && hasSuperAgentTab(useGlobalToolsStore.getState().paneTree)
+  return isSuperAgentEnabled() && useWorkbenchNavigation.getState().superAgent
 }
 
 export function useHasOpenSuperAgent() {
   const enabled = useSuperAgentEnabled()
-  const tabOpen = useGlobalToolsStore(state => hasSuperAgentTab(state.paneTree))
-  return enabled && tabOpen
+  const selected = useWorkbenchNavigation(state => state.superAgent)
+  return enabled && selected
 }

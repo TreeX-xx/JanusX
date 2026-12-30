@@ -2,6 +2,7 @@ import { lstat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { CODEX_EFFORTS, CODEX_ENGINE } from '../../../shared/superagent-engine'
 import { z } from 'zod'
+import { parseTopicRoute } from '../../../shared/conversation-topics'
 import { routingPrompt } from './routing-prompt'
 import type { SuperAgentWorkspaceRoute } from '../../../shared/ipc/superagent'
 import type { CoordinatorTool } from './project-workflow-tools'
@@ -12,12 +13,14 @@ export type WorkspaceDirectory = () => Promise<Array<{ id: string; name: string;
 const identity = z.string().min(1).max(128)
 const requestSchema = z.object({
   text: z.string().min(1).max(100_000), focusedId: identity.nullable(),
+  topics: z.array(z.object({ workspaceId: identity, id: identity, title: z.string().max(160),
+    messages: z.array(z.object({ role: z.enum(['user','assistant']), content: z.string().max(320) })).max(4) })).max(12).optional(),
   recent: z.array(z.object({ workspaceId: identity.nullable(), role: z.enum(['user', 'assistant']), content: z.string().max(600) })).max(6),
   providerId: z.string().max(256).optional(), modelId: z.string().max(256).optional(),
   reasoningEffort: z.enum(CODEX_EFFORTS).optional(),
 }).strict()
 const routeSchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('workspace'), workspaceId: identity }).strict(),
+  z.object({ kind: z.literal('workspace'), workspaceId: identity, topic: z.unknown().optional() }).strict(),
   z.object({ kind: z.literal('projects'), workspaceIds: z.array(identity).min(2).max(8) }).strict(),
   z.object({ kind: z.literal('analysis') }).strict(),
   z.object({ kind: z.literal('focused') }).strict(),
@@ -70,9 +73,13 @@ export async function routeWorkspace(value: unknown, directory: WorkspaceDirecto
   if (!providerId || !modelId) throw new Error('No SuperAgent model configured')
   const timeout = AbortSignal.timeout(30_000)
   // Keep sidebar selection out of classification. Resolve explicit references locally.
-  const prompt = routingPrompt(routingInstructions, { projects, recent, text: request.text })
+  const topics = request.topics?.filter(t => registered.has(t.workspaceId))
+  const joint = routingInstructions + '\nIf returning workspace, include topic using ONLY a listed id from that workspace. Match intent even across paraphrases. Use {"kind":"report","targetId":"id"} for a saved result from [report], {"kind":"inspect","targetId":"id"} for a read-only progress question, {"kind":"continue","targetId":"id"} for changes to that goal, {"kind":"new"} for independent work, or {"kind":"choice"} for unresolved ambiguity. For stop requests choose choice. Omit topic for comparisons, incomplete evidence or unlisted destinations.'
+  const base = { projects, recent, text: request.text }
+  const combined = topics?.length ? routingPrompt(joint, { ...base, topics }) : undefined
+  const prompt = combined ?? routingPrompt(routingInstructions, base)
   if (!prompt) return { kind: 'clarify' }
-  const options = { system: routingInstructions, prompt,
+  const options = { system: combined ? joint : routingInstructions, prompt,
     abortSignal: signal ? AbortSignal.any([signal, timeout]) : timeout, maxTokens: 2048, maxRetries: 0 }
   const response = providerId === CODEX_ENGINE ? await (await import('./codex-engine')).codexText(modelId, { ...options, reasoningEffort: request.reasoningEffort })
     : await generateText({ model: await llmService.getLanguageModel('janus', providerId, modelId), ...options })
@@ -107,6 +114,13 @@ export async function routeWorkspace(value: unknown, directory: WorkspaceDirecto
   if (route.kind === 'workspace' && (!registered.has(route.workspaceId) || !(await directory()).some(row =>
     row.id === route.workspaceId && row.path === projects.find(project => project.id === route.workspaceId)?.path))) {
     return { kind: 'clarify' }
+  }
+  if (route.kind === 'workspace') {
+    const { workspaceId } = route
+    const candidates = topics?.filter(row => row.workspaceId === workspaceId)
+    const topic = combined && candidates?.length && route.topic
+      ? parseTopicRoute(JSON.stringify(route.topic), candidates) : null
+    return { kind: 'workspace', workspaceId, ...(topic ? { topic } : {}) }
   }
   return route
 }

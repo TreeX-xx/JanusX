@@ -1,12 +1,10 @@
-import { dividerHighlight } from '@/lib/divider-highlight'
+import { useDividerDrag } from '@/hooks/useDividerDrag'
 import {
   useCallback,
   useEffect,
   useRef,
-  useState,
   type CSSProperties,
   type KeyboardEvent,
-  type PointerEvent,
 } from 'react'
 import type { RightToolId } from '@/right-tools/types'
 import { GripVertical, Pin, PinOff, X } from 'lucide-react'
@@ -33,13 +31,6 @@ export interface RightDockProps {
   effectiveMaxWidth: number
   forcedCollapsed: boolean
   onResizingChange: (resizing: boolean) => void
-}
-
-interface ResizeSession {
-  pointerId: number
-  target: HTMLDivElement
-  startX: number
-  startWidth: number
 }
 
 export function RightDock({
@@ -69,9 +60,6 @@ export function RightDock({
   const activeToolId = storedActiveToolId && openToolIds.includes(storedActiveToolId) ? storedActiveToolId : null
   const loadExperimental = useExperimentalStore((state) => state.load)
   const workspaces = useWorkspaceStore((state) => state.workspaces)
-  const resizeSessionRef = useRef<ResizeSession | null>(null)
-  const bodyStyleRef = useRef<{ cursor: string; userSelect: string } | null>(null)
-  const [resizing, setResizing] = useState(false)
   const workspacePath = workspaces.find(({ id }) => id === activeWorkspaceId)?.path ?? null
   const panelVisible = visible && !collapsed && activeToolId !== null
   const lastFloating = useRef(true)
@@ -133,30 +121,11 @@ export function RightDock({
     }
   }, [panelVisible, floating, companionToolId, hidePanel, focusOpener])
 
-  const finishResize = useCallback(() => {
-    const session = resizeSessionRef.current
-    if (session?.target.hasPointerCapture(session.pointerId)) {
-      session.target.releasePointerCapture(session.pointerId)
-    }
-    resizeSessionRef.current = null
-    if (session) {
-      onResizingChange(false)
-      setResizing(false)
-    }
-    if (bodyStyleRef.current) {
-      document.body.style.cursor = bodyStyleRef.current.cursor
-      document.body.style.userSelect = bodyStyleRef.current.userSelect
-      bodyStyleRef.current = null
-    }
-  }, [onResizingChange])
-
-  useEffect(() => finishResize, [finishResize])
-
-  useEffect(() => {
-    if (effectiveCollapsed) finishResize()
-  }, [effectiveCollapsed, finishResize])
-
-  useEffect(() => finishResize(), [activeToolId, finishResize])
+  const { resizing, handlers } = useDividerDrag({
+    axis: 'x', enabled: panelVisible && !floating, resetKey: activeToolId,
+    start: () => delta => setInspectorWidth(clampInspectorWidth(renderedPanelWidth - delta, maximum)),
+    onResizingChange,
+  })
 
   useEffect(() => {
     void loadExperimental()
@@ -169,37 +138,6 @@ export function RightDock({
         || (getRightToolView(toolId)?.scope === 'project' && !activeWorkspaceId)) closeTool(toolId)
     }
   }, [personaEnabled, knowledgeEnabled, storedOpenToolIds, closeTool, extensionViews, activeWorkspaceId])
-
-  const handlePointerDown = (event: PointerEvent<HTMLDivElement>) => {
-    if (event.button !== 0) return
-    finishResize()
-    resizeSessionRef.current = {
-      pointerId: event.pointerId,
-      target: event.currentTarget,
-      startX: event.clientX,
-      startWidth: renderedPanelWidth,
-    }
-    bodyStyleRef.current = {
-      cursor: document.body.style.cursor,
-      userSelect: document.body.style.userSelect,
-    }
-    document.body.style.cursor = 'col-resize'
-    document.body.style.userSelect = 'none'
-    event.currentTarget.setPointerCapture(event.pointerId)
-    onResizingChange(true)
-    setResizing(true)
-    event.preventDefault()
-  }
-
-  const handlePointerMove = (event: PointerEvent<HTMLDivElement>) => {
-    const session = resizeSessionRef.current
-    if (!session || session.pointerId !== event.pointerId) return
-    setInspectorWidth(clampInspectorWidth(session.startWidth + session.startX - event.clientX, maximum))
-  }
-
-  const handlePointerEnd = (event: PointerEvent<HTMLDivElement>) => {
-    if (resizeSessionRef.current?.pointerId === event.pointerId) finishResize()
-  }
 
   const handleResizeKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const widths: Partial<Record<string, number>> = {
@@ -260,8 +198,7 @@ export function RightDock({
         </header>
         <div
           className={styles.resizeHandle}
-          {...dividerHighlight} data-resize-axis="x"
-          data-resizing={resizing}
+          {...handlers} data-resize-axis="x"
           role="separator"
           aria-label={t('common:rightDock.resizeAria')}
           aria-orientation="vertical"
@@ -269,11 +206,6 @@ export function RightDock({
           aria-valuemax={Math.round(maximum)}
           aria-valuenow={Math.round(renderedPanelWidth)}
           tabIndex={floating ? -1 : 0}
-          onPointerDown={handlePointerDown}
-          onPointerMove={handlePointerMove}
-          onPointerUp={handlePointerEnd}
-          onPointerCancel={handlePointerEnd}
-          onLostPointerCapture={handlePointerEnd}
           onKeyDown={handleResizeKeyDown}
         />
         {floating && <>

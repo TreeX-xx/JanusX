@@ -24,6 +24,6 @@ export async function discoverProviderModels(
     throw new Error('This service did not return a model list')
   }
   return [...new Set(payload.data
-    .map((item: unknown) => item && typeof item === 'object' && 'id' in item ? item.id : undefined)
-    .filter((id: unknown): id is string => typeof id === 'string' && id.trim().length > 0))]
+    .map((item: unknown) => item && typeof item === 'object' && 'id' in item && typeof item.id === 'string' ? item.id.trim() : undefined)
+    .filter((id: unknown): id is string => typeof id === 'string' && id.length > 0 && id.length <= 256 && !/[\r\n\0]/.test(id)))]
 }

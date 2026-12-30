@@ -56,9 +56,28 @@ export function MarkdownViewer({ requestedMode, content, originalContent, onChan
   useLayoutEffect(() => {
     const element = viewport.current
     if (!element || !showPreview || !modelPath) return
-    element.scrollTop = readFileViewState(modelPath).previewScrollTop ?? 0
+    // A session switch can detach the editor portal before the viewer unmounts.
+    let position = readFileViewState(modelPath).previewScrollTop ?? 0
+    const remember = () => { if (element.clientHeight) position = element.scrollTop }
+    // Restore only after the portal has a real viewport. Strict Mode can mount and
+    // clean up a detached viewer once before the editor becomes visible.
+    let restored = false
+    const restore = () => {
+      if (!element.clientHeight) return
+      element.scrollTop = position
+      restored = true
+      element.addEventListener('scroll', remember)
+      observer.disconnect()
+    }
+    const observer = new ResizeObserver(restore)
+    if (!element.clientHeight) observer.observe(element)
+    else restore()
     return () => {
-      if (element.clientHeight) saveFileViewState(modelPath, { previewScrollTop: element.scrollTop }, workspacePath)
+      observer.disconnect()
+      if (!restored) return
+      element.removeEventListener('scroll', remember)
+      remember()
+      saveFileViewState(modelPath, { previewScrollTop: position }, workspacePath)
     }
   }, [modelPath, showPreview, workspacePath])
   useMarkdownScrollSync(containerRef, editor, syncScroll && isSplit, content)

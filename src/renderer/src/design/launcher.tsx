@@ -11,8 +11,7 @@ import PackagePanel from './PackagePanel'
 import { useSuperAgentDesignTarget, superAgentDesignSessionKey, type SuperAgentDesignTarget } from './session-state'
 import { invalidateDesignLibrary } from './library-cache'
 import { readCanvas } from './canvas'
-import { useSuperAgentWorkspaces } from '@/lib/superagent-plugin'
-import { useGlobalToolsStore } from '@/stores/global-tools'
+import { useSuperAgentWorkspaces, hasOpenSuperAgent, useHasOpenSuperAgent } from '@/lib/superagent-plugin'
 
 // weave:plugins-design-design-preview
 export function useDesignRequests() {
@@ -29,8 +28,7 @@ export function useDesignRequests() {
     if (request.source) setDesignSession(key, { page: 'preview', source: request.source })
     else if (window.dispatchEvent(new CustomEvent('janusx:design-home', { detail: key, cancelable: true }))) setDesignSession(key, { page: 'home' })
     if (workspace.activeWorkspaceId === request.workspaceId && workspace.activeTerminalId === terminal.id
-      && !(useSuperAgentDesignTarget.getState().target && useGlobalToolsStore.getState().focused)) {
-      useSuperAgentDesignTarget.setState({ target: undefined })
+      && !hasOpenSuperAgent()) {
       openExtensionView(designViewId)
     }
   }), [])
@@ -56,7 +54,7 @@ export function DesignSlot({ active: visible }: ExtensionViewProps) {
   const scope = useDesignScope()
   const projects = useSuperAgentWorkspaces()
   const target = useSuperAgentDesignTarget(s => s.target)
-  const worker = target && projects.some(row => row.id === target.workspaceId) ? target : undefined
+  const worker = useHasOpenSuperAgent() && target && projects.some(row => row.id === target.workspaceId) ? target : undefined
   const { workspaceId, worktree } = worker ?? scope.scope
   const key = worker ? superAgentDesignSessionKey(worker) : scope.key
   const available = Boolean(worker || scope.available)

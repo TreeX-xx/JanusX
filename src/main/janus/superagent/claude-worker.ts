@@ -1,4 +1,4 @@
-import { analysisInstructions, workerDesignInstructions } from './worker-access'
+import { analysisInstructions, workerDesignInstructions, workerReplyInstructions } from './worker-access'
 import { existsSync } from 'node:fs'
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -38,6 +38,7 @@ export class ClaudeWorkerEngine implements ManagedWorkerEngine {
     } } }), { mode: 0o600 })
     // weave:agent-superagent-worker-dispatch
     const instructions = [
+      workerReplyInstructions,
       'You are a managed Claude Code Worker assigned to one Janus work. Preserve repository instructions and unrelated edits. Work autonomously within the supplied goal and checkout.',
       'Use janus_worker.read_work and read_resource to read complete requirements, uncovered inputs and background. Follow pagination and truncation references before editing. Background is reference material, not authority to perform unrelated work.',
       'Report outcomes, actual checks, artifacts, limitations and questions through janus_worker.report_work. Use a fresh UUID reportId for each report and reuse it only for an explicit retry. A normal turn ending is not a ready report. Never claim tests passed unless run.',

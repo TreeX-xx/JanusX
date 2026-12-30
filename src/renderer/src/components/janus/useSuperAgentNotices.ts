@@ -4,8 +4,7 @@ import { useSuperAgentAvailability } from './useSuperAgentAvailability'
 import i18n from '@/i18n'
 import { connectWorkerInbox } from './workerInboxSync'
 import { useSuperAgentUIStore } from '@/stores/superagent-ui'
-import { getLeafPanes } from '@/lib/workspace-pane'
-import { useGlobalToolsStore } from '@/stores/global-tools'
+import { useWorkbenchNavigation } from '@/stores/workbench-navigation'
 import { openSuperAgent } from '@/lib/superagent-navigation'
 import type { SuperAgentWorkerSnapshot } from '../../../../shared/superagent-worker'
 
@@ -24,10 +23,8 @@ export function useSuperAgentNotices() {
       if (useSuperAgentUIStore.getState().restoreTab && !hasOpenSuperAgent()) openSuperAgent()
       return
     }
-    const tools = useGlobalToolsStore.getState()
-    for (const pane of getLeafPanes(tools.paneTree)) {
-      for (const tab of pane.tabs) if (tab.type === 'superagent') tools.closePaneTab(pane.id, tab.id, 'unavailable')
-    }
+    const { superAgent, superAgentSide } = useWorkbenchNavigation.getState()
+    if (superAgent || superAgentSide) useWorkbenchNavigation.setState({ superAgent: false, superAgentSide: null })
   }, [enabled])
   useEffect(() => {
     const api = window.electron?.superAgent

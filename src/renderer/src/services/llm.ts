@@ -145,7 +145,9 @@ export function chatStream(
     workerBackend?: 'codex' | 'claude'
     projectWorkflow?: import('../../../shared/project-workflow').ProjectWorkflowSelection
     agentMode?: 'ordinary' | 'superagent'
+    useHistory?: boolean
     inspectOnly?: boolean
+    reportContext?: import('../../../shared/ipc/llm').ReportContext
     memoBinding?: import('../../../shared/memo').MemoBinding
     memoMessageId?: string
     providerId?: string
@@ -297,7 +299,9 @@ export function chatStream(
         workerBackend: options?.workerBackend,
         projectWorkflow: options?.projectWorkflow,
         agentMode: options?.agentMode,
+        useHistory: options?.useHistory,
         inspectOnly: options?.inspectOnly,
+        reportContext: options?.reportContext,
         messages,
         providerId: def.providerId,
         modelId: def.modelId,

@@ -569,9 +569,13 @@ const memoAPI: MemoAPI = {
 }
 
 const janusChatAPI: JanusChatAPI = {
+  openHistory: () => ipcRenderer.invoke(JANUS_CHAT_CHANNELS.openHistory),
+  commitHistory: change => ipcRenderer.invoke(JANUS_CHAT_CHANNELS.commitHistory, change),
+  history: query => ipcRenderer.invoke(JANUS_CHAT_CHANNELS.history, query),
   routeTopic: request => ipcRenderer.invoke(JANUS_CHAT_CHANNELS.routeTopic, request),
   load: () => ipcRenderer.invoke(JANUS_CHAT_CHANNELS.load),
   save: (snapshot) => ipcRenderer.invoke(JANUS_CHAT_CHANNELS.save, snapshot).then(() => undefined),
+  saveChanges: changes => ipcRenderer.invoke(JANUS_CHAT_CHANNELS.saveChanges, changes),
 }
 
 const superAgentAPI: SuperAgentAPI = {
@@ -618,6 +622,7 @@ const superAgentAPI: SuperAgentAPI = {
   controlWorker: control => ipcRenderer.invoke(SUPERAGENT_CHANNELS.controlWorker, control),
   onWorkerChanged: callback => subscribeIpcEvent(SUPERAGENT_CHANNELS.workerChanged, callback),
   workerLog: (workspaceId, executionId) => ipcRenderer.invoke(SUPERAGENT_CHANNELS.workerLog, workspaceId, executionId),
+  workerReply: (workspaceId, workId, reportId) => ipcRenderer.invoke(SUPERAGENT_CHANNELS.workerReply, workspaceId, workId, reportId),
   schedule: workspaceId => ipcRenderer.invoke(SUPERAGENT_CHANNELS.schedule, workspaceId),
   configureCapacity: value => ipcRenderer.invoke(SUPERAGENT_CHANNELS.configureCapacity, value),
   controlWork: control => ipcRenderer.invoke(SUPERAGENT_CHANNELS.controlWork, control),
@@ -636,9 +641,15 @@ const superAgentAPI: SuperAgentAPI = {
   onWorkflowsChanged: callback => subscribeIpcEvent(SUPERAGENT_CHANNELS.workflowsChanged, callback),
 }
 
+const platform = process.platform
 const notificationSettingsAPI: NotificationSettingsAPI = {
   get: () => ipcRenderer.invoke(NOTIFICATION_SETTINGS_CHANNELS.get),
   update: (settings) => ipcRenderer.invoke(NOTIFICATION_SETTINGS_CHANNELS.update, settings),
+  mac: platform === 'darwin' ? {
+    permission: () => ipcRenderer.invoke(NOTIFICATION_SETTINGS_CHANNELS.macPermission),
+    openSettings: () => ipcRenderer.invoke(NOTIFICATION_SETTINGS_CHANNELS.openMacSettings),
+    test: style => ipcRenderer.invoke(NOTIFICATION_SETTINGS_CHANNELS.testMac, style),
+  } : undefined,
 }
 
 const agentSettingsAPI: AgentSettingsAPI = {
@@ -880,7 +891,6 @@ const pluginAPI: PluginHostAPI = {
   onEvent: callback => subscribeIpcEvent(PLUGIN_CHANNELS.event, callback),
 }
 
-const platform = process.platform
 const windowsDictation = platform === 'win32' && process.arch === 'x64'
 contextBridge.exposeInMainWorld('electron', {
   windowPreview: platform === 'darwin' && Number(process.getSystemVersion?.().split('.')[0]) >= 14 ? {

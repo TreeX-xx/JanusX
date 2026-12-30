@@ -28,12 +28,18 @@ export function workbenchGlass(root: string): Plugin {
           })
           output = join(directory, 'build/Release/workbench_glass.node')
         } else {
-          const source = join(root, 'src/main/windows/macos-workbench-glass.m')
-          this.addWatchFile(source)
           const nodeRoot = process.env.npm_config_nodedir || resolve(dirname(realpathSync(process.execPath)), '..')
-          execFileSync('xcrun', ['clang', '-bundle', '-fobjc-arc', '-fvisibility=hidden', '-undefined', 'dynamic_lookup',
-            '-arch', 'arm64', '-arch', 'x86_64', '-mmacosx-version-min=15.0', '-framework', 'AppKit',
-            '-I', join(nodeRoot, 'include/node'), source, '-o', output])
+          const buildAddon = (file: string, framework: string, destination: string) => {
+            const source = join(root, 'src/main', file)
+            this.addWatchFile(source)
+            execFileSync('xcrun', ['clang', '-bundle', '-fobjc-arc', '-fvisibility=hidden', '-undefined', 'dynamic_lookup',
+              '-arch', 'arm64', '-arch', 'x86_64', '-mmacosx-version-min=15.0', '-framework', 'Foundation', '-framework', framework,
+              '-I', join(nodeRoot, 'include/node'), source, '-o', destination])
+          }
+          buildAddon('windows/macos-workbench-glass.m', 'AppKit', output)
+          const notifications = join(directory, 'macos-notifications.node')
+          buildAddon('notifications/macos-notifications.m', 'UserNotifications', notifications)
+          this.emitFile({ type: 'asset', fileName: 'macos-notifications.node', source: readFileSync(notifications) })
         }
         this.emitFile({ type: 'asset', fileName: 'workbench-glass.node', source: readFileSync(output) })
       } finally {

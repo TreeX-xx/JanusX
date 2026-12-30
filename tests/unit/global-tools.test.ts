@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { useGlobalToolsStore, GLOBAL_MARKDOWN_PANEL } from '../../src/renderer/src/stores/global-tools'
+import { useGlobalToolsStore, GLOBAL_MARKDOWN_PANEL, removeToolExtensions } from '../../src/renderer/src/stores/global-tools'
 import { useWorkspaceStore } from '../../src/renderer/src/stores/workspace'
 import { extensionRegistry } from '../../src/renderer/src/extensions/registry'
 import { useDraftCardStore } from '../../src/renderer/src/stores/draft-card'
 import { initBrowserEventSubscriptions, useBrowserStore } from '../../src/renderer/src/stores/browser'
 import { createTerminalPaneContent, getLeafPanes, type ExtensionPaneContent, type WorkspacePaneNode } from '../../src/renderer/src/lib/workspace-pane'
 import type { BrowserSurfaceState } from '../../src/shared/ipc/browser'
-import { findSuperAgentPreviewSplit } from '../../src/renderer/src/lib/superagent-preview-split'
+import { useWorkbenchNavigation } from '../../src/renderer/src/stores/workbench-navigation'
 
 const tools = () => useGlobalToolsStore.getState()
 const workspace = () => useWorkspaceStore.getState()
@@ -33,11 +33,10 @@ beforeEach(() => {
   browser.createSurface.mockResolvedValue({ success: true })
   browser.getState.mockResolvedValue(null)
   vi.stubGlobal('window', { electron: { browser } })
-  useGlobalToolsStore.setState({ paneTree: null, focusedPaneId: null, focusedTabId: null,
-    browserSurfaceId: null, markdownScopeId: null, collapsed: false, focused: false, projectRatio: 0.62,
-    superAgentPreviewSplitId: null, figmaCompanion: false })
+  useWorkbenchNavigation.setState({ superAgent: false })
   useWorkspaceStore.setState({ paneTree: null, activeWorkspaceId: null, terminals: [], terminalSnapshots: {},
     focusedPaneId: null, focusedTabId: null, activeTerminalId: null, workspaces: [] })
+  useGlobalToolsStore.setState(useGlobalToolsStore.getInitialState())
   useDraftCardStore.getState().clearAll()
   useBrowserStore.setState({ surfaces: {} })
 })
@@ -47,43 +46,94 @@ describe('independent global tool layout', () => {
   const design: ExtensionPaneContent = { type: 'extension', id: 'design', viewId: 'extension:official.design/preview', scope: 'application', projectId: null }
   const figma: ExtensionPaneContent = { type: 'extension', id: 'figma', viewId: 'extension:official.figma/design', scope: 'project', projectId: null }
 
-  it('anchors automatic previews beside SuperAgent and restores its pane when the last preview closes', () => {
+  it('restores tool selection, split ratios and collapse independently for sessions in the same project', () => {
     const project = seedProject('A')
-    tools().openContent({ type: 'superagent', id: 'superagent' })
-    const home = tools().focusedPaneId!
     tools().attachBrowser('browser')
-    tools().dropContent('browser:browser', home, 'left', 0.32)
-    const originalLayout = tools().paneTree
+    tools().openMarkdown('A')
+    tools().dropContent('browser:browser', tools().focusedPaneId!, 'left', 0.32)
+    const original = tools().paneTree
     tools().setCollapsed(true)
-    expect(tools().openSuperAgentPreview(design, true)).toBe(true)
-    const paired = findSuperAgentPreviewSplit(tools().paneTree, tools().superAgentPreviewSplitId)!
-    expect(paired.first.id).toBe(home)
-    expect(paired.first.activeTabId).toBe('superagent')
-    expect(tools().focusedPaneId).toBe(paired.second.id)
+    workspace().setActiveTerminal('A-1')
+    expect(tools().paneTree).toBeNull()
+    tools().openContent(design)
+    tools().openContent(figma)
+    tools().setPaneTab(tools().focusedPaneId!, design.id)
+    const other = tools().paneTree
+    workspace().setFocusedPane(getLeafPanes(project)[1].id)
+    expect(tools().paneTree).toBe(original)
+    expect(tools().collapsed).toBe(true)
+    workspace().setActiveTerminal('A-1')
+    expect(tools().paneTree).toBe(other)
+    expect(tools().focusedTabId).toBe(design.id)
     expect(tools().collapsed).toBe(false)
-    tools().openSuperAgentPreview(figma, false)
-    expect(tools().focusedPaneId).toBe(home)
-    expect(getLeafPanes(tools().paneTree).find(leaf => leaf.id === paired.second.id)?.tabs).toEqual([design, figma])
-    tools().setPaneTab(paired.second.id, 'design')
-    tools().closePaneTab(paired.second.id, 'design')
-    expect(tools().focusedTabId).toBe('figma')
-    tools().closePaneTab(paired.second.id, 'figma')
-    expect(tools().paneTree).toEqual(originalLayout)
-    expect(tools().superAgentPreviewSplitId).toBeNull()
-    expect(tools().focusedPaneId).toBe(home)
-    expect(workspace().paneTree).toBe(project)
+    expect(tools().focused).toBe(false)
+    workspace().removeTerminal('A-2')
+    expect(tools().saved.has('terminal:A-2')).toBe(false)
   })
 
-  it('keeps an explicitly split preview pane in the manual layout', () => {
-    tools().openContent({ type: 'superagent', id: 'superagent' })
-    const home = tools().focusedPaneId!
+  it('gives SuperAgent a primary workspace with its own tools and keeps ordinary panes intact', () => {
+    const project = seedProject('A')
+    tools().openMarkdown('A')
+    const original = tools().paneTree
+    useWorkbenchNavigation.setState({ superAgent: true })
+    expect(tools().paneTree).toBeNull()
     tools().openContent(design)
-    tools().dropContent('design', home, 'bottom', 0.63)
-    const split = tools().paneTree
-    expect(tools().openSuperAgentPreview(figma, true)).toBe(true)
-    expect(tools().superAgentPreviewSplitId).toBeNull()
-    expect(tools().paneTree).toMatchObject({ id: split?.id, direction: 'vertical', ratio: 0.63 })
-    expect(getLeafPanes(tools().paneTree)[1].tabs).toEqual([design, figma])
+    tools().openContent(figma)
+    tools().dropContent(design.id, tools().focusedPaneId!, 'bottom', 0.63)
+    const previews = tools().paneTree
+    expect(previews).toMatchObject({ direction: 'vertical', ratio: 0.63 })
+    expect(workspace().paneTree).toBe(project)
+    useWorkbenchNavigation.getState().navigate('workspace', 'A-2')
+    expect(tools().paneTree).toBe(original)
+    useWorkbenchNavigation.setState({ superAgent: true })
+    expect(tools().paneTree).toBe(previews)
+    expect(allTools().map(tab => tab.type)).toEqual(['extension', 'extension'])
+    workspace().setActiveTerminal('A-2')
+    expect(useWorkbenchNavigation.getState().superAgent).toBe(false)
+    expect(tools().paneTree).toBe(original)
+  })
+
+  it('restores a borrowed tool’s previous selection and collapse state when unpinned', () => {
+    seedProject('A')
+    tools().openContent(design)
+    tools().openContent(figma)
+    tools().setPaneTab(tools().focusedPaneId!, design.id)
+    tools().setCollapsed(true)
+    workspace().setActiveTerminal('A-1')
+    tools().attachBrowser('shared')
+    tools().pinTool(allTools()[0])
+    workspace().setActiveTerminal('A-2')
+    expect(tools().focusedTabId).toBe('browser:shared')
+    expect(tools().collapsed).toBe(false)
+    tools().pinTool(null)
+    expect(tools().focusedTabId).toBe(design.id)
+    expect(tools().collapsed).toBe(true)
+    expect(allTools()).toEqual([design, figma])
+    workspace().setActiveTerminal('A-1')
+    expect(tools().focusedTabId).toBe('browser:shared')
+  })
+
+  it('closes a workspace extension only in the selected session', () => {
+    seedProject('A')
+    tools().openContent(design)
+    workspace().setActiveTerminal('A-1')
+    tools().openContent(design)
+    removeToolExtensions(tab => tab.viewId === design.viewId)
+    expect(allTools()).toEqual([])
+    workspace().setActiveTerminal('A-2')
+    expect(allTools()).toEqual([design])
+  })
+
+  it('keeps a pinned browser across sessions and drops destroyed surfaces from parked layouts', () => {
+    seedProject('A')
+    tools().attachBrowser('shared')
+    tools().pinTool(allTools()[0])
+    workspace().setActiveTerminal('A-1')
+    expect(tools().focusedTabId).toBe('browser:shared')
+    tools().forgetBrowser('shared')
+    expect(tools().pinnedTool).toBeNull()
+    workspace().setActiveTerminal('A-2')
+    expect(allTools()).toEqual([])
   })
 
   it('keeps the Figma design tool beside the selected project and out of restored terminal panes', () => {
@@ -115,13 +165,13 @@ describe('independent global tool layout', () => {
       expect(getLeafPanes(workspace().paneTree)[0].tabs).toEqual(leaf.tabs)
       tools().attachBrowser('other')
       workspace().removeWorkspace('A')
-      expect(allTools().map(tab => tab.id)).toEqual(['browser:other'])
+      expect(tools().browserSurfaceId).toBe('other')
       workspace().openExtensionView(view)
-      expect(allTools()).toHaveLength(1)
+      expect(allTools()).toHaveLength(0)
     } finally { unregister() }
   })
 
-  it('preserves both project trees, global tree identity and outer ratio through A → B → A', () => {
+  it('preserves both project trees, independent tool layouts and outer ratio through A → B → A', () => {
     const b = seedProject('B')
     const a = seedProject('A')
     workspace().openMarkdownInWorkspace()
@@ -131,7 +181,7 @@ describe('independent global tool layout', () => {
     const globalTree = tools().paneTree
     workspace().setActiveWorkspace('B')
     expect(workspace().paneTree).toEqual(b)
-    expect(tools().paneTree).toBe(globalTree)
+    expect(tools().paneTree).toBeNull()
     expect(tools().projectRatio).toBe(0.7)
     workspace().setActiveWorkspace('A')
     expect(workspace().paneTree).toEqual(a)
@@ -141,16 +191,16 @@ describe('independent global tool layout', () => {
       getLeafPanes(snapshot.paneTree).every((leaf) => leaf.tabs.every((tab) => tab.type === 'terminal')))).toBe(true)
   })
 
-  it('keeps global tools when the active workspace is deleted or becomes projectless', () => {
+  it('discards parked layouts when a project is deleted', () => {
     seedProject('A')
     workspace().openMarkdownInWorkspace()
-    const tree = tools().paneTree
+    workspace().setActiveTerminal('A-1')
+    tools().attachBrowser('browser')
     workspace().removeWorkspace('A')
     expect(workspace().paneTree).toBeNull()
-    expect(tools().paneTree).toBe(tree)
-    workspace().setActiveWorkspace('B')
-    workspace().setActiveWorkspace(null)
-    expect(tools().paneTree).toBe(tree)
+    expect(tools().paneTree).toBeNull()
+    expect(tools().browserSurfaceId).toBe('browser')
+    expect([...tools().saved.keys()]).not.toContain('terminal:A-2')
   })
 
   it('reopens the selected scope and retains drafts after closing the Markdown presentation', () => {
@@ -162,7 +212,7 @@ describe('independent global tool layout', () => {
     tools().closePaneTab(tools().focusedPaneId!, `markdown:${GLOBAL_MARKDOWN_PANEL}`)
     workspace().setActiveWorkspace('B')
     workspace().openMarkdownInWorkspace()
-    expect(tools().markdownScopeId).toBe('A')
+    expect(tools().markdownScopeId).toBe('B')
     expect(useDraftCardStore.getState().drafts.A[0].content).toBe('preserved')
     tools().setCollapsed(true)
     workspace().openMarkdownInWorkspace()
@@ -227,6 +277,18 @@ describe('browser singleton lifetime', () => {
     expect(workspace().paneTree).toBeNull()
   })
 
+  it('routes a late browser creation to its original session without revealing it over SuperAgent', async () => {
+    let finish!: (value: { success: boolean }) => void
+    browser.createSurface.mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
+    const pending = tools().openBrowser()
+    useWorkbenchNavigation.setState({ superAgent: true })
+    finish({ success: true })
+    await pending
+    expect(tools().paneTree).toBeNull()
+    useWorkbenchNavigation.setState({ superAgent: false })
+    expect(allTools()).toMatchObject([{ type: 'browser', surfaceId: tools().browserSurfaceId }])
+  })
+
   it('permits retry after a failed creation', async () => {
     browser.createSurface.mockResolvedValueOnce({ success: false })
     await tools().openBrowser()
@@ -241,7 +303,7 @@ describe('browser singleton lifetime', () => {
     tools().closePaneTab(tools().focusedPaneId!, 'browser:browser')
     browser.getState.mockResolvedValue({ surfaceId: 'browser', carrier: 'window' })
     await tools().openBrowser()
-    expect(browser.popOut).toHaveBeenCalledWith('browser')
+    expect(browser.popOut).toHaveBeenCalledWith('browser', undefined)
     expect(browser.createSurface).not.toHaveBeenCalled()
     expect(tools().paneTree).toBeNull()
     expect(tools().browserSurfaceId).toBe('browser')

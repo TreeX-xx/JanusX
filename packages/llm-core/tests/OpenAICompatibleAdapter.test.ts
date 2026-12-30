@@ -104,10 +104,17 @@ describe('OpenAICompatibleAdapter', () => {
   })
 
   it('does not send a retained key when a local channel explicitly disables authentication', async () => {
-    const fetch = vi.fn().mockResolvedValue({ ok: true })
+    const fetch = vi.fn().mockImplementation(async () => Response.json({ choices: [{ index: 0, message: { content: 'ok', role: 'assistant' }, finish_reason: 'stop' }] }))
     vi.stubGlobal('fetch', fetch)
-    await adapter.testConnection({ ...mockSettings, authType: AuthType.NONE, apiKey: 'retained-but-disabled-key' }, 'local-model')
-    expect(fetch.mock.calls[0][1].headers.Authorization).toBeUndefined()
+    const local = { ...mockSettings, authType: AuthType.NONE, apiKey: 'retained-but-disabled-key' }
+    expect((await adapter.testConnection(local, 'local-model')).valid).toBe(true)
+    const model = await adapter.createLanguageModel(local, 'local-model')
+    await model.doGenerate({ inputFormat: 'messages', mode: { type: 'regular' },
+      prompt: [{ role: 'user', content: [{ type: 'text', text: 'Hi' }] }] })
+    expect(fetch).toHaveBeenCalledTimes(2)
+    for (const [, init] of fetch.mock.calls) expect(new Headers(init.headers).has('Authorization')).toBe(false)
+    expect(fetch.mock.calls[0][1].redirect).toBe('error')
+    expect(fetch.mock.calls[1][1].redirect).toBeUndefined()
   })
 
   describe('getDefaultModel()', () => {
@@ -156,14 +163,19 @@ describe('OpenAICompatibleAdapter', () => {
 
   describe('createLanguageModel() - Mock 测试', () => {
     it.each(['openai', 'responses'])('tests the declared %s protocol using the configured model', async protocol => {
-      const fetch = vi.fn().mockResolvedValue({ ok: true })
+      const fetch = vi.fn().mockResolvedValue(Response.json(protocol === 'responses'
+        ? { id: 'resp_1', created_at: 123, model: 'chosen-model', status: 'completed',
+            output: [{ type: 'message', id: 'msg_1', role: 'assistant', content: [{ type: 'output_text', text: 'OK', annotations: [] }] }],
+            usage: { input_tokens: 1, output_tokens: 1 } }
+        : { choices: [{ index: 0, message: { content: 'OK', role: 'assistant' }, finish_reason: 'stop' }] }))
       vi.stubGlobal('fetch', fetch)
       const response = await adapter.testConnection({ ...mockSettings, modelId: 'chosen-model', extra: { protocol } })
       expect(response.valid).toBe(true)
       expect(fetch.mock.calls[0][0]).toBe('https://api.openai.com/v1/' + (protocol === 'responses' ? 'responses' : 'chat/completions'))
       const payload = JSON.parse(fetch.mock.calls[0][1].body)
       expect(payload.model).toBe('chosen-model')
-      expect(protocol === 'responses' ? payload.input : payload.messages[0].content).toBe('hi')
+      expect(JSON.stringify(protocol === 'responses' ? payload.input : payload.messages)).toContain('Reply only OK.')
+      expect(fetch.mock.calls[0][1].redirect).toBe('error')
     })
     it('uses Chat Completions for generic relays and Responses only when explicitly selected', async () => {
       const chat = await adapter.createLanguageModel(mockSettings, 'custom-model')

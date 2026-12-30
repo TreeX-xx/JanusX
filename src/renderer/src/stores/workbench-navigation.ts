@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import type { PaneDropEdge } from '@/lib/workspace-pane'
 import type { SettingsTab } from '@/components/AppSettingsModal'
 import type { PluginAuthorizationTarget, PluginConfigurationTarget } from '@/extensions/plugin-configuration-navigation'
 
@@ -25,7 +26,7 @@ export interface SettingsDestination {
 }
 
 export type LauncherTarget = { workspaceId: string; cwd?: string; paneId?: string }
-export type LauncherRequest = { page: 'compose'; workspaceId: string | null; compact: boolean; target?: LauncherTarget }
+export type LauncherRequest = { page: 'compose'; workspaceId: string | null; compact: boolean; target?: LauncherTarget; besideAgent?: boolean }
 type SessionEntry = LauncherRequest | { page: 'history' } | { page: 'workspace'; terminalId: string }
 interface SessionReaderDestination {
   session: AgentSessionSummary
@@ -35,6 +36,9 @@ interface SessionReaderDestination {
 
 interface WorkbenchNavigation {
   page: WorkbenchPage
+  // With a split, superAgent selects the owner of keyboard focus and the tools.
+  superAgent: boolean
+  superAgentSide: PaneDropEdge | null
   sessionEntry: SessionEntry | null
   settings: SettingsDestination | null
   runConfig: RunConfigDestination | null
@@ -66,6 +70,8 @@ function historyPage(state: WorkbenchNavigation, historyAll: boolean): Partial<W
 // Page navigation is window-local. The workspace stores continue to own the live panes.
 export const useWorkbenchNavigation = create<WorkbenchNavigation>(set => ({
   page: 'workspace',
+  superAgent: false,
+  superAgentSide: null,
   sessionEntry: null,
   settings: null,
   runConfig: null,
@@ -82,7 +88,7 @@ export const useWorkbenchNavigation = create<WorkbenchNavigation>(set => ({
     page: 'workspace', sessionEntry: null, ...state.historyOrigin, historyOrigin: null, historyAll: false,
   } : state),
   navigate: (page, terminalId) => set(state => page === 'history' ? historyPage(state, false) : {
-    page, runConfig: null, settings: null, sessionReader: null, historyAll: false, historyOrigin: null,
+    page, superAgent: terminalId ? false : state.superAgent, runConfig: null, settings: null, sessionReader: null, historyAll: false, historyOrigin: null,
     sessionEntry: terminalId ? { page, terminalId } : null,
   }),
   openSettings: (destination = { tab: 'usage' }) => set({ sessionEntry: null, settings: destination, runConfig: null, sessionReader: null }),

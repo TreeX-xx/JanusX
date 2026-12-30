@@ -20,6 +20,7 @@ inputs:
   - src/main/janus/superagent/continuity-tools.ts
   - src/main/janus/superagent/desktop-chat-turn.ts
   - src/main/janus/superagent/desktop-service.ts
+  - src/main/janus/superagent/parallel-activities.ts
   - src/main/janus/superagent/parallel-tools.ts
   - src/main/janus/superagent/store.ts
   - src/main/janus/superagent/work-group-plan.ts
@@ -27,20 +28,31 @@ inputs:
   - src/main/janus/superagent/work-groups.ts
   - src/main/janus/superagent/work-history.ts
   - src/main/janus/superagent/work-versions.ts
+  - src/main/janus/superagent/worker-replies.ts
   - src/main/janus/superagent/workspace-directory.ts
   - src/main/llm/chat-orchestrator.ts
   - src/main/llm/on-demand-tools.ts
   - src/preload/index.ts
+  - src/renderer/src/components/janus/BoardState.module.css
+  - src/renderer/src/components/janus/HistoryReply.tsx
+  - src/renderer/src/components/janus/historyRecords.ts
+  - src/renderer/src/components/janus/RecordPanel.tsx
   - src/renderer/src/components/janus/SuperAgentHistory.module.css
   - src/renderer/src/components/janus/SuperAgentHistory.tsx
+  - src/renderer/src/components/janus/TaskManager.tsx
+  - src/renderer/src/components/janus/TaskManager.module.css
+  - src/renderer/src/components/janus/WorkerInbox.tsx
+  - src/renderer/src/components/janus/SuperAgentWorkspace.module.css
   - src/renderer/src/components/janus/SuperAgentWorkspace.tsx
   - src/renderer/src/components/janus/ToolCallCard.tsx
   - src/renderer/src/components/janus/PlanCard.module.css
   - src/renderer/src/components/janus/WorkContinuity.module.css
   - src/renderer/src/components/janus/WorkGroups.tsx
+  - src/renderer/src/components/janus/GroupNotices.tsx
   - src/renderer/src/components/janus/WorkTimeline.tsx
   - src/renderer/src/i18n/locales/en/janus.json
   - src/renderer/src/i18n/locales/zh-CN/janus.json
+  - src/renderer/src/stores/superagent-ui.ts
   - src/shared/ipc/superagent.ts
   - src/shared/work-continuity.ts
   - tests/e2e/desktop-superagent.spec.ts
@@ -49,6 +61,7 @@ inputs:
   - tests/unit/superagent-continuity.test.ts
   - tests/unit/superagent-delivery-review.test.ts
   - tests/unit/superagent-ipc.test.ts
+  - tests/unit/superagent-parallel.test.ts
   - tests/unit/superagent-scheduling.test.ts
   - tests/unit/superagent-workspace-directory.test.ts
   - vendor/janus-agent/manifest.json
@@ -56,38 +69,38 @@ inputs:
 checks:
   recall:
     proof:
-      basis: 545e1e19b7d99dd75334ad6413020688c6584bed89cc22a709f7b65acafe028f
-      method: "superagent-continuity 在两个临时项目按同名标题、中文原话、相近词和工作状态查找记录，检索过程中撤销其中一个项目的权限，确认没有启动 Worker。"
+      basis: e1e2a1ef2e2c038061a2eb91ae44096e7e5e31c4687607f38c5538769e892f73
+      method: "superagent-continuity 核对同名跨项目工作、权限撤回、原始回复定位与历史执行。Chromium 在同一任务区切换本对话和全部项目，打开详情后连续搜索，按项目筛选已有记录并查看原文和交接预览，未触发额外派工。"
       result: pass
     expect: 获准项目的工作可以从同一入口搜索、按项目等条件筛选并查看原文、报告、历史执行和关联。查询不启动 Worker。多个可能执行目标需区分，不依赖当前浏览位置。
   resume:
     proof:
-      basis: f5a748fdc1159cb5b78e0c9350722383ec5f64001a2362699ddc9c2777855908
-      method: "superagent-continuity 在临时 Git 仓库验证同一提交下的本地修改、新提交、分支切换和原工作树回收。核对续接和重开保留编号、跨引擎交接、旧报告和后续编辑保留，验证旧计划明确改为只读才采用受限执行。"
+      basis: 5f311b8799c7735502e85db4385c47984c1d5fe7bf2448f77b98373f70678341
+      method: "superagent-continuity 在临时 Git 项目复测原工作续接、关闭后显式重开、变更版本、原工作树移除和引擎交接。Chromium 回归保留原项目和草稿、历史操作复核与交接前确认。"
       result: pass
     expect: 能核对历史与当前代码版本，区分继续、重开、扩展、修复和跨引擎交接。原记录保留，交接沿用必要材料，原执行未安全结束时不启动接手写入。
   projects:
     proof:
-      basis: 7b580c55045714266a16346d01b9495b8245d3c320e95ca87a8eb118ca6ff626
-      method: "superagent-continuity 在两个临时项目配合模拟执行器验证全局名额为一时的排队、跨项目独立派工、单项目停止、父工作组和引擎关联。核对重复修改后的重新核对与再次确认，刷新和只读切换均未派发。"
+      basis: da9784ae69949c1559635474d2b8b0f3aba88e073b8227df27e7f66d9bf93921
+      method: "superagent-continuity 用两个临时项目复测全局容量为一时的队列、独立分支、停止单个项目和跨引擎交接。Chromium 核对多项申请先选择，重新核对权限、切换只读不会自动派发。"
       result: pass
     expect: 一个请求可分别安排多个项目的工作。每项执行保留自己的目标、项目与环境，遵守全局容量、明确授权和原工作补充规则。可追踪长期目标下的相关工作。
   dependencies:
     proof:
-      basis: d4b492d8543bdf2859ab01b0116c9b45778d2fbb5e3cedd141ceeab8a9b5c9fc
-      method: "superagent-continuity 在临时项目中核对上游 ready 带额外失败检查可在收尾后交接且限制保留，failure 只阻止依赖项。更换引用文件、传递依赖变更与撤销项目授权均阻止放行。"
+      basis: 89bcccda061206e7053edb96fc4039bf22572f4c0e8db0e8e58111182c6b3876
+      method: "superagent-continuity 与 superagent-parallel 使用临时项目复测放行条件。仍占用名额时等待，主动关闭后取消未启动的依赖项。独立分支继续运行并单独保留真实失败，过期产物、撤权与跨级证据变化仍会阻止交接。"
       result: pass
     expect: 只有符合当前要求的上游结果才可放行下游。交接可核对来源、版本和约定产物，错误、等待、过期和撤权不误作完成。无关工作可继续。
   recovery:
     proof:
-      basis: 0f51f621e3b5f6a553474a7c9f9b1629561b117c43b7ec87a659255e5b4acbfb
-      method: "superagent-continuity 用模拟执行器并发确认同一计划、取消排队及等待依赖步骤、模拟重启后已执行及缺失回执。确认重启未自动启动，缺失回执未重派，显式恢复只认匹配事件。另测旧版本确认及重复刷新被拒绝。"
+      basis: 708cc75f31f812f1eea5a741e46b7e023ac6e9149dfd0e657dce08beb08f87ae
+      method: "superagent-continuity 复测显式取消、重启、恢复和按修订重试。主动关闭保留工作编号和历史，旧版关闭诊断在只读还原后不再标为失败，原文件逐字节不变。已确认失败的步骤仅重试一次，已交付分支不重跑。"
       result: pass
     expect: 重复确认、取消、重启和中断不重复派发。待执行步骤可见，只有明确继续并通过核对才可推进。
   interface:
     proof:
-      basis: bfc401e9a5a99644d3431717fa72ee1a6c45ae3d2a6a1f6250216c6acb797d9d
-      method: "conversation-topics-ui 在 Chromium 以宽屏及 390 像素检查标题、项目、步骤及权限文字起点和编号居中，误差均小于 1 CSS 像素。另测键盘展开、版本变化与重新确认、只读切换、混合权限和项目、历史交接与两份计划分别确认。使用模拟 IPC，未运行桌面端到端。"
+      basis: 42b8416e358c7c08c34159822f6247d7203504e705042a43adb290b5da4d19c8
+      method: "Chromium 在 320 × 420 分屏与宽窗从工具栏和已有记录打开任务，检查无框布局、图标提示、连续搜索、详情返回、多行草稿和发送。切换流程时保留草稿，前一条回复结束不取消新发送。复测工作组确认、失败与关闭状态、按轮次查看历史和交接前确认，浏览不会派工。"
       result: pass
     expect: 用户可在对话中预览并确认工作组，在已有记录里查看历史详情、续接、交接、工作组进度和未完成原因。浏览不会修改派工对象。
 ---
@@ -98,7 +111,17 @@ checks:
 ## 查找与续接
 <!-- weave: architecture id=recall-flow -->
 
-用户可在「已有记录」搜索原话、报告、功能名、分支、提交、文件名或工作编号，按项目、状态、时间和引擎缩小范围。项目和工作编号共同定位记录。搜索、读原文和查看报告不派工，左侧项目和正在阅读的工作不决定输入归属。重名时用项目、工作编号、引擎和报告摘要帮助区分，展开后可核对各次执行的版本。无法确定时先问清目标。
+工作区右上角的「已有记录」只显示历史图标，悬停或键盘聚焦时显示名称。打开后保留画布和输入草稿。它和「本对话已收起」使用同一个浮层组件。菜单最大宽度 416 像素，窄窗左右各留 10 像素。标题 16 像素，工作名 15 像素，单行至少 42 像素高。「等你处理」排在最前，随后是本次对话和更早的工作。列表以标题为主，未读用圆点、完成用对勾表示。只在跨项目时补充项目名。点开后先读回复，再按需查看文件改动、执行过程和本轮指令。
+
+从右上角或「已有记录」打开「任务管理」，任务列表与「常驻流程」共用输入框上方的工作区。加载提示和空状态居中，列表与详情不加外框。输入框沿用当前草稿和投递目标，输入时任务保持展开。从记录进入时可逐级返回原来的查询。未读任务用圆点标记，悬停或用键盘聚焦仪表图标可查看所有工作区的名额占用。
+
+任务列表默认查看全部已启用项目，可切换到当前对话，按名称和状态筛选。待处理排在运行中和排队之前。已结束的工作默认收起，未读项保持可见。按项目和工作合并通知标记，详情中逐条标为已读，可直接答复和审批。停止、关闭和模型设置放在更多菜单里。宽分栏并排显示列表与详情，窄分栏逐级返回，弹窗按分栏边界定位。
+
+「已有记录」搜索框旁的筛选按钮展开更多条件。展开全部记录后，宽窗并排显示列表与详情，窄窗逐级返回。续接草稿按对话、项目和工作分别保留。
+
+归档仅在本机记录项目、工作编号和修订号，不关闭工作。列表在分页前筛选未读与归档，活动和待处理工作不被归档隐藏。可以取消归档，有新修订时工作自动重现。桌面搜索可匹配已保存的公开回复，返回命中报告编号以定位轮次，不在列表返回回复原文，也不扫描执行日志。
+
+用户可在「已有记录」搜索原话、报告、功能名、分支、提交、文件名或工作编号，按项目、状态、时间和引擎缩小范围。项目和工作编号共同定位记录。搜索、读原文和查看报告不派工，左侧项目和正在阅读的工作不决定输入归属。同名记录用更新时间区分，悬停可核对工作编号与引擎，展开后可核对各次执行的版本。无法确定时先问清目标。
 
 「继续原工作」和「重新打开」保留工作编号。修复、扩展及明确切换引擎会新建关联工作，保留原始记录。旧实例未安全收尾或投递未确认时不交接。核对旧提交、当前分支、目录、未提交改动及差异后，再由用户确认计划。原目录已回收时允许选择当前项目，后续编辑保留，工作树创建、合并、删除和原生审批沿用已有流程。
 
@@ -118,3 +141,13 @@ checks:
 工作组步骤使用 accessMode 明确声明只读，复用单项派工的 Worker 权限限制。只有同一目录内所有步骤均为只读时才允许跟随同分支同提交的本地编辑，仍校验上游报告与文件。只读步骤不得要求文件产物。未启动且只含新建或参考历史、没有文件产物的计划可以整体改为只读，操作只更新预览。旧计划不按自然语言推断权限。
 
 工作组卡片分别标明前置依赖、队列位置、执行状态和阻塞原因。交付后重新核对会检查当前报告和约定文件，发现变化时将相关结果标为过期，旧交付记录仍可查阅。修订需求或更换工作目录时，从关联工作发起新计划。
+
+## 工作组提示
+
+待审批和待回复使用输入区内的统一控件。多项待处理时先选一项，按 Esc 可稍后处理，当前工作区保留原草稿。新完成的工作组在主对话入口短暂显示，悬停、聚焦或页面不可见时暂停三秒计时。打开旧对话不重播。
+
+用户主动关闭工作后，等执行名额释放再结束跟踪。「已有记录」保留已关闭的工作和原报告。依赖它且尚未启动的步骤随之取消，独立分支照常执行。若其余工作均已交付或取消，整组标为已关闭，不弹失败或完成提示。旧版把关闭保存为失败时，按项目、工作编号和原工作标题核对旧诊断，仅修正展示，保留原记录。
+
+独立分支的真实失败仍需提示。提示在主对话入口上方显示任务名和原因，展开详情可滚动查看步骤。输入框保持可用，提示不抢输入焦点。按 Esc 或点关闭按钮只收起提示，不取消工作。详情仍可从「已有记录」查看。
+
+只有能确认单个新建或参考历史步骤失败、其余阻塞步骤均为尚未派发的下游时才提供重试。显式重试按工作组版本和失败工作版本核对身份、权限、空闲状态、项目与上游产物。保留已交付步骤，对派发结果不明的请求不重发。

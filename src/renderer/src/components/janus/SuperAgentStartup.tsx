@@ -1,24 +1,52 @@
 // weave:agent-superagent-work-items — presentation only, never starts execution.
 import { useReducedMotion } from '@/lib/motion-preference'
-import { useThemeStore } from '@/stores/theme'
-import { ScrollArea } from '@janusx/ui'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import wordmark from '../../assets/superagent-wordmark.svg'
 import wordmarkAccent from '../../assets/wordmarks/janusx-accent.svg'
 import styles from './SuperAgentStartup.module.css'
 
-const MIN_VISIBLE_MS = 2600
+const REVEAL_MS = 2600
 const EXIT_MS = 420
 const wordmarkMask = { maskImage: `url(${JSON.stringify(wordmark)})` }
 
-/** A quiet, non-interactive surface. The live editor stays in the same flex slot in all three states. */
-export function SuperAgentStandby({ loading }: { loading: boolean }) {
+// Own the entrance at workspace level. A remounted empty state must not replay it.
+export function useStartup(eligible: boolean) {
+  const reduced = useReducedMotion()
+  const [phase, setPhase] = useState<'playing' | 'finished' | 'dismissed'>('playing')
+  const finish = useCallback(() => setPhase('finished'), [])
+  const dismiss = useCallback(() => setPhase('dismissed'), [])
+  useLayoutEffect(() => {
+    if (!eligible || reduced) dismiss()
+  }, [eligible, reduced, dismiss])
+
+  // Only a natural finish can reveal the guides. Typing also stops that last transition.
+  const guideAnimation = useRef<Animation>()
+  const guides = useCallback((lines: SVGSVGElement | null) => {
+    if (!lines) {
+      guideAnimation.current?.cancel()
+      return
+    }
+    if (guideAnimation.current || !lines.getClientRects().length) return
+    guideAnimation.current = lines.animate([
+      { opacity: 0, clipPath: 'inset(45% 35%)' },
+      { opacity: 1, clipPath: 'inset(0)' },
+    ], { duration: 740, easing: 'cubic-bezier(.22,1,.36,1)' })
+  }, [])
+  return {
+    playing: phase === 'playing' && eligible && !reduced,
+    finish,
+    dismiss: phase === 'dismissed' ? undefined : dismiss,
+    guides: phase === 'finished' ? guides : undefined,
+  }
+}
+
+export function SuperAgentStandby({ loading, guides }: { loading: boolean; guides: ReturnType<typeof useStartup>['guides'] }) {
   const { t } = useTranslation('janus')
   return <div className={styles.standby} data-superagent-standby="" aria-busy={loading}>
     <div className={styles.mark} role="img" aria-label="JanusX">
       {/* Registration lines share the 420 × 80 wordmark's cap height and the 3:4 slope of its X. */}
-      <svg className={styles.guides} viewBox="-420 -240 1260 560" preserveAspectRatio="xMidYMid slice" fill="none" aria-hidden="true">
+      <svg ref={guides} className={styles.guides} viewBox="-420 -240 1260 560" preserveAspectRatio="xMidYMid slice" fill="none" aria-hidden="true">
         <path opacity=".13" d="M-420 8H-12M430 8H840M-420 72H-12M430 72H840M-21 -240V320M439 -240V320" />
         <path opacity=".31" d="M-30 8H-12M-21 -1V17M-30 72H-12M-21 63V81M430 8H448M439 -1V17M430 72H448M439 63V81" />
         <path opacity=".07" d="M72 -240V-6M72 86V320M142 -240V-6M142 86V320M212 -240V-6M212 86V320M282 -240V-6M282 86V320M352 -240V-6M352 86V320" />
@@ -39,8 +67,6 @@ export function SuperAgentStartup({ ready, active, onComplete }: { ready: boolea
   const visibleMs = useRef(0)
   const animationMs = useRef(0)
   const [settled, setSettled] = useState(false)
-  const reduced = useReducedMotion()
-  const lightweight = useThemeStore(state => state.preferences.memorySaver)
   const [pageVisible, setPageVisible] = useState(() => !document.hidden)
   const running = active && pageVisible
 
@@ -51,27 +77,25 @@ export function SuperAgentStartup({ ready, active, onComplete }: { ready: boolea
   }, [])
 
   useEffect(() => {
-    if (!running) { setSettled(false); return }
+    if (!running) return
+    // The presentation uses visible time only. It never gates restoration or sending.
     const started = performance.now()
-    let settle: ReturnType<typeof setTimeout> | undefined
-    let finish: ReturnType<typeof setTimeout> | undefined
-    // Count visible presentation time, not time spent in a hidden pane or background window.
-    // Actual restoration may take longer; no timer can bypass it.
-    if (ready) settle = setTimeout(() => {
-      setSettled(true)
-      finish = setTimeout(onComplete, reduced ? 0 : EXIT_MS)
-    }, reduced ? 0 : Math.max(0, MIN_VISIBLE_MS - visibleMs.current))
-    else setSettled(false)
-    return () => { visibleMs.current += performance.now() - started; clearTimeout(settle); clearTimeout(finish) }
-  }, [running, ready, reduced, onComplete])
+    const settle = setTimeout(() => setSettled(true), Math.max(0, REVEAL_MS - visibleMs.current))
+    const finish = setTimeout(onComplete, Math.max(0, REVEAL_MS + EXIT_MS - visibleMs.current))
+    return () => {
+      visibleMs.current += performance.now() - started
+      clearTimeout(settle)
+      clearTimeout(finish)
+    }
+  }, [running, onComplete])
 
   useEffect(() => {
+    if (!running) return
     const surface = canvas.current, context = surface?.getContext('2d')
     if (!surface || !context) {
       lockup.current?.style.setProperty('--logo-reveal', '100%')
       return
     }
-    if (!running) return
     let fieldColor = getComputedStyle(surface).getPropertyValue('--startup-dot').trim()
     let frame = 0, width = 0, height = 0, dpr = 1, previous = performance.now()
     let cells: { x: number; y: number; seed: number }[] = []
@@ -81,11 +105,11 @@ export function SuperAgentStartup({ ready, active, onComplete }: { ready: boolea
     const paint = () => {
       // Reveal the accepted wordmark on the same visible-time clock as the field.
       // The visual sweep never represents restoration progress or starts execution.
-      const progress = reduced || settled ? 1 : Math.max(0, Math.min(1, (animationMs.current - 300) / 1500))
+      const progress = settled ? 1 : Math.max(0, Math.min(1, (animationMs.current - 300) / 1500))
       lockup.current?.style.setProperty('--logo-reveal', `${progress * 100}%`)
       lockup.current?.style.setProperty('--logo-scan-x', `${progress * 100 - 5}%`)
-      lockup.current?.style.setProperty('--logo-scan-opacity', !reduced && progress > 0 && progress < 1 ? '1' : '0')
-      const time = reduced ? 4 : animationMs.current / 1000
+      lockup.current?.style.setProperty('--logo-scan-opacity', progress > 0 && progress < 1 ? '1' : '0')
+      const time = animationMs.current / 1000
       context.setTransform(dpr, 0, 0, dpr, 0, 0)
       context.clearRect(0, 0, width, height)
       context.fillStyle = fieldColor
@@ -96,7 +120,7 @@ export function SuperAgentStartup({ ready, active, onComplete }: { ready: boolea
           + Math.sin(x * .07 + y * .11 - time * .2) * .65
           + Math.cos(x * .31 - y * .23 + time * .12) * .25
         const density = Math.max(0, Math.min(1, (field + .45) * .58))
-        const reveal = reduced ? 1 : Math.max(0, Math.min(1, (time - Math.hypot(cell.x - width, cell.y - height) / diagonal * .85) / .65))
+        const reveal = Math.max(0, Math.min(1, (time - Math.hypot(cell.x - width, cell.y - height) / diagonal * .85) / .65))
         const alpha = cell.seed < density ? (.16 + density * .22) : .018
         context.globalAlpha = alpha * reveal
         context.fillRect(cell.x, cell.y, Math.round(pitch * .52), Math.round(pitch * .52))
@@ -127,19 +151,18 @@ export function SuperAgentStartup({ ready, active, onComplete }: { ready: boolea
     resize()
     const observer = new ResizeObserver(resize)
     observer.observe(surface)
-    // Repaint even a reduced-motion field when built-in or runtime palette tokens change.
     // Keep the visible-time clock intact so a theme switch never restarts the entrance.
     const paletteObserver = new MutationObserver(() => {
       fieldColor = getComputedStyle(surface).getPropertyValue('--startup-dot').trim()
       paint()
     })
     paletteObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-plugin-theme', 'style'] })
-    if (!reduced && !settled) frame = requestAnimationFrame(draw)
+    if (!settled) frame = requestAnimationFrame(draw)
     return () => { cancelAnimationFrame(frame); observer.disconnect(); paletteObserver.disconnect() }
-  }, [running, reduced, lightweight, settled])
+  }, [running, settled])
 
-  return <ScrollArea className={styles.startup} data-superagent-startup="" data-settled={settled} data-active={running} aria-busy={!ready}>
-    {!lightweight && <canvas ref={canvas} className={styles.field} aria-hidden="true" />}
+  return <div className={styles.startup} data-superagent-startup="" data-settled={settled} data-active={running} aria-busy={!ready}>
+    <canvas ref={canvas} className={styles.field} aria-hidden="true" />
     <div className={styles.identity}>
       <div className={styles.overline}>{t('startup.eyebrow')}</div>
       <h1 ref={lockup} className={styles.name} aria-label="JanusX">
@@ -153,5 +176,5 @@ export function SuperAgentStartup({ ready, active, onComplete }: { ready: boolea
       <p className={styles.status} role="status">{t(ready ? 'startup.ready' : 'startup.preparing')}</p>
       <div className={styles.track} aria-hidden="true"><span /></div>
     </div>
-  </ScrollArea>
+  </div>
 }

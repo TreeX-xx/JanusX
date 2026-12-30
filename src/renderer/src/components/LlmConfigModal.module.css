@@ -122,43 +122,6 @@
   overflow: visible;
 }
 
-.runtimeStatus {
-  display: grid;
-  grid-template-columns: 8px minmax(0, 1fr) 28px;
-  align-items: center;
-  gap: 9px;
-  margin-bottom: 16px;
-  padding-bottom: 14px;
-  border-bottom: 1px solid var(--so-rule-soft);
-}
-
-.embeddedPanel .runtimeStatus {
-  margin: 0;
-  padding: 0 0 14px;
-}
-.embeddedPanel .runtimeStatus strong { font-size: 13px; }
-.embeddedPanel .runtimeStatus > div > span { font-size: 12px; }
-
-.runtimeIndicator {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--shell-muted);
-}
-
-.runtimeStatus[data-state='available'] .runtimeIndicator { background: var(--status-success); }
-.runtimeStatus[data-state='unavailable'] .runtimeIndicator { background: var(--status-danger); }
-.runtimeStatus > div { display: flex; min-width: 0; flex-direction: column; gap: 2px; }
-.runtimeStatus strong { color: var(--shell-text); font-size: 11px; font-weight: 600; }
-.runtimeStatus span, .runtimeStatus small { overflow-wrap: anywhere; color: var(--shell-dim); font-size: 9px; line-height: 1.45; }
-.runtimeStatus small { color: var(--status-danger); }
-.runtimeStatus button { display: inline-flex; width: 28px; height: 28px; align-items: center; justify-content: center; border: 1px solid var(--so-field-border); border-radius: 5px; background: transparent; color: var(--shell-dim); cursor: pointer; }
-.runtimeStatus button:hover:not(:disabled) { border-color: color-mix(in srgb, var(--surface-tint) 16%, transparent); color: var(--shell-text); }
-.runtimeStatus button:disabled { opacity: 0.45; }
-.spinning { animation: runtime-spin 0.8s linear infinite; }
-
-@keyframes runtime-spin { to { transform: rotate(360deg); } }
-
 /* 分组轮廓与通用页 generalRow 对齐，弱于输入控件和窗口外壳。 */
 .section {
   display: flex;
@@ -566,19 +529,9 @@
   box-shadow: 3px 3px 0 var(--line, var(--shell-text));
 }
 
-:global([data-theme='planche']) .runtimeStatus strong,
 :global([data-theme='planche']) .formGroup label,
 :global([data-theme='planche']) .providerName {
   color: var(--ink, var(--shell-text));
-}
-
-:global([data-theme='planche']) .runtimeStatus button {
-  color: var(--ink-soft, color-mix(in srgb, var(--shell-text) 62%, transparent));
-}
-
-:global([data-theme='planche']) .runtimeStatus button:hover:not(:disabled) {
-  border-color: var(--planche-red, var(--shell-accent));
-  color: var(--planche-red, var(--shell-accent));
 }
 
 :global([data-theme='planche']) .configInput {

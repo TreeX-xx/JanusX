@@ -1,6 +1,7 @@
 import { useId, useLayoutEffect, useState, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { BoardItem } from './workerBoard'
+import { WireMarker, WireSource } from './DependencyArrow'
 import styles from './SuperAgentBoard.module.css'
 
 type Point = [number, number]
@@ -10,11 +11,14 @@ export type WireItem = Pick<BoardItem, 'id' | 'title' | 'dependencies' | 'state'
 
 // Match Blueprint's facing handles and rounded gutter turns. Use layout offsets,
 // not transformed client bounds, so entrance motion never distorts a connection.
-function path(points: Point[]) {
+function path(points: Point[], vertical = false) {
   const [[x, y], [u, v]] = points
   if (points.length === 2) {
-    const mid = x === u ? (y + v) / 2 : (x + u) / 2
-    return x === u ? `M${x} ${y} C${x} ${mid} ${u} ${mid} ${u} ${v}` : `M${x} ${y} C${mid} ${y} ${mid} ${v} ${u} ${v}`
+    const horizontal = !vertical && x !== u
+    const mid = horizontal ? (x + u) / 2 : (y + v) / 2
+    const tight = horizontal ? Math.abs(v - y) > 1.8 * Math.abs(u - x) : Math.abs(u - x) > 1.8 * Math.abs(v - y)
+    if (!tight) return horizontal ? `M${x} ${y} C${mid} ${y} ${mid} ${v} ${u} ${v}` : `M${x} ${y} C${x} ${mid} ${u} ${mid} ${u} ${v}`
+    points = horizontal ? [[x,y],[mid,y],[mid,v],[u,v]] : [[x,y],[x,mid],[u,mid],[u,v]]
   }
   let d = `M${x} ${y}`
   for (let i = 1; i < points.length - 1; i++) {
@@ -28,25 +32,25 @@ function path(points: Point[]) {
 function points({ a, b, start, end }: Edge, gap: number, rowGap: number, lane: number): Point[] {
   // A waiting check can span both columns directly under its parents.
   if (b.left <= a.left && b.right >= a.right && b.top > a.bottom && b.top - a.bottom <= rowGap + 2)
-    return [[a.x, a.bottom + 3], [a.x, b.top - 3]]
+    return [[a.x, a.bottom + 7], [a.x, b.top - 5]]
   const side = Math.sign(b.x - a.x), down = Math.sign(b.y - a.y)
-  const near = Math.abs(b.x - a.x) < a.right - a.left + gap + 2
+  const near = (side > 0 ? b.left - a.right : a.left - b.right) <= gap + 2
   const offset = (lane % 3 - 1) * 4
   if (!side) {
-    if (Math.abs(b.y - a.y) <= a.bottom - a.top + rowGap + 2)
-      return [[a.x, (down > 0 ? a.bottom : a.top) + down * 3], [b.x, (down > 0 ? b.top : b.bottom) - down * 3]]
+    if ((down > 0 ? b.top - a.bottom : a.top - b.bottom) <= rowGap + 2)
+      return [[a.x, (down > 0 ? a.bottom : a.top) + down * 7], [b.x, (down > 0 ? b.top : b.bottom) - down * 5]]
     // A skipped row goes around the left edge of its own column.
     const x = a.left - Math.min(a.left - 2, gap / 2 + offset)
     const y = a.y + down * (a.bottom - a.top) * .25, v = b.y - down * (b.bottom - b.top) * .25
-    return [[a.left - 3,y],[x,y],[x,v],[b.left - 3,v]]
+    return [[a.left - 7,y],[x,y],[x,v],[b.left - 5,v]]
   }
-  const x = (side > 0 ? a.right : a.left) + side * 3
-  const u = (side > 0 ? b.left : b.right) - side * 3
+  const x = (side > 0 ? a.right : a.left) + side * 7
+  const u = (side > 0 ? b.left : b.right) - side * 5
   if (near) return [[x, a.y + start], [u, b.y + end]]
   // Only three-column layouts can skip a column. Run in the closest row gap.
   const rail = down > 0 ? a.bottom + rowGap / 2 : a.top - Math.min(a.top - 2, rowGap / 2)
   const y = a.y + start, v = b.y + end
-  const k = x + side * (gap / 2 - 3 + offset), m = u - side * (gap / 2 - 3 + offset)
+  const k = x + side * (gap / 2 - 7 + offset), m = u - side * (gap / 2 - 5 + offset)
   return [[x,y],[k,y],[k,rail],[m,rail],[m,v],[u,v]]
 }
 
@@ -85,15 +89,13 @@ function measure(grid: HTMLElement, topology: [string, string[]][]) {
     if ((gate || gates.has(from)) && grid.hasAttribute('data-proposals')) {
       // Incoming curves land at each proposal's actual row, including after a fold, resize or language change.
       const options = gate ? [...gate.querySelectorAll<HTMLElement>('[data-proposal-from]')].filter(row => row.dataset.proposalFrom === from) : []
-      const option = options.length === 1 ? options[0].getBoundingClientRect() : undefined
+      const option = options.length === 1 && options[0].offsetWidth ? options[0].getBoundingClientRect() : undefined
       const bounds = grid.getBoundingClientRect()
       const vertical = a.bottom <= b.top
-      const x = vertical ? a.x : a.right + 3, y = vertical ? a.bottom + 3 : a.y
-      const u = vertical ? option ? option.left - bounds.left + option.width / 2 : b.x : b.left - 3
-      const v = vertical ? b.top - 3 : option ? option.top - bounds.top + option.height / 2 : b.y
-      const m = (x + u) / 2, n = (y + v) / 2
-      const d = `M${x} ${y} C` + (vertical ? `${x} ${n} ${u} ${n}` : `${m} ${y} ${m} ${v}`) + ` ${u} ${v}`
-      return { from, to, d, start: [x, y] }
+      const x = vertical ? a.x : a.right + 7, y = vertical ? a.bottom + 7 : a.y + edge.start
+      const u = vertical ? option ? option.left - bounds.left + option.width / 2 : b.x + edge.end : b.left - 5
+      const v = vertical ? b.top - 5 : option ? option.top - bounds.top + option.height / 2 : b.y + edge.end
+      return { from, to, d: path([[x,y],[u,v]], vertical), start: [x, y] }
     }
     const route = points(edge, parseFloat(css.columnGap), parseFloat(css.rowGap), index)
     return { from, to, d: path(route), start: route[0] }
@@ -124,6 +126,16 @@ export function WorkerConnections({ items, selected, locate, essential }: {
     update()
     return () => observer.disconnect()
   }, [topology])
+  const [hover, setHover] = useState<string>(), [focus, setFocus] = useState<string>()
+  const traced = edges.find(edge => JSON.stringify([edge.from, edge.to]) === (hover ?? focus))
+  useLayoutEffect(() => {
+    const host = canvas.current?.parentElement
+    if (!host || !traced) return
+    const ends = [...host.querySelectorAll<HTMLElement>(':scope > :is([data-board-key],[data-gate-key])')]
+      .filter(node => [traced.from, traced.to].includes(node.dataset.boardKey ?? node.dataset.gateKey!))
+    for (const end of ends) end.dataset.wireFocus = ''
+    return () => { for (const end of ends) delete end.dataset.wireFocus }
+  }, [traced])
   const highlight = selected && edges.some(edge => edge.from === selected || edge.to === selected)
   return <svg ref={canvas} className={styles.links} data-board-links="" aria-label={t('board.links')}>
     {edges.map(({ from, to, start, d }, index) => {
@@ -131,22 +143,24 @@ export function WorkerConnections({ items, selected, locate, essential }: {
       const source = items.find(row => row.id === from), target = items.find(row => row.id === to)
       if (!source || !target || essential && !source.gate && !target.gate) return null
       const label = t('board.connection', { from:source.title, to:target.title })
-      return <g key={from + to} role="button" tabIndex={0} aria-label={label} data-from={from} data-to={to}
+      const key = JSON.stringify([from, to])
+      return <g key={key} onPointerEnter={() => setHover(key)} onPointerLeave={() => setHover(undefined)}
+        onFocus={() => setFocus(key)} onBlur={() => setFocus(undefined)} role="button" tabIndex={0} aria-label={label} data-from={from} data-to={to}
         data-handoff={source.state === 'done' && target.state !== 'done' && target.state !== 'stopped' || undefined}
-        data-trace={highlight ? from === selected ? 'out' : to === selected ? 'in' : 'dim'
+        data-trace={traced ? traced.from === from && traced.to === to ? 'out' : 'dim' : highlight ? from === selected ? 'out' : to === selected ? 'in' : 'dim'
           : target.selectedSource ? target.selectedSource === from ? 'in' : 'dim' : undefined}
         onClick={() => locate(to)} onKeyDown={event => {
-          if (['Enter',' ','ArrowRight','ArrowLeft'].includes(event.key)) {
+          if (event.metaKey || event.ctrlKey || event.altKey) return
+          if (['Enter',' ','ArrowRight','ArrowLeft','ArrowUp','ArrowDown'].includes(event.key)) {
             event.preventDefault()
-            locate(event.key === 'ArrowLeft' ? from : to)
+            event.stopPropagation()
+            locate(event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? from : to)
           }
         }}>
         <title>{label}</title>
-        <defs><marker id={id} viewBox="-10 -10 20 20" markerWidth="19" markerHeight="19" markerUnits="userSpaceOnUse" orient="auto" refX="0" refY="0">
-          <path d="M-5 -4 L0 0 -5 4Z" stroke="currentColor" strokeLinejoin="round" fill="currentColor" />
-        </marker></defs>
+        <WireMarker id={id} />
         <path data-board-line="" d={d} markerEnd={`url(#${id})`} />
-        <circle cx={start[0]} cy={start[1]} r="3.5" fill="currentColor" />
+        <WireSource x={start[0]} y={start[1]} />
         <path className={styles.hit} d={d} />
       </g>
     })}

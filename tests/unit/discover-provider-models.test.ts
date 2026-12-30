@@ -8,7 +8,7 @@ const provider: ProviderSettings = {
 
 describe('discoverProviderModels', () => {
   it('requests the provider catalog and keeps distinct model IDs', async () => {
-    const request = vi.fn(async () => Response.json({ data: [{ id: 'alpha' }, { id: 'beta' }, { id: 'alpha' }, { name: 'ignored' }] }))
+    const request = vi.fn(async () => Response.json({ data: [{ id: 'alpha' }, { id: 'beta' }, { id: ' alpha ' }, { name: 'ignored' }, { id: 'one\ntwo' }, { id: 'x'.repeat(257) }] }))
     expect(await discoverProviderModels(provider, request as typeof fetch)).toEqual(['alpha', 'beta'])
     expect(request).toHaveBeenCalledWith(new URL('https://api.example.com/v1/models'), expect.objectContaining({
       headers: { Authorization: 'Bearer private-key' }, redirect: 'error',

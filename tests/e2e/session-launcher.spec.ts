@@ -35,6 +35,10 @@ test('empty workspace keeps its inline launcher and the selected global tool sid
   await openWorkbench(page)
   const original = await activeSession(page).getAttribute('data-sidebar-terminal')
   await workspaceRow(page, 'Sandbox').click()
+  await expect(toolTab(page)).toHaveCount(0)
+  await page.locator('button[data-id="tool-menu"]').click()
+  await page.getByRole('menuitem', { name: 'Open a Markdown document', exact: true }).click()
+  await expect(toolTab(page)).toBeVisible()
   const form = inline(page)
   const button = form.getByRole('button', { name: 'Start session' })
   const tools = page.locator('[data-pane-region="tools"]')
@@ -109,6 +113,8 @@ test('the compact launcher keeps the terminal mounted and commits its draft only
   expect(await page.evaluate(() => (window as any).activeLauncherTerminal())).toMatchObject({
     workspaceId: 'sandbox', cwd: 'C:/sandbox-feature', pid: 103,
   })
+  await expect(toolTab(page)).toHaveCount(0)
+  await page.locator(`[data-sidebar-terminal="${original}"]`).click()
   await expect(toolTab(page)).toBeVisible()
   expect((await tools.boundingBox())!.width).toBe(width)
 })

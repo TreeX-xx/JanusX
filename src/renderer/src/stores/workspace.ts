@@ -32,8 +32,10 @@ import {
   type PaneSplitDirection,
   type WorkspacePaneNode,
 } from '@/lib/workspace-pane'
-import { removeToolExtensions, useGlobalToolsStore } from './global-tools'
+import { useGlobalToolsStore } from './global-tools'
 import { useAppStore } from './app'
+import { useWorkbenchNavigation } from './workbench-navigation'
+import { useSuperAgentUIStore } from './superagent-ui'
 import { extensionRegistry } from '@/extensions/registry'
 import type { ExtensionViewId } from '@/extensions/types'
 
@@ -310,6 +312,8 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => ({
         terminalSnapshots: rest,
       }
     })
+    const removed = state.activeWorkspaceId === id ? state.terminals : state.terminalSnapshots[id]?.terminals ?? []
+    useGlobalToolsStore.getState().discardSessions(['workspace:' + id, ...removed.map(row => 'terminal:' + row.id)])
     useAppStore.getState().pruneSidebarPreferences(get().workspaces)
   },
   setActiveWorkspace: (id) => {
@@ -431,11 +435,13 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => ({
         terminalSnapshots,
       }
     })
+    useGlobalToolsStore.getState().discardSessions(['terminal:' + id])
   },
   setActiveTerminal: (id, paneId) =>
     set((s) => {
       const terminal = s.terminals.find((t) => t.id === id)
       if (!terminal) return {}
+      if (useWorkbenchNavigation.getState().superAgent) useWorkbenchNavigation.setState({ superAgent: false })
       useGlobalToolsStore.getState().setFocused(false)
 
       const existing = findTerminalPane(s.paneTree, id)
@@ -781,9 +787,27 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => ({
   setActiveFilePath: (path) => set({ activeFilePath: path }),
 }))
 
-// Project-bound tools can follow a project switch, but have no content without a project.
+// weave:workbench-splits — switch synchronously so the next command opens in the new session.
+// A launcher with no terminals hands its tools to the first session it creates.
+function selectToolLayout(state: ReturnType<typeof useWorkspaceStore.getState>, firstSession = false) {
+  const id = useWorkbenchNavigation.getState().superAgent ? 'superagent'
+    : state.activeTerminalId ? 'terminal:' + state.activeTerminalId : 'workspace:' + (state.activeWorkspaceId ?? '')
+  useGlobalToolsStore.getState().switchSession(id, firstSession)
+}
 useWorkspaceStore.subscribe((state, previous) => {
-  if (!state.activeWorkspaceId && previous.activeWorkspaceId) removeToolExtensions(tab => tab.scope === 'project')
+  // The split belongs to the current project. Closing its last pane leaves the resident agent open.
+  if (useWorkbenchNavigation.getState().superAgentSide) {
+    if (state.activeWorkspaceId !== previous.activeWorkspaceId) useWorkbenchNavigation.setState({ superAgentSide: null })
+    else if (!state.paneTree) useWorkbenchNavigation.setState({ superAgent: true, superAgentSide: null })
+  }
+  if (state.activeTerminalId === previous.activeTerminalId && state.activeWorkspaceId === previous.activeWorkspaceId) return
+  selectToolLayout(state, state.activeWorkspaceId === previous.activeWorkspaceId
+    && !previous.paneTree && !previous.activeTerminalId && !!state.activeTerminalId)
+})
+useWorkbenchNavigation.subscribe((state, previous) => {
+  if (state.superAgent === previous.superAgent) return
+  if (!state.superAgent) useSuperAgentUIStore.getState().rememberSessionSelected()
+  selectToolLayout(useWorkspaceStore.getState())
 })
 
 // Unregistration clears both the visible tree and inactive project snapshots.

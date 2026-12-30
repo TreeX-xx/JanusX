@@ -51,6 +51,67 @@ async function expandWorkerDetails(page: Page) {
     if (await toggle.getAttribute('aria-expanded') === 'false') await toggle.click()
   }
 }
+it('keeps task scopes, unread decisions and nested model settings usable in a narrow pane', async () => {
+  const page = await browser.newPage({ viewport: { width: 1200, height: 800 } })
+  page.setDefaultTimeout(4000)
+  try {
+    await page.route('http://127.0.0.1/', route => route.fulfill({ contentType: 'text/html', body: '<div id="root"></div>' }))
+    await page.goto('http://127.0.0.1/')
+    await page.addStyleTag({ content: css })
+    await page.addScriptTag({ content: script })
+    await page.evaluate(() => {
+      const w = window as any
+      w.publish()
+      w.mountManager()
+    })
+    const manager = page.locator('#tasks')
+    const rows = manager.locator('[data-task-open]')
+    await expect.poll(() => rows.count()).toBe(4)
+    expect(await rows.first().innerText()).toContain('Feature 0')
+    await manager.getByRole('button', { name: 'This chat' }).click()
+    expect(await rows.count()).toBe(1)
+    await manager.getByRole('button', { name: 'All projects' }).click()
+    const search = manager.getByRole('searchbox')
+    await search.fill('Feature 4')
+    expect(await rows.count()).toBe(1)
+    await search.press('Escape')
+    await manager.locator('[data-task-filter=queued]').click()
+    expect(await rows.count()).toBe(1)
+    await rows.first().click()
+    await manager.locator('[data-task-detail] [data-worker-queue]').waitFor()
+    await manager.locator('[data-history-up]').click()
+    await manager.locator('[data-task-filter=all]').click()
+    await rows.first().click()
+    const detail = manager.locator('[data-task-detail]')
+    await detail.getByRole('radio', { name: 'Yes' }).waitFor()
+    await detail.locator('[data-worker-inbox] button').last().click()
+    expect(await page.evaluate(() => (window as any).readIds)).toEqual(['unread'])
+    expect(await rows.count()).toBe(4)
+    expect(await manager.locator('[data-task-list]').isVisible()).toBe(true)
+    await page.locator('#task-host').evaluate(el => Object.assign((el as HTMLElement).style, { left: '610px', width: '340px' }))
+    await expect.poll(() => manager.locator('[data-task-list]').isVisible()).toBe(false)
+    await detail.locator('button[aria-haspopup=dialog]').first().click()
+    const menu = detail.locator('[data-worker-management]:visible')
+    await menu.locator('button[aria-haspopup=dialog]').click()
+    const model = menu.locator('[role=dialog]')
+    await model.waitFor()
+    const host = (await manager.boundingBox())!
+    for (const element of [menu, model]) {
+      const box = (await element.boundingBox())!
+      expect(box.x).toBeGreaterThanOrEqual(host.x)
+      expect(box.x + box.width).toBeLessThanOrEqual(host.x + host.width)
+    }
+    await page.keyboard.press('Escape')
+    await model.waitFor({ state: 'hidden' })
+    await page.keyboard.press('Escape')
+    await menu.waitFor({ state: 'hidden' })
+    await page.keyboard.press('Escape')
+    await manager.locator('[data-task-list]').waitFor()
+    expect(await rows.first().evaluate(el => document.activeElement === el)).toBe(true)
+    expect(await page.evaluate(() => (window as any).calls)).toEqual([])
+  } finally { await page.close() }
+})
+
 it('opens the Worker monitor with reversible motion, retained disclosures and an inert closed viewport', async () => {
   const page = await browser.newPage({ viewport: { width: 420, height: 1000 } }), errors: string[] = []
   const output = `${compactArtifacts}/monitor`
@@ -148,8 +209,10 @@ it('renders global queue positions and priority controls with durable pause, res
     })
     const card = page.locator('[data-presentation="status"][data-work-id="work-2"]')
     await card.getByText('Global queue #3', { exact: true }).waitFor()
-    expect(await page.getByText('2 / 2 active', { exact: true }).count()).toBe(1)
-    expect(await page.getByTitle('2 / 2 active across workspaces').count()).toBe(1)
+    const capacity = page.getByRole('button', { name: '2 / 2 active across workspaces' })
+    expect(await capacity.innerText()).toBe('')
+    await capacity.hover()
+    await page.getByRole('tooltip', { name: '2 / 2 active across workspaces' }).waitFor()
     expect(await page.getByRole('button', { name: /Configure concurrency in Settings/ }).count()).toBe(0)
     expect(await page.getByRole('spinbutton').count()).toBe(0)
     expect(await page.locator('article[data-work-group="queued"]').count()).toBe(1) // The other two are in different workspaces.
@@ -261,7 +324,7 @@ it('shows real branch metadata, current task summaries and native duration witho
     await page.screenshot({path:`${compactArtifacts}/idle.png`})
   } finally { await page.close() }
 })
-it('prioritizes structured questions and keeps delivery evidence collapsed', async () => {
+it('keeps the structured question payload private in the transcript', async () => {
   const page = await browser.newPage({ viewport: { width: 420, height: 750 } })
   try {
     await page.route('http://127.0.0.1/', route => route.fulfill({ contentType: 'text/html', body: '<div id="root"></div>' }))
@@ -274,15 +337,12 @@ it('prioritizes structured questions and keeps delivery evidence collapsed', asy
         limitations: ['No files changed'], questions: ['Which navigation should be changed?'], details: '',
       } })
     })
-    await page.locator('[data-worker-report]').getByRole('button', { name: 'View report' }).click()
-    await page.locator('[data-worker-report-drawer]').waitFor({ state: 'visible' })
-    await page.getByRole('button', { name: 'Enlarge report' }).click()
-    const dialog = page.getByRole('dialog')
-    await dialog.getByText('Which navigation should be changed?', { exact: true }).first().waitFor()
-    expect(await dialog.getByRole('heading', { name: 'Verification', exact: true }).isVisible()).toBe(false)
-    expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
-    await mkdir(reportArtifacts, { recursive: true })
-    await dialog.screenshot({ path: `${reportArtifacts}/question-report-mobile.png` })
+    const receipt = page.locator('[data-worker-receipt]')
+    await receipt.waitFor()
+    expect(await receipt.innerText()).toContain('Improve reports')
+    expect(await receipt.textContent()).not.toContain('No files changed')
+    expect(await receipt.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+    expect(await page.locator('[data-worker-report-drawer]').count()).toBe(0)
   } finally { await page.close() }
 })
 it('surfaces a saved question in conversation decisions and removes it after a durable answer', async () => {
@@ -429,7 +489,7 @@ it('answers a legacy question with a stable retry identity and bilingual recover
     expect(await card.getByRole('textbox').isDisabled()).toBe(true)
   } finally { await page.close() }
 })
-it('shows concise conversation results and separates evidence from original source on wide and narrow screens', async () => {
+it('keeps internal evidence out of result receipts on wide and narrow screens', async () => {
   const page = await browser.newPage({ viewport: { width: 1000, height: 950 } })
   try {
     await page.route('http://127.0.0.1/', route => route.fulfill({ contentType: 'text/html', body: '<div id="root"></div>' }))
@@ -448,40 +508,16 @@ it('shows concise conversation results and separates evidence from original sour
         details: '## Technical evidence\n\nOriginal input f676a3ac-f396-4790-8f11-a2a37874feca\n\n| Check | Result |\n| --- | --- |\n| Schema | Passed |',
       } })
     })
-    const card = page.locator('[data-worker-report]'); await card.waitFor()
-    expect(await card.innerText()).toContain('Reports now distinguish results')
-    expect(await card.innerText()).toContain('Failed: 1')
-    expect(await card.innerText()).not.toContain('f676a3ac')
-    expect(await card.innerText()).not.toContain('npm test')
-    await mkdir(reportArtifacts, { recursive: true })
-    await card.screenshot({ path: `${reportArtifacts}/structured-card.png` })
-    await card.getByRole('button', { name: 'View report' }).click()
-    await page.getByRole('button', { name: 'Enlarge report' }).click()
-    const dialog = page.getByRole('dialog'); await dialog.waitFor()
-    expect(await dialog.getByRole('heading', { name: 'Verification', exact: true }).count()).toBe(1)
-    const hierarchy = await dialog.getByRole('heading', { name: 'Verification', exact: true }).evaluate(el => {
-      const style = getComputedStyle(el)
-      return { size: style.fontSize, weight: style.fontWeight, border: style.borderTopWidth, background: style.backgroundColor }
-    })
-    expect(hierarchy.size).toBe('13px'); expect(hierarchy.weight).toBe('600'); expect(hierarchy.border).toBe('0px')
-    expect(hierarchy.background).toBe('rgba(0, 0, 0, 0)')
-    expect(await card.locator('h2').evaluate(el => getComputedStyle(el).fontSize)).toBe('13px')
-    expect(await dialog.getByText('Not run', { exact: true }).count()).toBe(1)
-    expect(await dialog.getByText('Failed', { exact: true }).count()).toBe(1)
-    expect(await dialog.locator('strong').innerText()).toBe('structured reports')
-    await dialog.screenshot({ path: `${reportArtifacts}/structured-report.png` })
-    await dialog.getByText('Detailed explanation', { exact: true }).click()
-    expect(await dialog.locator('table').count()).toBe(1)
-    await dialog.getByRole('button', { name: 'View original report' }).click()
-    expect(await dialog.locator('pre').innerText()).toContain('"schema": "janus-worker-report/1"'.replaceAll(' ', ''))
-    await dialog.getByRole('button', { name: 'Back to work result' }).click()
-    await page.setViewportSize({ width: 390, height: 844 })
-    await page.evaluate(() => (window as any).changeLanguage('zh-CN'))
-    await dialog.getByRole('heading', { name: '验证情况', exact: true }).waitFor()
-    expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
-    await dialog.screenshot({ path: `${reportArtifacts}/structured-report-mobile.png` })
-    await page.keyboard.press('Escape')
-    expect(await card.getByRole('button', { name: '收起报告' }).count()).toBe(1)
+    const card = page.locator('[data-worker-receipt]')
+    await card.waitFor()
+    for (const width of [1000, 390]) {
+      await page.setViewportSize({ width, height: 844 })
+      if (width === 390) await page.evaluate(() => (window as any).changeLanguage('zh-CN'))
+      expect(await card.innerText()).toContain('Improve reports')
+      expect(await card.textContent()).not.toMatch(/Technical evidence|checks.log|janus-worker-report|Live provider/)
+      expect(await card.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+      expect(await card.getByRole('button').count()).toBe(0)
+    }
   } finally { await page.close() }
 })
 it('uses common compact cards for workflow children and standalone Workers, with scoped parent controls', async () => {
@@ -547,8 +583,34 @@ beforeAll(async () => {
     import zhJanus from './src/renderer/src/i18n/locales/zh-CN/janus.json'; import zhTerminal from './src/renderer/src/i18n/locales/zh-CN/terminal.json'
     import settings from './src/renderer/src/i18n/locales/en/settings.json'; import zhSettings from './src/renderer/src/i18n/locales/zh-CN/settings.json'
     import './src/renderer/src/styles/themes.generated.css'
-    import {SuperAgentWork,SuperAgentWorkHeader,SuperAgentWorkProvider,SuperAgentDecisions,SuperAgentWorkflowPlans} from './src/renderer/src/components/janus/SuperAgentWork'
+    import {WorkCard,WorkflowCard,workGroup,useWorkContext,SuperAgentWorkHeader,SuperAgentWorkProvider,SuperAgentDecisions,SuperAgentWorkflowPlans} from './src/renderer/src/components/janus/SuperAgentWork'
+    import workStyles from './src/renderer/src/components/janus/SuperAgentWork.module.css'
+    import {TaskManager} from './src/renderer/src/components/janus/TaskManager'
+    import {useSuperAgentUIStore} from './src/renderer/src/stores/superagent-ui'
     import {usePluginSnapshot} from './src/renderer/src/extensions/plugin-snapshot'
+    // Exercise the individual monitor controls together, independent of the manager's single selection.
+    const taskBoard={sections:{needsYou:[]},scope:new Set(['chat-a']),allGroups:[{items:[{id:JSON.stringify(['workspace','work-0'])}]}],runs:[]}
+    const Manager=()=> <TaskManager id="tasks" conversationId="chat-a" board={taskBoard} close={()=>{}}/>
+    function Monitors(){
+      const {views,workflows,refresh,loading,error}=useWorkContext()
+      const render=view=><WorkCard key={view.detail.work.id} view={view} worker={view.worker} mode="status"
+        group={workGroup(view,view.worker)} conversationId="chat-a" refresh={()=>refresh(view.detail.work.workspaceId)} />
+      return <section className={workStyles.work}>
+        {!loading&&!views.length&&!workflows.length?<Manager/>:error&&<p role="alert">{error}</p>}
+        {workflows.map(flow=><WorkflowCard key={flow.id} flow={flow} refresh={()=>refresh(flow.workspaceId)}>
+          {views.filter(view=>view.workflow?.id===flow.id).map(render)}</WorkflowCard>)}
+        {views.filter(view=>!view.workflow).map(render)}
+      </section>
+    }
+    window.mountManager=()=>{
+      const container=document.createElement('div')
+      container.id='task-host'
+      container.style.cssText='position:fixed;inset:0;background:var(--shell-canvas)'
+      document.body.append(container)
+      useSuperAgentUIStore.setState({inbox:[{id:'unread',kind:'question',title:'Feature 0',workId:'work-0',workspaceId:'workspace',conversationId:'chat-a',summary:'Choose result'}],
+        readInbox:ids=>{window.readIds=ids;useSuperAgentUIStore.setState({inbox:[]})}})
+      createRoot(container).render(<SuperAgentWorkProvider><Manager/></SuperAgentWorkProvider>)
+    }
     usePluginSnapshot.setState({plugins:[{manifest:{id:'official.superagent'},source:{kind:'official'},enabled:true,state:'active',projectScope:'all'}]})
     import {WorkerReportMessage} from './src/renderer/src/components/janus/WorkerReportCard'
     import {WorkerQuestionCard} from './src/renderer/src/components/janus/WorkerQuestionCard'
@@ -588,7 +650,6 @@ beforeAll(async () => {
     function PluginSettingsFixture(){const {i18n}=useTranslation();return <WorkerSettings call={settingsCall} zh={i18n.language.startsWith('zh')}/>}
     import {AgentSettingsPanel} from './src/renderer/src/components/AgentSettingsPanel'
     window.mountWorkerDefaults=()=>{const target=document.createElement('div');target.id='worker-defaults';target.className='worker-settings-host';target.style.maxWidth='800px';document.body.append(target);const root=createRoot(target);root.render(<PluginSettingsFixture/>);window.closeWorkerDefaults=()=>{root.unmount();target.remove()}}
-    import {useSuperAgentUIStore} from './src/renderer/src/stores/superagent-ui'
     window.mountAgentSettings=()=>{
       useSuperAgentUIStore.setState({started:true})
       const target=document.createElement('div')
@@ -654,7 +715,7 @@ beforeAll(async () => {
       window.residents.push(row);window.listeners.worker?.(row)
     }
     function App(){const[draft,setDraft]=useState(''),[visible,setVisible]=useState(true);return <div style={{padding:16,maxWidth:760}}>
-      <button onClick={()=>setVisible(value=>!value)}>Toggle panel</button>{visible&&<SuperAgentWorkProvider><SuperAgentWorkHeader/><SuperAgentWorkflowPlans conversationId="chat-a"/><SuperAgentWork conversationId="chat-a"/><SuperAgentDecisions conversationId="chat-a"/></SuperAgentWorkProvider>}<textarea aria-label="Draft" value={draft} onChange={e=>setDraft(e.target.value)}/></div>}
+      <button onClick={()=>setVisible(value=>!value)}>Toggle panel</button>{visible&&<SuperAgentWorkProvider><SuperAgentWorkHeader/><SuperAgentWorkflowPlans conversationId="chat-a"/><Monitors/><SuperAgentDecisions conversationId="chat-a"/></SuperAgentWorkProvider>}<textarea aria-label="Draft" value={draft} onChange={e=>setDraft(e.target.value)}/></div>}
     window.changeLanguage=language=>i18n.changeLanguage(language)
     i18n.use(initReactI18next).init({lng:'en',resources:{en:{janus,terminal,settings},'zh-CN':{janus:zhJanus,terminal:zhTerminal,settings:zhSettings}},interpolation:{escapeValue:false}}).then(()=>createRoot(document.getElementById('root')).render(<App/>))
   ` }, bundle: true, write: false, outfile: 'superagent-ui.js', loader: { '.svg': 'dataurl' }, jsx: 'automatic', format: 'iife', define: { 'process.env.NODE_ENV': '"test"' }, plugins: [{ name: 'isolated-workspace', setup(builder) {
@@ -811,7 +872,7 @@ it('loads, saves and restores Worker defaults with a truthful backend selector a
       await mkdir(settingsArtifacts, { recursive: true })
       await panel.screenshot({ path: `${settingsArtifacts}/defaults-${theme}.png` })
     }
-    await panel.getByRole('button', { name: 'Restore native defaults', exact: true }).click()
+    await panel.getByRole('button', { name: 'Reset models, reasoning and idle timeout', exact: true }).click()
     expect(await model.innerText()).toContain('Native default')
     expect(await idle.inputValue()).toBe('30')
     await page.waitForFunction(() => (window as any).defaultSettings.model === null)
@@ -820,7 +881,7 @@ it('loads, saves and restores Worker defaults with a truthful backend selector a
     await model.click(); await page.getByRole('option', { name: 'native', exact: true }).click()
     await panel.getByRole('alert').getByText('Disk unavailable', { exact: false }).waitFor()
     await page.evaluate(() => (window as any).changeLanguage('zh-CN'))
-    await panel.getByRole('button', { name: '恢复原生默认', exact: true }).waitFor()
+    await panel.getByRole('button', { name: '重置模型、推理强度和空闲时间', exact: true }).waitFor()
     expect(await panel.innerText()).toContain('默认执行')
     expect(await model.innerText()).toContain('native')
     expect(await panel.getByRole('alert').innerText()).toContain('Disk unavailable')
@@ -999,7 +1060,8 @@ it('uses neutral native approval cards and loaded Codex icons in all three theme
       await approval.screenshot({ path: `artifacts/superagent-approvals/approval-${theme}.png` })
       await page.locator('[data-presentation="status"][data-work-id="work-0"]').screenshot({ path: `artifacts/superagent-approvals/worker-${theme}.png` })
     }
-    await approval.getByRole('button', { name: 'Allow once', exact: true }).click()
+    await approval.getByRole('radio', { name: 'Allow once', exact: true }).click()
+    await approval.locator('[data-approval-confirm]').click()
     await page.waitForFunction(() => (window as any).calls.some(([kind, value]: any[]) => kind === 'control' && value.type === 'approve' && value.requestId === 81 && value.workId === 'work-0' && value.executionId === 'execution-0' && value.decision === 'accept'))
   } finally { await page.close() }
 })
@@ -1041,7 +1103,8 @@ it('keeps native approval reasons visible and wraps the exact command even outsi
       probe.remove()
       return fits
     })).toBe(true)
-    await card.getByRole('button', { name: 'Allow for this session' }).click()
+    await card.getByRole('radio', { name: 'Allow for this session' }).click()
+    await card.locator('[data-approval-confirm]').click()
     await page.waitForFunction(() => (window as any).calls.some(([kind, value]: any[]) =>
       kind === 'control' && value.requestId === 0 && value.decision === 'acceptForSession'))
     const unmatched = '/fixture/work\n' + command + '\nAdditional permissions'
@@ -1072,10 +1135,12 @@ it('shows Claude binary permissions in both languages, targeting only the select
     })
     const panel = page.locator('[data-presentation="decisions"][data-work-id="work-0"]')
     await panel.getByText('Claude Code approval request', { exact: true }).first().waitFor()
-    await panel.getByRole('button', { name: 'Decline', exact: true }).first().click()
+    await panel.getByRole('radio', { name: 'Decline', exact: true }).first().click()
+    await panel.locator('[data-approval-confirm]').first().click()
     await page.evaluate(() => (window as any).changeLanguage('zh-CN'))
     await panel.getByText('Claude Code 请求批准', { exact: true }).first().waitFor()
-    await panel.getByRole('button', { name: '允许一次', exact: true }).last().click()
+    await panel.getByRole('radio', { name: '允许一次', exact: true }).last().click()
+    await panel.locator('[data-approval-confirm]').last().click()
     expect(await page.evaluate(() => (window as any).calls.filter(([kind]: string[]) => kind === 'control').map(([, value]: any[]) => value))).toEqual([
       { workspaceId: 'workspace', workId: 'work-0', executionId: 'execution-0', type: 'approve', requestId: 'write-1', decision: 'decline' },
       { workspaceId: 'workspace', workId: 'work-0', executionId: 'execution-0', type: 'approve', requestId: 'test-2', decision: 'accept' },
@@ -1085,7 +1150,7 @@ it('shows Claude binary permissions in both languages, targeting only the select
       worker.conversation.connection = 'disconnected'
       w.listeners.worker(worker)
     })
-    await expect.poll(() => panel.getByRole('button', { name: '允许一次', exact: true }).first().isDisabled()).toBe(true)
+    await expect.poll(() => panel.getByRole('radio', { name: '允许一次', exact: true }).first().isDisabled()).toBe(true)
   } finally { await page.close() }
 })
 
@@ -1109,10 +1174,11 @@ it('localizes command and turn permission choices without changing the native re
     const panel = page.locator('[data-presentation="decisions"][data-work-id="work-0"]')
     await panel.getByText('Codex 请求批准', { exact: true }).first().waitFor()
     for (const label of ['允许一次', '本会话允许', '拒绝并停止本轮', '允许本轮权限']) {
-      await panel.getByRole('button', { name: label, exact: true }).waitFor()
+      await panel.getByRole('radio', { name: label, exact: true }).waitFor()
     }
-    expect(await panel.getByRole('button', { name: /^Allow|^Decline/ }).count()).toBe(0)
-    await panel.getByRole('button', { name: '允许本轮权限', exact: true }).click()
+    expect(await panel.getByRole('radio', { name: /^Allow|^Decline/ }).count()).toBe(0)
+    await panel.getByRole('radio', { name: '允许本轮权限', exact: true }).click()
+    await panel.locator('[data-approval-confirm]').last().click()
     await page.waitForFunction(() => (window as any).calls.some(([kind, value]: any[]) => kind === 'control' && value.requestId === 92 && value.decision === 'accept'))
     await mkdir('artifacts/superagent-approvals', { recursive: true })
     await panel.screenshot({ path: 'artifacts/superagent-approvals/approval-zh.png' })
@@ -1330,100 +1396,19 @@ it('renders native command output deltas before completion through published wor
   } finally { await controller.dispose(); await page.close() }
 })
 
-it('keeps long reports compact and opens the complete original in an accessible dialog', async () => {
+it('keeps long legacy reports compact without embedding their contents in the page', async () => {
   const page = await browser.newPage({ viewport: { width: 900, height: 800 } })
   try {
     await page.route('http://127.0.0.1/', route => route.fulfill({ contentType: 'text/html', body: '<div id="root"></div>' }))
     await page.goto('http://127.0.0.1/'); await page.addStyleTag({ content: css }); await page.addScriptTag({ content: script }); await expandWorkerDetails(page)
     await page.locator('[data-work-id="work-1"]').waitFor()
     await page.evaluate(() => (window as any).mountReport())
-    const card = page.locator('[data-worker-report]'); await card.waitFor()
-    expect((await card.boundingBox())!.height).toBeLessThan(220)
-    await card.getByRole('button', { name: 'View report' }).click()
-    await page.getByRole('button', { name: 'Enlarge report' }).click()
-    await page.getByRole('dialog').waitFor()
-    await page.getByRole('button', { name: 'View original report', exact: true }).click()
-    expect(await page.getByRole('dialog').locator('pre').innerText()).toContain('EXACT_END')
-    await mkdir(reportArtifacts, { recursive: true })
-    await page.getByRole('dialog').screenshot({ path: `${reportArtifacts}/report-dialog.png` })
-    await page.keyboard.press('Escape'); await page.getByRole('dialog').waitFor({ state: 'hidden' })
-    await page.keyboard.press('Escape'); await page.locator('[data-worker-report-drawer]').waitFor({ state: 'hidden' })
-    await expect.poll(() => card.getByRole('button', { name: 'View report' }).evaluate(el => el === document.activeElement)).toBe(true)
-  } finally { await page.close() }
-})
-
-it('centers the shared report reader from sidebar and output messages despite the application margin reset', async () => {
-  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
-  const errors: string[] = []; page.on('pageerror', error => errors.push(error.message))
-  try {
-    await page.route('http://127.0.0.1/', route => route.fulfill({ contentType: 'text/html', body: '<div id="root"></div>' }))
-    await page.goto('http://127.0.0.1/')
-    await page.addStyleTag({ content: '*,::before,::after { margin: 0; padding: 0; box-sizing: border-box; }' })
-    await page.addStyleTag({ content: css }); await page.addScriptTag({ content: script }); await expandWorkerDetails(page)
-    const sidebar = page.getByRole('article', { name: 'Feature 4', exact: true })
-    await sidebar.waitFor()
-    await page.evaluate(() => {
-      const w = window as any, read = w.electron.superAgent.readResource
-      w.reportReads = []; w.electron.superAgent.readResource = async (...args: unknown[]) => { w.reportReads.push(args); return read(...args) }
-      w.mountReport()
-    })
-    const message = page.locator('[data-worker-report]'); await message.waitFor()
-    await mkdir(reportArtifacts, { recursive: true })
-    expect(await page.locator('[data-work-id="work-1"]').getByRole('button', { name: 'View report', exact: true }).count()).toBe(0)
-    for (const viewport of [{ width: 1440, height: 900 }, { width: 320, height: 600 }]) {
-      await page.setViewportSize(viewport)
-      for (const [source, card] of [['sidebar', sidebar], ['message', message]] as const) {
-        const trigger = card.getByRole('button', { name: 'View report', exact: true })
-        if (source === 'sidebar') {
-          expect(await trigger.innerText()).toBe('')
-          expect(await trigger.locator('svg').count()).toBe(1)
-          expect(await trigger.getAttribute('title')).toBe('View report')
-          expect(await trigger.getAttribute('aria-expanded')).toBe('false')
-          const triggerBox = (await trigger.boundingBox())!, closeBox = (await card.locator('[data-worker-header] > button').last().boundingBox())!
-          expect(triggerBox.width).toBe(28); expect(triggerBox.height).toBe(28)
-          expect(triggerBox.y).toBe(closeBox.y)
-          expect(await card.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
-          expect(await trigger.evaluate(el => {
-            const card = el.closest('article')!, height = card.getBoundingClientRect().height
-            el.style.display = 'none'
-            const difference = card.getBoundingClientRect().height - height
-            el.style.removeProperty('display')
-            return difference
-          })).toBe(0)
-          await trigger.focus(); await page.keyboard.press('Enter')
-          expect(await trigger.getAttribute('aria-haspopup')).toBe('dialog')
-          expect(await page.locator('[data-report-reveal][aria-hidden=false]').count()).toBe(0)
-        } else {
-          await trigger.click()
-          expect(await page.getByRole('dialog').count()).toBe(0)
-          await page.locator('[data-report-reveal][aria-hidden=false] [data-worker-report-drawer]').waitFor()
-          await page.getByRole('button', { name: 'Enlarge report' }).click()
-        }
-        const dialog = page.getByRole('dialog'); await dialog.waitFor()
-        if (source === 'sidebar') await dialog.getByText('Persisted Worker result', { exact: true }).waitFor()
-        else { await dialog.getByRole('button', { name: 'View original report', exact: true }).click(); expect(await dialog.locator('pre').innerText()).toContain('EXACT_END') }
-        for (const theme of ['dark', 'white', 'planche']) {
-          await page.evaluate(theme => { document.documentElement.dataset.theme = theme }, theme)
-          expect(await dialog.evaluate(el => {
-            const r = el.getBoundingClientRect()
-            return Math.abs(r.left + r.width / 2 - innerWidth / 2) < 2 && Math.abs(r.top + r.height / 2 - innerHeight / 2) < 2
-              && r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && el.scrollWidth <= el.clientWidth
-          })).toBe(true)
-          await page.screenshot({ path: `${reportArtifacts}/${source}-${viewport.width}-${theme}.png` })
-        }
-        if (source === 'sidebar') await dialog.getByRole('button', { name: 'Close report', exact: true }).click()
-        else { await page.keyboard.press('Escape'); await page.keyboard.press('Escape') }
-        await dialog.waitFor({ state: 'hidden' }); await expect.poll(() => trigger.evaluate(el => el === document.activeElement)).toBe(true)
-        if (source === 'sidebar') {
-          for (const theme of ['dark', 'white', 'planche']) {
-            await page.evaluate(theme => { document.documentElement.dataset.theme = theme }, theme)
-            await sidebar.screenshot({ path: `${reportArtifacts}/sidebar-icon-${viewport.width}-${theme}.png` })
-          }
-        }
-      }
-    }
-    expect(await page.evaluate(() => (window as any).reportReads)).toEqual([['workspace', 'report-body'], ['workspace', 'report-body']])
-    expect(errors).toEqual([])
+    const card = page.locator('[data-worker-receipt]')
+    await card.waitFor()
+    expect((await card.boundingBox())!.height).toBeLessThan(110)
+    expect(await card.innerText()).toContain('Release check')
+    expect(await page.locator('body').textContent()).not.toContain('EXACT_END')
+    expect(await page.locator('[data-worker-report-body], [data-worker-report-drawer]').count()).toBe(0)
   } finally { await page.close() }
 })
 
@@ -1754,7 +1739,7 @@ it('shows occupancy without sidebar editing, configures capacity in Settings, an
     expect(await page.getByRole('button', { name: 'Run with Worker', exact: true }).count()).toBe(0)
     expect(await page.getByRole('spinbutton', { name: 'Worker concurrency limit' }).count()).toBe(0)
     expect(await page.getByRole('button', { name: 'Save limit' }).count()).toBe(0)
-    await page.getByText('3 / 3 active', {exact:true}).waitFor()
+    await page.getByRole('button', { name: '3 / 3 active across workspaces' }).waitFor()
     expect(await page.evaluate(() => (window as any).calls.some((row: any) => row[0] === 'capacity'))).toBe(false)
     expect(await page.getByRole('button', { name: /Configure concurrency in Settings/ }).count()).toBe(0)
     await page.evaluate(() => (window as any).mountWorkerDefaults())
@@ -1763,12 +1748,15 @@ it('shows occupancy without sidebar editing, configures capacity in Settings, an
     await settings.getByRole('spinbutton', { name: 'Concurrency limit' }).fill('4')
     await page.waitForFunction(() => (window as any).capacity === 4)
     await page.evaluate(() => (window as any).closeWorkerDefaults())
-    await page.getByText('3 / 4 active', {exact:true}).waitFor()
+    await page.getByRole('button', { name: '3 / 4 active across workspaces' }).waitFor()
     await page.getByRole('article', { name: 'Feature 2' }).getByText('Starting', { exact: true }).waitFor()
     await page.evaluate(() => (window as any).publish())
-    await page.getByRole('article', { name: 'Feature 4' }).getByRole('button', { name: 'View report' }).click()
-    await page.getByText('Persisted Worker result', { exact: true }).waitFor()
-    await page.getByRole('button', { name: 'Close report' }).click()
+    const saved = page.getByRole('article', { name: 'Feature 4' })
+    const monitor = saved.locator('[data-worker-header] button[aria-expanded]').first()
+    if (await monitor.getAttribute('aria-expanded') === 'false') await monitor.click()
+    await saved.locator('[data-earlier-reply] summary').click()
+    await saved.getByText('Persisted Worker result', { exact: true }).waitFor()
+    await saved.locator('[data-earlier-reply] summary').click()
     await page.getByRole('radio', { name: 'Yes', exact: true }).check()
     await page.locator('form').getByRole('button', { name: 'Next', exact: true }).click()
     await page.getByRole('textbox', { name: /Your note/ }).fill('custom answer')
@@ -1873,7 +1861,7 @@ it('selects Claude and Codex defaults independently without changing live Worker
   } finally { await page.close() }
 })
 
-it('opens the exact report from each workflow round and the current upstream handoff', async () => {
+it('opens the matching reply for each workflow round and the current upstream handoff', async () => {
   const page = await browser.newPage({ viewport: { width: 800, height: 900 } })
   try {
     await page.route('http://127.0.0.1/', route => route.fulfill({ contentType: 'text/html', body: '<div id="root"></div>' }))
@@ -1885,29 +1873,27 @@ it('opens the exact report from each workflow round and the current upstream han
         { workId: 'work-1', reportId: 'second', round: 1, kind: 'ready', summary: 'Repaired implementation.' }]
       api.workDetail = async (scope: string, id: string) => {
         const detail = await original(scope, id)
-        return id !== 'work-1' ? detail : { ...detail, reports: history.map(row => ({ ...row, id: row.reportId, resourceId: row.reportId + '-body' })) }
+        return id !== 'work-1' ? detail : { ...detail, reports: history.map(row => ({ ...row, workspaceId: scope, id: row.reportId, resourceId: row.reportId + '-body' })) }
       }
       api.workflows = async () => ({ workflows: [{ id: 'rounds', key: 'once', workspaceId: 'workspace', conversationId: 'chat-a', title: 'Delivery',
         goal: 'Verify changes', state: 'running', repairRound: 1, maxRepairRounds: 1, history, nodes: [
           { key: 'dev', role: 'develop', label: 'Developer', workId: 'work-1', dependencies: [], state: 'done', round: 1, reportId: 'second' },
           { key: 'qa', role: 'test', label: 'Reviewer', workId: 'work-2', dependencies: ['dev'], state: 'blocked', diagnostic: 'Error: Dependencies use different checkouts. Integrate them explicitly before testing.' },
         ] }] })
-      api.readResource = async (_: string, id: string) => ({ text: 'Full report for ' + id })
+      api.workerReply = async (ws: string, id: string, report: string) => ({ text: [ws, id, report].join(' / '), progress: [] })
       w.listeners.record({ workspaceId: 'workspace' })
     })
     const flow = page.locator('[data-workflow-id="rounds"]'), plan = page.locator('[data-workflow-plan="rounds"]')
     await plan.getByText('Waiting for checkout integration').waitFor()
     await flow.getByRole('button', { name: 'Flow details' }).click()
     const original = flow.getByText('Developer · Round 1').locator('..')
-    await original.getByRole('button', { name: 'View report' }).click()
-    const report = page.locator('[data-worker-report-body]')
-    await report.getByText('Full report for first-body').waitFor()
-    await page.getByRole('dialog').press('Escape')
-    await page.getByRole('dialog').waitFor({ state: 'hidden' })
+    await original.getByText('Read reply').click()
+    await original.getByText('workspace / work-1 / first').waitFor()
     const tester = flow.locator('[data-work-id="work-2"]')
     await tester.locator('button[aria-expanded]').first().click()
-    await tester.getByText('Upstream handoff').locator('..').getByRole('button', { name: 'View report' }).click()
-    await report.getByText('Full report for second-body').waitFor()
+    await tester.getByText('Upstream handoff').locator('..').getByText('Read reply').click()
+    await tester.getByText('workspace / work-1 / second').waitFor()
+    expect(await page.locator('[data-worker-report-body]').count()).toBe(0)
   } finally { await page.close() }
 }, 30000)
 

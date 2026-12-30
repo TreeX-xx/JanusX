@@ -2,11 +2,12 @@ import { ScrollArea } from '@janusx/ui'
 import { FilePenLine, ShieldQuestion, Terminal } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { ConversationApproval, ConversationSnapshot } from '../../../../shared/conversation-display'
-import { ConversationApprovalChoices } from '../ConversationApprovalChoices'
+import { ApprovalOptions } from './SuperAgentApproval'
+import { useApprovalChoices } from '../ConversationApprovalChoices'
 import { ApprovalPatch } from '../ConversationRequest'
 import styles from './WorkerApprovalCard.module.css'
 
-type Conversation = Pick<ConversationSnapshot, 'items' | 'turnId'>
+type Conversation = Pick<ConversationSnapshot, 'items' | 'turnId' | 'connection'>
 
 // weave:agent-superagent-entry — the adapter joins cwd, command, reason and any extra grants with newlines.
 // Only split at an exact match to the live item. Never fold permissions into the command.
@@ -40,6 +41,7 @@ export function WorkerApprovalCard({ approval, conversation, engine, petKey, dis
   onDecide(decision: string): void
 }) {
   const { t } = useTranslation('janus')
+  const choices = useApprovalChoices(approval, engine)
   const kind = approval.permissionScope === 'turn' ? 'turn' : approval.kind
   const Icon = kind === 'file' ? FilePenLine : kind === 'command' ? Terminal : ShieldQuestion
   const title = t('superagent.nativeApproval', { engine: engine === 'claude' ? 'Claude Code' : 'Codex' })
@@ -56,8 +58,10 @@ export function WorkerApprovalCard({ approval, conversation, engine, petKey, dis
   return <section className={styles.request} tabIndex={-1} data-pet-request={petKey} data-worker-approval={kind ?? 'request'}
     data-inline={embedded || undefined} aria-label={title}>
     <div className={styles.heading}>
-      <Icon size={14} aria-hidden />{(!embedded || !kind) && <strong>{title}</strong>}
-      {kind && <span>{t(`superagent.approvalCard.${kind}`)}</span>}
+      <Icon size={14} aria-hidden />{files?.length && !item?.truncated
+        ? <strong>{t(files.length === 1 ? 'approvalUI.editFile' : 'approvalUI.editFiles', { count: files.length })}</strong>
+        : (!embedded || !kind) && <strong>{title}</strong>}
+      {kind && (!files?.length || item?.truncated) && <span>{t(`superagent.approvalCard.${kind}`)}</span>}
     </div>
     {folded && <div className={styles.summary}>
       {operation ? t(`superagent.approvalCard.${operation}`) : <code>{command.slice(0, 100)}…</code>}
@@ -75,7 +79,12 @@ export function WorkerApprovalCard({ approval, conversation, engine, petKey, dis
     </div>}
     {parts?.cwd && <div className={styles.location}><span>{t('superagent.approvalCard.cwd')}</span><code>{parts.cwd}</code></div>}
     <div className={styles.actions}>
-      <ConversationApprovalChoices approval={approval} engine={engine} disabled={disabled} inline={embedded} onDecide={onDecide} />
+      <ApprovalOptions title={title} draftKey={`approval/${petKey}`} disabled={disabled} unavailable={conversation.connection !== 'ready'} initial={choices.find(option => option.id === 'accept')?.id}
+        options={choices.map(choice => ({
+          id: choice.id, label: choice.label,
+          detail: choice.description ?? (choice.id === 'acceptForSession' ? t('terminal:conversation.request.sessionHint') : undefined),
+          confirm: choice.id === 'decline' ? t('approvalUI.reject') : choice.id === 'accept' ? t('approvalUI.allow') : t('approvalUI.confirm'),
+        }))} onConfirm={onDecide} />
     </div>
   </section>
 }

@@ -62,9 +62,12 @@ function offsets(root: HTMLElement, savedRange?: Range): [number, number] | null
   const range = savedRange ?? (selection?.rangeCount ? selection.getRangeAt(0) : null)
   if (!range) return null
   if (!root.contains(range.startContainer) || !root.contains(range.endContainer)) return null
+  if (range.startContainer === root.firstChild && range.startContainer.nodeType === Node.TEXT_NODE &&
+    range.startContainer === range.endContainer) return [range.startOffset, range.endOffset]
   const prefix = document.createRange(); prefix.selectNodeContents(root)
   prefix.setEnd(range.startContainer, range.startOffset)
   const start = read(prefix.cloneContents()).length
+  if (range.collapsed) return [start, start]
   prefix.setEnd(range.endContainer, range.endOffset)
   return [start, read(prefix.cloneContents()).length]
 }
@@ -302,7 +305,10 @@ export const ConversationInput = forwardRef<ConversationInputHandle, {
       pendingInsertion.current = pending
       return () => {
         if (pendingInsertion.current === pending) pendingInsertion.current = null
-        return offsets(editor, pending.range) ?? [read(editor).length, read(editor).length]
+        const saved = offsets(editor, pending.range)
+        if (saved) return saved
+        const end = read(editor).length
+        return [end, end]
       }
     },
     setDropPoint(x, y) {

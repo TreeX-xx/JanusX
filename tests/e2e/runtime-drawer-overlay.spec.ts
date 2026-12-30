@@ -69,6 +69,8 @@ for (const [width, height, theme] of [[1440, 900, 'dark'], [1280, 800, 'white'],
     await page.setViewportSize({ width, height })
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.goto(`/pane-tabs.html?single&usage&theme=${theme}`)
+    // Wait for the fixture's initial English locale before switching languages.
+    await expect(page.getByRole('button', { name: 'Toggle usage panel', exact: true })).toBeVisible()
     await page.evaluate(() => (window as any).paneFixture.changeLanguage('zh-CN'))
     const toggle = page.getByRole('button', { name: '切换用量面板', exact: true })
     const bounds = await page.locator('[data-pane-host]').boundingBox()

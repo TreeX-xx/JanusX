@@ -4,6 +4,7 @@ import { workflowDecisionState, type SuperAgentWorkflow, type SuperAgentWorkflow
 import { projectWorkflowOrigin } from '../../../../shared/project-workflow'
 import type { WorkView } from './useSuperAgentWorkFeed'
 import { scopedWorkKey } from './SuperAgentPresentation'
+import type { WorkGroup } from '../../../../shared/work-continuity'
 
 export type BoardState = 'waiting' | 'queued' | 'paused' | 'starting' | 'running' | 'decision' | 'checking' | 'done' | 'blocked' | 'stopped'
 
@@ -19,11 +20,13 @@ export interface BoardItem {
 export interface BoardGroup {
   id: string
   flow?: SuperAgentWorkflow
+  plan?: WorkGroup
   items: BoardItem[]
   createdAt: number
 }
 
 export function groupTitle(group: BoardGroup, fallback: string) {
+  if (group.plan) return group.plan.title
   if (group.flow) return projectWorkflowOrigin(group.flow.key) ? group.flow.goal : group.flow.title || fallback
   return group.items.length === 1 ? group.items[0].title : group.items.slice(0, 2).map(item => item.title).join(' · ') || fallback
 }
@@ -54,7 +57,7 @@ export function workerRequestKey({ detail: { work }, worker, operation }: WorkVi
 
 // A waiting process alone is not evidence of an approval request. A report
 // question, conversely, can still be answered after its native turn has ended.
-export function workerRequest({ state, view }: BoardItem) {
+export function workerRequest({ state, view }: Pick<BoardItem, 'state' | 'view'>) {
   if (state !== 'decision' || !view) return
   const active = activeWorker(view)
   const approval = !!(active?.conversation.approvals.length || active?.commitRequest?.status === 'pending' || view.operation)
@@ -178,6 +181,8 @@ export function boardState(view?: WorkView, node = view?.node, flow = view?.work
 
 export function canSupplement(item: BoardItem) {
   const { view, node, state } = item
+  if (state === 'done') return !!view && !node && !view.workflow && view.detail.work.closedAt === null &&
+    currentReport(view)?.kind === 'ready' && !needsDecision(view)
   const review = view?.detail.work.review
   const supplement = view && !node && review?.state === 'needs_supplement' && review.reportId === currentReport(view)?.id &&
     !needsDecision(view) && (!view.worker || view.worker.stopConfirmed) && !['interrupted','failed','blocked'].includes(view.schedule?.status ?? '')
@@ -188,7 +193,7 @@ export function canSupplement(item: BoardItem) {
 
 // Only explicit per-project workflow, original input and delivery links place
 // work on the current canvas. The work being inspected never changes routing.
-export function groupsForConversation(ids: Set<string>, views: WorkView[], flows: SuperAgentWorkflow[]): BoardGroup[] {
+export function groupsForConversation(ids: Set<string>, views: WorkView[], flows: SuperAgentWorkflow[], plans: WorkGroup[] = []): BoardGroup[] {
   const byKey = new Map(views.map(view => [scopedWorkKey(view.detail.work.workspaceId, view.detail.work.id), view]))
   const groups: BoardGroup[] = []
   for (const flow of flows) {
@@ -218,7 +223,26 @@ export function groupsForConversation(ids: Set<string>, views: WorkView[], flows
     group.createdAt = Math.min(group.createdAt, createdAt)
     standalone.set(key, group)
   }
+  // Only declared dependencies in the same conversation can connect independent
+  // Workers. A history reference or a matching title is not a running step.
+  const available = new Map([...standalone.values()].flatMap(group => group.items.map(item => [item.id, item] as const)))
+  for (const plan of plans) {
+    if (!ids.has(plan.conversationId) || ['cancelled','stale','proposed'].includes(plan.state) ||
+        plan.steps.length < 2) continue
+    const members = new Map(plan.steps.flatMap(step => step.workId
+      ? [[step.key, scopedWorkKey(step.workspaceId, step.workId)] as const] : []))
+    const items: BoardItem[] = []
+    for (const step of plan.steps) {
+      const id = members.get(step.key), item = id && available.get(id)
+      if (!item || (step.result && currentReport(item.view!)?.id !== step.result.reportId)) continue
+      available.delete(item.id)
+      items.push({ ...item, dependencies: step.dependencies.flatMap(key => members.get(key) ?? []) })
+    }
+    if (items.length) groups.push({ id: 'group:' + plan.id, plan, items, createdAt: plan.createdAt })
+  }
   for (const group of standalone.values()) {
+    group.items = group.items.filter(item => available.has(item.id))
+    if (!group.items.length) continue
     group.items.sort((a, b) => a.view!.detail.work.createdAt - b.view!.detail.work.createdAt || a.id.localeCompare(b.id))
     groups.push(group)
   }
@@ -230,7 +254,7 @@ export function groupsForConversation(ids: Set<string>, views: WorkView[], flows
 // The canvas is a projection only. The overview and dispatch continue to use
 // the real groups. Keep a finished sibling until the next batch starts.
 export function parallelCanvas(groups: BoardGroup[], previous: string[], rootId: string) {
-  const singles = groups.filter(group => !group.flow)
+  const singles = groups.filter(group => !group.flow && !group.plan)
   const active = singles.filter(group => group.items.some(item =>
     !['done', 'stopped', 'blocked'].includes(item.state)))
   const old = new Set(previous)
@@ -262,12 +286,15 @@ export function orderedItems(items: BoardItem[]) {
   return result
 }
 
-export function visibleItems(items: BoardItem[], limit: number, focus?: string) {
+export function visibleItems(items: BoardItem[], limit: number, focus?: string, keepVisible?: (item: BoardItem) => boolean) {
   if (items.length <= limit) return items
   const selected = items.find(row => row.id === focus)
-  const priority = new Set<string>()
+  const priority = new Set(keepVisible ? items.filter(keepVisible).map(row => row.id) : [])
+  // A manual layout may have fewer slots than the work we must keep in view.
+  // An explicit request to locate a card must still be able to reveal it.
+  if (selected) priority.add(selected.id)
+  const capacity = Math.max(limit, priority.size)
   if (selected) {
-    priority.add(selected.id)
     const parents = items.filter(row => selected.dependencies.includes(row.id))
     const near = parents.find(row => row.state !== 'done') ?? parents[0] ?? items.find(row => row.dependencies.includes(selected.id))
     if (near) priority.add(near.id)
@@ -275,7 +302,7 @@ export function visibleItems(items: BoardItem[], limit: number, focus?: string) 
   for (const item of items) if (item.state === 'decision' || item.state === 'blocked') priority.add(item.id)
   for (const item of items) if (['running','checking','starting'].includes(item.state)) priority.add(item.id)
   for (const item of items) priority.add(item.id)
-  const visible = new Set([...priority].slice(0,limit))
+  const visible = new Set([...priority].slice(0,capacity))
   return items.filter(item => visible.has(item.id))
 }
 

@@ -20,6 +20,7 @@ export type {
   EmbeddingModelV1
 } from './core/types'
 
+export type { ModelProbe } from './utils/model-probe'
 export { AuthType } from './core/types'
 
 /* ════════════════════════════════════════════════════════════

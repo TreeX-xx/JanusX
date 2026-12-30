@@ -154,9 +154,9 @@ function Editor({ initial, call, zh }: Props & { initial: Settings }) {
     </SettingsSection>
     <SettingsFooter>
       {error || !idleValid || !capacityValid ? <span className={styles.status + ' ' + styles.statusError} role="alert">{error || (!idleValid ? idleError : capacityError)}</span> :
-        <span className={status === 'saved' ? styles.status + ' ' + styles.statusSuccess : styles.status} role="status">{busy ? text('Saving…', '正在保存…') : status === 'saved' ? text('Saved', '已保存') : ''}</span>}
+        <span className={status === 'saved' ? styles.status + ' ' + styles.statusSuccess : styles.status} role="status">{busy ? text('Saving…', '正在保存…') : status === 'saved' ? text('Saved', '已保存') : text('Auto-save', '自动保存')}</span>}
       <div className={styles.actions}>
-        <Button variant="ghost" onClick={restore} title={text('Reset models, reasoning and the idle timeout (30 minutes)', '重置模型、推理强度和空闲时间（30 分钟）')}>{text('Restore native defaults', '恢复原生默认')}</Button>
+        <Button variant="ghost" onClick={restore} title={text('Reset models, reasoning and the idle timeout (30 minutes)', '重置模型、推理强度和空闲时间（30 分钟）')}>{text('Reset models, reasoning and idle timeout', '重置模型、推理强度和空闲时间')}</Button>
         {error && <Button onClick={edited}>{text('Retry', '重试')}</Button>}
       </div>
     </SettingsFooter>

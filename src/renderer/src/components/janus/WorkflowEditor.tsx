@@ -113,15 +113,18 @@ function Sources({ id, value, change, locked }: { id: string; value: string; cha
   </div>
 }
 
-export type EditorDraft = { form: WorkflowForm; references: string; weave: boolean; eventId: string }
+export type EditorDraft = { key: string; original: string; proposals?: WorkflowForm; form: WorkflowForm; references: string; weave: boolean; eventId: string }
 
-export function WorkflowEditor({ workspaceId, draft, update, cancel, saved }: {
-  workspaceId: string; draft: EditorDraft; update(value: EditorDraft): void; cancel(): void; saved(definition: ProjectWorkflowDefinition): void
+export function WorkflowEditor({ workspaceId, draft, update, back, discard, saved }: {
+  workspaceId: string; draft: EditorDraft; update(value: EditorDraft): void; back(): void; discard(): void; saved(definition: ProjectWorkflowDefinition): void
 }) {
   const { t } = useTranslation('janus')
   const { form, references, weave, eventId } = draft
+  const [confirm, setConfirm] = useState(false)
+  const dirty = draft.original !== JSON.stringify({ form, references, weave })
+  const leave = () => { if (!saving) (dirty ? back : discard)() }
   const [error, setError] = useState(''), [saving, setSaving] = useState(false)
-  const change = (patch: Partial<WorkflowForm>, sources?: Pick<EditorDraft, 'references' | 'weave'>) => {
+  const change = (patch: Partial<WorkflowForm>, sources?: Partial<Pick<EditorDraft, 'references' | 'weave' | 'proposals'>>) => {
     if (saving) return
     update({ ...draft, ...sources, form: { ...form, ...patch }, eventId: crypto.randomUUID() })
     setError('')
@@ -144,14 +147,26 @@ export function WorkflowEditor({ workspaceId, draft, update, cancel, saved }: {
     } finally { setSaving(false) }
   }
   const heading = form.id ? t('orchestration.editTitle') : locked ? t('orchestration.saveRun') : t('orchestration.add')
-  return <div className={styles.editor} data-workflow-editor="">
+  return <div className={styles.editor} data-workflow-editor="" onKeyDown={event => {
+    if (event.key !== 'Escape' || event.defaultPrevented || event.nativeEvent.isComposing ||
+      event.currentTarget.querySelector('[aria-haspopup][aria-expanded="true"]')) return
+    event.preventDefault()
+    event.stopPropagation()
+    if (confirm) setConfirm(false)
+    else leave()
+  }}>
     <header className={styles.row}>
-      <Button variant="plain" disabled={saving} aria-label={t('orchestration.back')} onClick={cancel}><ChevronLeft size={15} /></Button>
+      <Button variant="plain" disabled={saving} aria-label={t('orchestration.back')} onClick={leave}><ChevronLeft size={15} /></Button>
       <strong>{heading}</strong>{form.version && <small>v{form.version}</small>}<span />
-      <Button variant="plain" disabled={saving} onClick={cancel}>{t('orchestration.cancel')}</Button>
-      <Button variant="plain" data-workflow-save="" className={styles.primary} disabled={saving} onClick={() => void save()}>
+      <Button variant="plain" disabled={saving} onClick={() => dirty ? setConfirm(true) : discard()}>{t('orchestration.discardEdit')}</Button>
+      <Button variant="primary" data-workflow-save="" className={styles.primary} disabled={saving} onClick={() => void save()}>
         {form.version ? t('orchestration.revise', { version: form.version + 1 }) : t('orchestration.save')}</Button>
     </header>
+    {confirm && <div className={styles.confirm} role="alertdialog" aria-label={t('orchestration.discardQuestion')}>
+      {t('orchestration.discardQuestion')}
+      <Button variant="plain" autoFocus onClick={() => setConfirm(false)}>{t('orchestration.resumeEdit')}</Button>
+      <Button variant="plain" data-workflow-discard="" onClick={discard}>{t('orchestration.discardEdit')}</Button>
+    </div>}
     {error && <p role="alert" className={styles.error}>{error}</p>}
     <ScrollArea className={styles.scroll}>
       <div className={styles.columns}>
@@ -173,7 +188,10 @@ export function WorkflowEditor({ workspaceId, draft, update, cancel, saved }: {
               {t('orchestration.test')}<Engine node={form.nodes.at(-1)!} update={workerBackend => changeNode(form.nodes.length - 1, { workerBackend })} />
             </div>
             <label className={styles.toggle}><UserRound size={13} />{t('orchestration.optionToggle')}
-              <SettingsCheckbox role="switch" checked={!!form.decisions?.length} onChange={e => change(withProposals(t, form, e.target.checked))} /></label>
+              <SettingsCheckbox role="switch" checked={!!form.decisions?.length} onChange={e => {
+              const enabled = e.target.checked
+              change(withProposals(t, form, enabled, draft.proposals), { proposals: enabled ? undefined : form })
+            }} /></label>
           </>}
           <label className={styles.toggle}><RotateCcw size={13} />{t('orchestration.repairToggle')}
             <SettingsCheckbox role="switch" disabled={locked} checked={!!form.maxRepairRounds} onChange={e => change({ maxRepairRounds: Number(e.target.checked) })} /></label>

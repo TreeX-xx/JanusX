@@ -9,7 +9,6 @@ import { verificationTargets, type SuperAgentWorkflow } from '../../../../shared
 import type { WorkView } from './useSuperAgentWorkFeed'
 import { AdvicePanel } from './WorkerAdvice'
 import type { WorkerAdvice } from '../../../../shared/worker-advice'
-import { WorkerReportCard } from './WorkerReportCard'
 import { useWorkflowDraft } from './WorkflowDrafts'
 import styles from './SuperAgentWork.module.css'
 
@@ -26,10 +25,11 @@ function replyOptions(question: string, yes: string, no: string) {
 }
 
 /** Host questions reuse the work input path; they never impersonate a native RPC request. */
-export function WorkerQuestionCard({ report, title, conversationId, workflow, priorAnswers = [], refresh, embedded, advice }: {
+export function WorkerQuestionCard({ report, conversationId, workflow, priorAnswers = [], refresh, embedded, advice, actions }: {
+  actions?: React.ReactNode
   advice?: WorkerAdvice
   embedded?: boolean
-  report: SuperAgentReport; title: string; conversationId: string; workflow?: SuperAgentWorkflow
+  report: SuperAgentReport; conversationId: string; workflow?: SuperAgentWorkflow
   priorAnswers?: SuperAgentInput[]; refresh(): Promise<void>
 }) {
   const { t } = useTranslation('janus'), api = window.electron.superAgent!
@@ -83,7 +83,7 @@ export function WorkerQuestionCard({ report, title, conversationId, workflow, pr
   return <section className={styles.question} aria-label={t('superagent.reportQuestion')} data-worker-question="" data-inline={embedded || undefined}>
     {!embedded && <div className={styles.questionHeader}>
       <strong>{t('superagent.reportQuestion')}</strong>
-      <WorkerReportCard workId={report.workId} title={title} summary={report.summary} workspaceId={report.workspaceId} resourceId={report.resourceId} buttonOnly="action" />
+
     </div>}
     {questions && report.summary !== prompt && !questions.includes(report.summary) && <small>{report.summary}</small>}
     {questions && questions.length > 1 ? <ul>{questions.map((question, index) => <li key={index}>{question}</li>)}</ul>
@@ -100,6 +100,7 @@ export function WorkerQuestionCard({ report, title, conversationId, workflow, pr
         : <Textarea aria-label={t('superagent.questionAnswer')} placeholder={placeholder}
           rows={2} value={receipt?.payload.text ?? answer} disabled={!!receipt} onChange={event => setAnswer(event.target.value)} />}
       <div className={styles.answerActions}>
+        {actions}
         {targets.length > 0 && <div className={styles.answerTargets}>
           {targets.map(({ workId, title: target }) => <label key={workId}>
             <SettingsCheckbox disabled={!!receipt} checked={selected.includes(workId)}

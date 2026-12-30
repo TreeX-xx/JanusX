@@ -37,7 +37,8 @@ export function ProposalThumbnail({ item, index, conversationId, className = sty
   return <i className={className}>{backend ? <TerminalPresetIcon preset={backend} style={{ width: 14, height: 14 }} /> : letter(index)}</i>
 }
 
-export function WorkflowDecisionCard({ flow, gate, items, draft, change, placement, locate, trace }: {
+export function WorkflowDecisionCard({ flow, gate, items, draft, change, placement, locate, trace, cardSelection }: {
+  cardSelection?: boolean
   flow: SuperAgentWorkflow; gate: WorkflowDecision; items: BoardItem[]; draft: GateDraft
   change(draft: GateDraft): void; placement?: CSSProperties; locate(id: string): void; trace(id?: string): void
 }) {
@@ -83,7 +84,7 @@ export function WorkflowDecisionCard({ flow, gate, items, draft, change, placeme
           {choice ? <Button variant="plain" aria-label={t('orchestration.decisionReview')} onClick={() => change({})}><ChevronUp size={14} /></Button>
             : <Button variant="plain" data-gate-later="" disabled={busy} onClick={() => change({ ...draft, folded: true })}>{t('orchestration.later')}</Button>}
         </header>
-        <div className={styles.options} role="group" aria-label={gate.question}>
+        <div className={styles.options} data-card-selection={cardSelection && active && !choice ? '' : undefined} role="group" aria-label={gate.question}>
           {gate.options.map((row, index) => {
             const source = items.find(item => item.node?.key === row.sourceKey)
             const picked = row.key === selected
@@ -95,12 +96,15 @@ export function WorkflowDecisionCard({ flow, gate, items, draft, change, placeme
               <b>{letter(index)}</b><span>{row.label}</span><i>{picked && <Check size={10} strokeWidth={3} />}</i></Button>
           })}
         </div>
+        {cardSelection && active && !choice && <span className={styles.selection} role="status">
+          {option ? t('orchestration.picked', { letter: letter(gate.options.indexOf(option)) }) + ' · ' + option.label : t('orchestration.pickCard')}
+        </span>}
         {choice ? <div className={styles.review}><small>{t('orchestration.decisionRound', { round })} · {t('orchestration.recipient')}</small>
           {gate.targets.map(key => <Button variant="plain" key={key} onClick={() => {
             const target = items.find(row => row.node?.key === key)
             if (target) locate(target.id)
           }}>{flow.nodes.find(node => node.key === key)?.label}<ArrowRight size={12} /></Button>)}</div>
-          : <Button variant="plain" className={styles.submit} data-gate-confirm="" disabled={!active || !option || busy} onClick={() => void submit()}>
+          : <Button variant="primary" className={styles.submit} data-gate-confirm="" disabled={!active || !option || busy} onClick={() => void submit()}>
             {t('orchestration.submit', { name: recipients })}<ArrowRight size={13} /></Button>}
         {!active && !choice && <small>{t('orchestration.decisionBlocked')}</small>}
         {error && <small role="alert">{error}</small>}

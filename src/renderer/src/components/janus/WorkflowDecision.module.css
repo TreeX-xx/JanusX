@@ -50,3 +50,9 @@
 }
 
 .gate .card button.submit:not(:disabled) { color: var(--shell-canvas); }
+.selection { display:none; }
+@container (min-width:776px) {
+  .options[data-card-selection] { display:none; }
+  .selection { display:block; line-height:20px; font-size:13px; color:var(--shell-text); overflow-wrap:anywhere; }
+}
+.gate .card button.submit:enabled { background:var(--shell-text); color:var(--shell-canvas); }

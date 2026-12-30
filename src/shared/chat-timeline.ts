@@ -1,5 +1,6 @@
 // ordered display snapshots stay out of model context — see weave:workbench-conversation-timeline
 import type { ChatAgentEvent, ChatToolTraceEntry } from './ipc/llm'
+import { isWeaveDocumentPath, type WeaveReceipt } from './weave-document'
 import type { NoteFocusEvent } from './note-chat'
 import type { AgentRuntimeEvent } from './ipc/agent-runtime'
 import type { ContextDiagnostic } from '@janus-agent/chat-core'
@@ -17,11 +18,27 @@ export interface ChatToolBlock extends BlockBase {
   details?: ChatToolDetail[]
 }
 export type ChatTimelineBlock = ChatTextBlock | ChatToolBlock
+// Independent durations in ms. mainToFirstText includes all main-process
+// stages up to the first visible token. No prompt or tool arguments here.
+const timingKeys = ['workspace', 'schedule', 'topic', 'persist', 'tools', 'admission', 'context',
+  'compaction', 'mainToFirstText', 'mainToDispatch'] as const
+export type ChatTimings = Partial<Record<typeof timingKeys[number], number>>
+function normalizeTimings(value: ChatTimings | undefined): ChatTimings | undefined {
+  if (!value || typeof value !== 'object') return
+  const timings: ChatTimings = {}
+  for (const key of timingKeys) {
+    const n = value[key]
+    if (typeof n === 'number' && Number.isFinite(n) && n >= 0) timings[key] = Math.round(n)
+  }
+  if (Object.keys(timings).length) return timings
+}
 export interface ChatTimelineSnapshot {
   version: 1
   requestId: string
   blocks: ChatTimelineBlock[]
+  weaveReceipt?: WeaveReceipt
   contextDiagnostics?: ContextDiagnostic[]
+  timingMs?: ChatTimings
   truncated?: boolean
 }
 export const MAX_TIMELINE_BLOCKS = 256
@@ -117,6 +134,11 @@ export function reduceTimelineRuntime(snapshot: ChatTimelineSnapshot, event: Age
 export function reduceChatTimeline(snapshot: ChatTimelineSnapshot, event: ChatAgentEvent, now = Date.now()): ChatTimelineSnapshot {
   if (snapshot.requestId && snapshot.requestId !== event.requestId) return snapshot
   if (!snapshot.requestId) snapshot = { ...snapshot, requestId: event.requestId }
+  if (event.type === 'weave_saved') return { ...snapshot, weaveReceipt: event.receipt }
+  if (event.type === 'stage_timing') {
+    const timingMs = normalizeTimings({ ...snapshot.timingMs, ...event.timingMs })
+    return timingMs ? { ...snapshot, timingMs } : snapshot
+  }
   if (event.type === 'context_diagnostic') {
     const data = normalizeContextDiagnostic(event.data)
     return data ? bounded({ ...snapshot, contextDiagnostics: [...(snapshot.contextDiagnostics ?? []), data] }) : snapshot
@@ -212,5 +234,10 @@ export function normalizeChatTimeline(value: unknown): ChatTimelineSnapshot | un
   }
   const contextDiagnostics = Array.isArray(source.contextDiagnostics) ? source.contextDiagnostics.slice(-MAX_TIMELINE_BLOCKS)
     .map(normalizeContextDiagnostic).filter((row): row is ContextDiagnostic => !!row) : undefined
-  return bounded({ version: 1, requestId: str(source.requestId, 256), blocks, contextDiagnostics, truncated: !!source.truncated || source.blocks.length > MAX_TIMELINE_BLOCKS })
+  const receipt = source.weaveReceipt
+  const weaveReceipt = receipt && typeof receipt.root === 'string' && receipt.root.length <= 4096 &&
+    typeof receipt.path === 'string' && receipt.path.length <= 4096 && isWeaveDocumentPath(receipt.path) && str(receipt.title).trim()
+    ? { root: receipt.root, path: receipt.path, title: str(receipt.title, 256) } : undefined
+  return bounded({ version: 1, requestId: str(source.requestId, 256), blocks, contextDiagnostics, ...(weaveReceipt && { weaveReceipt }),
+    timingMs: normalizeTimings(source.timingMs), truncated: !!source.truncated || source.blocks.length > MAX_TIMELINE_BLOCKS })
 }

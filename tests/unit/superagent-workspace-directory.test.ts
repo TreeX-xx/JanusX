@@ -16,6 +16,19 @@ const request = { text: 'Fix Beta', focusedId: 'a', recent: [], providerId: 'fix
 afterEach(() => vi.clearAllMocks())
 
 describe('SuperAgent workspace directory', () => {
+  it('accepts a joint answer only inside the revalidated project and eligible topic set', async () => {
+    const topics = ['a', 'b', 'revoked'].map(workspaceId => ({
+      workspaceId, id: workspaceId + '-id', title: '[report] ' + workspaceId, messages: [],
+    }))
+    for (const targetId of ['b-id', 'a-id', 'unknown']) {
+      const topic = { kind: 'report', targetId }
+      generate.mockResolvedValueOnce({ text: JSON.stringify({ kind: 'workspace', workspaceId: 'b', topic }) })
+      const result = await routeWorkspace({ ...request, topics }, async () => projects)
+      expect(result).toEqual({ kind: 'workspace', workspaceId: 'b', ...(targetId === 'b-id' ? { topic } : {}) })
+    }
+    expect(JSON.parse(generate.mock.calls[0][0].prompt).topics).toEqual(topics.slice(0, 2))
+  })
+
   it('only infers a unique analysis project, regardless of focus, and rechecks revocation', async () => {
     const f = await superAgentFixture()
     try {

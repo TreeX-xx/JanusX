@@ -12,6 +12,7 @@ import { workflowForm, type WorkflowForm } from './workflowForm'
 import { WorkflowEditor, type EditorDraft } from './WorkflowEditor'
 import { useWorkflowDraft } from './WorkflowDrafts'
 import type { BoardGroup } from './workerBoard'
+import boardState from './BoardState.module.css'
 import styles from './WorkflowLibrary.module.css'
 
 type LibraryProps = {
@@ -114,14 +115,20 @@ export function WorkflowLibrary(props: LibraryProps) {
   const scope = JSON.stringify([props.conversationId, workspaceId, source?.id])
   const [query, setQuery] = useWorkflowDraft(scope + '/search', '')
   const [selected, setSelected] = useWorkflowDraft<string | undefined>(scope + '/selected', undefined)
-  const [draft, setDraft] = useWorkflowDraft<EditorDraft | undefined>(scope + '/editor', undefined)
+  const [drafts, setDrafts] = useWorkflowDraft<EditorDraft[]>(scope + '/drafts', [])
+  const [editing, setEditing] = useWorkflowDraft<string | undefined>(scope + '/editing', undefined)
+  const draft = drafts.find(row => row.key === editing)
   const edit = useCallback((form: WorkflowForm) => {
     const references = form.weaveRefs?.join(' ') ?? ''
-    setDraft({ form, references, weave: !!references, eventId: crypto.randomUUID() })
-  }, [setDraft])
+    const key = JSON.stringify([form.id, form.sourceWorkflowId])
+    const initial = { form, references, weave: !!references }
+    setDrafts(rows => rows.some(row => row.key === key) ? rows :
+      [...rows, { ...initial, key, original: JSON.stringify(initial), eventId: crypto.randomUUID() }])
+    setEditing(key)
+  }, [setDrafts, setEditing])
   const read = useCallback((api: SuperAgentAPI) => api.projectWorkflows(workspaceId), [workspaceId])
   const { data, error } = useProjectWorkflowData(workspaceId, !!workspaceId, read, version)
-  const [copy, setCopy] = useState(draft ? undefined : source)
+  const [copy, setCopy] = useState(drafts.length ? undefined : source)
   const [preparing, setPreparing] = useState(!!copy)
   useEffect(() => {
     if (!copy) return
@@ -139,12 +146,14 @@ export function WorkflowLibrary(props: LibraryProps) {
   const chosen = filtered.find(row => row.id === selected) ?? filtered[0]
   const refresh = (row?: ProjectWorkflowDefinition) => {
     setVersion(i => i + 1); setSelected(row?.id); setQuery('')
-    setDraft(value => value?.eventId === draft?.eventId ? undefined : value)
+    if (draft) setDrafts(rows => rows.filter(row => row.eventId !== draft.eventId))
   }
   const create = () => edit(workflowForm(t))
-  if (!workspaceId) return <div className={styles.center}>{t('orchestration.pickProject')}</div>
-  if (preparing) return <div className={styles.center}>{t('projectWorkflow.loading')}</div>
-  if (draft) return <WorkflowEditor workspaceId={workspaceId} draft={draft} update={setDraft} cancel={() => setDraft(undefined)} saved={refresh} />
+  if (!workspaceId) return <div className={boardState.center}>{t('orchestration.pickProject')}</div>
+  if (preparing) return <div className={boardState.center}>{t('projectWorkflow.loading')}</div>
+  if (draft) return <WorkflowEditor workspaceId={workspaceId} draft={draft}
+    update={value => setDrafts(rows => rows.map(row => row.key === value.key ? value : row))}
+    back={() => setEditing(undefined)} discard={() => setDrafts(rows => rows.filter(row => row.key !== draft.key))} saved={refresh} />
   const empty = !error && data?.length === 0
   const add = <Button variant={empty ? 'primary' : 'plain'} className={empty ? styles.primary : styles.add} data-workflow-new="" onClick={create}>
     <Plus size={15} />{t('orchestration.add')}
@@ -158,10 +167,12 @@ export function WorkflowLibrary(props: LibraryProps) {
         <Bookmark size={14} />{t('orchestration.saveRun')}</Button>}
       {!empty && add}
     </header>
-    {error || !data ? <div className={styles.center} role={error ? 'alert' : 'status'}>{error ?? t('projectWorkflow.loading')}</div>
-      : empty ? <div className={styles.empty}>
-        <div className={styles.intro}>
-          <span aria-hidden="true"><Workflow size={24} strokeWidth={1.6} /></span>
+    {drafts.map(row => <Button key={row.key} variant="plain" data-workflow-resume="" className={styles.resume}
+      onClick={() => setEditing(row.key)}>{t('orchestration.resumeEdit')} · {row.form.name || t('orchestration.add')}</Button>)}
+    {error || !data ? <div className={boardState.center} role={error ? 'alert' : 'status'}>{error ?? t('projectWorkflow.loading')}</div>
+      : empty ? <div className={boardState.empty} data-workflow-empty="">
+        <div className={boardState.intro}>
+          <Workflow aria-hidden="true" size={34} strokeWidth={1.4} />
           <h2>{t('orchestration.empty')}</h2>
           <p>{t('orchestration.emptyHint')}</p>
           {add}
@@ -180,7 +191,7 @@ export function WorkflowLibrary(props: LibraryProps) {
         </aside>
         {chosen ? <ScrollArea key={chosen.id + '/' + chosen.version} className={styles.detailScroll}>
           <Details {...props} row={chosen} edit={edit} deleted={refresh} /></ScrollArea>
-          : <div className={styles.center}>{t('projectWorkflow.noMatches')}</div>}
+          : <div className={boardState.center}>{t('projectWorkflow.noMatches')}</div>}
       </div>}
   </div>
 }

@@ -92,7 +92,10 @@ test('live Janus and Codex develop a bounded fixture and distinguish recall from
           }
         }
         const decisions = page.getByRole('region', { name: 'Worker decisions' })
-        for (const name of ['Create and start', 'Allow once']) for (const button of await decisions.getByRole('button', { name, exact: true }).all()) {
+        const once = decisions.locator('[data-worker-approval]').filter({
+          has: page.getByRole('radio', { name: 'Allow once', exact: true, checked: true }),
+        }).locator('[data-approval-confirm]')
+        for (const button of await decisions.getByRole('button', { name: 'Create and start', exact: true }).or(once).all()) {
           if (await button.isEnabled().catch(() => false)) await button.click({ timeout: 1000 }).catch(() => undefined)
         }
         // Answer only permission for the three host-owned Worker MCP tools.
@@ -207,7 +210,7 @@ test.describe('SuperAgent subscription engine', () => {
       await page.locator('[data-tab="extension:official.superagent/settings"]').click()
       await page.getByRole('button', { name: 'Main engine', exact: true }).click()
       await page.getByRole('option', { name: 'Codex · ChatGPT', exact: true }).click()
-      const apply = page.getByRole('button', { name: 'Apply configuration', exact: true })
+      const apply = page.getByRole('button', { name: 'Apply main engine', exact: true })
       await expect(apply).toBeEnabled({ timeout: 30_000 })
       await apply.click()
       const selected = { providerId: CODEX_ENGINE, modelId: CODEX_DEFAULT }

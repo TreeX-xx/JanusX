@@ -412,6 +412,11 @@
   "tab": {
     "closeTerminal": "Close terminal",
     "paneActions": "Pane actions",
+    "pairAgent": "Show beside current session",
+    "pairAgentHint": "Drag to a session edge or Shift-click to open side by side",
+    "hideAgent": "Hide SuperAgent and keep the session",
+    "collapseAgent": "Hide SuperAgent",
+    "expandAgent": "Show only SuperAgent",
     "paneHint": "Drag to move · Click for pane actions",
     "reorderHint": "Drag to reorder, or press Alt+Up or Alt+Down.",
     "paneContents": "Contents of this pane",

@@ -39,6 +39,9 @@ export const analysisInstructions = 'Read-only analysis including uncommitted ch
 
 export const workerDesignInstructions = 'The Worker Design client only accepts a single preview target or supplied preview reference. Do not use list, sources, screenshot or other terminal subcommands. Find files in the checkout. A successful open request does not verify rendering or produce a screenshot.'
 
+// weave:agent-superagent-worker-results
+export const workerReplyInstructions = 'report_work is an internal handoff to SuperAgent. Keep the structured evidence concise and accurate. After reporting, always finish with a complete, standalone answer for the user in their language. Lead with the outcome or the exact question, include useful links, material changes, failed or unrun checks and limitations. Do not show the report payload, IDs, or just say that a report was submitted.'
+
 export function analysisStart(options: ManagedWorkerStart): ManagedWorkerStart & { readOnly: true } {
   const env = { ...options.env }
   for (const key of ['JANUSX_DESIGN_CLIENT', 'JANUSX_HOOK_DESIGN_TOKEN', 'JANUSX_HOOK_TERMINAL_ID', 'JANUSX_HOOK_PORT']) delete env[key]

@@ -5,6 +5,7 @@ import { ArrowDown, ArrowUp, GitBranch, History, RefreshCw } from 'lucide-react'
 import { normalizeGitCwd, useGitStore } from '@/stores/git'
 import { getActiveScopePath } from '@/features/workspace/actions'
 import { startExternalSessionSync } from '@/lib/external-session-sync'
+import { useGlobalToolsStore } from '@/stores/global-tools'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { useWorktreeStore } from '@/stores/worktree'
 import { useEditorStore } from '@/stores/editor'
@@ -34,7 +35,9 @@ export function GitPanel({ active = true }: { active?: boolean }) {
   const worktreePath = useWorktreeStore(s => activeWorkspaceId ? s.activePaths[activeWorkspaceId] : undefined)
   const cwd = worktreePath ?? workspace?.path
   const ssh = workspace?.runtime?.kind === 'ssh'
-  const scope = cwd ? `${activeWorkspaceId}:${normalizeGitCwd(cwd)}` : ''
+  const repository = cwd ? `${activeWorkspaceId}:${normalizeGitCwd(cwd)}` : ''
+  const session = useGlobalToolsStore(s => s.sessionId)
+  const scope = JSON.stringify([repository, session])
   const { t } = useI18n('git')
   const [remoteAction, setRemoteAction] = useState<RemoteAction | null>(null)
   const [discardTarget, setDiscardTarget] = useState<GitFileChange | null>(null)
@@ -127,8 +130,8 @@ export function GitPanel({ active = true }: { active?: boolean }) {
         </div>
       </header>
       <GitReaderScope.Provider value={active ? scope : null}>
-        <WorkspaceTransition scopeKey={scope} pending={scopePending} active={active} name={workspace?.name}>
-          <GitWorkspace key={scope} scope={scope} cwd={cwd} git={git} active={active} refresh={refresh} onStage={stageFile} onOpen={openFile} onDiscard={discardFile} onCommit={commit} />
+        <WorkspaceTransition scopeKey={repository} pending={scopePending} active={active} name={workspace?.name}>
+          <GitWorkspace key={scope} scope={scope} repository={repository} cwd={cwd} git={git} active={active} refresh={refresh} onStage={stageFile} onOpen={openFile} onDiscard={discardFile} onCommit={commit} />
         </WorkspaceTransition>
       </GitReaderScope.Provider>
     </div>
@@ -143,12 +146,12 @@ export function GitPanel({ active = true }: { active?: boolean }) {
   </ViewerActive.Provider>
 }
 
-function GitWorkspace({ scope, cwd, git, active, refresh, onStage, onOpen, onDiscard, onCommit }: {
-  scope: string; cwd: string; git: GitState; active: boolean; refresh: () => void
+function GitWorkspace({ scope, repository, cwd, git, active, refresh, onStage, onOpen, onDiscard, onCommit }: {
+  scope: string; repository: string; cwd: string; git: GitState; active: boolean; refresh: () => void
   onStage: (file: GitFileChange) => void; onOpen: (file: GitFileChange) => void; onDiscard: (file: GitFileChange) => void; onCommit: (message: string) => Promise<boolean>
 }) {
   const { t } = useI18n('git')
-  const { state, update, saveScroll } = useGitViewState(scope)
+  const { state, update, saveScroll } = useGitViewState(scope, repository)
   const hostActive = useContext(ViewerActive)
   const readerActive = useContext(GitReaderScope) === scope
   const changes = git.statusCwd === normalizeGitCwd(cwd) ? git.status?.changes ?? [] : []

@@ -46,16 +46,16 @@ export function simpleLayout(form: WorkflowForm) {
     && !a.dependencies.length && !b.dependencies.length && dev.dependencies.join() === [a.key, b.key].join()
 }
 
-export function withProposals(t: TFunction, form: WorkflowForm, enabled: boolean): WorkflowForm {
+export function withProposals(t: TFunction, form: WorkflowForm, enabled: boolean, previous?: WorkflowForm): WorkflowForm {
   if (!simpleLayout(form) || !!form.decisions?.length === enabled) return form
   const [dev, test] = form.nodes.slice(-2)
-  const proposals: Node[] = enabled ? ['A', 'B'].map((letter, index) => {
+  const proposals: Node[] = enabled ? previous?.nodes.slice(0, 2) ?? ['A', 'B'].map((letter, index) => {
     const label = t('orchestration.proposal', { key: letter })
     return { label, title: label, role: 'other', key: 'proposal-' + letter + '-' + crypto.randomUUID(), dependencies: [],
       workerBackend: index ? 'codex' : 'claude', goal: t(index ? 'orchestration.altProposal' : 'orchestration.firstProposal') }
   }) : []
   const build = { ...dev, dependencies: proposals.map(row => row.key) }
-  return { ...form, nodes: [...proposals, build, test], decisions: enabled ? [defaultGate(t, build)] : [] }
+  return { ...form, nodes: [...proposals, build, test], decisions: enabled ? previous?.decisions ?? [defaultGate(t, build)] : [] }
 }
 
 export function applyDescription(t: TFunction, form: WorkflowForm) {

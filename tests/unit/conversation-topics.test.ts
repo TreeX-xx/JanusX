@@ -27,6 +27,81 @@ function fixture(capacity = 4) {
 const tick = () => new Promise(resolve => setTimeout(resolve, 0))
 
 describe('topic routing and scheduling', () => {
+  it.each([false, true])('reuses a scoped decision only while the evidence is unchanged (stale=%s)', async stale => {
+    const f = fixture()
+    await f.scheduler.submit('root', 'a', '调研')
+    const source = f.topics()[0]
+    f.ports.resolveWorkspace = async () => {
+      if (stale) f.ports.update(rows => rows.map(c => c === source ? { ...c, title: 'updated' } : c))
+      return { workspaceId: 'a', seen: new Map([[source.id, source]]), route: { kind: 'inspect', targetId: source.id } }
+    }
+    vi.mocked(f.ports.route).mockResolvedValueOnce({ kind: 'new' })
+    await f.scheduler.submit('root', 'a', '有什么依据？', false, undefined, { resolveWorkspace: true })
+    expect(f.ports.route).toHaveBeenCalledTimes(stale ? 1 : 0)
+    expect(f.topics().at(-1)?.topic?.inspect).toBe(stale ? undefined : source.id)
+    expect(f.steers).toHaveLength(0)
+    f.runs.forEach(r => r.gate.resolve())
+  })
+
+  it.each(['running', 'ready'])('keeps a delivered sibling selectable with a %s design Worker, including paraphrases', async status => {
+    const f = fixture()
+    await f.scheduler.submit('root', 'a', '分析 SuperAgent 工作流转速度')
+    await f.scheduler.submit('root', 'a', '设计 Janus 形象', true)
+    const [analysis, design] = f.topics()
+    const body = 'Worker 报告 · 工作流转\n\n' + JSON.stringify({ schema: 'janus-worker-report/1',
+      kind: 'ready', summary: '派工前耗时 114 秒', report: { details: 'unneeded'.repeat(5000) } })
+    f.ports.update(rows => rows.map(c => c.id !== analysis.id ? c : { ...c, messages: [
+      c.topic!.inputs[0].message, { id: 'worker-report:message', role: 'assistant', workerReportId: 'result',
+        workspaceId: 'a', content: body, timestamp: Date.now() },
+    ] }))
+    f.runs.forEach(r => r.gate.resolve())
+    await tick()
+    f.ports.schedule = async () => ({ entries: [
+      { workspaceId: 'a', conversationId: analysis.id, status: 'ready' },
+      { workspaceId: 'a', conversationId: design.id, status },
+    ] } as Awaited<ReturnType<NonNullable<TopicPorts['schedule']>>>)
+    vi.mocked(f.ports.route).mockImplementationOnce(async request => {
+      const match = request.candidates.find(row => row.id === analysis.id)
+      if (!match) return { kind: 'new' }
+      return { kind: 'report', targetId: match.id }
+    })
+    await f.scheduler.submit('root', 'a', '发完一直没动静的事，查得如何了？')
+    await tick()
+    const calls = vi.mocked(f.ports.route).mock.calls
+    expect(calls).toHaveLength(1)
+    expect(calls[0][0].candidates.map(c => c.id).sort()).toEqual([analysis.id, design.id].sort())
+    expect(JSON.stringify(calls[0][0])).toContain('派工前耗时')
+    expect(JSON.stringify(calls[0][0])).not.toContain('unneeded')
+    const question = f.topics().at(-1)!
+    expect(question.topic).toMatchObject({ inspect: analysis.id, reportId: 'result' })
+    expect(question.topic!.base.at(-1)?.content).toBe(body)
+    expect(f.steers).toHaveLength(0)
+    expect(f.ports.direct).toBeUndefined()
+    f.runs.at(-1)!.gate.resolve()
+    await tick()
+    const stored = normalizeJanusChatSnapshot({ version: 1, activeConversationId: 'root', conversations: f.ports.read() })!
+    expect(stored.conversations.at(-1)?.topic?.base.at(-1)?.workerReportId).toBe('result')
+    expect(stored.conversations.at(-1)?.topic?.reportId).toBe('result')
+  })
+
+  it('keeps both completed analyses available even if neither launched a Worker', async () => {
+    const f = fixture()
+    await f.scheduler.submit('root', 'a', '耗时问题')
+    await f.scheduler.submit('root', 'a', '设计方向', true)
+    const [analysis, design] = f.topics()
+    f.ports.update(rows => rows.map(c => !c.topic ? c : { ...c, messages: [
+      c.topic.inputs[0].message, { id: 'reply-' + c.id, role: 'assistant', timestamp: Date.now(),
+        content: c.id === analysis.id ? '发送后反复压缩历史' : '色彩和字体' },
+    ] }))
+    f.runs.forEach(r => r.gate.resolve())
+    await tick()
+    vi.mocked(f.ports.route).mockResolvedValueOnce({ kind: 'continue', targetId: analysis.id })
+    await f.scheduler.submit('root', 'a', '把等待的那部分再拆细一些')
+    expect(vi.mocked(f.ports.route).mock.calls[0][0].candidates.map(c => c.id).sort()).toEqual([analysis.id, design.id].sort())
+    expect(f.runs[2].id).toBe(analysis.id)
+    f.runs[2].gate.resolve()
+  })
+
   it('resumes the inspected topic after a side question, preserving explicit separate submissions', async () => {
     const f = fixture()
     await f.scheduler.submit('root', 'a', '分析模型切换提示突兀')

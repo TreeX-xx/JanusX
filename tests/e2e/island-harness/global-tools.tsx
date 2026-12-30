@@ -20,15 +20,18 @@ import { useBrowserStore } from '../../../src/renderer/src/stores/browser'
 import { useThemeStore } from '../../../src/renderer/src/stores/theme'
 import { changeLanguage, initI18n } from '../../../src/renderer/src/i18n'
 import type { BrowserBounds, BrowserSurfaceState } from '../../../src/shared/ipc/browser'
+import { Sidebar } from '@/components/Sidebar'
 import { openBesideSuperAgent } from '@/lib/superagent-navigation'
 import { JanusChatProvider } from '@/components/janus/JanusChatProvider'
 import { SuperAgentWorkbenchProvider } from '@/components/janus/SuperAgentWorkersTool'
 import { usePluginSnapshot } from '@/extensions/plugin-snapshot'
+import { CODEX_CONVERSATION_CAPABILITIES } from '../../../src/shared/conversation-display'
 import { openSuperAgent } from '@/lib/superagent-navigation'
 import type { InstalledPlugin } from '@janusx/plugin-sdk'
 import '../../../src/renderer/src/styles/globals.css'
 import '../../../src/renderer/src/styles/themes.generated.css'
 import '../../../src/renderer/src/styles/theme-hovers.css'
+import '../../../src/renderer/src/components/janus/janus-island.css'
 
 installElectronApiFallback()
 if (new URLSearchParams(location.search).has('preview')) {
@@ -76,10 +79,24 @@ if (stressUsage) {
 }
 workspace.updateTerminal('A-1', { preset: 'codex', detectedModel: 'a-very-long-model-name-with-a-large-context-window',
   contextTokens: 4000, contextWindowTokens: 200000, telemetryUpdatedAt: Date.now() })
+if (new URLSearchParams(location.search).has('chat')) {
+  window.electron.externalCli.detect = async toolId => ({ toolId, installed: true, runnable: true, version: '1.0' })
+  Object.assign(window.electron.terminal, { create: async () => ({ pid: 43 }) })
+  useAppStore.getState().setExpandedWorkspaceIds(() => ['A', 'B'])
+  workspace.updateTerminal('A-1', { pid: 42, conversationEnabled: true, conversationInitialView: 'conversation' })
+  window.electron.terminal.conversation = async id => ({
+    id, engine: 'codex', capabilities: CODEX_CONVERSATION_CAPABILITIES, revision: 1, mode: 'conversation',
+    controlEpoch: 0, connection: 'ready', threadId: id, turnId: null, submitting: false,
+    items: [{ id: '1', turnId: '1', type: 'agentMessage', text: 'Session message', status: 'completed' }],
+    approvals: [], needsTerminal: false, truncated: false, model: null, effort: null, models: [],
+    modelsLoading: false, settingsUpdating: false,
+  })
+}
 workspace.openMarkdownInWorkspace()
 const draft = useDraftCardStore.getState().addDraft('A')
 useDraftCardStore.getState().updateDraft('A', draft, { content: 'Document from project A', title: 'Project A notes' })
 useGlobalToolsStore.getState().attachBrowser('browser')
+const withSidebar = new URLSearchParams(location.search).has('sidebar')
 const withCompanion = new URLSearchParams(location.search).has('companion')
 if (withCompanion) {
   usePluginSnapshot.setState({ plugins: [{
@@ -91,8 +108,8 @@ if (withCompanion) {
   extensionRegistry.register({ id: 'official.figma', views: [{
     id: 'design', title: 'Figma', location: 'workspace', scope: 'project', component: () => <input aria-label="Figma preview draft" />,
   }] })
-  useGlobalToolsStore.getState().setProjectRatio(.30)
-  openSuperAgent()
+  useGlobalToolsStore.getState().setProjectRatio(.5)
+  if (!withSidebar) openSuperAgent()
 }
 if (new URLSearchParams(location.search).has('overflow')) {
   const titles = ['Component design library', 'Plugin configuration editor', 'Container management']
@@ -121,20 +138,25 @@ Object.assign(window, { toolsFixture: {
     workspace.updateTerminal('A-1', { conversationEnabled: chat, conversationDraft: 'Existing draft' })
   },
   agentInput: () => ({ draft: useWorkspaceStore.getState().terminals.find(row => row.id === 'A-1')?.conversationDraft, draftInputs }),
+  openMarkdown: () => workspace.openMarkdownInWorkspace(),
+  attachBrowser: () => useGlobalToolsStore.getState().attachBrowser('browser'),
   openPreview: (view: 'design' | 'figma') => openBesideSuperAgent(view === 'design' ? 'extension:official.design/preview' : 'extension:official.figma/design', 'A'),
   resizeTools: (ratio: number) => useGlobalToolsStore.getState().setProjectRatio(ratio),
   resetRenderWork: () => { renderWork.length = 0 },
   renderWork: () => renderWork,
   state: () => ({ project: useWorkspaceStore.getState().paneTree, tools: useGlobalToolsStore.getState().paneTree,
+    terminals: useWorkspaceStore.getState().terminals.map(item => item.id),
     ratio: useGlobalToolsStore.getState().projectRatio, scope: useGlobalToolsStore.getState().markdownScopeId,
     bounds, collapsed: useGlobalToolsStore.getState().collapsed }),
   clearBounds: () => { bounds.length = 0 },
   switch: (id: string | null) => workspace.setActiveWorkspace(id),
   selectTerminal: (id: string) => workspace.setActiveTerminal(id),
+  removeTerminal: (id: string) => workspace.removeTerminal(id),
   openEditor: (name = 'preview.md') => {
     const scope = 'C:/' + useWorkspaceStore.getState().activeWorkspaceId
     return useEditorStore.getState().openFile(scope + '/' + name, scope)
   },
+  closeEditor: () => useEditorStore.getState().closePanel(),
   editorState: () => {
     const editor = useEditorStore.getState()
     return { files: editor.openFiles, activeFileId: editor.activeFileId }
@@ -180,7 +202,10 @@ const workbench =
         {withDock && <><RightPanelToggle /><AuxiliaryPanelButtons /></>}
         {withDock && <button onClick={() => useAppStore.getState().togglePanel()}>Toggle right workspace</button>}
       </nav>
-      {withDock ? <WorkspaceWithDock /> : <div style={{ flex: 1, minHeight: 0 }}><MeasuredTerminalArea /></div>}
+      {withDock ? <WorkspaceWithDock /> : <div style={{ display: 'flex', flex: 1, minHeight: 0 }}>
+        {withSidebar && <><style>{'.workspace-sidebar { width: 220px; }'}</style><Sidebar /></>}
+        <div style={{ flex: 1, minWidth: 0 }}><MeasuredTerminalArea /></div>
+      </div>}
     </div>
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>{withCompanion
