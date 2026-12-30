@@ -12,7 +12,7 @@ JanusX is a desktop workbench for coding with AI agents. The sidebar groups sess
 
 ## Parallel development with SuperAgent
 
-Enable SuperAgent in **Settings → Plugins**, then open it from Janus Island. In this Fieldnotes release example, four Workers review the mobile layout, fix zero-delay retries, test offline sync, and draft release notes. Each card shows the branch and live output. Choose **Follow up** to send instructions to one Worker.
+Enable SuperAgent in **Settings → Plugins**, then select **SuperAgent** in the sidebar. In this Fieldnotes release example, four Workers review the mobile layout, fix zero-delay retries, test offline sync, and draft release notes. Each card shows the branch and live output. Choose **Follow up** to send instructions to one Worker.
 
 <a href="./docs/assets/readme/en/superagent.png"><img src="./docs/assets/readme/en/superagent.png" alt="Four SuperAgent Workers show their branches, mobile layout findings, a retry diff, sync test results, and draft release notes." width="1000" /></a>
 

@@ -12,7 +12,7 @@ JanusX 是面向 AI 编程的桌面工作台。左栏按项目和 Git 工作树�
 
 ## SuperAgent 并行开发
 
-在「设置 → 插件」中启用 SuperAgent，再从 Janus Island 打开。以 Fieldnotes 发布为例，四个 Worker 分别检查移动布局、修复零延时重试、验证离线同步和起草发布说明。看板会显示各自的分支和输出，点「补充」可以把新要求直接发给其中一个 Worker。
+在「设置 → 插件」中启用 SuperAgent，再点击侧栏的「SuperAgent」。以 Fieldnotes 发布为例，四个 Worker 分别检查移动布局、修复零延时重试、验证离线同步和起草发布说明。看板会显示各自的分支和输出，点「补充」可以把新要求直接发给其中一个 Worker。
 
 <a href="./docs/assets/readme/zh-CN/superagent.png"><img src="./docs/assets/readme/zh-CN/superagent.png" alt="SuperAgent 四格看板显示 Claude Code 和 Codex 的分支、重试代码差异、同步测试结果与发布说明草稿。" width="1000" /></a>
 
